@@ -545,6 +545,6 @@ Internal agent claims require `selectionVersion: 1`; incompatible workers receiv
 409 before any job is leased.
 
 Decision-history rows optionally include `contextDelivery: "tool" | "prefetch"`.
-This identifies the CLI worker's configured delivery path; absence means unknown.
-In prefetch mode the context timestamp is recorded before CLI launch. Raw provider
-metadata is not exposed.
+This identifies the runner's configured delivery path; absence means unknown.
+In prefetch mode the context timestamp is recorded before the first model request.
+Raw provider metadata is not exposed.

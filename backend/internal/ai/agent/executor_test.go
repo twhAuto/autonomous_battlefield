@@ -122,8 +122,8 @@ func TestWorkerValidationAndDefaultProvider(t *testing.T) {
 		apiProfile.Model, apiProfile.ReasoningEffort = model, "high"
 		decisionRunner, _ := defaultRunner(apiProfile)
 		provider := decisionRunner.(runner.APIRunner).Provider.(*providers.Anthropic)
-		if provider.APIKey != "key" || provider.Model != want || provider.ReasoningEffort != "high" {
-			t.Fatalf("API provider=%+v, want model %q", provider, want)
+		if provider.APIKey != "key" || provider.Model != want || provider.ReasoningEffort != "high" || !decisionRunner.(runner.APIRunner).PrefetchContext {
+			t.Fatalf("API provider=%+v, want model %q with prefetch", provider, want)
 		}
 	}
 	decisionRunner, err := defaultRunner(ai.ModelProfile{Runtime: "cli", Provider: "codex-cli", Model: "gpt-5.6-luna"})
@@ -135,6 +135,10 @@ func TestWorkerValidationAndDefaultProvider(t *testing.T) {
 	decisionRunner, _ = defaultRunner(ai.ModelProfile{Runtime: "cli", Provider: "codex-cli", PrefetchContext: &optOut})
 	if decisionRunner.(runner.CLIRunner).PrefetchContext {
 		t.Fatal("explicit prefetchContext: false still prefetched")
+	}
+	apiProfile.PrefetchContext = &optOut
+	if decisionRunner, _ = defaultRunner(apiProfile); decisionRunner.(runner.APIRunner).PrefetchContext {
+		t.Fatal("explicit prefetchContext: false still prefetched an API decision")
 	}
 }
 

@@ -20,7 +20,6 @@ import (
 	"strings"
 
 	"github.com/twh09/autonomous_battlefield/backend/internal/ai"
-	"github.com/twh09/autonomous_battlefield/backend/internal/ai/agentview"
 	"github.com/twh09/autonomous_battlefield/backend/internal/ai/cliisolation"
 	"github.com/twh09/autonomous_battlefield/backend/internal/ai/prompts"
 )
@@ -174,10 +173,10 @@ func antigravityPrintTimeout(ctx context.Context) string {
 }
 
 func (r CLIRunner) contextDelivery(session ai.DecisionSession) string {
-	if r.Provider == cliisolation.ProviderAntigravity || (r.PrefetchContext && session.JobType != "faction_background") {
+	if r.Provider == cliisolation.ProviderAntigravity {
 		return "prefetch"
 	}
-	return "tool"
+	return prefetchDelivery(r.PrefetchContext, session)
 }
 
 func (r CLIRunner) sessionPrompt(ctx context.Context, session ai.DecisionSession) (string, error) {
@@ -264,27 +263,7 @@ func (r CLIRunner) prefetchContext(ctx context.Context, session ai.DecisionSessi
 		return nil, err
 	}
 	defer client.Close()
-	arguments, _ := json.Marshal(map[string]string{"requestId": session.RequestID})
-	payload, _, err := client.Call(ctx, ai.ToolCall{Name: prompts.SessionToolNames(session)[0], Arguments: arguments})
-	if err != nil {
-		return nil, err
-	}
-	if len(payload) > 64<<10 {
-		return nil, fmt.Errorf("decision context exceeds 64 KiB prompt limit")
-	}
-	var result struct {
-		// Validate metadata without decoding compact tables as canonical structs.
-		Context struct {
-			RequestID       string `json:"requestId"`
-			TargetTick      uint64 `json:"targetTick"`
-			Opening         bool   `json:"opening"`
-			ExpectedVersion int64  `json:"expectedVersion"`
-		} `json:"context"`
-	}
-	if json.Unmarshal(payload, &result) != nil || result.Context.RequestID != session.RequestID || (session.JobType != "faction_background" && ((result.Context.TargetTick == 0 && !result.Context.Opening) || result.Context.ExpectedVersion < 1)) {
-		return nil, fmt.Errorf("invalid decision context metadata")
-	}
-	return agentview.SessionContextPayload(session, payload), nil
+	return fetchSessionContext(ctx, client, session)
 }
 
 // Bound allocation during execution, including output from a compromised CLI.
