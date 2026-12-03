@@ -504,8 +504,9 @@ interleave DDL.
   this page when tables, roles, triggers or coordination rules change.
 
 When a column rename must span workload releases, use **expand, migrate, contract**.
-For example, a staged rename of the singleton `runtime_policy.daily_battles` to
-`player_daily_battles` would preserve the configured allowance as follows.
+The schema above uses `runtime_policy.player_daily_battles`. This worked example
+starts with a test copy of the singleton policy table where the column is named
+`daily_battles`.
 
 1. **Expand.** Add `player_daily_battles` as a nullable integer. Keep readers on
    `daily_battles`. Update every writer, including policy maintenance SQL, to set
@@ -523,9 +524,10 @@ For example, a staged rename of the singleton `runtime_policy.daily_battles` to
    WHERE player_daily_battles IS DISTINCT FROM daily_battles;
    ```
 
-3. **Switch reads, then writes.** Apply the required default, positive-value
-   check and `NOT NULL` constraint to `player_daily_battles`. Once all supported
-   writers, including rollback versions, maintain both columns, switch the
+3. **Switch reads, then writes.** Once all supported writers, including rollback
+   versions, maintain both columns, repeat the backfill and zero-count check
+   to catch any intervening single-column writes. Apply the required default,
+   positive-value check and `NOT NULL` constraint to `player_daily_battles`. Switch the
    allowance query and the `admit_friend_battle` trigger to read it. Verify that
    both report or enforce the configured limit while writers still maintain both
    columns. Once every supported reader uses the new name, retire writes to
