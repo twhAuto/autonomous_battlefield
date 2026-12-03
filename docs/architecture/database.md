@@ -485,11 +485,6 @@ rolling out application workloads. `internal/postgres.NewMigrationProvider` hold
 database-wide advisory session lock, so concurrent runs and parallel tests cannot
 interleave DDL.
 
-Each migration file starts with a comment describing its change, so the
-[`backend/migrations`](../../backend/migrations) directory is the change history.
-
-Conventions:
-
 - Add a new numbered migration for every schema change; never change the SQL of one
   that may have been applied to a shared database. Comment-only edits are safe: Goose
   does not checksum files and comments never execute.
@@ -507,6 +502,38 @@ Conventions:
   migration that adds them.
 - Update repository scanning, serialization and tests in the same change, and update
   this page when tables, roles, triggers or coordination rules change.
+
+When a column rename must span workload releases, use **expand, migrate, contract**.
+For example, a staged rename of the singleton `runtime_policy.daily_battles` to
+`player_daily_battles` would preserve the configured allowance as follows.
+
+1. **Expand.** Add `player_daily_battles` as a nullable integer. Keep readers on
+   `daily_battles`. Update every writer, including policy maintenance SQL, to set
+   both columns to the same value in one statement. An older writer can still
+   update only `daily_battles` during rollout.
+2. **Backfill and verify.** Once every writer sets both columns, copy the
+   operator's value. The update is safe to repeat. The count must be zero
+   after the backfill and after a policy update.
+
+   ```sql
+   UPDATE runtime_policy SET player_daily_battles = daily_battles
+   WHERE player_daily_battles IS DISTINCT FROM daily_battles;
+
+   SELECT count(*) FROM runtime_policy
+   WHERE player_daily_battles IS DISTINCT FROM daily_battles;
+   ```
+
+3. **Switch reads, then writes.** Apply the required default, positive-value
+   check and `NOT NULL` constraint to `player_daily_battles`. Once all supported
+   writers, including rollback versions, maintain both columns, switch the
+   allowance query and the `admit_friend_battle` trigger to read it. Verify that
+   both report or enforce the configured limit while writers still maintain both
+   columns. Once every supported reader uses the new name, retire writes to
+   `daily_battles` in a workload release.
+4. **Contract.** Drop `daily_battles` in a later numbered migration, once all
+   running workloads and supported rollback targets can operate without it.
+   A workload that still mentions the column would fail as soon as the migration
+   Job runs, before its replacement starts.
 
 The [backend guide](../developer/backend-guide.md#database-migrations-and-adapters)
 covers adapter structure and migration tests. Production migrations save and
