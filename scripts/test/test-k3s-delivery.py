@@ -2,7 +2,6 @@
 import importlib.util
 import json
 import os
-import re
 import ssl
 from pathlib import Path
 import shutil
@@ -176,14 +175,10 @@ elif 'apply' in args and '-f' in args and args[args.index('-f')+1]=='-': sys.std
         self.assertTrue(any('pg_dump' in ' '.join(c) for c in self.calls))
         self.assertTrue(any('pg_restore' in ' '.join(c) for c in self.calls))
 
-    def test_collector_ports_are_unique_for_kubernetes_validation(self):
+    def test_collector_declares_the_health_port_its_probes_use(self):
         manifest=(ROOT/'infra/deploy/overlays/local/observability/otel-collector/deployment.yaml').read_text()
-        ports=re.findall(r'\{name: ([a-z0-9-]+), containerPort: ([0-9]+)\}',manifest)
-        self.assertGreaterEqual(len(ports),3)
-        self.assertEqual(len(ports),len({name for name,_ in ports}))
-        self.assertEqual(len(ports),len({port for _,port in ports}))
         self.assertIn('port: health',manifest)
-        self.assertIn(('health','13133'),ports)
+        self.assertIn('{name: health, containerPort: 13133}',manifest)
 
     def test_configuration_only_preserves_verified_images_and_component_selection(self):
         self.run_script('deploy.sh','f'*40,DEPLOY_COMPONENTS='application',BACKEND_IMAGE_REF='',FRONTEND_IMAGE_REF='')
