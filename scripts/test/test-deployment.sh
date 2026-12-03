@@ -8,6 +8,8 @@ done
 for suite in assurance-job base-image-pins k3s-delivery k3s-delivery-rehearsal access-service limited-launch production-preparation production-hardening agent-vm-host cross-review cli-agent ai-policy database-harness ai-manifest retention-report ensure-helm base-image-drift doc-links; do
   python3 "${project_dir}/scripts/test/test-${suite}.py"
 done
+# Parses rendered YAML, so it runs on the pinned Ansible Python.
+"$("${project_dir}/scripts/infra/server.sh" tools)/python" "${project_dir}/scripts/test/test-container-ports.py"
 node --test "${project_dir}/scripts/test/prometheus-targets.test.cjs"
 
 bash "${project_dir}/scripts/test/test-server-bootstrap.sh"
