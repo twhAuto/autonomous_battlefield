@@ -88,6 +88,7 @@ pathlib.Path(args[args.index('--output')+1]).write_text(os.environ['TEST_KYVERNO
             calls=run(script, **overrides)
             builds=[args for args in calls if '--label' in args]
             assert len(builds)==2 and all('org.opencontainers.image.source='+source in args for args in builds)
+            assert all(args[args.index('--no-cache-filter')+1] == 'runtime' for args in builds), 'stale apk upgrade layer'
             if script == 'scripts/ci/build-images.sh':
                 assert ['verify-frontend', 'autonomous-battlefield-frontend:'+git('rev-parse', 'HEAD')] in calls
                 assert all(args[args.index('--builder')+1] == 'default' for args in builds)
