@@ -182,6 +182,74 @@ function torso() {
   }
 }
 
+function sword(hand, x) {
+  const prop = joint('Sword', hand, x, .818, .079)
+  const { y, z } = points.get(prop)
+  band(prop, leather, x, y, z, .026, .292, .026)
+  round(prop, gold, x, y - .146, z, .046, .047, .036)
+  round(prop, cloth, x, y - .146, z + .029, .026, .025, .012)
+  for (const side of sides) {
+    loft(prop, gold, x, [
+      [y + .091,.019,.022,z,side * .156], [y + .12,.047,.028,z,side * .129],
+      [y + .137,.087,.031,z,side * .083], [y + .16,.049,.028,z,side * .045],
+    ], 8)
+    // Separate facets keep the silver silhouette legible from either side.
+    const widths = [.055, .054, .036, .029, 0]
+    const heights = [.138, .231, .749, .824, .95]
+    const profile = [[-1,0], [-.77,.012], [0,.024], [.77,.012], [1,0]]
+    const tints = [rim, '#a8c4df', '#eff8ff', rim]
+    tints.forEach((tint, i) => {
+      surface(prop, tint, 1, 4, (u, v, row) => {
+        const [w, d] = profile[i + u]
+        return [x + side * w * widths[row], y + heights[row], z + side * d * (1 - v ** 6)]
+      })
+    })
+    round(prop, gold, x, y + .142, z + side * .022, .052, .057, .023)
+    round(prop, cloth, x, y + .142, z + side * .044, .029, .031, .012)
+  }
+}
+
+function shield(hand, x) {
+  const prop = joint('Shield', hand, x, .818, .079)
+  const { y, z } = points.get(prop)
+  band(prop, leather, x, y, z, .028, .24, .028)
+  for (const side of sides) round(prop, iron, x, y + side * .104, z + .062, .027, .023, .085)
+
+  // Scale the same curved outline for the backing, raised rim and painted field.
+  const outline = [[0,.37], [.15,.35], [.294,.31], [.29,.085], [.265,-.07],
+    [.21,-.2], [.12,-.325], [0,-.422]]
+  const border = [...outline, ...outline.slice(0,-1).reverse().map(([u,v]) => [-u,v])]
+  const face = (u, v, depth) => [x + u, y + v, z + depth - .67*u*u]
+  function ring(tint, inner, outer, from, to) {
+    surface(prop, tint, border.length - 1, 8, (u, v) => {
+      const [a,b] = border[Math.round(u * (border.length - 1))]
+      const r = inner + (outer - inner) * v
+      return face(a*r, b*r, from + (to - from)*v)
+    })
+  }
+  ring(leather, 1, 0, .116, .116)
+  ring(iron, 1, 1, .116, .152)
+  ring(gold, .94, 1, .165, .152)
+  ring(iron, .87, .94, .159, .165)
+  ring(gold, .845, .87, .153, .159)
+  ring(cloth, 0, .845, .153, .153)
+  for (const [a,b] of border.slice(0,-1)) {
+    round(prop, gold, ...face(.905*a, .905*b, .164), .011, .011, .01, 6)
+  }
+  // Echo the tabard's sun motif in relief.
+  for (let i = 0; i < 8; i++) {
+    const a = i * Math.PI / 4
+    surface(prop, gold, 2, 5, (u,v) => {
+      const r = v * (i % 2 ? .152 : .222)
+      const w = (u - .5) * .115 * (1 - v)
+      return face(r * Math.sin(a) + w * Math.cos(a), r * Math.cos(a) - w * Math.sin(a),
+        .161 + (1 - v) * Math.sin(u * Math.PI) * .035)
+    })
+  }
+  round(prop, gold, x, y, z + .184, .069, .069, .029, 12)
+  round(prop, steel, x, y, z + .202, .05, .05, .027, 12)
+}
+
 function arm(s) {
   const x = s * .298
   const upper = joint('Arm' + s, chest, .252*s, 1.433)
@@ -210,6 +278,8 @@ function arm(s) {
   }
   round(hand, leather, x-s*.037, .828, .113, .033,.037,.043)
   round(hand, steel, x+s*.04, .832, .074, .025,.053,.066)
+  if (s === -1) sword(hand, x)
+  else shield(hand, x)
 }
 
 function leg(s) {

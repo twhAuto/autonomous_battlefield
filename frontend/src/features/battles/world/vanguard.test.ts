@@ -37,6 +37,38 @@ function cloth(root: Object3D) {
   throw new Error('Missing skinned faction cloth')
 }
 
+it('keeps the sword and faction shield attached to opposite hands throughout playback', async () => {
+  const { scene, camera, redraw, layer, draw } = setup()
+  layer.begin(camera, 600, 'high')
+  draw('Idle', 0)
+  await vi.waitFor(() => expect(redraw).toHaveBeenCalledOnce())
+  draw('Idle', 0)
+  const actor = scene.children[0]
+  const meshes = actor.getObjectsByProperty('isSkinnedMesh', true).filter(mesh => mesh instanceof SkinnedMesh)
+  const props = [
+    { name: 'Sword', hand: 'Hand-1', material: 'Harness' },
+    { name: 'Shield', hand: 'Hand1', material: 'Faction' },
+  ].map(({ name, hand, material }) => {
+    const mesh = meshes.find(m => !Array.isArray(m.material) && m.material.name === material)!
+    const bone = mesh.skeleton.getBoneByName(name)!
+    expect(bone.parent).toBe(actor.getObjectByName(hand))
+    const joint = mesh.skeleton.bones.indexOf(bone)
+    const { index, attributes } = mesh.geometry
+    expect(joint).toBeGreaterThanOrEqual(0)
+    expect(index!.array.some((vertex: number) => attributes.skinIndex.getX(vertex) === joint)).toBe(true)
+    return { bone, anchor: bone.position.clone(), rest: bone.quaternion.clone() }
+  })
+  for (const motion of ['Idle', 'Walk', 'Run', 'Combat', 'Death'] as const) {
+    layer.begin(camera, 600, 'high')
+    draw(motion, .33)
+    for (const { bone, anchor, rest } of props) {
+      expect(bone.position).toEqual(anchor)
+      expect(bone.quaternion.angleTo(rest)).toBeGreaterThan(.001)
+    }
+  }
+  layer.dispose()
+})
+
 it('loads the bundled skeleton only when needed and samples independent characters without advancing a clock', async () => {
   const { scene, camera, redraw, status, layer, draw } = setup()
   layer.begin(camera, 600, 'low')

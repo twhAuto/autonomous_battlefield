@@ -47,6 +47,26 @@ function fort(m: Miniatures, color: string, type: string) {
   m.put('gem', gold, 0, h + 1.16, 0, .075, .085, .075)
 }
 
+// Keep the same silhouette and handedness when switching levels of detail.
+function vanguardGear(m: Miniatures, color: string, y: number, z: number, stride: number, swing: number) {
+  const front = z - stride * .14
+  m.put('hex', gold, .305, y, front + .16, .292, .1, .31, Math.PI / 2)
+  m.put('hex', color, .305, y, front + .217, .249, .05, .271, Math.PI / 2)
+  m.put('gem', gold, .305, y, front + .26, .082, .082, .057)
+
+  const pitch = .55 + swing
+  const roll = .46 - .33 * swing
+  const dx = -Math.sin(roll)
+  const dy = Math.cos(roll) * Math.cos(pitch)
+  const dz = Math.cos(roll) * Math.sin(pitch)
+  const blade = (d: number, shape: 'box' | 'gem', tint: string, w: number, h: number, depth: number) => {
+    m.put(shape, tint, -.29 + dx*d, y + dy*d, z + stride*.14 + dz*d, w, h, depth, pitch, roll)
+  }
+  blade(.115, 'box', gold, .286, .06, .084)
+  blade(.386, 'box', steel, .084, .51, .055)
+  blade(.636, 'gem', '#e2f3ff', .052, .12, .034)
+}
+
 function soldier(m: Miniatures, type: string, color: string, stride = 0, swing = 0, breath = 0) {
   const ranger = type === 'ranger'
   const vanguard = type === 'vanguard'
@@ -81,9 +101,7 @@ function soldier(m: Miniatures, type: string, color: string, stride = 0, swing =
   } else if (vanguard) {
     m.put('box', steel, 0, head - .044, .309, .068, .222, .054)
     m.put('box', color, 0, head + .32, -.04, .12, .21, .36, .17)
-    m.put('hex', gold, -.305, .64, .29 + reach, .292, .1, .31, Math.PI / 2)
-    m.put('hex', color, -.305, .64, .347 + reach, .232, .05, .25, Math.PI / 2)
-    m.put('gem', gold, -.305, .64, .39 + reach, .082, .082, .057)
+    vanguardGear(m, color, .63 + lift + reach, .09 + reach * 1.6, stride, swing)
   }
 }
 

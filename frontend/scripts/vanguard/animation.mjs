@@ -47,15 +47,37 @@ function pose(clip, t) {
     rotations['Thigh'+s] = [leg[0], 0, s*(.065+.1*strike)]
     rotations['Knee'+s] = [leg[1], 0, 0]
     rotations['Foot'+s] = [leg[2], s*.1, 0]
-    const reach = s === -1 ? .97*strike + .51*turn : .51*strike - .24*turn
+    const reach = s === -1 ? .85*strike + .34*turn : .24*strike - .1*turn
     rotations['Arm'+s] = [
-      .12 + s*swing*(run ? .83 : .55) - reach + .04*fall + .02*breath,
-      s*.1, s*(.09 + .23*strike + .81*fall),
+      s*swing*(run ? .32 : .2) - reach + .18*fall + .02*breath,
+      s*.1, s*(.13 + .19*strike + .85*fall),
     ]
-    rotations['Elbow'+s] = [-.43 - (run ? .58 : 0) - .17*s*swing - .72*strike + .75*reach, -s*(.18 + .25*strike), 0]
-    rotations['Hand'+s] = [.09, 0, .13*s*strike]
+    const bend = s === 1 ? 1.15 : .89
+    rotations['Elbow'+s] = [-bend - .16*s*swing + .37*reach + (bend-.43)*fall, -s*.12, 0]
+    rotations['Hand'+s] = [.06, 0, .13*s*strike]
   }
-  return { hips, rotations }
+  const arc = strike * Math.sin(cycle * (t - .48))
+  const props = {
+    Sword: [.72 + .12*swing + .52*strike + 1.02*arc + .84*fall,
+      .08 + .16*turn - .7*fall, .47 + .045*breath - .33*strike - .44*arc - .45*fall],
+    Shield: [-.12 + .1*swing + .1*strike - 1.45*fall, .5 + .14*swing + .22*turn, -.09 + .21*strike],
+  }
+  return { hips, rotations, props }
+}
+
+const rotation = angles => new Quaternion().setFromEuler(new Euler(...angles, 'YXZ'))
+
+// Bake the art-directed prop orientations into the hand's local space.
+// Their origins stay fixed to each palm through every pose.
+function propRotation({ rotations, props }, name) {
+  const side = name === 'Sword' ? -1 : 1
+  const hand = new Quaternion()
+  for (const bone of ['Hips', 'Chest', 'Arm'+side, 'Elbow'+side, 'Hand'+side]) {
+    hand.multiply(rotation(rotations[bone]))
+  }
+  const target = rotation(props[name])
+  if (name === 'Sword') target.multiply(rotation([0, .68, 0]))
+  return hand.invert().multiply(target)
 }
 
 function clip(name) {
@@ -63,7 +85,11 @@ function clip(name) {
   const poses = times.map(t => pose(name, t))
   const tracks = [new VectorKeyframeTrack('Hips.position', times, poses.flatMap(p => p.hips))]
   for (const joint of Object.keys(poses[0].rotations)) {
-    const values = poses.flatMap(p => new Quaternion().setFromEuler(new Euler(...p.rotations[joint], 'YXZ')).toArray())
+    const values = poses.flatMap(p => rotation(p.rotations[joint]).toArray())
+    tracks.push(new QuaternionKeyframeTrack(joint + '.quaternion', times, values))
+  }
+  for (const joint of Object.keys(poses[0].props)) {
+    const values = poses.flatMap(p => propRotation(p, joint).toArray())
     tracks.push(new QuaternionKeyframeTrack(joint + '.quaternion', times, values))
   }
   return new AnimationClip(name, 1, tracks).optimize()
