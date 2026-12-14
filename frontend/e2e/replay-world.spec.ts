@@ -35,6 +35,8 @@ test('3D shares playback and restores the current 2D tick on context loss', asyn
   await expect.poll(location).toEqual(original)
   await canvas.press('ArrowRight')
   await expect.poll(location).not.toEqual(original)
+  await expect.poll(() => canvas.evaluate(el => el.clientHeight)).toBeLessThan(page.viewportSize()!.height)
+  expect((await canvas.boundingBox())!.height).toBeGreaterThan(250)
   if (!isMobile) {
     await button('Expand replay').click()
     await expect(button('Restore replay')).toBeVisible()
