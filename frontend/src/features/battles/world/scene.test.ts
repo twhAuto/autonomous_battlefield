@@ -1,14 +1,16 @@
 // Keep real Three.js camera, controls, geometry, colors and scene buffers. Only
 // replace the GPU boundary so these checks can exercise the renderer in jsdom.
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { InstancedMesh, type Camera, type Scene } from 'three'
+import { DirectionalLight, InstancedMesh, type Camera, type Scene } from 'three'
 import type { BattleMap, BattleState, BattleUnit } from '../api/battles'
 import { createWorld } from './scene'
+import { lighting } from './settings'
 
 const gpu = vi.hoisted(() => ({ render: vi.fn(), dispose: vi.fn(), release: vi.fn() }))
 vi.mock('three', async original => ({
   ...await original<typeof import('three')>(),
   WebGLRenderer: class {
+    shadowMap = {}
     setSize() {}
     setPixelRatio() {}
     setRenderTarget() {}
@@ -64,7 +66,7 @@ function mount() {
   return { world, canvas, fail, marker: labels.children[1] as HTMLElement }
 }
 
-it('caches the board while a character moves and settles immediately on reduced motion', () => {
+it('caches the landscape while a character moves and settles immediately on reduced motion', () => {
   const { world, marker, fail } = mount()
   world.show(first)
   const start = marker.style.transform
@@ -88,6 +90,30 @@ it('caches the board while a character moves and settles immediately on reduced 
   world.show(next)
   expect(marker.style.transform).toEqual(end)
   expect(vi.getTimerCount()).toBe(0)
+  expect(fail).not.toHaveBeenCalled()
+  world.dispose()
+})
+
+it('relights the scenery and characters in place without restarting a movement', () => {
+  const { world, marker, fail } = mount()
+  world.show(first)
+  world.show(next)
+  vi.advanceTimersByTime(240)
+  const before = marker.style.transform
+  const [ground, actors] = gpu.render.mock.calls.slice(0, 2).map(call => call[0] as Scene)
+  gpu.render.mockClear()
+  world.setLighting('dawn')
+  expect(gpu.render.mock.calls.map(call => call[0])).toEqual([ground, actors])
+  for (const layer of [ground, actors]) {
+    const sun = layer.children.find(child => child instanceof DirectionalLight)
+    expect(sun?.color.getStyle()).toEqual(new DirectionalLight(lighting.dawn.sunlight).color.getStyle())
+  }
+  expect(marker.style.transform).toEqual(before)
+  vi.advanceTimersByTime(400)
+  expect(marker.style.transform).not.toEqual(before)
+  expect(vi.getTimerCount()).toBe(0)
+  world.ground()
+  expect(actors.children.find(child => child instanceof DirectionalLight)?.castShadow).toBe(true)
   expect(fail).not.toHaveBeenCalled()
   world.dispose()
 })

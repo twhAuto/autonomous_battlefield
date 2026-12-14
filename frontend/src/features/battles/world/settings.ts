@@ -1,0 +1,44 @@
+// Art direction and camera tuning are independent of replay coordinates and timing.
+// Distances use the same units as the map (one hex has a radius of one).
+export const cameraSettings = {
+  fieldOfView: 46,
+  overview: { elevation: 45, bearing: 0, minElevation: 30, maxElevation: 65 },
+  ground: { elevation: 6, distance: 4, minElevation: 4 },
+  focusHeight: .9, clearance: .85,
+  minDistance: 2.8, maxDistanceFactor: 1.45,
+  rotateSpeed: .21, damping: .28, panStep: 28,
+}
+
+export const countryside = {
+  relief: .52, ridgeHeight: 12, treeDensity: .32, grassDensity: 6,
+  grass: ['#657236', '#a0a84b', '#d0b569'], track: '#b79461',
+  stone: ['#766f62', '#b2a389', '#827e76'],
+  pine: ['#254333', '#365831', '#4d6932'],
+  oak: ['#5d7227', '#839330', '#ab8027'],
+  shadowSize: 1024, detailedShadowPixels: 38, maxPixelRatio: 1.5,
+}
+
+export interface Lighting {
+  label: string
+  direction: [number, number, number]
+  sunlight: string
+  intensity: number
+  sky: string
+  horizon: string
+  ambient: string
+  bounce: string
+  haze: number
+}
+
+export const lighting = {
+  afternoon: {
+    label: 'Afternoon', direction: [-.9, .86, -.48], sunlight: '#ffdfa6', intensity: 2.85,
+    sky: '#327dbc', horizon: '#ffeace', ambient: '#e3f2ff', bounce: '#c3a586', haze: 104,
+  },
+  dawn: {
+    label: 'Misty dawn', direction: [.64, .41, -.83], sunlight: '#ffbf86', intensity: 2.55,
+    sky: '#4f6999', horizon: '#fbd7c6', ambient: '#b6d3ff', bounce: '#9f8790', haze: 55,
+  },
+} satisfies Record<string, Lighting>
+export type LightingId = keyof typeof lighting
+export const defaultLighting: LightingId = 'afternoon'

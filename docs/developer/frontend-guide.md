@@ -257,10 +257,16 @@ timings live in the CSS and components with their tests, not in this guide.
 Replays open on the tactical map. Choosing **3D** loads Three.js through
 [`ReplayWorld.tsx`](../../frontend/src/features/battles/components/ReplayWorld.tsx).
 The [world renderer](../../frontend/src/features/battles/world/scene.ts) owns the
-camera and WebGL resources. Change terrain in `world/landscape.ts`, pieces and
-combat effects in `world/army.ts`, and frame interpolation in `world/frame.ts`.
+perspective camera and WebGL resources. Tune **Ground view**, **Fit battlefield**
+and the countryside palette in [`world/settings.ts`](../../frontend/src/features/battles/world/settings.ts).
+Each entry in `lighting` appears in the lighting menu. Switch presets while paused
+to compare the same view at the same tick.
+
 The renderer shares hex coordinates and movement routes with the tactical map
 through [`presentation/hex.ts`](../../frontend/src/features/battles/presentation/hex.ts).
+The height function in `world/terrain.ts` keeps scenery, units and markers on the
+same surface. Elevation is purely visual. Change scenery in `world/landscape.ts`,
+pieces and combat effects in `world/army.ts`, and interpolation in `world/frame.ts`.
 If WebGL 2 is unavailable or the graphics context is lost, playback continues in 2D.
 
 - Animation follows server data only. A unit moves along its recorded

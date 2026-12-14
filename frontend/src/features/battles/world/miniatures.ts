@@ -1,8 +1,8 @@
 // One instanced draw per primitive, regardless of the number of tiles or soldiers.
 // Static terrain and animated pieces keep separate buffers.
 import {
-  BoxGeometry, Color, ConeGeometry, CylinderGeometry, DodecahedronGeometry, IcosahedronGeometry,
-  InstancedMesh, Matrix4, MeshLambertMaterial, Object3D, Scene,
+  BoxGeometry, CircleGeometry, Color, ConeGeometry, CylinderGeometry, DodecahedronGeometry, IcosahedronGeometry,
+  InstancedMesh, Matrix4, MeshBasicMaterial, MeshLambertMaterial, Object3D, Scene,
 } from 'three'
 
 const shapes = {
@@ -13,23 +13,25 @@ const shapes = {
   roof: () => new ConeGeometry(1, 1, 4, 1, false, Math.PI / 4),
   stone: () => new DodecahedronGeometry(1),
   gem: () => new IcosahedronGeometry(1),
+  shade: () => new CircleGeometry(1, 12).rotateX(-Math.PI / 2),
 }
 type Shape = keyof typeof shapes
 
 export class Miniatures {
   private readonly batches = new Map<Shape, InstancedMesh>()
   private readonly material = new MeshLambertMaterial({ flatShading: true })
+  private readonly shade = new MeshBasicMaterial({ transparent: true, opacity: .43, depthWrite: false })
   private readonly brush = new Object3D()
   private readonly base = new Matrix4()
   private readonly color = new Color()
 
-  constructor(private readonly scene: Scene) {}
+  constructor(private readonly scene: Scene, readonly height: (x: number, z: number) => number) {}
 
   // Model coordinates are local to the tile or character. Forward is +Z.
-  at(x: number, z: number, yaw = 0, fall = 0) {
+  at(x: number, z: number, yaw = 0, fall = 0, offset = 0) {
     this.base.makeRotationY(yaw)
     if (fall) this.base.multiply(new Matrix4().makeRotationX(fall * Math.PI / 2))
-    this.base.setPosition(x, fall * .24, z)
+    this.base.setPosition(x, this.height(x, z) + fall * .24 + offset, z)
   }
 
   put(shape: Shape, tint: string, x: number, y: number, z: number,
@@ -48,8 +50,10 @@ export class Miniatures {
 
   private grow(shape: Shape, previous?: InstancedMesh) {
     const count = previous?.count ?? 0
-    const mesh = new InstancedMesh(previous?.geometry ?? shapes[shape](), this.material, Math.max(32, count * 2))
+    const material = shape === 'shade' ? this.shade : this.material
+    const mesh = new InstancedMesh(previous?.geometry ?? shapes[shape](), material, Math.max(32, count * 2))
     mesh.count = count
+    mesh.castShadow = mesh.receiveShadow = shape !== 'shade'
     // Instances move independently and can cross the entire board in a seek.
     mesh.frustumCulled = false
     if (previous) {
@@ -82,5 +86,6 @@ export class Miniatures {
       mesh.geometry.dispose()
     }
     this.material.dispose()
+    this.shade.dispose()
   }
 }

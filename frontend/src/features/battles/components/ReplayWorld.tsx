@@ -4,6 +4,7 @@ import { typeLabel } from '../presentation/entities'
 import { factionColors } from '../presentation/factions'
 import { living } from '../world/frame'
 import type { createWorld } from '../world/scene'
+import { lighting, type LightingId } from '../world/settings'
 
 interface Props {
   map: BattleMap
@@ -11,14 +12,17 @@ interface Props {
   state?: BattleState
   duration: number
   seekVersion: number
+  lightingId: LightingId
+  onLighting: (id: LightingId) => void
   onReady: () => void
   onFailure: () => void
 }
 
-export function ReplayWorld({ map, names, state, duration, seekVersion, onReady, onFailure }: Readonly<Props>) {
+export function ReplayWorld({ map, names, state, duration, seekVersion, lightingId, onLighting, onReady, onFailure }: Readonly<Props>) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const labels = useRef<HTMLDivElement>(null)
   const [world, setWorld] = useState<ReturnType<typeof createWorld>>()
+  const [markers, setMarkers] = useState(true)
 
   // The SVG view stays available during the lazy load. Cancelling it (including
   // leaving replay) prevents a late module response from creating a context.
@@ -34,6 +38,7 @@ export function ReplayWorld({ map, names, state, duration, seekVersion, onReady,
     return () => { cancelled = true; instance?.dispose() }
   }, [map, names, onFailure, onReady])
 
+  useLayoutEffect(() => { world?.setLighting(lightingId) }, [world, lightingId])
   useLayoutEffect(() => {
     world?.show(state && { state, duration, seekVersion })
   }, [world, state, duration, seekVersion])
@@ -42,15 +47,20 @@ export function ReplayWorld({ map, names, state, duration, seekVersion, onReady,
     <section className="map-panel replay-world" aria-label="3D battlefield" hidden={!world || !state}>
       <div className="map-toolbar">
         <span>3D BATTLEFIELD · TICK {state?.tick}</span>
+        <select aria-label="Lighting" value={lightingId} onChange={event => onLighting(event.target.value as LightingId)}>
+          {Object.entries(lighting).map(([id, preset]) => <option key={id} value={id}>{preset.label}</option>)}
+        </select>
         <div className="map-zoom-controls">
+          <button type="button" aria-pressed={markers} onClick={() => setMarkers(!markers)}>Markers</button>
           <button type="button" aria-label="Zoom out" onClick={() => world?.zoom(.8)}>−</button>
           <button type="button" aria-label="Zoom in" onClick={() => world?.zoom(1.25)}>+</button>
+          <button type="button" onClick={() => world?.ground()}>Ground view</button>
           <button type="button" onClick={() => world?.fit()}>Fit battlefield</button>
         </div>
       </div>
       <div className="map-viewport replay-world__viewport">
         <canvas ref={canvas} tabIndex={0} aria-label="Battlefield camera" aria-describedby="camera-help" />
-        <div ref={labels} className="replay-world__labels">
+        <div ref={labels} className="replay-world__labels" hidden={!markers}>
           {state && living(state).map(entity => {
             const name = typeLabel(entity.type)
             const label = `${names.get(entity.factionId)} · ${name} · HP ${entity.health}/${entity.maxHealth} · (${entity.position.x}, ${entity.position.y})`

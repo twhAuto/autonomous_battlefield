@@ -3,6 +3,7 @@ import type { BattleMap, BattleState } from '../api/battles'
 import { unknownFactionColor } from '../presentation/factions'
 import { point, type Pose } from './frame'
 import type { Miniatures } from './miniatures'
+import type { Lighting } from './settings'
 
 const ink = '#202537'
 const gold = '#ffc655'
@@ -87,21 +88,18 @@ function soldier(m: Miniatures, type: string, color: string, stride = 0, swing =
 
 function figure(m: Miniatures, pose: Pose, color: string, first: boolean, progress: number) {
   const building = 'income' in pose.entity
-  const r = building ? .82 : .51
   const swing = pose.target ? Math.sin(progress * Math.PI) : 0
   const lunge = !building && pose.entity.range === 1 ? .28 * swing : 0
   const x = pose.x + Math.sin(pose.yaw) * lunge
   const z = pose.z + Math.cos(pose.yaw) * lunge
-  m.at(x, z)
-  m.put('disc', '#526c49', .25, .023, -.15, r + .19, .035, r + .015, 0, 0, .54)
-  const base = first ? 'disc' : 'hex'
-  m.put(base, ink, 0, .065, 0, r, .085, r)
-  m.put(base, color, 0, .115, 0, r * .95, .051, r * .95)
   if (building) {
+    m.at(x, z)
+    m.put('box', '#857863', 0, -.04, 0, 1.12, .29, .99)
     fort(m, color, pose.entity.type)
   } else {
-    m.at(x, z, pose.yaw)
+    m.at(x, z, pose.yaw, 0, -.115)
     soldier(m, pose.entity.type, color, pose.stride, swing, .024 * Math.sin(progress * Math.PI))
+    m.put(first ? 'disc' : 'hex', color, 0, 1.24, 0, .335, .08, .335)
   }
 }
 
@@ -114,12 +112,13 @@ function action(m: Miniatures, pose: Pose, color: string, t: number) {
     m.at(pose.x, pose.z, pose.yaw)
     const length = Math.hypot(target.x - pose.x, target.z - pose.z)
     const start = 'income' in entity ? 1.55 : .95
+    const end = .76 + m.height(target.x, target.z) - m.height(pose.x, pose.z)
     // A still frame keeps a dotted arc connecting the two pieces.
     for (let i = 1; i <= 16; i++) {
       const p = i / 16
       if (p > flight) break
       const radius = flight - p < .13 ? .08 : .036
-      m.put('gem', color, 0, start + (.76 - start) * p + 3.6 * p * (1 - p), length * p, radius, radius, radius * 2)
+      m.put('gem', color, 0, start + (end - start) * p + 3.6 * p * (1 - p), length * p, radius, radius, radius * 2)
     }
   }
   if (flight < .77 || !entity.attackOutcome) return
@@ -131,10 +130,28 @@ function action(m: Miniatures, pose: Pose, color: string, t: number) {
   }
 }
 
-export function drawPieces(m: Miniatures, poses: Pose[], state: BattleState, colors: Map<string, string>, t: number) {
+// At overview scale a single ellipse per figure replaces the moving shadow
+// pass. Align it with the sunlight and the local slope of the meadow.
+function distantShade(m: Miniatures, pose: Pose, sun: Lighting) {
+  const [dx, dy, dz] = sun.direction
+  const building = 'income' in pose.entity
+  const scale = (building ? .72 : .48) / dy
+  const x = pose.x - dx * scale
+  const z = pose.z - dz * scale
+  const yaw = Math.atan2(-dx, -dz)
+  const u = Math.cos(yaw) * .5
+  const v = Math.sin(yaw) * .5
+  const pitch = Math.atan(m.height(x - v, z - u) - m.height(x + v, z + u))
+  const roll = Math.atan(m.height(x + u, z - v) - m.height(x - u, z + v))
+  m.at(x, z, yaw, 0, .045)
+  m.put('shade', '#211f26', 0, 0, 0, building ? .68 : .36, 1, .32 + scale * Math.hypot(dx, dz), pitch, roll)
+}
+
+export function drawPieces(m: Miniatures, poses: Pose[], state: BattleState, colors: Map<string, string>, t: number, distantSun?: Lighting) {
   m.clear()
   const first = colors.keys().next().value
   for (const pose of poses) {
+    if (distantSun) distantShade(m, pose, distantSun)
     const color = colors.get(pose.entity.factionId) ?? unknownFactionColor
     figure(m, pose, color, pose.entity.factionId === first, t)
     action(m, pose, color, t)
