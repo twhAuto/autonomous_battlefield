@@ -27,6 +27,7 @@ export interface CreateBattleInput {
   participants: [BattleParticipantInput, BattleParticipantInput]
   tickCount: number
   tickDuration?: string
+  smoothSpectator?: boolean
   decisionIntervalTicks?: number
 }
 
@@ -147,6 +148,8 @@ export interface BattleRun {
   scenarioDigest: string
   requestedTicks: number
   currentTick: number
+  /** Viewer pacing for battles run without inter-tick waits. */
+  spectatorTickMs?: number
   /** Per-faction cap on living plus in-training units; absent when unlimited. */
   maximumUnits?: number
   /** True when the ruleset closes construction where faction territories overlap. */

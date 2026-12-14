@@ -181,16 +181,18 @@ zoom). The inspector can be widened or hidden to a rail; focus moves to the
 replacement control. Narrower screens stack the same regions in document order and
 keep the map's aspect ratio.
 
-**Stage a battle** selects **Smooth Spectator** by default. The form shows the
-display interval and passes the choice to the viewer through navigation state.
-The engine uses the configured tick duration independently. A direct link to a
-running battle opens live, with **Smooth Spectator** available on the map.
+**Stage a battle** selects **Smooth Spectator** by default. The engine runs
+without a pacing delay and **Tick duration** sets the time per displayed tick.
+With the option off, **Tick duration** sets the engine pace. Staging passes
+the viewing choice through navigation state so the viewer can load tick zero
+even when the first poll finds the match complete. A direct link to a running
+battle opens live. Switching views during a match leaves engine timing unchanged.
 While viewing delayed ticks, the map, faction strips and current-attempt
 inspector follow the viewing tick. The progress bar and operator controls
 follow the engine. Pausing the battle holds playback. When the engine finishes,
 the viewer can watch the remaining ticks before revealing the result.
 
-A battle with a result opens on its after-action statistics (`BattleStatistics`),
+A settled battle opened from history shows its after-action statistics (`BattleStatistics`),
 including each faction's totals, units and buildings by type, and upgrade timeline.
 Spectators watching a live battle in 3D stay on the battlefield at the final tick
 and can choose **Show results** to open the statistics. Each faction's card heading and

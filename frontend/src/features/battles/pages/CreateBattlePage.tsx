@@ -143,6 +143,7 @@ export function CreateBattlePage() {
           { factionId: secondFactionID, controller: controllerInput(secondController, resolveSelection(profiles.find(profile => profile.id === secondController), secondSelection)) },
         ],
         tickCount: Number(tickCount),
+        smoothSpectator: smooth,
         ...(tickDuration && { tickDuration }),
         ...(decisionInterval && { decisionIntervalTicks: Number(decisionInterval) }),
       })
@@ -236,7 +237,7 @@ export function CreateBattlePage() {
                     <option value="2s">2 seconds</option>
                     <option value="5s">5 seconds</option>
                   </select>
-                  <p id="tick-duration-hint" className="field-hint">Time between simulation ticks. AI decisions may add waiting time.</p>
+                  <p id="tick-duration-hint" className="field-hint">{smooth ? 'Time per displayed tick.' : 'Time between simulation ticks.'} AI decisions may add waiting time.</p>
                 </div>
                 <div className="battle-form__field">
                   <label htmlFor="decision-interval">Decision interval</label>
@@ -259,7 +260,7 @@ export function CreateBattlePage() {
                 <input type="checkbox" checked={smooth} onChange={event => setSmooth(event.target.checked)}
                   aria-label="Smooth Spectator" aria-describedby="spectator-hint" />
                 <span><strong>Smooth Spectator</strong>
-                  <span id="spectator-hint">Watch one tick every {interval / 1000}s while the battle runs at its selected speed. Jump to live at any time.</span>
+                  <span id="spectator-hint">Run the engine at maximum speed and show one tick every {interval / 1000}s. Go live anytime.</span>
                 </span>
               </label>
               <BattleAllowanceSummary allowance={allowance} onRefresh={() => setAllowanceVersion((value) => value + 1)} />

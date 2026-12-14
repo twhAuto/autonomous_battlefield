@@ -29,12 +29,14 @@ beforeEach(() => {
 })
 afterEach(() => vi.useRealTimers())
 
-it('uses a slower display clock without changing the engine interval', () => {
-  expect(viewingInterval('250ms')).toBe(1000)
-  expect(viewingInterval('1s')).toBe(1200)
-  expect(viewingInterval('2s')).toBe(2400)
-  expect(viewingInterval('5s')).toBe(6000)
-  expect(viewingInterval('invalid')).toBe(1200)
+it('uses the exact selected display interval with a fallback for unpaced maps', () => {
+  expect(viewingInterval('250ms')).toBe(250)
+  expect(viewingInterval('500ms')).toBe(500)
+  expect(viewingInterval('1s')).toBe(1000)
+  expect(viewingInterval('2s')).toBe(2000)
+  expect(viewingInterval('5s')).toBe(5000)
+  expect(viewingInterval('0s')).toBe(1000)
+  expect(viewingInterval('invalid')).toBe(1000)
 })
 
 it('plays the intervening states in order without resetting the timer on polls or prefetching an entire battle', async () => {
@@ -155,8 +157,40 @@ it.each(['wrong attempt','empty','gap','error'])('returns to live instead of gue
 
 it('opens settled history immediately without a spectator request', () => {
   const final = battle(9,{status:'completed'})
-  const {result} = renderHook(()=>useSmoothSpectator(final,preference))
+  const {result} = renderHook(()=>useSmoothSpectator(final))
   expect(result.current.active).toBe(false)
   expect(result.current.displayed).toBe(final)
   expect(request).not.toHaveBeenCalled()
+})
+
+it.each(['running', 'completed'] as const)('starts a freshly staged %s match from the opening even if the engine raced ahead', async status => {
+  const first = battle(6,{ status, spectatorTickMs:250 })
+  const {result} = renderHook(() => useSmoothSpectator(first, preference))
+  expect(result.current.opening).toBe(true)
+  await advance(0)
+  expect(request.mock.calls[0][2]).toBe(0)
+  expect(result.current.displayed!.currentTick).toBe(0)
+  expect(result.current.frameInterval).toBe(250)
+  for (let tick=1; tick<=6; tick++) {
+    await advance(249)
+    expect(result.current.displayed!.currentTick).toBe(tick-1)
+    await advance(1)
+    expect(result.current.displayed!.currentTick).toBe(tick)
+  }
+  expect(result.current.displayed).toBe(first)
+  expect(result.current.frameInterval).toBe(250)
+})
+
+it('can leave the opening buffer without rewinding the engine when the request completes', async () => {
+  let finish!: (data: ReturnType<typeof batch>) => void
+  request.mockImplementationOnce(() => new Promise(resolve => {finish=resolve}))
+  const first = battle(60,{ status:'completed' })
+  const {result} = renderHook(() => useSmoothSpectator(first, preference))
+  expect(result.current.opening).toBe(true)
+  act(() => result.current.toggle())
+  expect(request.mock.calls[0][3].aborted).toBe(true)
+  finish(batch(0,8))
+  await advance()
+  expect(result.current.opening).toBe(false)
+  expect(result.current.displayed).toBe(first)
 })

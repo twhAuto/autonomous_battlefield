@@ -17,6 +17,16 @@ func applyBattleTiming(scenario *game.Scenario, input CreateBattleInput) error {
 		}
 		scenario.TickDuration = duration
 	}
+	// Resolve and validate the selected duration before separating the clocks.
+	// A zero simulation duration skips only the worker's inter-tick wait.
+	if input.SmoothSpectator {
+		scenario.SpectatorTickDuration = scenario.TickDuration
+		if scenario.SpectatorTickDuration == 0 {
+			// Offline catalogs may have no pacing default.
+			scenario.SpectatorTickDuration = time.Second
+		}
+		scenario.TickDuration = 0
+	}
 	if input.DecisionIntervalTicks != nil {
 		interval := *input.DecisionIntervalTicks
 		if interval < 1 || interval > 100 {

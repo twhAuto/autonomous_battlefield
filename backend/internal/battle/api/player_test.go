@@ -182,3 +182,15 @@ func TestModelProfileListShowsEachRoleOnlyItsModels(t *testing.T) {
 		t.Fatalf("admin list: %s", admin)
 	}
 }
+
+func TestSpectatorIntervalVisibleToEveryViewer(t *testing.T) {
+	run := &battleservice.BattleRun{ScenarioSnapshot: game.Scenario{SpectatorTickDuration: 250 * time.Millisecond}}
+	for _, role := range []authn.Role{authn.Player, authn.Guest, authn.Tester, authn.Admin} {
+		request := httptest.NewRequest("GET", "/", nil)
+		request = request.WithContext(authn.WithActor(context.Background(), authn.Actor{ID: "spectator", Role: role}))
+		raw, err := json.Marshal(battleResponseFor(request, run, ""))
+		if err != nil || !strings.Contains(string(raw), `"spectatorTickMs":250`) {
+			t.Fatalf("role %v: %s, %v", role, raw, err)
+		}
+	}
+}

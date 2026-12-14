@@ -374,6 +374,7 @@ describe('App', () => {
           { factionId: secondId, controller: { type: 'scripted' } },
         ],
         tickCount: 25,
+        smoothSpectator: true,
       }),
     })
     expect(await screen.findByRole('heading', { name: 'Battle in progress' })).toBeInTheDocument()

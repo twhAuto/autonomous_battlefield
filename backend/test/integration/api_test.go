@@ -246,7 +246,10 @@ func checkMalformedBattleInput(t *testing.T, api *integrationAPI, alice *integra
 }
 
 func checkBattleCreationRetries(t *testing.T, api *integrationAPI, alice, bob *integrationClient, battleID, blue, red string) {
-	body, _ := json.Marshal(battleBody(battleID, blue, red, 3))
+	input := battleBody(battleID, blue, red, 3)
+	input["smoothSpectator"] = true
+	input["tickDuration"] = "5s"
+	body, _ := json.Marshal(input)
 	for attempt := 1; attempt <= 2; attempt++ {
 		response := alice.post("/v1/battles", string(body))
 		if location := response.Header.Get("Location"); response.StatusCode == http.StatusAccepted && location != "/v1/battles/"+battleID {
@@ -264,13 +267,24 @@ func checkBattleCreationRetries(t *testing.T, api *integrationAPI, alice, bob *i
 			t.Fatalf("attempt %d battle = %+v", attempt, created)
 		}
 	}
-	var stored struct{ OwnerID string }
+	var stored struct {
+		OwnerID         string
+		SpectatorTickMs int64
+	}
 	api.decode(t, bob.get("/v1/battles/"+battleID), http.StatusOK, &stored)
+	if stored.SpectatorTickMs != 5000 {
+		t.Fatalf("spectator interval = %d, want 5000 ms", stored.SpectatorTickMs)
+	}
 	if !strings.HasSuffix(stored.OwnerID, "|subject-alice") {
 		t.Fatalf("owner = %q, want the server-assigned identity of the creating player", stored.OwnerID)
 	}
 	api.expectError(t, bob.post("/v1/battles", string(body)), http.StatusConflict, apierror.CodeAlreadyExists)
-	changed, _ := json.Marshal(battleBody(battleID, blue, red, 4))
+	input["tickCount"] = 4
+	changed, _ := json.Marshal(input)
+	api.expectError(t, alice.post("/v1/battles", string(changed)), http.StatusConflict, apierror.CodeAlreadyExists)
+	input["tickCount"] = 3
+	input["smoothSpectator"] = false
+	changed, _ = json.Marshal(input)
 	api.expectError(t, alice.post("/v1/battles", string(changed)), http.StatusConflict, apierror.CodeAlreadyExists)
 }
 

@@ -1698,9 +1698,13 @@ components:
                     description: Supported effort for the selected model; omission uses the configured option default or provider default.
                     type: string
         tickDuration:
-          description: Optional Go duration from 100ms to 10s inclusive; omission or null uses the map default. Frozen in the scenario snapshot and digest.
+          description: Optional Go duration from 100ms to 10s inclusive. Omission or null uses the map default. Paces the viewer when smoothSpectator is true and the engine otherwise.
           type: [string, 'null']
           example: 500ms
+        smoothSpectator:
+          description: Run the engine without inter-tick waits and reserve the resolved tick duration for spectator playback.
+          type: boolean
+          default: false
         decisionIntervalTicks:
           description: Optional ticks between decisions after the opening; omission or null uses the map default. May exceed tickCount.
           type: [integer, 'null']
@@ -2038,6 +2042,10 @@ components:
         scenarioDigest: {type: string}
         requestedTicks: {type: integer}
         currentTick: {type: integer}
+        spectatorTickMs:
+          type: integer
+          minimum: 1
+          description: Display interval in milliseconds for a battle staged with Smooth Spectator. Omitted for ordinary paced battles.
         maximumUnits:
           description: |
             Per-faction unit cap from the battle's ruleset snapshot (`maximumUnitCount`),

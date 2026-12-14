@@ -44,6 +44,7 @@ type CreateBattleInput struct {
 	Participants          []ParticipantInput
 	TickCount             uint64
 	TickDuration          *string
+	SmoothSpectator       bool
 	DecisionIntervalTicks *uint64
 	// DecisionBudgetExempt lifts the per-battle model decision budget. Only the league
 	// scheduler sets it, and it applies only to an Admin actor; HTTP requests never do.

@@ -76,7 +76,7 @@ it('shows the loading state, then prefills two distinct factions and the scenari
   expect(screen.getByRole('combobox', { name: 'Tick duration' })).toHaveValue('')
   expect(screen.getByRole('combobox', { name: 'Decision interval' })).toHaveValue('')
   expect(screen.getByRole('checkbox', { name: 'Smooth Spectator' })).toBeChecked()
-  expect(screen.getByText(/Watch one tick every 1.2s/)).toBeVisible()
+  expect(screen.getByText(/maximum speed and show one tick every 1s/)).toBeVisible()
 })
 
 it('stages a battle with scripted controllers and navigates to the new battle', async () => {
@@ -85,7 +85,7 @@ it('stages a battle with scripted controllers and navigates to the new battle', 
   await user.click(await screen.findByRole('button', { name: /DEPLOY COMBATANTS/ }))
   await screen.findByRole('heading', { name: 'Battle staged' })
   expect(createBattle).toHaveBeenCalledWith({
-    id: expect.any(String), scenarioId: scenario.id, tickCount: 500,
+    id: expect.any(String), scenarioId: scenario.id, tickCount: 500, smoothSpectator: true,
     participants: [
       { factionId: 'north', controller: { type: 'scripted' } },
       { factionId: 'south', controller: { type: 'scripted' } },

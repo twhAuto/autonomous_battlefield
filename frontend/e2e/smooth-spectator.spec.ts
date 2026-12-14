@@ -2,7 +2,7 @@ import { test, expect, battleFixture, factionId } from './fixtures'
 
 test('staged Smooth Spectator plays the missing ticks, drains after the finish and keeps summaries on the map tick', async ({ page, api }) => {
   const base = battleFixture()
-  let engine = 0
+  const engine = 5
   let requests = 0
   function snapshot(id: string, tick: number) {
     return { ...base.state, battleId:id, tick, factions:base.state.factions.map(f=>({...f,gold:100+tick})),
@@ -13,7 +13,7 @@ test('staged Smooth Spectator plays the missing ticks, drains after the finish a
     if (!api.created || !route.request().url().endsWith(api.created.id)) return route.fallback()
     const id=api.created.id
     return route.fulfill({json:{...base,id,currentTick:engine,state:snapshot(id,engine),
-      status:engine===5?'completed':'running',result:engine===5?base.result:null}})
+      status:'completed',result:base.result,spectatorTickMs:500}})
   })
   await page.route('**/v1/battles/*/spectator?*', route => {
     requests++
@@ -26,17 +26,14 @@ test('staged Smooth Spectator plays the missing ticks, drains after the finish a
   await page.goto('/battles/new')
   const smooth = page.getByRole('checkbox', { name: 'Smooth Spectator' })
   await expect(smooth).toBeChecked()
-  await page.getByLabel('Tick duration').selectOption('250ms')
+  await page.getByLabel('Tick duration').selectOption('500ms')
   await page.getByRole('button',{name:/DEPLOY COMBATANTS/}).click()
   const meter = page.getByRole('group',{name:'Smooth Spectator'})
   await expect(meter).toContainText('Viewing 0')
-  expect(api.created).toMatchObject({tickDuration:'250ms'})
-  expect(api.created).not.toHaveProperty('smooth')
-  engine=4
-  await expect(meter).toContainText('Engine 4')
+  expect(api.created).toMatchObject({tickDuration:'500ms', smoothSpectator:true})
+  await expect(meter).toContainText('Engine 5')
   await expect(page.getByText('HEX TACTICAL MAP · TICK 1')).toBeVisible()
   await expect(page.getByRole('article',{name:'Amber'})).toContainText('Gold101')
-  engine=5
   await expect(page.getByText('Playing the remaining ticks.')).toBeVisible()
   await expect(page.getByRole('region',{name:'After-action statistics'})).toHaveCount(0)
   await expect(page.getByText('HEX TACTICAL MAP · TICK 4')).toBeVisible()
@@ -64,6 +61,7 @@ test('the Stage battle opt-out follows live updates and Go live cancels a pendin
   await page.getByRole('checkbox',{name:'Smooth Spectator'}).uncheck()
   await page.getByRole('button',{name:/DEPLOY COMBATANTS/}).click()
   await expect(page.getByText('HEX TACTICAL MAP · TICK 1')).toBeVisible()
+  expect(api.created).toMatchObject({smoothSpectator:false})
   tick=4
   await expect(page.getByText('HEX TACTICAL MAP · TICK 4')).toBeVisible()
   expect(requested).toBe(false)

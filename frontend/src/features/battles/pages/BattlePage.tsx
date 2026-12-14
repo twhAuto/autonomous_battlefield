@@ -96,6 +96,11 @@ function BattleDetail({ id }: Readonly<{ id: string }>) {
     )
   }
   if (!battle || !engine) return null
+  if (spectator.opening) {
+    return <BattleState code="SMOOTH SPECTATOR" title="Loading the opening tick" message="Preparing the battlefield…">
+      <button className="compact-action" type="button" onClick={spectator.toggle}>Go live</button>
+    </BattleState>
+  }
   const draining = spectator.behind && engine.status !== 'running'
 
   const winnerName = battle.result?.winnerFactionId
@@ -197,7 +202,7 @@ function BattleStage({ battle, spectator, engineTick, connection, view, replayin
   const overlay = !!battle.result && resultsShown
   const liveStatus = worldStatus(battle, connection)
   const moving = liveStatus === 'live' || liveStatus === 'completed'
-  const duration = spectator.active ? spectator.interval : battlePollMilliseconds
+  const duration = spectator.frameInterval ?? battlePollMilliseconds
   const controls = battle.status === 'running' ? <SpectatorControls spectator={spectator} engineTick={engineTick} /> : null
   return <>
     <FactionSummaries battle={battle} decisions={decisions} decisionMessage={decisionMessage} />
