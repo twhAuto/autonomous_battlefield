@@ -7,8 +7,9 @@ import { battlefieldCamera } from './camera'
 import { canAnimate, prepareFrame, type WorldFrame, type Pose } from './frame'
 import { landscape } from './landscape'
 import { Miniatures } from './miniatures'
-import { defaultLighting, lighting, type LightingId } from './settings'
+import { defaultLighting, lighting, type LightingId, type UnitDetail } from './settings'
 import { terrainFor, type Terrain } from './terrain'
+import { vanguardLayer, type ModelStatus } from './vanguard'
 
 function placeLabels(labels: HTMLElement, poses: Pose[], camera: PerspectiveCamera, terrain: Terrain, width: number, height: number) {
   const position = new Vector3()
@@ -29,7 +30,8 @@ function placeLabels(labels: HTMLElement, poses: Pose[], camera: PerspectiveCame
 
 // Render only while a tick is animating or the viewport changes. There is no second
 // playback timer and no queued work to catch up on after a seek.
-export function createWorld(canvas: HTMLCanvasElement, labels: HTMLElement, map: BattleMap, colors: Map<string, string>, fail: () => void) {
+export function createWorld(canvas: HTMLCanvasElement, labels: HTMLElement, map: BattleMap, colors: Map<string, string>,
+  fail: () => void, modelStatus: (value: ModelStatus) => void = () => {}) {
   const context = canvas.getContext('webgl2', { antialias: false })
   if (!context) throw new Error('WebGL2 unavailable')
   const renderer = new WebGLRenderer({ canvas, context })
@@ -43,6 +45,8 @@ export function createWorld(canvas: HTMLCanvasElement, labels: HTMLElement, map:
   const background = backdrop(scene, land.surface)
   const deposits = new Miniatures(scene, terrain.height)
   const army = new Miniatures(scene, terrain.height)
+  const models = vanguardLayer(scene, schedule, modelStatus)
+  let quality: UnitDetail = 'auto'
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)')
   let frame: WorldFrame | undefined
   let sample: ReturnType<typeof prepareFrame> | undefined
@@ -77,7 +81,8 @@ export function createWorld(canvas: HTMLCanvasElement, labels: HTMLElement, map:
         refresh = false
       }
       const poses = sample(t)
-      drawPieces(army, poses, frame.state, colors, t, background.shadows.visible ? undefined : preset)
+      models.begin(camera, height, quality)
+      drawPieces(army, models, poses, frame.state, colors, t, background.shadows.visible ? undefined : preset)
       renderer.render(scene, camera)
       placeLabels(labels, poses, camera, terrain, width, height)
       if (t < 1) schedule()
@@ -114,7 +119,7 @@ export function createWorld(canvas: HTMLCanvasElement, labels: HTMLElement, map:
     observer.disconnect()
     reduced.removeEventListener('change', settle)
     canvas.removeEventListener('webglcontextlost', fail)
-    for (const layer of [view, deposits, army, background, land, light]) layer.dispose()
+    for (const layer of [view, models, deposits, army, background, land, light]) layer.dispose()
     renderer.dispose()
     renderer.forceContextLoss()
   }
@@ -139,6 +144,10 @@ export function createWorld(canvas: HTMLCanvasElement, labels: HTMLElement, map:
       if (next) drawDeposits(deposits, map, next.state)
       start = performance.now()
       duration = next && animate ? next.duration : 0
+      paint()
+    },
+    setDetail(next: UnitDetail) {
+      quality = next
       paint()
     },
     setLighting(id: LightingId) {

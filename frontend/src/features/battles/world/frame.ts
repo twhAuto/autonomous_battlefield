@@ -7,6 +7,7 @@ export interface Point { x: number; z: number }
 export interface Pose extends Point {
   entity: Entity
   stride: number
+  gait?: 'Walk' | 'Run'
   yaw: number
   target?: Point
 }
@@ -56,15 +57,21 @@ function walk(pose: Pose, route: Point[], progress: number) {
 // Sample every unit before resolving tracking attacks so targets move independently
 // of the order they appear in the response. Fixed attacks always land on their hex.
 export function prepareFrame(state: BattleState, prior?: BattleState) {
-  const last = new Map(prior?.units?.map(unit => [unit.id, unit.position]))
-  const entries = living(state).map(entity => ({
-    entity, route: recordedRoute(entity, last.get(entity.id)), destination: point(entity.position),
-  }))
+  const last = new Map(prior?.units?.map(unit => [unit.id, unit]))
+  const entries = living(state).map(entity => {
+    const previous = last.get(entity.id)
+    const route = recordedRoute(entity, previous?.position)
+    const running = route.length > 2 || (previous && movementRoute(previous).length > 1)
+    return { entity, route, running, destination: point(entity.position) }
+  })
   return (progress: number): Pose[] => {
-    const poses = entries.map(({ entity, route, destination }): Pose => {
+    const poses = entries.map(({ entity, route, running, destination }): Pose => {
       const yaw = entity.factionId === state.factions?.[0]?.factionId ? Math.PI / 2 : -Math.PI / 2
-      const pose = { entity, ...destination, stride: 0, yaw }
-      if (route.length) walk(pose, route, progress)
+      const pose: Pose = { entity, ...destination, stride: 0, yaw }
+      if (route.length) {
+        walk(pose, route, progress)
+        pose.gait = running ? 'Run' : 'Walk'
+      }
       return pose
     })
     const byId = new Map(poses.map(pose => [pose.entity.id, pose]))

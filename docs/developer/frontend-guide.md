@@ -269,6 +269,20 @@ same surface. Elevation is purely visual. Change scenery in `world/landscape.ts`
 pieces and combat effects in `world/army.ts`, and interpolation in `world/frame.ts`.
 If WebGL 2 is unavailable or the graphics context is lost, playback continues in 2D.
 
+**Auto detail** uses a skinned Vanguard when its projected size reaches
+`vanguardSettings.detailPixels` pixels per world unit. **High detail** and
+**Low detail** let you compare it with the lightweight figure at a paused tick.
+The lightweight figure also covers loading and model failures.
+
+To replace [`world/vanguard.glb`](../../frontend/src/features/battles/world/vanguard.glb),
+export a self-contained GLB with feet at the origin, Y up, forward along +Z,
+embedded textures and a skinned cloth material named `Faction`. Supply in-place
+`Idle`, `Walk`, `Run`, `Combat` and `Death` clips. The replay controls position and
+samples each clip by tick progress. Adjust `vanguardSettings.scale` for model height.
+To rebuild the bundled character from its [source](../../frontend/scripts/vanguard/export.mjs),
+run `node scripts/vanguard/export.mjs` in `frontend/` with dependencies installed.
+This overwrites the GLB. Check both faction colors in **Ground view**.
+
 - Animation follows server data only. A unit moves along its recorded
   `movementPath` when the path starts at its last displayed position; otherwise it
   jumps. The UI never infers multi-hex routes.

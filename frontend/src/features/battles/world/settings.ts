@@ -1,3 +1,10 @@
+import vanguardUrl from './vanguard.glb?url'
+
+export type UnitDetail = 'auto' | 'high' | 'low'
+export const vanguardSettings = {
+  url: vanguardUrl, scale: .8, detailPixels: 42,
+}
+
 // Art direction and camera tuning are independent of replay coordinates and timing.
 // Distances use the same units as the map (one hex has a radius of one).
 export const cameraSettings = {

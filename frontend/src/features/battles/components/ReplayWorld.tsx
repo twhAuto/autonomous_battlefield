@@ -4,7 +4,8 @@ import { typeLabel } from '../presentation/entities'
 import { factionColors } from '../presentation/factions'
 import { living } from '../world/frame'
 import type { createWorld } from '../world/scene'
-import { lighting, type LightingId } from '../world/settings'
+import { lighting, type LightingId, type UnitDetail } from '../world/settings'
+import type { ModelStatus } from '../world/vanguard'
 
 interface Props {
   map: BattleMap
@@ -14,15 +15,19 @@ interface Props {
   seekVersion: number
   lightingId: LightingId
   onLighting: (id: LightingId) => void
+  detail: UnitDetail
+  onDetail: (detail: UnitDetail) => void
   onReady: () => void
   onFailure: () => void
 }
 
-export function ReplayWorld({ map, names, state, duration, seekVersion, lightingId, onLighting, onReady, onFailure }: Readonly<Props>) {
+export function ReplayWorld({ map, names, state, duration, seekVersion, lightingId, onLighting, detail, onDetail,
+  onReady, onFailure }: Readonly<Props>) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const labels = useRef<HTMLDivElement>(null)
   const [world, setWorld] = useState<ReturnType<typeof createWorld>>()
   const [markers, setMarkers] = useState(true)
+  const [model, setModel] = useState<ModelStatus>()
 
   // The SVG view stays available during the lazy load. Cancelling it (including
   // leaving replay) prevents a late module response from creating a context.
@@ -31,7 +36,7 @@ export function ReplayWorld({ map, names, state, duration, seekVersion, lighting
     let instance: ReturnType<typeof createWorld> | undefined
     void import('../world/scene').then(({ createWorld }) => {
       if (cancelled) return
-      instance = createWorld(canvas.current!, labels.current!, map, factionColors(names.keys()), onFailure)
+      instance = createWorld(canvas.current!, labels.current!, map, factionColors(names.keys()), onFailure, setModel)
       setWorld(instance)
       onReady()
     }).catch(() => { if (!cancelled) onFailure() })
@@ -39,6 +44,7 @@ export function ReplayWorld({ map, names, state, duration, seekVersion, lighting
   }, [map, names, onFailure, onReady])
 
   useLayoutEffect(() => { world?.setLighting(lightingId) }, [world, lightingId])
+  useLayoutEffect(() => { world?.setDetail(detail) }, [world, detail])
   useLayoutEffect(() => {
     world?.show(state && { state, duration, seekVersion })
   }, [world, state, duration, seekVersion])
@@ -49,6 +55,11 @@ export function ReplayWorld({ map, names, state, duration, seekVersion, lighting
         <span>3D BATTLEFIELD · TICK {state?.tick}</span>
         <select aria-label="Lighting" value={lightingId} onChange={event => onLighting(event.target.value as LightingId)}>
           {Object.entries(lighting).map(([id, preset]) => <option key={id} value={id}>{preset.label}</option>)}
+        </select>
+        <select aria-label="Unit detail" value={detail} onChange={event => onDetail(event.target.value as UnitDetail)}>
+          <option value="auto">Auto detail</option>
+          <option value="high">High detail</option>
+          <option value="low">Low detail</option>
         </select>
         <div className="map-zoom-controls">
           <button type="button" aria-pressed={markers} onClick={() => setMarkers(!markers)}>Markers</button>
@@ -73,6 +84,8 @@ export function ReplayWorld({ map, names, state, duration, seekVersion, lighting
         </div>
       </div>
       <div id="camera-help" className="replay-world__help">
+        {detail !== 'low' && model === 'loading' && <output>Loading Vanguard…</output>}
+        {detail !== 'low' && model === 'unavailable' && <output>Vanguard model unavailable. Using low detail.</output>}
         <span>Orbit · drag or Shift + arrows</span>
         <span>Pan · right drag or arrows</span>
         <span>Zoom · scroll or pinch</span>

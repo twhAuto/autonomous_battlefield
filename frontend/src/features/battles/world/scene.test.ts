@@ -58,7 +58,7 @@ afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals() })
 function mount() {
   const canvas = document.createElement('canvas')
   Object.defineProperties(canvas, { clientWidth: { value: 800 }, clientHeight: { value: 400 } })
-  vi.spyOn(canvas, 'getContext').mockReturnValue({} as WebGL2RenderingContext)
+  Object.defineProperty(canvas, 'getContext', { value: () => ({}) })
   const labels = document.createElement('div')
   labels.append(...Array.from({ length: 3 }, () => document.createElement('span')))
   const fail = vi.fn()

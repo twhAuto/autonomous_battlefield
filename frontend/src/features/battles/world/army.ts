@@ -4,6 +4,7 @@ import { unknownFactionColor } from '../presentation/factions'
 import { point, type Pose } from './frame'
 import type { Miniatures } from './miniatures'
 import type { Lighting } from './settings'
+import type { VanguardLayer } from './vanguard'
 
 const ink = '#202537'
 const gold = '#ffc655'
@@ -86,7 +87,7 @@ function soldier(m: Miniatures, type: string, color: string, stride = 0, swing =
   }
 }
 
-function figure(m: Miniatures, pose: Pose, color: string, first: boolean, progress: number) {
+function figure(m: Miniatures, pose: Pose, color: string, first: boolean, progress: number, models: VanguardLayer, tick: number) {
   const building = 'income' in pose.entity
   const swing = pose.target ? Math.sin(progress * Math.PI) : 0
   const lunge = !building && pose.entity.range === 1 ? .28 * swing : 0
@@ -97,6 +98,11 @@ function figure(m: Miniatures, pose: Pose, color: string, first: boolean, progre
     m.put('box', '#857863', 0, -.04, 0, 1.12, .29, .99)
     fort(m, color, pose.entity.type)
   } else {
+    if (pose.entity.type === 'vanguard') {
+      const motion = pose.target ? 'Combat' : pose.gait ?? 'Idle'
+      const phase = motion === 'Idle' ? ((tick + 3 + progress) % 4) / 4 : progress
+      if (models.place(x, m.height(x, z), z, pose.yaw, color, motion, phase)) return
+    }
     m.at(x, z, pose.yaw, 0, -.115)
     soldier(m, pose.entity.type, color, pose.stride, swing, .024 * Math.sin(progress * Math.PI))
     m.put(first ? 'disc' : 'hex', color, 0, 1.24, 0, .335, .08, .335)
@@ -147,13 +153,13 @@ function distantShade(m: Miniatures, pose: Pose, sun: Lighting) {
   m.put('shade', '#211f26', 0, 0, 0, building ? .68 : .36, 1, .32 + scale * Math.hypot(dx, dz), pitch, roll)
 }
 
-export function drawPieces(m: Miniatures, poses: Pose[], state: BattleState, colors: Map<string, string>, t: number, distantSun?: Lighting) {
+export function drawPieces(m: Miniatures, models: VanguardLayer, poses: Pose[], state: BattleState, colors: Map<string, string>, t: number, distantSun?: Lighting) {
   m.clear()
   const first = colors.keys().next().value
   for (const pose of poses) {
     if (distantSun) distantShade(m, pose, distantSun)
     const color = colors.get(pose.entity.factionId) ?? unknownFactionColor
-    figure(m, pose, color, pose.entity.factionId === first, t)
+    figure(m, pose, color, pose.entity.factionId === first, t, models, state.tick)
     action(m, pose, color, t)
   }
   for (const death of state.unitDeaths ?? []) {
@@ -161,8 +167,11 @@ export function drawPieces(m: Miniatures, poses: Pose[], state: BattleState, col
     m.at(x, z)
     for (const sign of [-1, 1]) m.put('box', '#ffded4', 0, .12, 0, .11, .08, .78, 0, 0, sign * .785)
     if (t < 1) {
-      m.at(x, z, death.factionId === first ? -Math.PI / 2 : Math.PI / 2, Math.min(1, t * 1.4))
-      soldier(m, death.type, colors.get(death.factionId) ?? unknownFactionColor)
+      const yaw = death.factionId === first ? Math.PI / 2 : -Math.PI / 2
+      const color = colors.get(death.factionId) ?? unknownFactionColor
+      if (death.type === 'vanguard' && models.place(x, m.height(x, z), z, yaw, color, 'Death', t)) continue
+      m.at(x, z, -yaw, Math.min(1, t * 1.4))
+      soldier(m, death.type, color)
     }
   }
   m.commit()

@@ -7,7 +7,7 @@ import { replaySpeeds, replayTickMilliseconds, useBattleReplay, type BattleRepla
 import { FactionSummaries } from './FactionSummaries'
 import { HexBattleMap } from './HexBattleMap'
 import { ReplayWorld } from './ReplayWorld'
-import { defaultLighting, type LightingId } from '../world/settings'
+import { defaultLighting, type LightingId, type UnitDetail } from '../world/settings'
 
 type View = '2d' | 'loading' | '3d' | 'failed'
 
@@ -23,6 +23,7 @@ export function BattleReplay({ battle, map, decisions, decisionMessage, particip
   const frame = replay.frame
   const [view, setView] = useState<View>('2d')
   const [lighting, setLighting] = useState<LightingId>(defaultLighting)
+  const [detail, setDetail] = useState<UnitDetail>('auto')
   const ready = useCallback(() => setView(current => current === 'loading' ? '3d' : current), [])
   const failed = useCallback(() => setView('failed'), [])
   const duration = replay.playing && !replay.buffering ? replayTickMilliseconds / replay.speed : 0
@@ -34,7 +35,7 @@ export function BattleReplay({ battle, map, decisions, decisionMessage, particip
       <ReplayControls replay={replay} finalTick={battle.currentTick} onExit={onExit} view={view} setView={setView} />
       {(view === 'loading' || view === '3d') &&
         <ReplayWorld map={map} names={participantNames} state={frame?.state} duration={duration} seekVersion={replay.seekVersion}
-          lightingId={lighting} onLighting={setLighting} onReady={ready} onFailure={failed} />}
+          lightingId={lighting} onLighting={setLighting} detail={detail} onDetail={setDetail} onReady={ready} onFailure={failed} />}
       {frame && view !== '3d' && <HexBattleMap map={map} state={frame.state} factionNames={participantNames} contestedTerritory={battle.contestedTerritory} />}
       {!frame && !replay.error && <output className="replay-loading">Loading replay…</output>}
     </div>

@@ -29,12 +29,21 @@ it('animates only consecutive ticks in the same battle and playback pass', () =>
 
 it('visits an odd-row turn and tracks the moving target irrespective of roster order', () => {
   const sample = prepareFrame(next, prior)
+  expect(sample(.5)[1].gait).toBe('Run')
   expect(sample(0)[1]).toMatchObject(point(start))
   expect(sample(.5)[1]).toMatchObject({ x: Math.sqrt(3) / 2, z: 1.5 })
   expect(sample(.5)[0].target).toEqual(point(bend))
   expect(sample(1)[1]).toMatchObject({ ...point(end), stride: 0 })
   expect(sample(.1875)[1].stride).not.toEqual(0)
   expect(next.units[1].position).toEqual(end)
+})
+
+it('walks a single verified step and runs on consecutive steps, with no inferred movement on seek', () => {
+  const one = { ...prior, units: [{ ...scout, position: bend, movementPath: [start, bend] }] }
+  const two = { ...prior, units: [{ ...scout, position: end, movedFrom: bend }] }
+  expect(prepareFrame(one, prior)(.4)[0].gait).toBe('Walk')
+  expect(prepareFrame(two, one)(.4)[0].gait).toBe('Run')
+  expect(prepareFrame(two)(.4)[0].gait).toBeUndefined()
 })
 
 it('keeps a fixed miss on its hex and uses recorded coordinates for absent targets', () => {
