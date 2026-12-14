@@ -1,8 +1,16 @@
 import vanguardUrl from './vanguard.glb?url'
 
 export type UnitDetail = 'auto' | 'high' | 'low'
-export const vanguardSettings = {
-  url: vanguardUrl, scale: .8, detailPixels: 42,
+// Vite resolves the URLs at build time. Only visible unit types need a request.
+const files = import.meta.glob<string>('./units/*.glb', { eager: true, query: '?url', import: 'default' })
+export const modelUrls = new Map([['vanguard', vanguardUrl]])
+for (const [path, url] of Object.entries(files)) modelUrls.set(path.slice('./units/'.length, -4), url)
+
+export const unitSettings = {
+  detailPixels: 42,
+  scale: .8,
+  scaleByType: new Map([['heavy_cavalry', .72], ['raider_cavalry', .72]]),
+  markerHeight: new Map([['heavy_cavalry', 2.08], ['raider_cavalry', 1.94], ['pikeman', 2.24]]),
 }
 
 // Art direction and camera tuning are independent of replay coordinates and timing.

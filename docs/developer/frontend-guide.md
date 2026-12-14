@@ -269,19 +269,28 @@ same surface. Elevation is purely visual. Change scenery in `world/landscape.ts`
 pieces and combat effects in `world/army.ts`, and interpolation in `world/frame.ts`.
 If WebGL 2 is unavailable or the graphics context is lost, playback continues in 2D.
 
-**Auto detail** uses a skinned Vanguard when its projected size reaches
-`vanguardSettings.detailPixels` pixels per world unit. **High detail** and
-**Low detail** let you compare it with the lightweight figure at a paused tick.
-The lightweight figure also covers loading and model failures.
+**Auto detail** loads a unit's skinned model in camera range at
+`unitSettings.detailPixels` pixels per world unit. **High detail** requests the
+unit types in the current frame. **Low detail** uses the instanced miniatures in
+[`world/figures.ts`](../../frontend/src/features/battles/world/figures.ts).
+Each type keeps its miniature while loading or if its model fails.
 
-To replace [`world/vanguard.glb`](../../frontend/src/features/battles/world/vanguard.glb),
-export a self-contained GLB with feet at the origin, Y up, forward along +Z,
-embedded textures and a skinned cloth material named `Faction`. Supply in-place
-`Idle`, `Walk`, `Run`, `Combat` and `Death` clips. The replay controls position and
-samples each clip by tick progress. Adjust `vanguardSettings.scale` for model height.
-To rebuild the bundled character from its [source](../../frontend/scripts/vanguard/export.mjs),
-run `node scripts/vanguard/export.mjs` in `frontend/` with dependencies installed.
-This overwrites the GLB. Check both faction colors in **Ground view**.
+To replace a unit, overwrite its `<unit_type>.glb` in
+[`world/units/`](../../frontend/src/features/battles/world/units) or the separate
+[`world/vanguard.glb`](../../frontend/src/features/battles/world/vanguard.glb).
+Export a self-contained GLB with the ground at Y=0, Y up, forward along +Z,
+embedded textures and a skinned material named `Faction` for the tinted surfaces.
+Supply in-place `Idle`, `Walk`, `Run`, `Combat` and `Death` clips. The replay
+controls position and samples each clip by tick progress. Tune the unit's scale
+and marker height in `unitSettings`. Pause in **Ground view** to compare both
+factions and detail levels.
+
+To regenerate the bundled art, run the exporters in `frontend/` with dependencies
+installed. [`node scripts/units/export.mjs ranger`](../../frontend/scripts/units/export.mjs)
+overwrites the Ranger asset. Pass other unit type IDs to select models or omit
+the arguments to rebuild the entire set except the Vanguard.
+[`node scripts/vanguard/export.mjs`](../../frontend/scripts/vanguard/export.mjs)
+rebuilds the Vanguard.
 
 - Animation follows server data only. A unit moves along its recorded
   `movementPath` when the path starts at its last displayed position; otherwise it

@@ -4,15 +4,15 @@ import {
 } from 'three'
 import { GLTFLoader, type GLTF } from 'three/addons/loaders/GLTFLoader.js'
 import { clone } from 'three/addons/utils/SkeletonUtils.js'
-import { vanguardSettings, type UnitDetail } from './settings'
+import { modelUrls, unitSettings, type UnitDetail } from './settings'
 
 const clips = ['Idle', 'Walk', 'Run', 'Combat', 'Death'] as const
 export type Motion = typeof clips[number]
-export type ModelStatus = 'loading' | 'ready' | 'unavailable'
+export type ModelStatus = 'loading' | 'ready' | { failed: string[] }
 
 // Decode embedded images directly. The frontend's content policy disallows
 // fetching temporary blob URLs, which is the loader's default for embedded PNGs.
-export async function parseVanguard(bytes: ArrayBuffer) {
+export async function parseUnitModel(bytes: ArrayBuffer) {
   const loader = new GLTFLoader().register(parser => ({
     name: 'EmbeddedReplayTexture',
     async loadTexture(index) {
@@ -32,7 +32,7 @@ export async function parseVanguard(bytes: ArrayBuffer) {
   })
   if (!hasCloth || clips.some(name => !model.animations.some(a => a.name === name && a.duration > 0))) {
     disposeModel(model)
-    throw new Error('Incompatible Vanguard model')
+    throw new Error('Incompatible unit model')
   }
   return model
 }
@@ -61,9 +61,9 @@ function disposeModel(model: GLTF) {
 }
 
 // Only the skeleton, animation state and dyed cloth vary per character.
-function character(model: GLTF) {
+function character(model: GLTF, type: string) {
   const root = clone(model.scene)
-  root.scale.setScalar(vanguardSettings.scale)
+  root.scale.setScalar(unitSettings.scaleByType.get(type) ?? unitSettings.scale)
   const cloth: MeshStandardMaterial[] = []
   root.traverse(node => {
     if (!(node instanceof SkinnedMesh)) return
@@ -100,34 +100,52 @@ function character(model: GLTF) {
   }
 }
 
-export function vanguardLayer(scene: Scene, redraw: () => void, status: (value: ModelStatus) => void) {
-  const pool: ReturnType<typeof character>[] = []
+interface Pool {
+  actors: ReturnType<typeof character>[]
+  used: number
+  model?: GLTF
+  failed?: boolean
+}
+
+export function unitLayer(scene: Scene, redraw: () => void, status: (value: ModelStatus) => void) {
+  const pools = new Map<string, Pool>()
   const abort = new AbortController()
   const point = new Vector3()
-  let model: GLTF | undefined
-  let requested = false
-  let used = 0
   let detail: UnitDetail = 'auto'
   let camera: PerspectiveCamera
   let scale = 0
+  let pending = 0
 
-  async function load() {
-    requested = true
-    status('loading')
+  async function load(pool: Pool, url: string) {
+    if (++pending === 1) status('loading')
     try {
-      const response = await fetch(vanguardSettings.url, { signal: abort.signal })
-      if (!response.ok) throw new Error('Vanguard asset unavailable')
-      const asset = await parseVanguard(await response.arrayBuffer())
+      const response = await fetch(url, { signal: abort.signal })
+      if (!response.ok) throw new Error('Unit asset unavailable')
+      const asset = await parseUnitModel(await response.arrayBuffer())
       if (abort.signal.aborted) {
         disposeModel(asset)
         return
       }
-      model = asset
-      status('ready')
+      pool.model = asset
       redraw()
     } catch {
-      if (!abort.signal.aborted) status('unavailable')
+      pool.failed = true
+    } finally {
+      if (--pending === 0 && !abort.signal.aborted) {
+        const failed = [...pools].filter(([, entry]) => entry.failed).map(([type]) => type)
+        status(failed.length ? { failed } : 'ready')
+      }
     }
+  }
+
+  function poolFor(type: string, url: string) {
+    let pool = pools.get(type)
+    if (!pool) {
+      pool = { actors: [], used: 0 }
+      pools.set(type, pool)
+      void load(pool, url)
+    }
+    return pool
   }
 
   return {
@@ -135,25 +153,31 @@ export function vanguardLayer(scene: Scene, redraw: () => void, status: (value: 
       camera = view
       scale = height * view.projectionMatrix.elements[5] / 2
       detail = quality
-      used = 0
-      for (const actor of pool) actor.root.visible = false
+      for (const pool of pools.values()) {
+        pool.used = 0
+        for (const actor of pool.actors) actor.root.visible = false
+      }
     },
-    place(x: number, y: number, z: number, yaw: number, color: string, motion: Motion, phase: number) {
-      if (detail === 'low') return false
+    place(type: string, x: number, y: number, z: number, yaw: number, color: string, motion: Motion, phase: number) {
+      const url = modelUrls.get(type)
+      if (!url || detail === 'low') return false
       point.set(x, y + .8, z).applyMatrix4(camera.matrixWorldInverse)
       const depth = -point.z
-      if (detail === 'auto' && scale / depth < vanguardSettings.detailPixels) return false
-      if (!requested) void load()
-      if (!model) return false
-      // Cull offscreen figures before evaluating their skin and casting shadows.
-      if (depth < -1 || Math.abs(point.x) > depth / camera.projectionMatrix.elements[0] + 2 ||
-        Math.abs(point.y) > depth / camera.projectionMatrix.elements[5] + 2) return true
-      if (!pool[used]) {
-        const actor = character(model)
+      if (detail === 'auto' && (depth <= 0 || scale / depth < unitSettings.detailPixels)) return false
+      // High detail preloads the frame's roster for immediate orbit and pan.
+      // Auto defers even the request until a type is in camera range.
+      const outside = depth < -1 || Math.abs(point.x) > depth / camera.projectionMatrix.elements[0] + 2 ||
+        Math.abs(point.y) > depth / camera.projectionMatrix.elements[5] + 2
+      if (outside && detail === 'auto') return true
+      const pool = poolFor(type, url)
+      if (outside) return true
+      if (!pool.model) return false
+      if (!pool.actors[pool.used]) {
+        const actor = character(pool.model, type)
         scene.add(actor.root)
-        pool.push(actor)
+        pool.actors.push(actor)
       }
-      const actor = pool[used++]
+      const actor = pool.actors[pool.used++]
       actor.root.visible = true
       actor.root.position.set(x, y, z)
       actor.root.rotation.y = yaw
@@ -162,10 +186,13 @@ export function vanguardLayer(scene: Scene, redraw: () => void, status: (value: 
     },
     dispose() {
       abort.abort()
-      for (const actor of pool) actor.dispose()
-      if (model) disposeModel(model)
+      for (const pool of pools.values()) {
+        for (const actor of pool.actors) actor.dispose()
+        if (pool.model) disposeModel(pool.model)
+      }
+      pools.clear()
     },
   }
 }
 
-export type VanguardLayer = ReturnType<typeof vanguardLayer>
+export type UnitLayer = ReturnType<typeof unitLayer>

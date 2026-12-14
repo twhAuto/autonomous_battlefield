@@ -1,14 +1,14 @@
 // Original low-poly pieces. Width and depth are radii for round primitives.
 import type { BattleMap, BattleState } from '../api/battles'
 import { unknownFactionColor } from '../presentation/factions'
+import { miniature } from './figures'
 import { point, type Pose } from './frame'
 import type { Miniatures } from './miniatures'
 import type { Lighting } from './settings'
-import type { VanguardLayer } from './vanguard'
+import type { UnitLayer } from './models'
 
 const ink = '#202537'
 const gold = '#ffc655'
-const steel = '#b8cbd0'
 const stone = '#cabea9'
 
 function fort(m: Miniatures, color: string, type: string) {
@@ -47,65 +47,7 @@ function fort(m: Miniatures, color: string, type: string) {
   m.put('gem', gold, 0, h + 1.16, 0, .075, .085, .075)
 }
 
-// Keep the same silhouette and handedness when switching levels of detail.
-function vanguardGear(m: Miniatures, color: string, y: number, z: number, stride: number, swing: number) {
-  const front = z - stride * .14
-  m.put('hex', gold, .305, y, front + .16, .292, .1, .31, Math.PI / 2)
-  m.put('hex', color, .305, y, front + .217, .249, .05, .271, Math.PI / 2)
-  m.put('gem', gold, .305, y, front + .26, .082, .082, .057)
-
-  const pitch = .55 + swing
-  const roll = .46 - .33 * swing
-  const dx = -Math.sin(roll)
-  const dy = Math.cos(roll) * Math.cos(pitch)
-  const dz = Math.cos(roll) * Math.sin(pitch)
-  const blade = (d: number, shape: 'box' | 'gem', tint: string, w: number, h: number, depth: number) => {
-    m.put(shape, tint, -.29 + dx*d, y + dy*d, z + stride*.14 + dz*d, w, h, depth, pitch, roll)
-  }
-  blade(.115, 'box', gold, .286, .06, .084)
-  blade(.386, 'box', steel, .084, .51, .055)
-  blade(.636, 'gem', '#e2f3ff', .052, .12, .034)
-}
-
-function soldier(m: Miniatures, type: string, color: string, stride = 0, swing = 0, breath = 0) {
-  const ranger = type === 'ranger'
-  const vanguard = type === 'vanguard'
-  const armor = ranger ? '#28534b' : vanguard ? steel : '#827260'
-  const lift = .055 * Math.abs(stride) + breath
-  const head = 1.09 + lift
-  const reach = .19 * swing
-  // Boots swing in opposition to the arms.
-  for (const side of [-1, 1]) {
-    const step = side * stride
-    m.put('box', '#413635', side * .13, .33 + Math.max(0, step) * .07, step * .1, .155, .38, .18, -step * .58)
-    m.put('box', ink, side * .13, .2 + Math.max(0, step) * .11, step * .18 + .045, .18, .15, .26)
-    m.put('box', armor, side * .28, .78 + lift, reach - step * .09, .2, .242, .26, swing)
-    m.put('box', '#613d2a', side * .29, .63 + lift + reach, .09 + reach * 1.6 - step * .14, .145, .18, .19)
-  }
-  m.put('box', color, 0, .684 + lift, 0, .44, .49, .315)
-  m.put('box', ink, 0, .562 + lift, 0, .458, .088, .34)
-  m.put('box', gold, 0, .56 + lift, .18, .104, .09, .03)
-  m.put('box', color, 0, .69 + lift, -.235, .49, .55, .08, .24)
-  m.put('stone', armor, 0, head, 0, .34, .34, .33)
-  m.put('box', ranger ? '#bd8256' : ink, 0, head - .045, .225, .4, .266, .135)
-  m.put('box', armor, 0, head + .087, .213, .51, .095, .24)
-  for (const side of [-1, 1]) {
-    m.put('box', ranger ? ink : '#ffe9a4', side * .088, head - .016, .298, .047, .04, .025)
-  }
-  if (ranger) {
-    m.put('cone', '#306755', 0, head + .25, -.095, .284, .358, .31, -.6)
-    m.put('box', color, 0, head - .162, .204, .438, .107, .23)
-    for (const side of [-1, 1]) {
-      m.put('box', '#7c4528', .29, .78 + side * .218, .33 + reach, .05, .5, .058, -side * .47)
-    }
-  } else if (vanguard) {
-    m.put('box', steel, 0, head - .044, .309, .068, .222, .054)
-    m.put('box', color, 0, head + .32, -.04, .12, .21, .36, .17)
-    vanguardGear(m, color, .63 + lift + reach, .09 + reach * 1.6, stride, swing)
-  }
-}
-
-function figure(m: Miniatures, pose: Pose, color: string, first: boolean, progress: number, models: VanguardLayer, tick: number) {
+function figure(m: Miniatures, pose: Pose, color: string, first: boolean, progress: number, models: UnitLayer, tick: number) {
   const building = 'income' in pose.entity
   const swing = pose.target ? Math.sin(progress * Math.PI) : 0
   const lunge = !building && pose.entity.range === 1 ? .28 * swing : 0
@@ -116,14 +58,11 @@ function figure(m: Miniatures, pose: Pose, color: string, first: boolean, progre
     m.put('box', '#857863', 0, -.04, 0, 1.12, .29, .99)
     fort(m, color, pose.entity.type)
   } else {
-    if (pose.entity.type === 'vanguard') {
-      const motion = pose.target ? 'Combat' : pose.gait ?? 'Idle'
-      const phase = motion === 'Idle' ? ((tick + 3 + progress) % 4) / 4 : progress
-      if (models.place(x, m.height(x, z), z, pose.yaw, color, motion, phase)) return
-    }
+    const motion = pose.target ? 'Combat' : pose.gait ?? 'Idle'
+    const phase = motion === 'Idle' ? ((tick + 3 + progress) % 4) / 4 : progress
+    if (models.place(pose.entity.type, x, m.height(x, z), z, pose.yaw, color, motion, phase)) return
     m.at(x, z, pose.yaw, 0, -.115)
-    soldier(m, pose.entity.type, color, pose.stride, swing, .024 * Math.sin(progress * Math.PI))
-    m.put(first ? 'disc' : 'hex', color, 0, 1.24, 0, .335, .08, .335)
+    miniature(m, pose.entity.type, color, first, pose.stride, swing, .024 * Math.sin(progress * Math.PI))
   }
 }
 
@@ -171,7 +110,7 @@ function distantShade(m: Miniatures, pose: Pose, sun: Lighting) {
   m.put('shade', '#211f26', 0, 0, 0, building ? .68 : .36, 1, .32 + scale * Math.hypot(dx, dz), pitch, roll)
 }
 
-export function drawPieces(m: Miniatures, models: VanguardLayer, poses: Pose[], state: BattleState, colors: Map<string, string>, t: number, distantSun?: Lighting) {
+export function drawPieces(m: Miniatures, models: UnitLayer, poses: Pose[], state: BattleState, colors: Map<string, string>, t: number, distantSun?: Lighting) {
   m.clear()
   const first = colors.keys().next().value
   for (const pose of poses) {
@@ -187,9 +126,9 @@ export function drawPieces(m: Miniatures, models: VanguardLayer, poses: Pose[], 
     if (t < 1) {
       const yaw = death.factionId === first ? Math.PI / 2 : -Math.PI / 2
       const color = colors.get(death.factionId) ?? unknownFactionColor
-      if (death.type === 'vanguard' && models.place(x, m.height(x, z), z, yaw, color, 'Death', t)) continue
+      if (models.place(death.type, x, m.height(x, z), z, yaw, color, 'Death', t)) continue
       m.at(x, z, -yaw, Math.min(1, t * 1.4))
-      soldier(m, death.type, color)
+      miniature(m, death.type, color, death.factionId === first)
     }
   }
   m.commit()

@@ -4,8 +4,8 @@ import { typeLabel } from '../presentation/entities'
 import { factionColors } from '../presentation/factions'
 import { living } from '../world/frame'
 import type { createWorld } from '../world/scene'
-import { lighting, type LightingId, type UnitDetail } from '../world/settings'
-import type { ModelStatus } from '../world/vanguard'
+import { lighting, modelUrls, type LightingId, type UnitDetail } from '../world/settings'
+import type { ModelStatus } from '../world/models'
 
 interface Props {
   map: BattleMap
@@ -75,7 +75,7 @@ export function ReplayWorld({ map, names, state, duration, seekVersion, lighting
           {state && living(state).map(entity => {
             const name = typeLabel(entity.type)
             const label = `${names.get(entity.factionId)} · ${name} · HP ${entity.health}/${entity.maxHealth} · (${entity.position.x}, ${entity.position.y})`
-            const placeholder = !['vanguard', 'ranger', 'castle'].includes(entity.type)
+            const placeholder = entity.type !== 'castle' && !modelUrls.has(entity.type)
             return <span key={entity.id} className="replay-piece" role="img" aria-label={label} title={label}>
               {placeholder && <span data-short={name.split(' ').map(word => word[0]).join('')}>{name}</span>}
               <i><b style={{ width: `${100 * entity.health / entity.maxHealth}%` }} /></i>
@@ -84,8 +84,10 @@ export function ReplayWorld({ map, names, state, duration, seekVersion, lighting
         </div>
       </div>
       <div id="camera-help" className="replay-world__help">
-        {detail !== 'low' && model === 'loading' && <output>Loading Vanguard…</output>}
-        {detail !== 'low' && model === 'unavailable' && <output>Vanguard model unavailable. Using low detail.</output>}
+        {detail !== 'low' && model === 'loading' && <output>Loading unit models…</output>}
+        {detail !== 'low' && typeof model === 'object' && <output>
+          {model.failed.map(typeLabel).join(', ')} {model.failed.length === 1 ? 'model' : 'models'} unavailable. Using low detail.
+        </output>}
         <span>Orbit · drag or Shift + arrows</span>
         <span>Pan · right drag or arrows</span>
         <span>Zoom · scroll or pinch</span>

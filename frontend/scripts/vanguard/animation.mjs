@@ -19,7 +19,7 @@ function stride(phase, running, drop) {
   return [thigh, bend * 2, -thigh - bend * 2 + lift * 1.7]
 }
 
-function pose(clip, t) {
+export function pose(clip, t) {
   const run = clip === 'Run'
   const moving = run || clip === 'Walk'
   const falling = clip === 'Death'
@@ -70,7 +70,7 @@ const rotation = angles => new Quaternion().setFromEuler(new Euler(...angles, 'Y
 // Bake the art-directed prop orientations into the hand's local space.
 // Their origins stay fixed to each palm through every pose.
 function propRotation({ rotations, props }, name) {
-  const side = name === 'Sword' ? -1 : 1
+  const side = name === 'Sword' || name === 'RightItem' ? -1 : 1
   const hand = new Quaternion()
   for (const bone of ['Hips', 'Chest', 'Arm'+side, 'Elbow'+side, 'Hand'+side]) {
     hand.multiply(rotation(rotations[bone]))
@@ -80,9 +80,9 @@ function propRotation({ rotations, props }, name) {
   return hand.invert().multiply(target)
 }
 
-function clip(name) {
+function clip(name, sample) {
   const times = Array.from({ length: 33 }, (_, i) => i / 32)
-  const poses = times.map(t => pose(name, t))
+  const poses = times.map(t => sample(name, t))
   const tracks = [new VectorKeyframeTrack('Hips.position', times, poses.flatMap(p => p.hips))]
   for (const joint of Object.keys(poses[0].rotations)) {
     const values = poses.flatMap(p => rotation(p.rotations[joint]).toArray())
@@ -95,4 +95,8 @@ function clip(name) {
   return new AnimationClip(name, 1, tracks).optimize()
 }
 
-export const animations = ['Idle', 'Walk', 'Run', 'Combat', 'Death'].map(clip)
+export function motionClips(sample) {
+  return ['Idle', 'Walk', 'Run', 'Combat', 'Death'].map(name => clip(name, sample))
+}
+
+export const animations = motionClips(pose)

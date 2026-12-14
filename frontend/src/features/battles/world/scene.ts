@@ -7,16 +7,16 @@ import { battlefieldCamera } from './camera'
 import { canAnimate, prepareFrame, type WorldFrame, type Pose } from './frame'
 import { landscape } from './landscape'
 import { Miniatures } from './miniatures'
-import { defaultLighting, lighting, type LightingId, type UnitDetail } from './settings'
+import { defaultLighting, lighting, unitSettings, type LightingId, type UnitDetail } from './settings'
 import { terrainFor, type Terrain } from './terrain'
-import { vanguardLayer, type ModelStatus } from './vanguard'
+import { unitLayer, type ModelStatus } from './models'
 
 function placeLabels(labels: HTMLElement, poses: Pose[], camera: PerspectiveCamera, terrain: Terrain, width: number, height: number) {
   const position = new Vector3()
   const scale = height * camera.projectionMatrix.elements[5] / 2
   poses.forEach(({ x, z, entity }, i) => {
     const label = labels.children[i] as HTMLElement
-    const top = entity.type === 'castle' ? 2.6 : 'income' in entity ? 2.15 : 1.59
+    const top = entity.type === 'castle' ? 2.6 : 'income' in entity ? 2.15 : unitSettings.markerHeight.get(entity.type) ?? 1.67
     position.set(x, terrain.height(x, z) + top, z).applyMatrix4(camera.matrixWorldInverse)
     const pixels = scale / -position.z
     position.applyMatrix4(camera.projectionMatrix)
@@ -45,7 +45,7 @@ export function createWorld(canvas: HTMLCanvasElement, labels: HTMLElement, map:
   const background = backdrop(scene, land.surface)
   const deposits = new Miniatures(scene, terrain.height)
   const army = new Miniatures(scene, terrain.height)
-  const models = vanguardLayer(scene, schedule, modelStatus)
+  const models = unitLayer(scene, schedule, modelStatus)
   let quality: UnitDetail = 'auto'
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)')
   let frame: WorldFrame | undefined

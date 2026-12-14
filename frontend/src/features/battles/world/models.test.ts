@@ -2,7 +2,9 @@
 import { readFileSync } from 'node:fs'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { MeshStandardMaterial, PerspectiveCamera, Scene, SkinnedMesh, Vector3, type Object3D } from 'three'
-import { parseVanguard, vanguardLayer, type Motion } from './vanguard'
+import { miniature } from './figures'
+import { Miniatures } from './miniatures'
+import { parseUnitModel, unitLayer, type Motion } from './models'
 
 const bytes = new Uint8Array(readFileSync('src/features/battles/world/vanguard.glb')).buffer
 const close = vi.fn()
@@ -22,9 +24,9 @@ function setup() {
   camera.updateMatrixWorld()
   const redraw = vi.fn()
   const status = vi.fn()
-  const layer = vanguardLayer(scene, redraw, status)
+  const layer = unitLayer(scene, redraw, status)
   const draw = (motion: Motion, phase: number, x = 0, color = '#69d2ff') =>
-    layer.place(x, .5, 0, .3, color, motion, phase)
+    layer.place('vanguard', x, .5, 0, .3, color, motion, phase)
   return { scene, camera, redraw, status, layer, draw }
 }
 
@@ -118,7 +120,7 @@ it('keeps the lightweight figure if the model cannot load and does not retry eac
   const { camera, layer, status, draw, redraw } = setup()
   layer.begin(camera, 600, 'high')
   draw('Idle', 0)
-  await vi.waitFor(() => expect(status).toHaveBeenLastCalledWith('unavailable'))
+  await vi.waitFor(() => expect(status).toHaveBeenLastCalledWith({ failed: ['vanguard'] }))
   expect(draw('Combat', .5)).toBe(false)
   expect(request).toHaveBeenCalledOnce()
   expect(redraw).not.toHaveBeenCalled()
@@ -140,6 +142,101 @@ it('rejects an incompatible replacement without retaining its texture', async ()
   const changed = bytes.slice(0)
   const buffer = Buffer.from(changed)
   buffer.write('Rest', buffer.indexOf('"Idle"') + 1)
-  await expect(parseVanguard(changed)).rejects.toThrow('Incompatible Vanguard')
+  await expect(parseUnitModel(changed)).rejects.toThrow('Incompatible unit')
   expect(close).toHaveBeenCalledOnce()
+})
+
+const roster = [
+  'vanguard', 'striker', 'pikeman', 'ranger', 'herbalist', 'scout', 'engineer', 'crossbowman', 'gunner',
+  'heavy_cavalry', 'raider_cavalry', 'battering_ram', 'catapult', 'cannon',
+]
+
+function serveRoster() {
+  request.mockImplementation(async (url: string) => {
+    const path = url.split('?')[0].split('/').pop()
+    const file = path === 'vanguard.glb' ? path : 'units/' + path
+    return { ok: true, arrayBuffer: async () => new Uint8Array(readFileSync('src/features/battles/world/' + file)).buffer }
+  })
+}
+
+it('keeps each type independently animated, tintable and reusable across seeks', async () => {
+  serveRoster()
+  const { layer, camera, scene, status } = setup()
+  function render(motion: Motion, phase: number, color: string) {
+    layer.begin(camera, 600, 'auto')
+    return roster.map(type => layer.place(type, 0, 0, 0, 0, color, motion, phase))
+  }
+  expect(render('Idle', 0, '#69d2ff')).toEqual(roster.map(() => false))
+  await vi.waitFor(() => expect(status).toHaveBeenLastCalledWith('ready'))
+  expect(render('Walk', .25, '#69d2ff')).toEqual(roster.map(() => true))
+  const actors = [...scene.children]
+  const walking = actors.map((actor, i) => {
+    const { skeleton, material } = cloth(actor)
+    expect(material.color.getHexString()).toBe('69d2ff')
+    const type = roster[i]
+    if (['catapult', 'battering_ram', 'cannon'].includes(type)) {
+      expect(skeleton.getBoneByName('Wheel1_1')!.rotation.x).toBeCloseTo(Math.PI / 2)
+      expect(skeleton.getBoneByName('Hips')).toBeUndefined()
+    } else if (type.endsWith('cavalry')) {
+      expect(skeleton.getBoneByName('Hips')!.parent?.name).toBe('Mount')
+      expect(skeleton.getBoneByName('Hoof1_1')).toBeDefined()
+    } else {
+      expect(skeleton.getBoneByName('Foot1')).toBeDefined()
+    }
+    return skeleton.bones.map(bone => bone.quaternion.clone())
+  })
+  for (const motion of ['Run', 'Combat', 'Death'] as const) {
+    render(motion, .54, '#ff6b55')
+    actors.forEach((actor, i) => {
+      const { skeleton, material } = cloth(actor)
+      expect(material.color.getHexString()).toBe('ff6b55')
+      expect(skeleton.bones.some((b, j) => !b.quaternion.equals(walking[i][j]))).toBe(true)
+    })
+  }
+  render('Walk', .25, '#69d2ff')
+  expect(scene.children).toHaveLength(roster.length)
+  actors.forEach((actor, i) => {
+    expect(cloth(actor).skeleton.bones.every((b, j) => b.quaternion.equals(walking[i][j]))).toBe(true)
+  })
+  expect(request).toHaveBeenCalledTimes(roster.length)
+  layer.dispose()
+  expect(close).toHaveBeenCalledTimes(roster.length)
+  expect(scene.children).toHaveLength(0)
+})
+
+it('defers offscreen requests in Auto and isolates a missing type during High detail preloading', async () => {
+  serveRoster()
+  const { layer, camera, status, scene } = setup()
+  const place = (type: string, x = 0) => layer.place(type, x, 0, 0, 0, '#69d2ff', 'Idle', 0)
+  layer.begin(camera, 600, 'auto')
+  expect(place('unknown')).toBe(false)
+  expect(place('ranger', 400)).toBe(true)
+  expect(request).not.toHaveBeenCalled()
+  request.mockResolvedValueOnce({ ok: false })
+  layer.begin(camera, 600, 'high')
+  expect(place('ranger')).toBe(false)
+  expect(place('heavy_cavalry', 400)).toBe(true)
+  await vi.waitFor(() => expect(status).toHaveBeenLastCalledWith({ failed: ['ranger'] }))
+  expect(place('ranger')).toBe(false)
+  expect(place('heavy_cavalry')).toBe(true)
+  expect(scene.children[0].getObjectByName('Mount')).toBeDefined()
+  expect(request).toHaveBeenCalledTimes(2)
+  layer.dispose()
+})
+
+it('retains distinct faction-colored silhouettes in the instanced fallback for every unit', () => {
+  const scene = new Scene()
+  const brush = new Miniatures(scene, () => 0)
+  const put = vi.spyOn(brush, 'put')
+  const shapes = new Set<string>()
+  for (const type of roster) {
+    put.mockClear()
+    brush.clear()
+    brush.at(0, 0)
+    miniature(brush, type, '#69d2ff', true)
+    expect(put.mock.calls.some(([, tint]) => tint === '#69d2ff')).toBe(true)
+    shapes.add(JSON.stringify(put.mock.calls.map(([shape, , ...geometry]) => [shape, ...geometry])))
+  }
+  expect(shapes.size).toBe(roster.length)
+  brush.dispose()
 })
