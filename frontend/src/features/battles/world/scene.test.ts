@@ -150,3 +150,29 @@ it('drops stale characters and gold after a seek and releases GPU resources on e
   expect(gpu.dispose).toHaveBeenCalledOnce()
   expect(gpu.release).toHaveBeenCalledOnce()
 })
+
+it('finishes the last castle collapse on automatic stop and skips it on direct seek', () => {
+  const { world, fail } = mount()
+  world.setDetail('low')
+  world.show(first)
+  const end = { ...first, final: true, state: { ...state, tick: 2, units: [], buildings: [
+    { ...state.buildings![0], health: 0 },
+  ] } }
+  world.show(end)
+  world.show({ ...end, duration: 0 })
+  const scene = gpu.render.mock.lastCall![0] as Scene
+  const count = () => scene.children.reduce((n,obj) => n + (obj instanceof InstancedMesh ? obj.count : 0), 0)
+  const standing = count()
+  vi.advanceTimersByTime(300)
+  expect(count()).not.toBe(standing)
+  vi.advanceTimersByTime(900)
+  const ruins = count()
+  expect(ruins).toBeLessThan(standing)
+  expect(vi.getTimerCount()).toBe(0)
+  world.show(first)
+  world.show({ ...end, seekVersion: 1 })
+  expect(count()).toBe(ruins)
+  expect(vi.getTimerCount()).toBe(0)
+  expect(fail).not.toHaveBeenCalled()
+  world.dispose()
+})

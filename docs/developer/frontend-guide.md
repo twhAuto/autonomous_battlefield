@@ -258,15 +258,20 @@ Replays open on the tactical map. Choosing **3D** loads Three.js through
 [`ReplayWorld.tsx`](../../frontend/src/features/battles/components/ReplayWorld.tsx).
 The [world renderer](../../frontend/src/features/battles/world/scene.ts) owns the
 perspective camera and WebGL resources. Tune **Ground view**, **Fit battlefield**
-and the countryside palette in [`world/settings.ts`](../../frontend/src/features/battles/world/settings.ts).
-Each entry in `lighting` appears in the lighting menu. Switch presets while paused
-to compare the same view at the same tick.
+and the countryside palette and density in [`world/settings.ts`](../../frontend/src/features/battles/world/settings.ts).
+Each `lighting` entry controls sunlight, fill, clouds and haze in
+[`world/atmosphere.ts`](../../frontend/src/features/battles/world/atmosphere.ts)
+and appears in the lighting menu. Switch presets while paused to compare the
+same view at the same tick.
 
 The renderer shares hex coordinates and movement routes with the tactical map
 through [`presentation/hex.ts`](../../frontend/src/features/battles/presentation/hex.ts).
 The height function in `world/terrain.ts` keeps scenery, units and markers on the
-same surface. Elevation is purely visual. Change scenery in `world/landscape.ts`,
-piece placement in `world/army.ts` and interpolation in `world/frame.ts`.
+same surface. Elevation and tracks are purely visual. Change ground textures
+and placement in [`world/landscape.ts`](../../frontend/src/features/battles/world/landscape.ts)
+and the instanced tree and grass shapes in [`world/vegetation.ts`](../../frontend/src/features/battles/world/vegetation.ts).
+Fine blades and focused shadows are reserved for close views. The renderer
+caches scenery and depth while the camera and lighting stay fixed.
 If WebGL 2 is unavailable or the graphics context is lost, playback continues in 2D.
 
 **Auto detail** loads unit and building models in camera range at
@@ -286,13 +291,19 @@ installed and overwrite the selected files. Omit type IDs to rebuild a whole set
 | --- | --- | --- |
 | [Units](../../frontend/src/features/battles/world/units) | Skinned faction material and in-place `Idle`, `Walk`, `Run`, `Combat` and `Death` clips. Tune scale and marker height in `unitSettings`. | [`node scripts/units/export.mjs ranger`](../../frontend/scripts/units/export.mjs) |
 | [Vanguard](../../frontend/src/features/battles/world/vanguard.glb) | Same contract as other units, with a separate exporter. | [`node scripts/vanguard/export.mjs`](../../frontend/scripts/vanguard/export.mjs) |
-| [Buildings](../../frontend/src/features/battles/world/buildings) | Static meshes in world units with the foundation centered on the hex. Set marker clearance in `buildingHeights`. Legacy Watchtower uses `defense_tower.glb`. | [`node scripts/buildings/export.mjs castle`](../../frontend/scripts/buildings/export.mjs) |
+| [Buildings](../../frontend/src/features/battles/world/buildings) | Center the foundation on the hex in world units. An optional `FlagFlutter` morph target moves the banner. Set `buildingHeights` above the highest point for construction and marker clearance. Legacy Watchtower uses `defense_tower.glb`. | [`node scripts/buildings/export.mjs castle`](../../frontend/scripts/buildings/export.mjs) |
 
 The 3D replay samples poses and [projectiles](../../frontend/src/features/battles/world/projectiles.ts)
 from the same tick progress. Match the release pose of a ranged `Combat` clip
 to [`shotTiming.json`](../../frontend/src/features/battles/world/shotTiming.json).
 Regenerate the affected unit assets after editing release timing. Flight follows
 the recorded target or fixed hex. A settled tick shows the recorded outcome.
+[`world/particles.ts`](../../frontend/src/features/battles/world/particles.ts)
+places dust along verified routes and sparks at confirmed hits.
+[`world/construction.ts`](../../frontend/src/features/battles/world/construction.ts)
+uses consecutive frames to stage construction and collapse. A recorded
+zero-health building leaves rubble until another structure occupies its hex.
+Seeking restores the settled scene without replaying those transitions.
 
 - Animation follows server data only. A unit moves along its recorded
   `movementPath` when the path starts at its last displayed position; otherwise it

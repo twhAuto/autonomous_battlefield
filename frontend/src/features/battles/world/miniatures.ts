@@ -2,7 +2,7 @@
 // Static terrain and animated pieces keep separate buffers.
 import {
   BoxGeometry, CircleGeometry, Color, DataTexture, LinearFilter, ConeGeometry, CylinderGeometry, DodecahedronGeometry, IcosahedronGeometry,
-  InstancedMesh, Matrix4, MeshBasicMaterial, MeshLambertMaterial, Object3D, Scene,
+  InstancedMesh, Matrix4, ShaderMaterial, UniformsLib, UniformsUtils, MeshBasicMaterial, MeshLambertMaterial, Object3D, Scene,
 } from 'three'
 
 const shapes = {
@@ -14,7 +14,9 @@ const shapes = {
   stone: () => new DodecahedronGeometry(1),
   gem: () => new IcosahedronGeometry(1),
   spark: () => new IcosahedronGeometry(1),
-  smoke: () => new DodecahedronGeometry(1),
+  dust: () => new IcosahedronGeometry(1, 1),
+  smoke: () => new IcosahedronGeometry(1, 1),
+  ember: () => new ConeGeometry(1,1,6),
   shade: () => new CircleGeometry(1, 12).rotateX(-Math.PI / 2),
 }
 type Shape = keyof typeof shapes
@@ -33,20 +35,54 @@ function softShadow() {
   return new MeshBasicMaterial({ map, transparent: true, opacity: .68, depthWrite: false })
 }
 
+// Soften the silhouette of each spatial puff using its view-facing normal.
+// Its surface still depth-tests against the cached landscape and moving models.
+function haze(opacity: number) {
+  return new ShaderMaterial({
+    transparent: true, depthWrite: false, fog: true,
+    uniforms: UniformsUtils.merge([UniformsLib.fog, { strength: { value: opacity } }]),
+    vertexShader: `
+      #include <fog_pars_vertex>
+      varying vec3 tint, facing, eye;
+      void main() {
+        mat4 transform = modelViewMatrix * instanceMatrix;
+        vec4 mvPosition = transform * vec4(position, 1.);
+        eye = -mvPosition.xyz;
+        facing = mat3(transform) * normal;
+        tint = instanceColor;
+        gl_Position = projectionMatrix * mvPosition;
+        #include <fog_vertex>
+      }`,
+    fragmentShader: `
+      #include <fog_pars_fragment>
+      uniform float strength;
+      varying vec3 tint, facing, eye;
+      void main() {
+        float d = max(dot(normalize(facing), normalize(eye)), 0.);
+        gl_FragColor = vec4(tint, strength * d * d);
+        #include <colorspace_fragment>
+        #include <fog_fragment>
+      }`,
+  })
+}
+
 export class Miniatures {
   private readonly batches = new Map<Shape, InstancedMesh>()
   private readonly material = new MeshLambertMaterial({ flatShading: true })
   private readonly glow = new MeshBasicMaterial()
   private readonly shade = softShadow()
-  private readonly smoke = new MeshBasicMaterial({ transparent: true, opacity: .43, depthWrite: false })
+  private readonly dust = haze(.43)
+  private readonly smoke = haze(.71)
   private readonly brush = new Object3D()
   private readonly base = new Matrix4()
   private readonly color = new Color()
+  private ceiling = Infinity
 
   constructor(private readonly scene: Scene, readonly height: (x: number, z: number) => number) {}
 
   // Model coordinates are local to the tile or character. Forward is +Z.
-  at(x: number, z: number, yaw = 0, fall = 0, offset = 0) {
+  at(x: number, z: number, yaw = 0, fall = 0, offset = 0, ceiling = Infinity) {
+    this.ceiling = ceiling
     this.base.makeRotationY(yaw)
     if (fall) this.base.multiply(new Matrix4().makeRotationX(fall * Math.PI / 2))
     this.base.setPosition(x, this.height(x, z) + fall * .24 + offset, z)
@@ -54,6 +90,7 @@ export class Miniatures {
 
   put(shape: Shape, tint: string, x: number, y: number, z: number,
     width: number, height: number, depth: number, pitch = 0, roll = 0, yaw = 0) {
+    if (y > this.ceiling) return
     let mesh = this.batches.get(shape)
     if (!mesh || mesh.count === mesh.instanceMatrix.count) mesh = this.grow(shape, mesh)
     const brush = this.brush
@@ -68,8 +105,9 @@ export class Miniatures {
 
   private paint(shape: Shape) {
     if (shape === 'shade') return this.shade
+    if (shape === 'dust') return this.dust
     if (shape === 'smoke') return this.smoke
-    if (shape === 'spark') return this.glow
+    if (shape === 'spark' || shape === 'ember') return this.glow
     return this.material
   }
 
@@ -114,6 +152,7 @@ export class Miniatures {
     this.shade.map!.dispose()
     this.shade.dispose()
     this.smoke.dispose()
+    this.dust.dispose()
     this.glow.dispose()
   }
 }

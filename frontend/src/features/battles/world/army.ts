@@ -2,25 +2,24 @@
 import type { BattleMap, BattleState } from '../api/battles'
 import { unknownFactionColor } from '../presentation/factions'
 import { drawAttack } from './projectiles'
-import { buildingFigure } from './buildings'
+import { showBuilding, showRuins, type Sites } from './construction'
+import { trail } from './particles'
 import { miniature } from './figures'
 import { point, type Pose } from './frame'
 import type { Miniatures } from './miniatures'
 import type { Lighting } from './settings'
 import type { ModelLayer } from './models'
 
-function figure(m: Miniatures, pose: Pose, color: string, first: boolean, progress: number, models: ModelLayer, tick: number) {
+function figure(m: Miniatures, pose: Pose, color: string, first: boolean, progress: number, models: ModelLayer, tick: number, sites?: Sites) {
   const building = 'income' in pose.entity
   const swing = pose.target ? Math.sin(progress * Math.PI) : 0
   const lunge = !building && pose.entity.range === 1 ? .28 * swing : 0
   const x = pose.x + Math.sin(pose.yaw) * lunge
   const z = pose.z + Math.cos(pose.yaw) * lunge
-  if (building) {
-    const type = pose.entity.type === 'watchtower' ? 'defense_tower' : pose.entity.type
-    if (models.place(type, x, m.height(x, z), z, 0, color)) return
-    m.at(x, z)
-    buildingFigure(m, type, color)
+  if ('income' in pose.entity) {
+    showBuilding(m, models, pose.entity, pose, color, tick, progress, sites)
   } else {
+    trail(m, pose, progress)
     const motion = pose.target ? 'Combat' : pose.gait ?? 'Idle'
     const phase = motion === 'Idle' ? ((tick + 3 + progress) % 4) / 4 : progress
     if (models.place(pose.entity.type, x, m.height(x, z), z, pose.yaw, color, motion, phase)) return
@@ -47,15 +46,17 @@ function groundShade(m: Miniatures, pose: Pose, sun?: Lighting) {
   m.put('shade', '#211f26', 0, 0, 0, radius, 1, radius + scale * Math.hypot(dx, dz), pitch, roll)
 }
 
-export function drawPieces(m: Miniatures, models: ModelLayer, poses: Pose[], state: BattleState, colors: Map<string, string>, t: number, distantSun?: Lighting) {
+export function drawPieces(m: Miniatures, models: ModelLayer, poses: Pose[], state: BattleState, colors: Map<string, string>, elapsed: number, distantSun?: Lighting, sites?: Sites) {
+  const t = Math.min(1, elapsed)
   m.clear()
   const first = colors.keys().next().value
   for (const pose of poses) {
     groundShade(m, pose, distantSun)
     const color = colors.get(pose.entity.factionId) ?? unknownFactionColor
-    figure(m, pose, color, pose.entity.factionId === first, t, models, state.tick)
+    figure(m, pose, color, pose.entity.factionId === first, t, models, state.tick, sites)
     drawAttack(m, pose, color, t)
   }
+  if (sites) showRuins(m, models, sites, colors, state.tick, elapsed)
   for (const death of state.unitDeaths ?? []) {
     const { x, z } = point(death.position)
     m.at(x, z)

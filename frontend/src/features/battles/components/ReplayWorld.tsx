@@ -12,6 +12,7 @@ interface Props {
   names: Map<string, string>
   state?: BattleState
   duration: number
+  finalTick: number
   seekVersion: number
   lightingId: LightingId
   onLighting: (id: LightingId) => void
@@ -21,7 +22,7 @@ interface Props {
   onFailure: () => void
 }
 
-export function ReplayWorld({ map, names, state, duration, seekVersion, lightingId, onLighting, detail, onDetail,
+export function ReplayWorld({ map, names, state, duration, finalTick, seekVersion, lightingId, onLighting, detail, onDetail,
   onReady, onFailure }: Readonly<Props>) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const labels = useRef<HTMLDivElement>(null)
@@ -46,8 +47,8 @@ export function ReplayWorld({ map, names, state, duration, seekVersion, lighting
   useLayoutEffect(() => { world?.setLighting(lightingId) }, [world, lightingId])
   useLayoutEffect(() => { world?.setDetail(detail) }, [world, detail])
   useLayoutEffect(() => {
-    world?.show(state && { state, duration, seekVersion })
-  }, [world, state, duration, seekVersion])
+    world?.show(state && { state, duration, seekVersion, final: state.tick === finalTick })
+  }, [world, state, duration, seekVersion, finalTick])
 
   return (
     <section className="map-panel replay-world" aria-label="3D battlefield" hidden={!world || !state}>

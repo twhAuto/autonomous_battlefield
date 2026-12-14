@@ -136,3 +136,30 @@ it('keeps a failed building on its own fallback and enforces character clips for
   await expect(parseModel(file('barracks'))).rejects.toThrow('Incompatible replay model')
   layer.dispose()
 })
+
+it('isolates construction, flag motion and damage on pooled structures and resets them on reuse', async () => {
+  const { layer, camera, scene, status } = setup()
+  layer.begin(camera, 600, 'high')
+  layer.place('castle', 0, .31, 0, 0, blue)
+  await vi.waitFor(() => expect(status).toHaveBeenLastCalledWith('ready'))
+  layer.place('castle', 0, .31, 0, 0, blue, { ceiling:.63, tilt:.12, flutter:.72, soot:.9 })
+  layer.place('castle', 1, 0, 0, 0, red)
+  const mesh = (actor: Object3D) => actor.getObjectsByProperty('isMesh',true)
+    .find(n => n instanceof Mesh && n.material.name === 'Harness') as Mesh
+  const [a,b] = scene.children.map(mesh)
+  expect(a.geometry).toBe(b.geometry)
+  const first = a.material as MeshStandardMaterial
+  const second = b.material as MeshStandardMaterial
+  expect(first.clippingPlanes![0].constant).toBeCloseTo(.94)
+  expect(first.color.r).toBeLessThan(second.color.r)
+  const index = a.morphTargetDictionary!.FlagFlutter
+  expect(a.morphTargetInfluences![index]).toBeCloseTo(.72)
+  expect(b.morphTargetInfluences![index]).toBe(0)
+  layer.begin(camera,600,'high')
+  layer.place('castle',0,0,0,0,red)
+  expect(first.clippingPlanes![0].constant).toBeGreaterThan(3)
+  expect(first.color.r).toBe(second.color.r)
+  expect(a.morphTargetInfluences![index]).toBe(0)
+  expect(scene.children[0].rotation.x).toBe(0)
+  layer.dispose()
+})

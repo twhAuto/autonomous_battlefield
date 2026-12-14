@@ -4,6 +4,7 @@ import { drawDeposits, drawPieces } from './army'
 import { atmosphere } from './atmosphere'
 import { backdrop } from './backdrop'
 import { battlefieldCamera } from './camera'
+import { sitesFor, type Sites } from './construction'
 import { canAnimate, prepareFrame, type WorldFrame, type Pose } from './frame'
 import { landscape } from './landscape'
 import { Miniatures } from './miniatures'
@@ -35,6 +36,7 @@ export function createWorld(canvas: HTMLCanvasElement, labels: HTMLElement, map:
   const context = canvas.getContext('webgl2', { antialias: false })
   if (!context) throw new Error('WebGL2 unavailable')
   const renderer = new WebGLRenderer({ canvas, context })
+  renderer.localClippingEnabled = true
   renderer.shadowMap.enabled = true
   renderer.shadowMap.type = PCFSoftShadowMap
   const scene = new Scene()
@@ -49,6 +51,7 @@ export function createWorld(canvas: HTMLCanvasElement, labels: HTMLElement, map:
   let quality: UnitDetail = 'auto'
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)')
   let frame: WorldFrame | undefined
+  let sites: Sites | undefined
   let sample: ReturnType<typeof prepareFrame> | undefined
   let start = 0
   let duration = 0
@@ -69,7 +72,9 @@ export function createWorld(canvas: HTMLCanvasElement, labels: HTMLElement, map:
     cancelAnimationFrame(request)
     request = 0
     if (!frame || !sample) return
-    const t = duration ? Math.min(1, (performance.now() - start) / duration) : 1
+    const end = frame.final && sites ? sites.end : 1
+    const elapsed = duration ? Math.min(end, (performance.now() - start) / duration) : end
+    const t = Math.min(1, elapsed)
     try {
       if (view.update() || refresh) {
         const distance = controls.getDistance()
@@ -83,10 +88,10 @@ export function createWorld(canvas: HTMLCanvasElement, labels: HTMLElement, map:
       }
       const poses = sample(t)
       models.begin(camera, height, quality)
-      drawPieces(army, models, poses, frame.state, colors, t, background.shadows.visible ? undefined : preset)
+      drawPieces(army, models, poses, frame.state, colors, elapsed, background.shadows.visible ? undefined : preset, sites)
       renderer.render(scene, camera)
       placeLabels(labels, poses, camera, terrain, width, height)
-      if (t < 1) schedule()
+      if (elapsed < end) schedule()
     } catch {
       fail()
     }
@@ -106,6 +111,7 @@ export function createWorld(canvas: HTMLCanvasElement, labels: HTMLElement, map:
     controls.enableDamping = !reduced.matches
     if (reduced.matches) controls.update()
     duration = 0
+    if (frame) sites = sitesFor(frame.state)
     paint()
   }
 
@@ -139,8 +145,14 @@ export function createWorld(canvas: HTMLCanvasElement, labels: HTMLElement, map:
 
   return {
     show(next?: WorldFrame) {
+      // Playback automatically stops as soon as the last tick arrives.
+      // Finish that tick's destruction without advancing the replay clock.
+      if (next?.final && duration && !next.duration && frame?.state === next.state &&
+          frame.seekVersion === next.seekVersion) return
       const animate = next && !reduced.matches && canAnimate(frame, next)
-      sample = next && prepareFrame(next.state, animate ? frame?.state : undefined)
+      const prior = animate ? frame?.state : undefined
+      sample = next && prepareFrame(next.state, prior)
+      sites = next && sitesFor(next.state, prior, sites)
       frame = next
       if (next) drawDeposits(deposits, map, next.state)
       start = performance.now()

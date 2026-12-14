@@ -24,7 +24,7 @@ export function rig() {
     return bone
   }
   const positions = [], colors = [], uv = [], bones = [], weights = []
-  const armor = [], livery = []
+  const armor = [], livery = [], flutter = []
   // The four atlas strips hold brushed steel, mail, fabric and hide respectively.
   function surface(bone, tint, columns, rows, sample) {
     const team = tint === cloth
@@ -35,7 +35,8 @@ export function rig() {
     for (let j = 0; j <= rows; j++) {
       for (let i = 0; i <= columns; i++) {
         const u = i / columns, v = j / rows
-        const [x, y, z, shade = 1, parentWeight = 0] = sample(u, v, j)
+        const [x, y, z, shade = 1, parentWeight = 0, wind] = sample(u, v, j)
+        if (wind) flutter.push([positions.length, wind])
         positions.push(x, y, z)
         colors.push(color.r * shade, color.g * shade, color.b * shade)
         uv.push(u, (strip + .02 + .96 * v) / 4)
@@ -96,6 +97,14 @@ export function rig() {
       new MeshStandardMaterial({ name: 'Harness', roughness: .51, metalness: .32, vertexColors: true }),
       new MeshStandardMaterial({ name: 'Faction', roughness: .91, vertexColors: true }),
     ]
+    if (flutter.length) {
+      const offsets = new Float32Array(positions.length)
+      for (const [index, delta] of flutter) offsets.set(delta, index)
+      const target = new Float32BufferAttribute(offsets, 3)
+      target.name = 'FlagFlutter'
+      geometry.morphTargetsRelative = true
+      geometry.morphAttributes.position = [target]
+    }
     if (!joints.length) {
       const building = new Mesh(geometry, materials)
       building.name = name

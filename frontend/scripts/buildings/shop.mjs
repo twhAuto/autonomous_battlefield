@@ -51,7 +51,8 @@ export function shop() {
       panel(edge ? gold : cloth,(u,v)=>{
         const t = edge ? v*.069 : v
         return [x+u*size*.472,y+size*(.335+.258*t+.038*Math.sin(u*4)+.062*u),
-          z+size*.065*Math.sin(7*u)+(edge?.004:0)]
+          z+size*.065*Math.sin(7*u)+(edge ? .004 : 0), 1, 0,
+          [-.026*u, .043*u*Math.cos(5*u), -.118*size*u*Math.sin(7*u)]]
       },12,2)
     }
   }

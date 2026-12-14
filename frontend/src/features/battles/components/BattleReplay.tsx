@@ -34,7 +34,7 @@ export function BattleReplay({ battle, map, decisions, decisionMessage, particip
     <div className="battle-map-column replay-stage">
       <ReplayControls replay={replay} finalTick={battle.currentTick} onExit={onExit} view={view} setView={setView} />
       {(view === 'loading' || view === '3d') &&
-        <ReplayWorld map={map} names={participantNames} state={frame?.state} duration={duration} seekVersion={replay.seekVersion}
+        <ReplayWorld map={map} names={participantNames} finalTick={battle.currentTick} state={frame?.state} duration={duration} seekVersion={replay.seekVersion}
           lightingId={lighting} onLighting={setLighting} detail={detail} onDetail={setDetail} onReady={ready} onFailure={failed} />}
       {frame && view !== '3d' && <HexBattleMap map={map} state={frame.state} factionNames={participantNames} contestedTerritory={battle.contestedTerritory} />}
       {!frame && !replay.error && <output className="replay-loading">Loading replay…</output>}

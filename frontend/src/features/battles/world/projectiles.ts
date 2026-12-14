@@ -1,4 +1,5 @@
-import type { Pose } from './frame'
+import { impactParticles } from './particles'
+import type { Entity, Pose } from './frame'
 import type { Miniatures } from './miniatures'
 import timing from './shotTiming.json'
 
@@ -19,13 +20,16 @@ const profiles = new Map<string, Profile>([
 ])
 const generic = { kind: 'bolt', x: 0, y: .94, z: .28, arc: .34 } as const
 
-function profile(pose: Pose) {
-  const { type, range } = pose.entity
+function profile({ type, range }: Entity) {
   return profiles.get(type === 'watchtower' ? 'defense_tower' : type) ?? ((range ?? 1) > 1 ? generic : undefined)
 }
 
+export function impactTime(entity: Entity) {
+  return profile(entity) ? impact : .555
+}
+
 export function flight(pose: Pose, t: number, height: Miniatures['height']) {
-  const start = profile(pose)
+  const start = profile(pose.entity)
   const end = pose.target
   if (!start || !end || t < release || t >= impact) return
   const p = (t - release) / (impact - release)
@@ -58,7 +62,7 @@ function burst(m: Miniatures, start: Profile, t: number) {
 export function drawAttack(m: Miniatures, pose: Pose, color: string, t: number) {
   const { entity, target } = pose
   if (!target || t < release) return
-  const start = profile(pose)
+  const start = profile(pose.entity)
   if (start && t < impact) {
     m.at(pose.x, pose.z, pose.yaw)
     if (start.kind === 'shot' || start.kind === 'ball') burst(m, start, t)
@@ -78,9 +82,17 @@ export function drawAttack(m: Miniatures, pose: Pose, color: string, t: number) 
       m.put('stone', kind === 'stone' ? '#827878' : '#273041', x, y, z, r, r, r, 6*t)
     }
   }
-  if (t < (start ? impact : .555) || !entity.attackOutcome) return
-  m.at(target.x, target.z)
+  const contact = impactTime(entity)
+  if (t < contact || !entity.attackOutcome) return
   const miss = entity.attackOutcome === 'miss'
+  if (!miss && t < 1) {
+    // Keep the burst outside the target facade, even when the building's
+    // health reached zero and its label has left the living roster.
+    const radius = pose.targetBuilding ? .73 : .12
+    m.at(target.x - radius*Math.sin(pose.yaw), target.z - radius*Math.cos(pose.yaw))
+    impactParticles(m, (t-contact)/(1-contact), start?.kind === 'stone' || start?.kind === 'ball')
+  }
+  m.at(target.x, target.z)
   const y = miss ? .35 : 1.48
   for (const sign of [-1, 1]) {
     m.put('box', miss ? '#e1effc' : '#ffb52d', miss ? 0 : sign * .13, y, 0, .066, .42, .074, 0, sign * (miss ? .78 : -.5))

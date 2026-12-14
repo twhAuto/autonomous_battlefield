@@ -1,9 +1,10 @@
 import {
-  AnimationMixer, LoopOnce, Mesh, MeshStandardMaterial, SkinnedMesh, Texture, Vector3,
+  AnimationMixer, LoopOnce, Mesh, MeshStandardMaterial, Plane, SkinnedMesh, Texture, Vector3,
   type AnimationAction, type Object3D, type PerspectiveCamera, type Scene,
 } from 'three'
 import { GLTFLoader, type GLTF } from 'three/addons/loaders/GLTFLoader.js'
 import { clone } from 'three/addons/utils/SkeletonUtils.js'
+import type { BuildingPose } from './construction'
 import { buildingUrls, modelUrls, unitSettings, type UnitDetail } from './settings'
 
 const clips = ['Idle', 'Walk', 'Run', 'Combat', 'Death'] as const
@@ -61,27 +62,43 @@ function disposeModel(model: GLTF) {
   releaseSkeleton(model.scene)
 }
 
-// Share the geometry and textures. Static buildings only need a separate faction tint.
+// Instances share geometry and textures. Each structure clips its own construction stage.
 function instance(model: GLTF, type: string, building: boolean) {
   const root = building ? model.scene.clone() : clone(model.scene)
   if (!building) root.scale.setScalar(unitSettings.scaleByType.get(type) ?? unitSettings.scale)
   const cloth: MeshStandardMaterial[] = []
+  const masonry: MeshStandardMaterial[] = []
+  const flags: Array<{ weights: number[]; index: number }> = []
+  const ceiling = building ? new Plane(new Vector3(0,-1,0),100) : undefined
   root.traverse(node => {
     if (!(node instanceof Mesh)) return
     node.castShadow = node.receiveShadow = true
-    if (node.material.name === 'Faction') {
-      node.material = node.material.clone()
-      cloth.push(node.material)
+    const index = node.morphTargetDictionary?.FlagFlutter
+    if (index !== undefined && node.morphTargetInfluences) flags.push({ weights: node.morphTargetInfluences, index })
+    if (!building && node.material.name !== 'Faction') return
+    node.material = node.material.clone()
+    if (ceiling) {
+      node.material.clippingPlanes = [ceiling]
+      node.material.clipShadows = true
     }
+    if (node.material.name === 'Faction') cloth.push(node.material)
+    else masonry.push(node.material)
   })
   const mixer = building ? undefined : new AnimationMixer(root)
   const actions = mixer && new Map(model.animations.map(clip => [clip.name, mixer.clipAction(clip)]))
   let current: AnimationAction | undefined
   return {
     root,
-    sample(motion: Motion | undefined, phase: number, color: string) {
+    sample(motion: Motion | BuildingPose | undefined, phase: number, color: string) {
       for (const panel of cloth) panel.color.set(color)
-      if (!motion || !mixer || !actions) return
+      if (ceiling && typeof motion !== 'string') {
+        ceiling.constant = root.position.y + (motion?.ceiling ?? 100)
+        root.rotation.x = motion?.tilt ?? 0
+        for (const flag of flags) flag.weights[flag.index] = motion?.flutter ?? 0
+        for (const material of masonry) material.color.setScalar(1 - .57 * (motion?.soot ?? 0))
+        return
+      }
+      if (typeof motion !== 'string' || !mixer || !actions) return
       const action = actions.get(motion)!
       if (current !== action) {
         current?.stop()
@@ -98,6 +115,7 @@ function instance(model: GLTF, type: string, building: boolean) {
       mixer?.uncacheRoot(root)
       releaseSkeleton(root)
       for (const panel of cloth) panel.dispose()
+      for (const material of masonry) material.dispose()
     },
   }
 }
@@ -160,8 +178,8 @@ export function modelLayer(scene: Scene, redraw: () => void, status: (value: Mod
         for (const actor of pool.actors) actor.root.visible = false
       }
     },
-    place(type: string, x: number, y: number, z: number, yaw: number, color: string, motion?: Motion, phase = 0) {
-      const building = motion === undefined
+    place(type: string, x: number, y: number, z: number, yaw: number, color: string, motion?: Motion | BuildingPose, phase = 0) {
+      const building = typeof motion !== 'string'
       const url = (building ? buildingUrls : modelUrls).get(type)
       if (!url || detail === 'low') return false
       point.set(x, y + .8, z).applyMatrix4(camera.matrixWorldInverse)
