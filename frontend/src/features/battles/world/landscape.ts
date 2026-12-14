@@ -3,6 +3,8 @@ import {
   Mesh, MeshLambertMaterial, PlaneGeometry, RepeatWrapping, type Scene,
 } from 'three'
 import type { BattleMap } from '../api/battles'
+import { canopy } from './canopy'
+import type { UnitDetail } from './settings'
 import { point } from './frame'
 import { Miniatures } from './miniatures'
 import { crown, fir, scatter, tuft } from './vegetation'
@@ -86,10 +88,10 @@ function meadow(terrain: Terrain) {
 }
 
 function plants(scene: Scene, terrain: Terrain, pieces: Miniatures) {
-  const saplings = scatter(scene, fir(false), true)
-  const pines = scatter(scene, fir(true), true)
-  const oaks = scatter(scene, crown(false), true)
-  const grove = scatter(scene, crown(true), true)
+  const saplings = scatter(scene, fir(false), true, () => canopy(true, false))
+  const pines = scatter(scene, fir(true), true, () => canopy(true, true))
+  const oaks = scatter(scene, crown(false), true, () => canopy(false, false))
+  const grove = scatter(scene, crown(true), true, () => canopy(false, true))
   const grass = scatter(scene, tuft(), false)
   const layers = [saplings, pines, oaks, grove, grass]
 
@@ -102,6 +104,8 @@ function plants(scene: Scene, terrain: Terrain, pieces: Miniatures) {
     foliage.plant(x,terrain.height(x,z),z,scale,tint,yaw)
     pieces.at(x,z,yaw)
     pieces.put('hex', '#543a28', 0,.25*scale,0,.048*scale,.79*scale,.057*scale)
+    // Continue the taper into the crown to connect the upper tiers.
+    pieces.put('cone','#63452e',0,.85*scale,0,.043*scale,.82*scale,.041*scale)
     if (!pine && !distant) {
       for (const s of [-1,1]) {
         pieces.put('hex','#65472f',s*.10*scale,.42*scale,0,.026*scale,.40*scale,.032*scale,0,-s*.63)
@@ -133,7 +137,11 @@ function plants(scene: Scene, terrain: Terrain, pieces: Miniatures) {
       pieces.put('gem',v>.987?'#ef8045':'#ffe59d',0,.21,0,.035,.026,.037)
     }
   }
-  return { tree, meadowPatch, detail: grass.visible, commit: () => layers.forEach(layer => layer.commit()),
+  function detail(close: boolean, quality: UnitDetail = 'high') {
+    for (const layer of layers) layer.detail(quality === 'high')
+    grass.visible(close && quality === 'high')
+  }
+  return { tree, meadowPatch, detail, commit: () => layers.forEach(layer => layer.commit()),
     dispose: () => layers.forEach(layer => layer.dispose()) }
 }
 

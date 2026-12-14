@@ -189,8 +189,9 @@ A completed, stopped or failed battle offers **WATCH REPLAY** under its tick
 progress and, for a league battle, **BACK TO LEAGUE** to the league page. `components/BattleReplay.tsx` then replaces the faction strips and map in
 the same grid areas, with playback controls (restart, step, play/pause, a timeline
 slider and speed) above the map. The **2D** and **3D** views share one replay
-clock, so switching preserves the tick, speed and play state. **Expand replay**
-keeps the controls visible in browsers that support fullscreen. Faction strips show the frame's gold, units,
+clock, so switching preserves the tick, speed and play state. **Fullscreen**
+keeps the playback controls visible in browsers that support the Fullscreen API.
+**Exit fullscreen** returns to the embedded replay. Faction strips show the frame's gold, units,
 buildings, castle health and production, and the plan applied by that tick. The
 inspector keeps the final state and the full event history. Sequential ticks animate
 like live updates; a backward seek jumps. **EXIT REPLAY** returns to the final state,
@@ -270,22 +271,28 @@ The height function in `world/terrain.ts` keeps scenery, units and markers on th
 same surface. Elevation and tracks are purely visual. Change ground textures
 and placement in [`world/landscape.ts`](../../frontend/src/features/battles/world/landscape.ts)
 and the instanced tree and grass shapes in [`world/vegetation.ts`](../../frontend/src/features/battles/world/vegetation.ts).
-Fine blades and focused shadows are reserved for close views. The renderer
-caches scenery and depth while the camera and lighting stay fixed.
+The renderer caches scenery and depth until the camera, lighting or detail
+setting changes.
 If WebGL 2 is unavailable or the graphics context is lost, playback continues in 2D.
 
-**Auto detail** loads unit and building models in camera range at
-`unitSettings.detailPixels` pixels per world unit. **High detail** requests the
-types in the current frame. **Low detail** uses the instanced miniatures in
+**High** is the default. It loads models for the types in the current frame
+and uses textured 3D branches from
+[`world/canopy.ts`](../../frontend/src/features/battles/world/canopy.ts).
+Close views also show fine grass and focused shadows.
+**Low** uses simpler trees and the instanced miniatures in
 [`world/figures.ts`](../../frontend/src/features/battles/world/figures.ts) and
 [`world/buildings.ts`](../../frontend/src/features/battles/world/buildings.ts).
-Each type keeps its miniature while loading or if its model fails.
+Zooming and switching between 2D and 3D preserve the selection. Each type
+keeps its miniature while loading or if its model fails.
 
 To replace a model, export a self-contained GLB named for its type ID, with the
 ground at Y=0, Y up, forward along +Z, embedded textures and a material named
 `Faction` for the tinted surfaces. Pause in **Ground view** to compare both
 factions and detail levels. The exporters run from `frontend/` with dependencies
 installed and overwrite the selected files. Omit type IDs to rebuild a whole set.
+The [unit exporter](../../frontend/scripts/units/optimize.mjs) simplifies each
+material group before writing the GLB. Check thin trim, joint seams and cloth
+edges at close range after changing its tolerance.
 
 | Asset | Model contract | Regenerate |
 | --- | --- | --- |
@@ -294,9 +301,10 @@ installed and overwrite the selected files. Omit type IDs to rebuild a whole set
 | [Buildings](../../frontend/src/features/battles/world/buildings) | Center the foundation on the hex in world units. An optional `FlagFlutter` morph target moves the banner. Set `buildingHeights` above the highest point for construction and marker clearance. Legacy Watchtower uses `defense_tower.glb`. | [`node scripts/buildings/export.mjs castle`](../../frontend/scripts/buildings/export.mjs) |
 
 The 3D replay samples poses and [projectiles](../../frontend/src/features/battles/world/projectiles.ts)
-from the same tick progress. Match the release pose of a ranged `Combat` clip
-to [`shotTiming.json`](../../frontend/src/features/battles/world/shotTiming.json).
-Regenerate the affected unit assets after editing release timing. Flight follows
+from the same tick progress. Keep attacks in place with feet planted. Match
+melee contact and ranged release to
+[`shotTiming.json`](../../frontend/src/features/battles/world/shotTiming.json).
+Regenerate the affected unit assets after editing those timings. Flight follows
 the recorded target or fixed hex. A settled tick shows the recorded outcome.
 [`world/particles.ts`](../../frontend/src/features/battles/world/particles.ts)
 places dust along verified routes and sparks at confirmed hits.
@@ -308,12 +316,12 @@ Seeking restores the settled scene without replaying those transitions.
 - Animation follows server data only. A unit moves along its recorded
   `movementPath` when the path starts at its last displayed position; otherwise it
   jumps. The UI never infers multi-hex routes.
-- Effects such as attack nudges, impact markers and death markers come from the
-  current tick's state; polling and map controls do not replay them. Reduced-motion
+- Impact and death markers come from the current tick. Only the tactical map
+  nudges attackers forward. Polling and map controls do not replay effects. Reduced-motion
   preferences disable motion and transitions.
 - Faction views show allied deaths and visible enemy deaths only; disappearance
   alone never creates a death marker.
-- The expanded tactical map is a native modal dialog that keeps map position and selection.
+- **Fullscreen** on the tactical map opens a native modal dialog that keeps map position and selection.
   Opening, closing or resizing it fits the board again; live tick updates keep the
   current camera. Keyboard panning uses the native "Pan with arrow keys" button.
 

@@ -46,6 +46,7 @@ export function ReplayWorld({ map, names, state, duration, finalTick, seekVersio
 
   useLayoutEffect(() => { world?.setLighting(lightingId) }, [world, lightingId])
   useLayoutEffect(() => { world?.setDetail(detail) }, [world, detail])
+  useLayoutEffect(() => { if (markers) world?.refreshMarkers() }, [world, markers])
   useLayoutEffect(() => {
     world?.show(state && { state, duration, seekVersion, final: state.tick === finalTick })
   }, [world, state, duration, seekVersion, finalTick])
@@ -58,9 +59,8 @@ export function ReplayWorld({ map, names, state, duration, finalTick, seekVersio
           {Object.entries(lighting).map(([id, preset]) => <option key={id} value={id}>{preset.label}</option>)}
         </select>
         <select aria-label="Unit detail" value={detail} onChange={event => onDetail(event.target.value as UnitDetail)}>
-          <option value="auto">Auto detail</option>
-          <option value="high">High detail</option>
-          <option value="low">Low detail</option>
+          <option value="high">High</option>
+          <option value="low">Low</option>
         </select>
         <div className="map-zoom-controls">
           <button type="button" aria-pressed={markers} onClick={() => setMarkers(!markers)}>Markers</button>

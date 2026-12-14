@@ -21,11 +21,15 @@ function placeLabels(labels: HTMLElement, poses: Pose[], camera: PerspectiveCame
     position.set(x, terrain.height(x, z) + top, z).applyMatrix4(camera.matrixWorldInverse)
     const pixels = scale / -position.z
     position.applyMatrix4(camera.projectionMatrix)
-    label.hidden = position.z < -1 || position.z > 1
-    label.dataset.detail = pixels >= 44 ? 'full' : pixels >= 20 ? 'short' : 'small'
+    const hidden = position.z < -1 || position.z > 1
+    if (label.hidden !== hidden) label.hidden = hidden
+    if (hidden) return
+    const detail = pixels >= 44 ? 'full' : pixels >= 20 ? 'short' : 'small'
+    if (label.dataset.detail !== detail) label.dataset.detail = detail
     const left = Math.round((1 + position.x) * width / 2)
     const bottom = Math.round((1 - position.y) * height / 2)
-    label.style.transform = `translate(${left}px, ${bottom}px) translate(-50%, -100%)`
+    const transform = `translate(${left}px, ${bottom}px) translate(-50%, -100%)`
+    if (label.style.transform !== transform) label.style.transform = transform
   })
 }
 
@@ -48,7 +52,7 @@ export function createWorld(canvas: HTMLCanvasElement, labels: HTMLElement, map:
   const deposits = new Miniatures(scene, terrain.height)
   const army = new Miniatures(scene, terrain.height)
   const models = modelLayer(scene, schedule, modelStatus)
-  let quality: UnitDetail = 'auto'
+  let quality: UnitDetail = 'high'
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)')
   let frame: WorldFrame | undefined
   let sites: Sites | undefined
@@ -79,18 +83,18 @@ export function createWorld(canvas: HTMLCanvasElement, labels: HTMLElement, map:
       if (view.update() || refresh) {
         const distance = controls.getDistance()
         const pixels = height * camera.projectionMatrix.elements[5] / (2 * distance)
-        const detailed = pixels >= terrain.style.detailedShadowPixels
-        land.detail(detailed)
+        const detailed = quality === 'high' && pixels >= terrain.style.detailedShadowPixels
+        land.detail(detailed, quality)
         light.focus(controls.target, distance, detailed)
         background.shadows.visible = detailed
         background.draw(renderer, ground, camera)
         refresh = false
       }
       const poses = sample(t)
-      models.begin(camera, height, quality)
+      models.begin(camera, quality)
       drawPieces(army, models, poses, frame.state, colors, elapsed, background.shadows.visible ? undefined : preset, sites)
       renderer.render(scene, camera)
-      placeLabels(labels, poses, camera, terrain, width, height)
+      if (!labels.hidden) placeLabels(labels, poses, camera, terrain, width, height)
       if (elapsed < end) schedule()
     } catch {
       fail()
@@ -159,8 +163,12 @@ export function createWorld(canvas: HTMLCanvasElement, labels: HTMLElement, map:
       duration = next && animate ? next.duration : 0
       paint()
     },
+    refreshMarkers: schedule,
     setDetail(next: UnitDetail) {
+      if (quality === next) return
       quality = next
+      light.refreshScenery()
+      refresh = true
       paint()
     },
     setLighting(id: LightingId) {

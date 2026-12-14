@@ -4,6 +4,8 @@ import {
   Mesh, Skeleton, SkinnedMesh, Uint16BufferAttribute, Vector3,
 } from 'three'
 
+import { optimize } from './optimize.mjs'
+
 export const steel = '#a3b5c7', rim = '#d6e2e5', iron = '#50617a', dark = '#1b2333'
 export const gold = '#f0b95e', leather = '#633f2c', mail = '#8493a1', cloth = '#ffffff'
 export const sides = [-1, 1]
@@ -24,7 +26,7 @@ export function rig() {
     return bone
   }
   const positions = [], colors = [], uv = [], bones = [], weights = []
-  const armor = [], livery = [], flutter = []
+  const armor = [], livery = [], flutter = [], accents = []
   // The four atlas strips hold brushed steel, mail, fabric and hide respectively.
   function surface(bone, tint, columns, rows, sample) {
     const team = tint === cloth
@@ -65,15 +67,27 @@ export function rig() {
   }
 
   function round(bone, tint, x, y, z, w, h, d, n = 8) {
+    // Small isolated features such as eyes and rivets can disappear under
+    // global simplification. Author them economically and keep their faces.
+    const accent = bone && tint !== cloth && Math.max(w,h,d) <= .04
+    const start = armor.length
+    const rows = accent ? 3 : 5
     const sections = []
-    for (let i = 0; i <= 5; i++) {
-      const angle = Math.PI * (i / 5 - .5)
+    for (let i = 0; i <= rows; i++) {
+      const angle = Math.PI * (i / rows - .5)
       sections.push([y + h * Math.sin(angle), w * Math.cos(angle), d * Math.cos(angle), z])
     }
-    loft(bone, tint, x, sections, n)
+    loft(bone, tint, x, sections, accent ? 6 : n)
+    if (accent) accents.push(...armor.splice(start))
   }
 
   function band(bone, tint, x, y, z, w, h, d) {
+    // Keep narrow trim outside the underlying plates, even when its bevels
+    // are smaller than the surface simplification tolerance.
+    if (bone && h < .11) {
+      loft(bone, tint, x, [[y-h/2,w+.002,d+.002,z], [y+h/2,w+.002,d+.002,z]], 14)
+      return
+    }
     loft(bone, tint, x, [
       [y - h / 2, w * .93, d * .93, z], [y - h * .32, w, d, z],
       [y + h * .32, w, d, z], [y + h / 2, w * .93, d * .93, z],
@@ -89,7 +103,7 @@ export function rig() {
       geometry.setAttribute('skinIndex', new Uint16BufferAttribute(bones, 4))
       geometry.setAttribute('skinWeight', new Float32BufferAttribute(weights, 4))
     }
-    geometry.setIndex([...armor, ...livery])
+    geometry.setIndex([...armor, ...livery, ...accents])
     geometry.addGroup(0, armor.length, 0)
     geometry.addGroup(armor.length, livery.length, 1)
     geometry.computeVertexNormals()
@@ -110,6 +124,7 @@ export function rig() {
       building.name = name
       return building
     }
+    optimize(geometry, accents)
     const mesh = new SkinnedMesh(geometry, materials)
     mesh.name = name
     const root = new Group()

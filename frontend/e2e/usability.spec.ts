@@ -70,7 +70,7 @@ for (const [width, height] of [[15, 11], [25, 17]]) {
     }
     // Keyboard focus moves from the faction strips straight to the results: narrow screens
     // hide the map, and the covered desktop map's controls cannot take focus.
-    const expand = page.getByRole('button', { name: 'Expand map' })
+    const expand = page.getByRole('button', { name: 'Fullscreen' })
     if (isMobile) await expect(expand).toBeHidden()
     else {
       await expand.focus()
@@ -103,7 +103,7 @@ for (const [width, height] of [[15, 11], [25, 17]]) {
       expect((await inlineMap.boundingBox())!.height).toBeGreaterThan(300)
     }
     await page.getByRole('button', { name: 'Amber · Castle', exact: true }).click()
-    await page.getByRole('button', { name: 'Expand map' }).click()
+    await page.getByRole('button', { name: 'Fullscreen' }).click()
     const dialog = page.getByRole('dialog')
     await expect(dialog).toBeVisible()
     await dialog.getByRole('button', { name: 'Pan map with arrow keys' }).focus()
@@ -130,7 +130,7 @@ for (const [width, height] of [[15, 11], [25, 17]]) {
     await expect(layer).toHaveAttribute('transform', 'translate(24 30) scale(1)')
     await page.keyboard.press('Escape')
     await expect(dialog).not.toBeVisible()
-    await expect(page.getByRole('button', { name: 'Expand map' })).toBeFocused()
+    await expect(page.getByRole('button', { name: 'Fullscreen' })).toBeFocused()
     await expect(page.getByLabel('Perspective')).toHaveCount(0)
     if (!isMobile) {
       const mapBounds = (await page.locator('.battle-map-column .map-panel').boundingBox())!
@@ -171,7 +171,7 @@ test('a battle that settles while the map is expanded keeps the dialog usable', 
   const battle = { ...battleFixture(), status: 'running', currentTick: 80, result: null as ReturnType<typeof battleFixture>['result'] | null }
   await page.route(`**/v1/battles/${battleId}`, route => route.fulfill({ json: battle }))
   await page.goto(`/battles/${battleId}`)
-  await page.getByRole('button', { name: 'Expand map' }).click()
+  await page.getByRole('button', { name: 'Fullscreen' }).click()
   const dialog = page.getByRole('dialog')
   await expect(dialog).toBeVisible()
   Object.assign(battle, { status: 'completed', currentTick: 89, result: battleFixture().result })
@@ -192,13 +192,13 @@ test('the full map stays available without faction-view requests', async ({ page
   await page.getByRole('button', { name: 'Show map' }).click()
   await expect(page.getByRole('button', { name: 'Amber · Castle', exact: true })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Azure · Castle', exact: true })).toBeVisible()
-  await page.getByRole('button', { name: 'Expand map' }).click()
+  await page.getByRole('button', { name: 'Fullscreen' }).click()
   const dialog = page.getByRole('dialog')
   await expect(dialog.getByLabel('Map navigation')).toBeVisible()
   await expect(dialog.getByLabel('Perspective')).toHaveCount(0)
   await expect(dialog.getByRole('button', { name: 'Azure · Castle', exact: true })).toBeVisible()
   await page.keyboard.press('Escape')
-  await expect(page.getByRole('button', { name: 'Expand map' })).toBeFocused()
+  await expect(page.getByRole('button', { name: 'Fullscreen' })).toBeFocused()
   expect(viewRequests).toBe(0)
 })
 

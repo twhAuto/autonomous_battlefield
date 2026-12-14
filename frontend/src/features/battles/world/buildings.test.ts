@@ -52,10 +52,10 @@ afterEach(() => vi.unstubAllGlobals())
 it('shares static geometry per building, keeps faction colors separate and clears obsolete models on seek', async () => {
   const { scene, camera, layer, request, status, close } = setup()
   const draw = () => buildings.flatMap(type => [blue,red].map(color => layer.place(type, 0, .31, 0, 0, color)))
-  layer.begin(camera, 600, 'low')
+  layer.begin(camera, 'low')
   expect(draw().some(Boolean)).toBe(false)
   expect(request).not.toHaveBeenCalled()
-  layer.begin(camera, 600, 'high')
+  layer.begin(camera, 'high')
   expect(draw().some(Boolean)).toBe(false)
   await vi.waitFor(() => expect(status).toHaveBeenLastCalledWith('ready'))
   expect(draw().every(Boolean)).toBe(true)
@@ -70,7 +70,7 @@ it('shares static geometry per building, keeps faction colors separate and clear
     expect(faction(one).color).toBe(blue.slice(1))
     expect(faction(two).color).toBe(red.slice(1))
   })
-  layer.begin(camera, 600, 'auto')
+  layer.begin(camera, 'high')
   layer.place('castle', 0, 0, 0, 0, red)
   expect(scene.children.filter(obj => obj.visible)).toHaveLength(1)
   expect(faction(scene.children[0]).color).toBe(red.slice(1))
@@ -89,7 +89,7 @@ it('uses the tower asset for legacy Watchtower and keeps the structure fixed whe
   }] }
   const poses = prepareFrame(state)(.65)
   function draw() {
-    layer.begin(camera, 600, 'high')
+    layer.begin(camera, 'high')
     drawPieces(brush, layer, poses, state, new Map([['a',blue]]), .65)
   }
   draw()
@@ -124,7 +124,7 @@ it('uses a distinct fallback silhouette and visible faction color for each build
 it('keeps a failed building on its own fallback and enforces character clips for units', async () => {
   const { scene, camera, layer, request, status } = setup()
   request.mockRejectedValueOnce(new Error('Missing castle'))
-  layer.begin(camera, 600, 'high')
+  layer.begin(camera, 'high')
   const draw = (name: string) => layer.place(name, 0, 0, 0, 0, blue)
   draw('castle')
   draw('barracks')
@@ -139,7 +139,7 @@ it('keeps a failed building on its own fallback and enforces character clips for
 
 it('isolates construction, flag motion and damage on pooled structures and resets them on reuse', async () => {
   const { layer, camera, scene, status } = setup()
-  layer.begin(camera, 600, 'high')
+  layer.begin(camera, 'high')
   layer.place('castle', 0, .31, 0, 0, blue)
   await vi.waitFor(() => expect(status).toHaveBeenLastCalledWith('ready'))
   layer.place('castle', 0, .31, 0, 0, blue, { ceiling:.63, tilt:.12, flutter:.72, soot:.9 })
@@ -155,7 +155,7 @@ it('isolates construction, flag motion and damage on pooled structures and reset
   const index = a.morphTargetDictionary!.FlagFlutter
   expect(a.morphTargetInfluences![index]).toBeCloseTo(.72)
   expect(b.morphTargetInfluences![index]).toBe(0)
-  layer.begin(camera,600,'high')
+  layer.begin(camera, 'high')
   layer.place('castle',0,0,0,0,red)
   expect(first.clippingPlanes![0].constant).toBeGreaterThan(3)
   expect(first.color.r).toBe(second.color.r)

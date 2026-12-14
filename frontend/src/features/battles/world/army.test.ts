@@ -24,7 +24,7 @@ it.each(['high','low'] as const)('keeps the %s attack pivot fixed through contac
   const sample = prepareFrame(state)
   const {x,z,yaw} = sample(0)[0]
   for (const t of [0,.3,timing.melee,.68,.83,1]) {
-    models.begin(camera,600,detail)
+    models.begin(camera, detail)
     drawPieces(brush,models,sample(t),state,new Map([['a','#69d2ff']]),t)
     expect(place.mock.lastCall?.slice(0,5)).toEqual(['vanguard',x,.3,z,yaw])
     if (detail === 'low') expect(at.mock.calls.find(call => call[4] === -.115)?.slice(0,3)).toEqual([x,z,yaw])

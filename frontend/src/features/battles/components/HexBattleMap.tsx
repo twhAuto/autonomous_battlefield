@@ -21,12 +21,13 @@ const root3 = Math.sqrt(3)
  * since a live battle can settle while it is open. `contestedTerritory` marks where
  * territories overlap as closed to construction, as the battle's ruleset does.
  */
-export function HexBattleMap({ map, state, factionNames, actions, covered = false, contestedTerritory = false }: Readonly<{
+export function HexBattleMap({ map, state, factionNames, actions, covered = false, allowFullscreen = true, contestedTerritory = false }: Readonly<{
   map: BattleMap
   state: BattleState
   factionNames: Map<string, string>
   actions?: ReactNode
   covered?: boolean
+  allowFullscreen?: boolean
   contestedTerritory?: boolean
 }>) {
   const markerId = useId()
@@ -115,7 +116,7 @@ export function HexBattleMap({ map, state, factionNames, actions, covered = fals
                 setPan(current => ({ x: current.x + x, y: current.y + y }))
               }
             }}>Pan with arrow keys</button><button type="button" onClick={() => zoom(-0.15)} aria-label="Zoom out">−</button><button type="button" onClick={() => zoom(0.15)} aria-label="Zoom in">+</button><button type="button" onClick={fit}>Fit map</button>
-            {expanded ? <button type="button" autoFocus onClick={() => setExpanded(false)}>Close map</button> : <button ref={expandButton} type="button" onClick={() => setExpanded(true)}>Expand map</button>}
+            {expanded ? <button type="button" autoFocus onClick={() => setExpanded(false)}>Close map</button> : allowFullscreen && <button ref={expandButton} type="button" onClick={() => setExpanded(true)}>Fullscreen</button>}
           </div>
         </div>
       </div>

@@ -51,8 +51,9 @@ screenshots and traces in `test-results/`. Both folders are ignored by Git.
 See [routes and session](../docs/developer/frontend-guide.md#routes-and-session)
 for home cards, navigation destinations and role visibility.
 Mobile navigation uses a Menu disclosure; creation forms precede collapsed
-previews. The inline map permits page scrolling on mobile; Expand map opens its
-interactive modal. Key events filters loaded history by default. Identifiers and
+previews. The inline map permits page scrolling on mobile. See
+[map layout and motion](../docs/developer/frontend-guide.md#map-layout-and-motion)
+for fullscreen controls and replay quality. Key events filters loaded history by default. Identifiers and
 copy controls are hidden from ordinary pages. Faction deletion is in the edit
 page's Danger zone, subject to existing ownership permissions.
 

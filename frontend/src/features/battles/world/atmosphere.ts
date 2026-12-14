@@ -76,6 +76,7 @@ function lights(scene: Scene, terrain: Terrain, fixed: boolean) {
   shadow.camera.updateProjectionMatrix()
   const offset = new Vector3()
   return {
+    refreshShadow() { shadow.needsUpdate = true },
     // Fit the moving shadow map to the part of the field the spectator
     // can see. Quantize its center so a small pan doesn't slide the shadows.
     focus(target: Vector3, distance: number, detailed: boolean) {
@@ -118,6 +119,7 @@ export function atmosphere(ground: Scene, actors: Scene, terrain: Terrain, noise
   let haze = 0
 
   return {
+    refreshScenery: scenery.refreshShadow,
     apply(preset: Lighting) {
       scenery.apply(preset)
       figures.apply(preset)

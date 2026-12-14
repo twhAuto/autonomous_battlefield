@@ -4,6 +4,7 @@ import {
   BufferGeometry, Color, DoubleSide, Float32BufferAttribute, IcosahedronGeometry,
   InstancedMesh, MeshLambertMaterial, Object3D, type Scene,
 } from 'three'
+import type { canopy } from './canopy'
 import { variation } from './terrain'
 
 type XYZ = [number, number, number]
@@ -102,13 +103,14 @@ export function tuft() {
   return mesh.finish()
 }
 
-export function scatter(scene: Scene, shape: BufferGeometry, castShadow: boolean) {
+export function scatter(scene: Scene, shape: BufferGeometry, castShadow: boolean, high?: () => ReturnType<typeof canopy>) {
   const material = new MeshLambertMaterial({ side: DoubleSide, vertexColors: true })
   if (!castShadow) material.emissive.set('#363912')
   const brush = new Object3D()
   const color = new Color()
   const matrices: number[] = []
   const colors: number[] = []
+  let detailed: ReturnType<typeof canopy> | undefined
   let batch: InstancedMesh | undefined
   return {
     plant(x: number, y: number, z: number, size: number, tint: string, yaw: number) {
@@ -118,6 +120,15 @@ export function scatter(scene: Scene, shape: BufferGeometry, castShadow: boolean
       brush.updateMatrix()
       matrices.push(...brush.matrix.elements)
       color.set(tint).multiplyScalar(.79+.33*variation(x,z)).toArray(colors,colors.length)
+    },
+    detail(enabled: boolean) {
+      if (!high || !batch) return
+      if (enabled) detailed ??= high()
+      const geometry = enabled && detailed ? detailed.geometry : shape
+      if (geometry === batch.geometry) return
+      batch.geometry = geometry
+      batch.material = enabled && detailed ? detailed.material : material
+      batch.boundingSphere = null
     },
     visible(show: boolean) {
       if (batch) batch.visible = show
@@ -136,6 +147,9 @@ export function scatter(scene: Scene, shape: BufferGeometry, castShadow: boolean
     dispose() {
       batch?.removeFromParent()
       batch?.dispose()
+      detailed?.geometry.dispose()
+      detailed?.material.map?.dispose()
+      detailed?.material.dispose()
       shape.dispose()
       material.dispose()
     },

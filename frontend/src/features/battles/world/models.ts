@@ -1,6 +1,6 @@
 import {
   AnimationMixer, LoopOnce, Mesh, MeshStandardMaterial, Plane, Quaternion, SkinnedMesh, Texture, Vector3,
-  type AnimationAction, type Object3D, type PerspectiveCamera, type Scene,
+  type AnimationAction, type Object3D, type Skeleton, type PerspectiveCamera, type Scene,
 } from 'three'
 import { GLTFLoader, type GLTF } from 'three/addons/loaders/GLTFLoader.js'
 import { clone } from 'three/addons/utils/SkeletonUtils.js'
@@ -30,6 +30,13 @@ export async function parseModel(bytes: ArrayBuffer, building = false) {
   let hasCloth = false
   model.scene.traverse(node => {
     if (node instanceof Mesh && (building || node instanceof SkinnedMesh) && node.material.name === 'Faction') hasCloth = true
+    if (node instanceof SkinnedMesh) {
+      // Share the rest bounds rather than skinning every vertex for each
+      // clone's first frame. Allow room for outstretched limbs and falls.
+      if (!node.geometry.boundingSphere) node.geometry.computeBoundingSphere()
+      node.boundingSphere = node.geometry.boundingSphere!.clone()
+      node.boundingSphere.radius *= 2.5
+    }
   })
   const missingClip = !building && clips.some(name => !model.animations.some(a => a.name === name && a.duration > 0))
   if (!hasCloth || missingClip) {
@@ -40,9 +47,11 @@ export async function parseModel(bytes: ArrayBuffer, building = false) {
 }
 
 function releaseSkeleton(root: Object3D) {
+  const skins = new Set<Skeleton>()
   root.traverse(node => {
-    if (node instanceof SkinnedMesh) node.skeleton.dispose()
+    if (node instanceof SkinnedMesh) skins.add(node.skeleton)
   })
+  for (const skin of skins) skin.dispose()
 }
 
 function disposeModel(model: GLTF) {
@@ -62,16 +71,30 @@ function disposeModel(model: GLTF) {
   releaseSkeleton(model.scene)
 }
 
+function poolAnimations(model: GLTF) {
+  return new Map(model.animations.map(clip => [clip.name, clip]))
+}
+
 // Instances share geometry and textures. Each structure clips its own construction stage.
-function instance(model: GLTF, type: string, building: boolean) {
+function instance(model: GLTF, type: string, building: boolean, animations: ReturnType<typeof poolAnimations>) {
   const root = building ? model.scene.clone() : clone(model.scene)
   if (!building) root.scale.setScalar(unitSettings.scaleByType.get(type) ?? unitSettings.scale)
+  // glTF splits material groups into meshes. They can use one set of bone
+  // matrices per actor when both the binding and joint order match.
+  const bindings = new Map<Skeleton['boneInverses'], Skeleton>()
   const cloth: MeshStandardMaterial[] = []
   const masonry: MeshStandardMaterial[] = []
   const flags: Array<{ weights: number[]; index: number }> = []
   const ceiling = building ? new Plane(new Vector3(0,-1,0),100) : undefined
   root.traverse(node => {
     if (!(node instanceof Mesh)) return
+    if (node instanceof SkinnedMesh) {
+      const skin = node.skeleton
+      const bound = bindings.get(skin.boneInverses)
+      if (bound && bound.bones.length === skin.bones.length && bound.bones.every((bone, i) => bone === skin.bones[i])) {
+        node.skeleton = bound
+      } else bindings.set(skin.boneInverses, skin)
+    }
     node.castShadow = node.receiveShadow = true
     const index = node.morphTargetDictionary?.FlagFlutter
     if (index !== undefined && node.morphTargetInfluences) flags.push({ weights: node.morphTargetInfluences, index })
@@ -85,7 +108,6 @@ function instance(model: GLTF, type: string, building: boolean) {
     else masonry.push(node.material)
   })
   const mixer = building ? undefined : new AnimationMixer(root)
-  const actions = mixer && new Map(model.animations.map(clip => [clip.name, mixer.clipAction(clip)]))
   const chest = !building && root.getObjectByName('Chest')
   const base = new Quaternion()
   let reacting = false
@@ -101,18 +123,19 @@ function instance(model: GLTF, type: string, building: boolean) {
         for (const material of masonry) material.color.setScalar(1 - .57 * (motion?.soot ?? 0))
         return
       }
-      if (typeof motion !== 'string' || !mixer || !actions) return
+      if (typeof motion !== 'string' || !mixer) return
       // Undo the additive flinch before sampling. The mixer can reuse the
       // last value when seeking to the same time or changing a pooled actor.
       if (chest && reacting) chest.quaternion.copy(base)
-      const action = actions.get(motion)!
-      if (current !== action) {
+      // The mixer allocates actions lazily and caches them by clip.
+      const clip = animations.get(motion)!
+      if (current?.getClip() !== clip) {
         current?.stop()
-        current = action.reset().setLoop(LoopOnce, 1).play()
+        current = mixer.clipAction(clip).reset().setLoop(LoopOnce, 1).play()
       }
       // Seek the clip directly. A redraw, seek or changed playback speed must
       // never accumulate animation time from a different frame or character.
-      current.time = phase * current.getClip().duration
+      current.time = phase * clip.duration
       mixer.update(0)
       reacting = reaction > 0
       if (chest && reacting) {
@@ -136,6 +159,7 @@ interface Pool {
   actors: ReturnType<typeof instance>[]
   used: number
   model?: GLTF
+  animations?: ReturnType<typeof poolAnimations>
   failed?: boolean
 }
 
@@ -143,9 +167,8 @@ export function modelLayer(scene: Scene, redraw: () => void, status: (value: Mod
   const pools = new Map<string, Pool>()
   const abort = new AbortController()
   const point = new Vector3()
-  let detail: UnitDetail = 'auto'
+  let detail: UnitDetail = 'high'
   let camera: PerspectiveCamera
-  let scale = 0
   let pending = 0
 
   async function load(pool: Pool, url: string, building: boolean) {
@@ -159,6 +182,7 @@ export function modelLayer(scene: Scene, redraw: () => void, status: (value: Mod
         return
       }
       pool.model = asset
+      pool.animations = poolAnimations(asset)
       redraw()
     } catch {
       pool.failed = true
@@ -181,13 +205,16 @@ export function modelLayer(scene: Scene, redraw: () => void, status: (value: Mod
   }
 
   return {
-    begin(view: PerspectiveCamera, height: number, quality: UnitDetail) {
+    begin(view: PerspectiveCamera, quality: UnitDetail) {
       camera = view
-      scale = height * view.projectionMatrix.elements[5] / 2
+      if (detail === 'low' && quality === 'low') return
       detail = quality
       for (const pool of pools.values()) {
+        for (let i = 0; i < pool.used; i++) pool.actors[i].root.visible = false
+        // Invisible skinned hierarchies still update every joint matrix.
+        // Detach them in Low and reuse the same resources on return.
+        if (detail === 'low') for (const actor of pool.actors) actor.root.removeFromParent()
         pool.used = 0
-        for (const actor of pool.actors) actor.root.visible = false
       }
     },
     place(type: string, x: number, y: number, z: number, yaw: number, color: string, motion?: Motion | BuildingPose, phase = 0, reaction = 0) {
@@ -196,21 +223,19 @@ export function modelLayer(scene: Scene, redraw: () => void, status: (value: Mod
       if (!url || detail === 'low') return false
       point.set(x, y + .8, z).applyMatrix4(camera.matrixWorldInverse)
       const depth = -point.z
-      if (detail === 'auto' && (depth <= 0 || scale / depth < unitSettings.detailPixels)) return false
-      // High detail preloads the frame's roster for immediate orbit and pan.
-      // Auto defers even the request until a type is in camera range.
+      // High keeps one representation at every zoom. Preload the roster
+      // for pans, but only instantiate and animate actors in camera range.
       const outside = depth < -1 || Math.abs(point.x) > depth / camera.projectionMatrix.elements[0] + 2 ||
         Math.abs(point.y) > depth / camera.projectionMatrix.elements[5] + 2
-      if (outside && detail === 'auto') return true
       const pool = poolFor(type, url, building)
       if (outside) return true
       if (!pool.model) return false
       if (!pool.actors[pool.used]) {
-        const actor = instance(pool.model, type, building)
-        scene.add(actor.root)
+        const actor = instance(pool.model, type, building, pool.animations!)
         pool.actors.push(actor)
       }
       const actor = pool.actors[pool.used++]
+      if (!actor.root.parent) scene.add(actor.root)
       actor.root.visible = true
       actor.root.position.set(x, y, z)
       actor.root.rotation.y = yaw

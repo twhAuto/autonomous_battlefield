@@ -23,7 +23,7 @@ export function BattleReplay({ battle, map, decisions, decisionMessage, particip
   const frame = replay.frame
   const [view, setView] = useState<View>('2d')
   const [lighting, setLighting] = useState<LightingId>(defaultLighting)
-  const [detail, setDetail] = useState<UnitDetail>('auto')
+  const [detail, setDetail] = useState<UnitDetail>('high')
   const ready = useCallback(() => setView(current => current === 'loading' ? '3d' : current), [])
   const failed = useCallback(() => setView('failed'), [])
   const duration = replay.playing && !replay.buffering ? replayTickMilliseconds / replay.speed : 0
@@ -36,7 +36,7 @@ export function BattleReplay({ battle, map, decisions, decisionMessage, particip
       {(view === 'loading' || view === '3d') &&
         <ReplayWorld map={map} names={participantNames} finalTick={battle.currentTick} state={frame?.state} duration={duration} seekVersion={replay.seekVersion}
           lightingId={lighting} onLighting={setLighting} detail={detail} onDetail={setDetail} onReady={ready} onFailure={failed} />}
-      {frame && view !== '3d' && <HexBattleMap map={map} state={frame.state} factionNames={participantNames} contestedTerritory={battle.contestedTerritory} />}
+      {frame && view !== '3d' && <HexBattleMap allowFullscreen={!document.fullscreenEnabled} map={map} state={frame.state} factionNames={participantNames} contestedTerritory={battle.contestedTerritory} />}
       {!frame && !replay.error && <output className="replay-loading">Loading replay…</output>}
     </div>
   </>
@@ -57,7 +57,7 @@ function ExpandReplay() {
       const stage = event.currentTarget.closest('.replay-stage')!
       const action = expanded ? document.exitFullscreen() : stage.requestFullscreen()
       void action.catch(() => setError(true))
-    }}>{expanded ? 'Restore replay' : 'Expand replay'}</button>
+    }}>{expanded ? 'Exit fullscreen' : 'Fullscreen'}</button>
     {error && <output>Fullscreen unavailable</output>}
   </>
 }

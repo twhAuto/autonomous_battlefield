@@ -42,12 +42,14 @@ function cloth(root: Object3D) {
 
 it('keeps the sword and faction shield attached to opposite hands throughout playback', async () => {
   const { scene, camera, redraw, layer, draw } = setup()
-  layer.begin(camera, 600, 'high')
+  layer.begin(camera, 'high')
   draw('Idle', 0)
   await vi.waitFor(() => expect(redraw).toHaveBeenCalledOnce())
   draw('Idle', 0)
   const actor = scene.children[0]
   const meshes = actor.getObjectsByProperty('isSkinnedMesh', true).filter(mesh => mesh instanceof SkinnedMesh)
+  expect(meshes).toHaveLength(2)
+  expect(meshes[0].skeleton).toBe(meshes[1].skeleton)
   const props = [
     { name: 'Sword', hand: 'Hand-1', material: 'Harness' },
     { name: 'Shield', hand: 'Hand1', material: 'Faction' },
@@ -62,7 +64,7 @@ it('keeps the sword and faction shield attached to opposite hands throughout pla
     return { bone, anchor: bone.position.clone(), rest: bone.quaternion.clone() }
   })
   for (const motion of ['Idle', 'Walk', 'Run', 'Combat', 'Death'] as const) {
-    layer.begin(camera, 600, 'high')
+    layer.begin(camera, 'high')
     draw(motion, .33)
     for (const { bone, anchor, rest } of props) {
       expect(bone.position).toEqual(anchor)
@@ -74,12 +76,10 @@ it('keeps the sword and faction shield attached to opposite hands throughout pla
 
 it('loads the bundled skeleton only when needed and samples independent characters without advancing a clock', async () => {
   const { scene, camera, redraw, status, layer, draw } = setup()
-  layer.begin(camera, 600, 'low')
-  expect(draw('Idle', 0)).toBe(false)
-  layer.begin(camera, 80, 'auto')
+  layer.begin(camera, 'low')
   expect(draw('Idle', 0)).toBe(false)
   expect(request).not.toHaveBeenCalled()
-  layer.begin(camera, 600, 'auto')
+  layer.begin(camera, 'high')
   expect(draw('Walk', .2)).toBe(false)
   expect(draw('Run', .1)).toBe(false)
   await vi.waitFor(() => expect(redraw).toHaveBeenCalledOnce())
@@ -102,15 +102,22 @@ it('loads the bundled skeleton only when needed and samples independent characte
   const knee = one.getObjectByName('Knee1')!
   const walking = knee.quaternion.clone()
   for (const motion of ['Idle', 'Combat', 'Death'] as const) {
-    layer.begin(camera, 600, 'high')
+    layer.begin(camera, 'high')
     draw(motion, .5)
     expect(knee.quaternion.equals(walking)).toBe(false)
     expect(two.visible).toBe(false)
   }
-  layer.begin(camera, 600, 'high')
+  layer.begin(camera, 'high')
   draw('Walk', .2)
   expect(knee.quaternion.equals(walking)).toBe(true)
   expect(scene.children).toHaveLength(2)
+  layer.begin(camera, 'low')
+  expect(scene.children).toHaveLength(0)
+  expect(draw('Idle', .3)).toBe(false)
+  layer.begin(camera, 'high')
+  expect(draw('Walk', .2)).toBe(true)
+  expect(scene.children[0]).toBe(one)
+  expect(request).toHaveBeenCalledOnce()
   layer.dispose()
   expect(scene.children).toHaveLength(0)
   expect(close).toHaveBeenCalledOnce()
@@ -119,7 +126,7 @@ it('loads the bundled skeleton only when needed and samples independent characte
 it('keeps the lightweight figure if the model cannot load and does not retry each frame', async () => {
   request.mockResolvedValueOnce({ ok: false })
   const { camera, layer, status, draw, redraw } = setup()
-  layer.begin(camera, 600, 'high')
+  layer.begin(camera, 'high')
   draw('Idle', 0)
   await vi.waitFor(() => expect(status).toHaveBeenLastCalledWith({ failed: ['vanguard'] }))
   expect(draw('Combat', .5)).toBe(false)
@@ -130,7 +137,7 @@ it('keeps the lightweight figure if the model cannot load and does not retry eac
 
 it('discards a decoded model when the viewer has already returned to 2D', async () => {
   const { camera, layer, status, draw, redraw } = setup()
-  layer.begin(camera, 600, 'high')
+  layer.begin(camera, 'high')
   draw('Idle', 0)
   layer.dispose()
   expect(request.mock.calls[0][1].signal.aborted).toBe(true)
@@ -164,7 +171,7 @@ it('keeps each type independently animated, tintable and reusable across seeks',
   serveRoster()
   const { layer, camera, scene, status } = setup()
   function render(motion: Motion, phase: number, color: string) {
-    layer.begin(camera, 600, 'auto')
+    layer.begin(camera, 'high')
     return roster.map(type => layer.place(type, 0, 0, 0, 0, color, motion, phase))
   }
   expect(render('Idle', 0, '#69d2ff')).toEqual(roster.map(() => false))
@@ -205,16 +212,16 @@ it('keeps each type independently animated, tintable and reusable across seeks',
   expect(scene.children).toHaveLength(0)
 })
 
-it('defers offscreen requests in Auto and isolates a missing type during High detail preloading', async () => {
+it('defers all requests in Low and isolates a missing type during High detail preloading', async () => {
   serveRoster()
   const { layer, camera, status, scene } = setup()
   const place = (type: string, x = 0) => layer.place(type, x, 0, 0, 0, '#69d2ff', 'Idle', 0)
-  layer.begin(camera, 600, 'auto')
+  layer.begin(camera, 'low')
   expect(place('unknown')).toBe(false)
-  expect(place('ranger', 400)).toBe(true)
+  expect(place('ranger', 400)).toBe(false)
   expect(request).not.toHaveBeenCalled()
   request.mockResolvedValueOnce({ ok: false })
-  layer.begin(camera, 600, 'high')
+  layer.begin(camera, 'high')
   expect(place('ranger')).toBe(false)
   expect(place('heavy_cavalry', 400)).toBe(true)
   await vi.waitFor(() => expect(status).toHaveBeenLastCalledWith({ failed: ['ranger'] }))
@@ -246,7 +253,7 @@ it('synchronizes the drawn string, released payload and recoil with projectile t
   serveRoster()
   const { layer, camera, scene, status } = setup()
   const sample = (phase: number) => {
-    layer.begin(camera, 600, 'high')
+    layer.begin(camera, 'high')
     for (const type of ['ranger','catapult','gunner','cannon','crossbowman']) {
       layer.place(type, 0, 0, 0, 0, '#69d2ff', 'Combat', phase)
     }
@@ -281,7 +288,7 @@ it('keeps both soles planted through the full attack and resets the upper-body h
   const { scene, camera, status, layer } = setup()
   const types = ['vanguard', 'striker', 'pikeman', 'ranger', 'gunner', 'crossbowman']
   const sample = (phase: number, hit = 0) => {
-    layer.begin(camera, 600, 'high')
+    layer.begin(camera, 'high')
     for (const type of types) layer.place(type, 0, 0, 0, 0, '#69d2ff', 'Combat', phase, hit)
     scene.updateMatrixWorld(true)
   }
