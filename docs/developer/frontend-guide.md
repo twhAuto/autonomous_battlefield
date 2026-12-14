@@ -266,31 +266,33 @@ The renderer shares hex coordinates and movement routes with the tactical map
 through [`presentation/hex.ts`](../../frontend/src/features/battles/presentation/hex.ts).
 The height function in `world/terrain.ts` keeps scenery, units and markers on the
 same surface. Elevation is purely visual. Change scenery in `world/landscape.ts`,
-pieces and combat effects in `world/army.ts`, and interpolation in `world/frame.ts`.
+piece placement in `world/army.ts` and interpolation in `world/frame.ts`.
 If WebGL 2 is unavailable or the graphics context is lost, playback continues in 2D.
 
-**Auto detail** loads a unit's skinned model in camera range at
+**Auto detail** loads unit and building models in camera range at
 `unitSettings.detailPixels` pixels per world unit. **High detail** requests the
-unit types in the current frame. **Low detail** uses the instanced miniatures in
-[`world/figures.ts`](../../frontend/src/features/battles/world/figures.ts).
+types in the current frame. **Low detail** uses the instanced miniatures in
+[`world/figures.ts`](../../frontend/src/features/battles/world/figures.ts) and
+[`world/buildings.ts`](../../frontend/src/features/battles/world/buildings.ts).
 Each type keeps its miniature while loading or if its model fails.
 
-To replace a unit, overwrite its `<unit_type>.glb` in
-[`world/units/`](../../frontend/src/features/battles/world/units) or the separate
-[`world/vanguard.glb`](../../frontend/src/features/battles/world/vanguard.glb).
-Export a self-contained GLB with the ground at Y=0, Y up, forward along +Z,
-embedded textures and a skinned material named `Faction` for the tinted surfaces.
-Supply in-place `Idle`, `Walk`, `Run`, `Combat` and `Death` clips. The replay
-controls position and samples each clip by tick progress. Tune the unit's scale
-and marker height in `unitSettings`. Pause in **Ground view** to compare both
-factions and detail levels.
+To replace a model, export a self-contained GLB named for its type ID, with the
+ground at Y=0, Y up, forward along +Z, embedded textures and a material named
+`Faction` for the tinted surfaces. Pause in **Ground view** to compare both
+factions and detail levels. The exporters run from `frontend/` with dependencies
+installed and overwrite the selected files. Omit type IDs to rebuild a whole set.
 
-To regenerate the bundled art, run the exporters in `frontend/` with dependencies
-installed. [`node scripts/units/export.mjs ranger`](../../frontend/scripts/units/export.mjs)
-overwrites the Ranger asset. Pass other unit type IDs to select models or omit
-the arguments to rebuild the entire set except the Vanguard.
-[`node scripts/vanguard/export.mjs`](../../frontend/scripts/vanguard/export.mjs)
-rebuilds the Vanguard.
+| Asset | Model contract | Regenerate |
+| --- | --- | --- |
+| [Units](../../frontend/src/features/battles/world/units) | Skinned faction material and in-place `Idle`, `Walk`, `Run`, `Combat` and `Death` clips. Tune scale and marker height in `unitSettings`. | [`node scripts/units/export.mjs ranger`](../../frontend/scripts/units/export.mjs) |
+| [Vanguard](../../frontend/src/features/battles/world/vanguard.glb) | Same contract as other units, with a separate exporter. | [`node scripts/vanguard/export.mjs`](../../frontend/scripts/vanguard/export.mjs) |
+| [Buildings](../../frontend/src/features/battles/world/buildings) | Static meshes in world units with the foundation centered on the hex. Set marker clearance in `buildingHeights`. Legacy Watchtower uses `defense_tower.glb`. | [`node scripts/buildings/export.mjs castle`](../../frontend/scripts/buildings/export.mjs) |
+
+The 3D replay samples poses and [projectiles](../../frontend/src/features/battles/world/projectiles.ts)
+from the same tick progress. Match the release pose of a ranged `Combat` clip
+to [`shotTiming.json`](../../frontend/src/features/battles/world/shotTiming.json).
+Regenerate the affected unit assets after editing release timing. Flight follows
+the recorded target or fixed hex. A settled tick shows the recorded outcome.
 
 - Animation follows server data only. A unit moves along its recorded
   `movementPath` when the path starts at its last displayed position; otherwise it

@@ -2,62 +2,24 @@
 import type { BattleMap, BattleState } from '../api/battles'
 import { unknownFactionColor } from '../presentation/factions'
 import { drawAttack } from './projectiles'
+import { buildingFigure } from './buildings'
 import { miniature } from './figures'
 import { point, type Pose } from './frame'
 import type { Miniatures } from './miniatures'
 import type { Lighting } from './settings'
-import type { UnitLayer } from './models'
+import type { ModelLayer } from './models'
 
-const ink = '#202537'
-const gold = '#ffc655'
-const stone = '#cabea9'
-
-function fort(m: Miniatures, color: string, type: string) {
-  const castle = type === 'castle'
-  const h = castle ? 1.35 : .89
-  m.put('box', stone, 0, h / 2, 0, 1.04, h, .91)
-  m.put('box', '#897f7a', 0, .19, 0, 1.12, .22, .99)
-  m.put('box', color, 0, h - .1, 0, 1.08, .15, .95)
-  m.put('roof', ink, 0, h + .26, 0, .97, .65, .85)
-  m.put('roof', color, 0, h + .35, 0, .88, .54, .78)
-  for (const side of [-1, 1]) {
-    m.put('box', '#563a31', 0, .37, side * .47, .32, .63, .11)
-    m.put('box', ink, side * .53, h * .62, 0, .03, .26, .16)
-    m.put('box', gold, side * .55, h * .62, 0, .02, .19, .085)
-    if (!castle) continue
-    for (const front of [-1, 1]) {
-      const x = side * .51
-      const z = front * .43
-      m.put('hex', '#e5dac0', x, .74, z, .236, 1.28, .236)
-      m.put('hex', '#828899', x, 1.32, z, .264, .15, .264)
-      m.put('cone', color, x, 1.63, z, .29, .58, .29)
-      m.put('box', ink, x, 1.04, z + front * .221, .068, .19, .04)
-    }
-  }
-  if (type === 'economy') {
-    m.put('box', '#7e563d', .29, 1.49, -.19, .15, .56, .16)
-    m.put('gem', gold, -.36, .36, .52, .19, .18, .18)
-    return
-  }
-  m.put('disc', '#5f4930', 0, h + .65, 0, .035, .96, .035)
-  m.put('box', color, .24, h + .97, 0, .48, .27, .05, -.24)
-  if (castle) {
-    m.put('box', gold, .57, h + .97, 0, .18, .27, .05, -.24)
-    m.put('box', gold, 0, h + .05, 0, 1.14, .06, 1.03)
-  }
-  m.put('gem', gold, 0, h + 1.16, 0, .075, .085, .075)
-}
-
-function figure(m: Miniatures, pose: Pose, color: string, first: boolean, progress: number, models: UnitLayer, tick: number) {
+function figure(m: Miniatures, pose: Pose, color: string, first: boolean, progress: number, models: ModelLayer, tick: number) {
   const building = 'income' in pose.entity
   const swing = pose.target ? Math.sin(progress * Math.PI) : 0
   const lunge = !building && pose.entity.range === 1 ? .28 * swing : 0
   const x = pose.x + Math.sin(pose.yaw) * lunge
   const z = pose.z + Math.cos(pose.yaw) * lunge
   if (building) {
+    const type = pose.entity.type === 'watchtower' ? 'defense_tower' : pose.entity.type
+    if (models.place(type, x, m.height(x, z), z, 0, color)) return
     m.at(x, z)
-    m.put('box', '#857863', 0, -.04, 0, 1.12, .29, .99)
-    fort(m, color, pose.entity.type)
+    buildingFigure(m, type, color)
   } else {
     const motion = pose.target ? 'Combat' : pose.gait ?? 'Idle'
     const phase = motion === 'Idle' ? ((tick + 3 + progress) % 4) / 4 : progress
@@ -84,7 +46,7 @@ function distantShade(m: Miniatures, pose: Pose, sun: Lighting) {
   m.put('shade', '#211f26', 0, 0, 0, building ? .68 : .36, 1, .32 + scale * Math.hypot(dx, dz), pitch, roll)
 }
 
-export function drawPieces(m: Miniatures, models: UnitLayer, poses: Pose[], state: BattleState, colors: Map<string, string>, t: number, distantSun?: Lighting) {
+export function drawPieces(m: Miniatures, models: ModelLayer, poses: Pose[], state: BattleState, colors: Map<string, string>, t: number, distantSun?: Lighting) {
   m.clear()
   const first = colors.keys().next().value
   for (const pose of poses) {

@@ -1,7 +1,7 @@
 // Original replay character in metres. Rest pose faces +Z, with the soles on Y=0.
 import {
   Bone, BufferGeometry, Color, Float32BufferAttribute, Group, MeshStandardMaterial,
-  Skeleton, SkinnedMesh, Uint16BufferAttribute, Vector3,
+  Mesh, Skeleton, SkinnedMesh, Uint16BufferAttribute, Vector3,
 } from 'three'
 
 export const steel = '#a3b5c7', rim = '#d6e2e5', iron = '#50617a', dark = '#1b2333'
@@ -39,8 +39,10 @@ export function rig() {
         positions.push(x, y, z)
         colors.push(color.r * shade, color.g * shade, color.b * shade)
         uv.push(u, (strip + .02 + .96 * v) / 4)
-        bones.push(joints.indexOf(bone), parentWeight ? joints.indexOf(bone.parent) : 0, 0, 0)
-        weights.push(1 - parentWeight, parentWeight, 0, 0)
+        if (bone) {
+          bones.push(joints.indexOf(bone), parentWeight ? joints.indexOf(bone.parent) : 0, 0, 0)
+          weights.push(1 - parentWeight, parentWeight, 0, 0)
+        }
         if (!i || !j) continue
         const a = first + (j - 1) * (columns + 1) + i - 1
         const b = a + columns + 1
@@ -82,8 +84,10 @@ export function rig() {
     geometry.setAttribute('position', new Float32BufferAttribute(positions, 3))
     geometry.setAttribute('color', new Float32BufferAttribute(colors, 3))
     geometry.setAttribute('uv', new Float32BufferAttribute(uv, 2))
-    geometry.setAttribute('skinIndex', new Uint16BufferAttribute(bones, 4))
-    geometry.setAttribute('skinWeight', new Float32BufferAttribute(weights, 4))
+    if (joints.length) {
+      geometry.setAttribute('skinIndex', new Uint16BufferAttribute(bones, 4))
+      geometry.setAttribute('skinWeight', new Float32BufferAttribute(weights, 4))
+    }
     geometry.setIndex([...armor, ...livery])
     geometry.addGroup(0, armor.length, 0)
     geometry.addGroup(armor.length, livery.length, 1)
@@ -92,6 +96,11 @@ export function rig() {
       new MeshStandardMaterial({ name: 'Harness', roughness: .51, metalness: .32, vertexColors: true }),
       new MeshStandardMaterial({ name: 'Faction', roughness: .91, vertexColors: true }),
     ]
+    if (!joints.length) {
+      const building = new Mesh(geometry, materials)
+      building.name = name
+      return building
+    }
     const mesh = new SkinnedMesh(geometry, materials)
     mesh.name = name
     const root = new Group()

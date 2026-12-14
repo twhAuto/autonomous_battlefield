@@ -5,7 +5,7 @@ import { MeshStandardMaterial, PerspectiveCamera, Scene, SkinnedMesh, Vector3, t
 import timing from './shotTiming.json'
 import { miniature } from './figures'
 import { Miniatures } from './miniatures'
-import { parseUnitModel, unitLayer, type Motion } from './models'
+import { parseModel, modelLayer, type Motion } from './models'
 
 const bytes = new Uint8Array(readFileSync('src/features/battles/world/vanguard.glb')).buffer
 const close = vi.fn()
@@ -25,7 +25,7 @@ function setup() {
   camera.updateMatrixWorld()
   const redraw = vi.fn()
   const status = vi.fn()
-  const layer = unitLayer(scene, redraw, status)
+  const layer = modelLayer(scene, redraw, status)
   const draw = (motion: Motion, phase: number, x = 0, color = '#69d2ff') =>
     layer.place('vanguard', x, .5, 0, .3, color, motion, phase)
   return { scene, camera, redraw, status, layer, draw }
@@ -143,7 +143,7 @@ it('rejects an incompatible replacement without retaining its texture', async ()
   const changed = bytes.slice(0)
   const buffer = Buffer.from(changed)
   buffer.write('Rest', buffer.indexOf('"Idle"') + 1)
-  await expect(parseUnitModel(changed)).rejects.toThrow('Incompatible unit')
+  await expect(parseModel(changed)).rejects.toThrow('Incompatible replay')
   expect(close).toHaveBeenCalledOnce()
 })
 

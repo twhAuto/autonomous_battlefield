@@ -72,5 +72,5 @@ export async function writeModel(file, root, animations, size = 512) {
     uint(data.length,true), Buffer.from('BIN\0'), data,
   ])
   await writeFile(file, glb)
-  console.log(file.pathname.split('/').pop(), glb.length, 'bytes,', gltf.skins[0].joints.length, 'joints,', gltf.animations.length, 'clips')
+  console.log(file.pathname.split('/').pop(), glb.length, 'bytes,', gltf.skins?.[0].joints.length ?? 0, 'joints,', animations.length, 'clips')
 }

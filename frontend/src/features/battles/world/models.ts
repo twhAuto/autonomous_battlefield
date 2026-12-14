@@ -4,7 +4,7 @@ import {
 } from 'three'
 import { GLTFLoader, type GLTF } from 'three/addons/loaders/GLTFLoader.js'
 import { clone } from 'three/addons/utils/SkeletonUtils.js'
-import { modelUrls, unitSettings, type UnitDetail } from './settings'
+import { buildingUrls, modelUrls, unitSettings, type UnitDetail } from './settings'
 
 const clips = ['Idle', 'Walk', 'Run', 'Combat', 'Death'] as const
 export type Motion = typeof clips[number]
@@ -12,7 +12,7 @@ export type ModelStatus = 'loading' | 'ready' | { failed: string[] }
 
 // Decode embedded images directly. The frontend's content policy disallows
 // fetching temporary blob URLs, which is the loader's default for embedded PNGs.
-export async function parseUnitModel(bytes: ArrayBuffer) {
+export async function parseModel(bytes: ArrayBuffer, building = false) {
   const loader = new GLTFLoader().register(parser => ({
     name: 'EmbeddedReplayTexture',
     async loadTexture(index) {
@@ -28,11 +28,12 @@ export async function parseUnitModel(bytes: ArrayBuffer) {
   const model = await loader.parseAsync(bytes, '')
   let hasCloth = false
   model.scene.traverse(node => {
-    if (node instanceof SkinnedMesh && node.material.name === 'Faction') hasCloth = true
+    if (node instanceof Mesh && (building || node instanceof SkinnedMesh) && node.material.name === 'Faction') hasCloth = true
   })
-  if (!hasCloth || clips.some(name => !model.animations.some(a => a.name === name && a.duration > 0))) {
+  const missingClip = !building && clips.some(name => !model.animations.some(a => a.name === name && a.duration > 0))
+  if (!hasCloth || missingClip) {
     disposeModel(model)
-    throw new Error('Incompatible unit model')
+    throw new Error('Incompatible replay model')
   }
   return model
 }
@@ -60,26 +61,27 @@ function disposeModel(model: GLTF) {
   releaseSkeleton(model.scene)
 }
 
-// Only the skeleton, animation state and dyed cloth vary per character.
-function character(model: GLTF, type: string) {
-  const root = clone(model.scene)
-  root.scale.setScalar(unitSettings.scaleByType.get(type) ?? unitSettings.scale)
+// Share the geometry and textures. Static buildings only need a separate faction tint.
+function instance(model: GLTF, type: string, building: boolean) {
+  const root = building ? model.scene.clone() : clone(model.scene)
+  if (!building) root.scale.setScalar(unitSettings.scaleByType.get(type) ?? unitSettings.scale)
   const cloth: MeshStandardMaterial[] = []
   root.traverse(node => {
-    if (!(node instanceof SkinnedMesh)) return
+    if (!(node instanceof Mesh)) return
     node.castShadow = node.receiveShadow = true
     if (node.material.name === 'Faction') {
       node.material = node.material.clone()
       cloth.push(node.material)
     }
   })
-  const mixer = new AnimationMixer(root)
-  const actions = new Map(model.animations.map(clip => [clip.name, mixer.clipAction(clip)]))
+  const mixer = building ? undefined : new AnimationMixer(root)
+  const actions = mixer && new Map(model.animations.map(clip => [clip.name, mixer.clipAction(clip)]))
   let current: AnimationAction | undefined
   return {
     root,
-    sample(motion: Motion, phase: number, color: string) {
+    sample(motion: Motion | undefined, phase: number, color: string) {
       for (const panel of cloth) panel.color.set(color)
+      if (!motion || !mixer || !actions) return
       const action = actions.get(motion)!
       if (current !== action) {
         current?.stop()
@@ -92,8 +94,8 @@ function character(model: GLTF, type: string) {
     },
     dispose() {
       root.removeFromParent()
-      mixer.stopAllAction()
-      mixer.uncacheRoot(root)
+      mixer?.stopAllAction()
+      mixer?.uncacheRoot(root)
       releaseSkeleton(root)
       for (const panel of cloth) panel.dispose()
     },
@@ -101,13 +103,13 @@ function character(model: GLTF, type: string) {
 }
 
 interface Pool {
-  actors: ReturnType<typeof character>[]
+  actors: ReturnType<typeof instance>[]
   used: number
   model?: GLTF
   failed?: boolean
 }
 
-export function unitLayer(scene: Scene, redraw: () => void, status: (value: ModelStatus) => void) {
+export function modelLayer(scene: Scene, redraw: () => void, status: (value: ModelStatus) => void) {
   const pools = new Map<string, Pool>()
   const abort = new AbortController()
   const point = new Vector3()
@@ -116,12 +118,12 @@ export function unitLayer(scene: Scene, redraw: () => void, status: (value: Mode
   let scale = 0
   let pending = 0
 
-  async function load(pool: Pool, url: string) {
+  async function load(pool: Pool, url: string, building: boolean) {
     if (++pending === 1) status('loading')
     try {
       const response = await fetch(url, { signal: abort.signal })
-      if (!response.ok) throw new Error('Unit asset unavailable')
-      const asset = await parseUnitModel(await response.arrayBuffer())
+      if (!response.ok) throw new Error('Replay asset unavailable')
+      const asset = await parseModel(await response.arrayBuffer(), building)
       if (abort.signal.aborted) {
         disposeModel(asset)
         return
@@ -138,12 +140,12 @@ export function unitLayer(scene: Scene, redraw: () => void, status: (value: Mode
     }
   }
 
-  function poolFor(type: string, url: string) {
+  function poolFor(type: string, url: string, building: boolean) {
     let pool = pools.get(type)
     if (!pool) {
       pool = { actors: [], used: 0 }
       pools.set(type, pool)
-      void load(pool, url)
+      void load(pool, url, building)
     }
     return pool
   }
@@ -158,8 +160,9 @@ export function unitLayer(scene: Scene, redraw: () => void, status: (value: Mode
         for (const actor of pool.actors) actor.root.visible = false
       }
     },
-    place(type: string, x: number, y: number, z: number, yaw: number, color: string, motion: Motion, phase: number) {
-      const url = modelUrls.get(type)
+    place(type: string, x: number, y: number, z: number, yaw: number, color: string, motion?: Motion, phase = 0) {
+      const building = motion === undefined
+      const url = (building ? buildingUrls : modelUrls).get(type)
       if (!url || detail === 'low') return false
       point.set(x, y + .8, z).applyMatrix4(camera.matrixWorldInverse)
       const depth = -point.z
@@ -169,11 +172,11 @@ export function unitLayer(scene: Scene, redraw: () => void, status: (value: Mode
       const outside = depth < -1 || Math.abs(point.x) > depth / camera.projectionMatrix.elements[0] + 2 ||
         Math.abs(point.y) > depth / camera.projectionMatrix.elements[5] + 2
       if (outside && detail === 'auto') return true
-      const pool = poolFor(type, url)
+      const pool = poolFor(type, url, building)
       if (outside) return true
       if (!pool.model) return false
       if (!pool.actors[pool.used]) {
-        const actor = character(pool.model, type)
+        const actor = instance(pool.model, type, building)
         scene.add(actor.root)
         pool.actors.push(actor)
       }
@@ -195,4 +198,4 @@ export function unitLayer(scene: Scene, redraw: () => void, status: (value: Mode
   }
 }
 
-export type UnitLayer = ReturnType<typeof unitLayer>
+export type ModelLayer = ReturnType<typeof modelLayer>

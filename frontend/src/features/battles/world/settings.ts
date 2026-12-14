@@ -1,10 +1,19 @@
 import vanguardUrl from './vanguard.glb?url'
 
 export type UnitDetail = 'auto' | 'high' | 'low'
-// Vite resolves the URLs at build time. Only visible unit types need a request.
+// Vite resolves asset URLs at build time. The scene fetches each type on demand.
 const files = import.meta.glob<string>('./units/*.glb', { eager: true, query: '?url', import: 'default' })
 export const modelUrls = new Map([['vanguard', vanguardUrl]])
 for (const [path, url] of Object.entries(files)) modelUrls.set(path.slice('./units/'.length, -4), url)
+
+const buildings = import.meta.glob<string>('./buildings/*.glb', { eager: true, query: '?url', import: 'default' })
+export const buildingUrls = new Map<string, string>()
+for (const [path, url] of Object.entries(buildings)) buildingUrls.set(path.slice('./buildings/'.length, -4), url)
+
+export const buildingHeights = new Map([
+  ['castle', 2.99], ['defense_tower', 2.65], ['watchtower', 2.65], ['outpost', 2.55],
+  ['barracks', 2.32], ['archery_range', 1.84], ['stables', 2.16], ['infirmary', 2.25],
+])
 
 export const unitSettings = {
   detailPixels: 42,

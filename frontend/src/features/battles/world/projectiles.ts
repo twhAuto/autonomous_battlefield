@@ -15,7 +15,7 @@ const profiles = new Map<string, Profile>([
   ['cannon', { kind: 'ball', x: 0, y: .91, z: .8, arc: .46 }],
   ['catapult', { kind: 'stone', x: 0, y: 1.46, z: .27, arc: 1.52 }],
   ['castle', { kind: 'arrow', x: 0, y: 1.98, z: .48, arc: .39 }],
-  ['defense_tower', { kind: 'arrow', x: 0, y: 1.71, z: .49, arc: .39 }],
+  ['defense_tower', { kind: 'arrow', x: 0, y: 1.97, z: .553, arc: .39 }],
 ])
 const generic = { kind: 'bolt', x: 0, y: .94, z: .28, arc: .34 } as const
 

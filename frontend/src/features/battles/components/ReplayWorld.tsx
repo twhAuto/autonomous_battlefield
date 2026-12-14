@@ -84,7 +84,7 @@ export function ReplayWorld({ map, names, state, duration, seekVersion, lighting
         </div>
       </div>
       <div id="camera-help" className="replay-world__help">
-        {detail !== 'low' && model === 'loading' && <output>Loading unit models…</output>}
+        {detail !== 'low' && model === 'loading' && <output>Loading 3D models…</output>}
         {detail !== 'low' && typeof model === 'object' && <output>
           {model.failed.map(typeLabel).join(', ')} {model.failed.length === 1 ? 'model' : 'models'} unavailable. Using low detail.
         </output>}
