@@ -1,9 +1,9 @@
 // Art direction and camera tuning are independent of replay coordinates and timing.
 // Distances use the same units as the map (one hex has a radius of one).
 export const cameraSettings = {
-  fieldOfView: 46,
+  fieldOfView: 38,
   overview: { elevation: 45, bearing: 0, minElevation: 30, maxElevation: 65 },
-  ground: { elevation: 6, distance: 4, minElevation: 4 },
+  ground: { elevation: 6, distance: 4.9, minElevation: 4 },
   focusHeight: .9, clearance: .85,
   minDistance: 2.8, maxDistanceFactor: 1.45,
   rotateSpeed: .21, damping: .28, panStep: 28,

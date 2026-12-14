@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest'
-import { MathUtils, Vector3 } from 'three'
+import { MathUtils, Vector2, Vector3 } from 'three'
 import { battlefieldCamera } from './camera'
 import { cameraSettings, countryside } from './settings'
 import { terrainFor } from './terrain'
@@ -25,6 +25,21 @@ it('fits both the near and far corners on wide and portrait screens', () => {
       }
     }
   }
+  view.dispose()
+})
+
+it('frames a soldier at ground level without exaggerating the nearest row', () => {
+  const view = battlefieldCamera(document.createElement('canvas'), terrainFor(map), vi.fn())
+  view.resize(1280, 570)
+  view.ground()
+  view.update()
+  const focus = view.controls.getDistance()
+  // A standing figure is about 1.5 world units high. Adjacent rows are 1.5 units apart.
+  const screenFraction = (distance: number) => 1.5 / view.camera.getViewSize(distance, new Vector2()).y
+  const center = screenFraction(focus)
+  expect(center).toBeGreaterThan(.4)
+  expect(center).toBeLessThan(.5)
+  expect(screenFraction(focus - 1.5)).toBeLessThan(center * 1.5)
   view.dispose()
 })
 
