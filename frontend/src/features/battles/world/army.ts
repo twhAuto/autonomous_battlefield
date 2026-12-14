@@ -9,22 +9,33 @@ import { point, type Pose } from './frame'
 import type { Miniatures } from './miniatures'
 import type { Lighting } from './settings'
 import type { ModelLayer } from './models'
+import timing from './shotTiming.json'
+
+// Match the lightweight gesture to the authored clip's contact and recovery.
+function attackWeight(t: number) {
+  if (t < .34) return -.54 * Math.sin(t / .34 * Math.PI/2)
+  if (t < timing.melee) {
+    const p = (t - .34) / (timing.melee - .34)
+    return -.54 + 1.54 * p*p*(3-2*p)
+  }
+  const recovery = Math.max(0, (t-timing.melee-.065) / (1-timing.melee-.065))
+  return 1 - recovery*recovery*(3-2*recovery)
+}
 
 function figure(m: Miniatures, pose: Pose, color: string, first: boolean, progress: number, models: ModelLayer, tick: number, sites?: Sites) {
-  const building = 'income' in pose.entity
-  const swing = pose.target ? Math.sin(progress * Math.PI) : 0
-  const lunge = !building && pose.entity.range === 1 ? .28 * swing : 0
-  const x = pose.x + Math.sin(pose.yaw) * lunge
-  const z = pose.z + Math.cos(pose.yaw) * lunge
+  // The frame sampler is the only source of world-space movement. Both
+  // representations act around this pivot, including during melee contact.
+  const {x,z} = pose
   if ('income' in pose.entity) {
     showBuilding(m, models, pose.entity, pose, color, tick, progress, sites)
   } else {
     trail(m, pose, progress)
     const motion = pose.target ? 'Combat' : pose.gait ?? 'Idle'
-    const phase = motion === 'Idle' ? ((tick + 3 + progress) % 4) / 4 : progress
-    if (models.place(pose.entity.type, x, m.height(x, z), z, pose.yaw, color, motion, phase)) return
+    const phase = motion === 'Idle' ? ((tick + 3 + progress) % 4) / 4 : pose.target ? progress : pose.gaitPhase ?? progress
+    if (models.place(pose.entity.type, x, m.height(x, z), z, pose.yaw, color, motion, phase, pose.reaction)) return
+    const swing = pose.target ? attackWeight(progress) : 0
     m.at(x, z, pose.yaw, 0, -.115)
-    miniature(m, pose.entity.type, color, first, pose.stride, swing, .024 * Math.sin(progress * Math.PI), pose.target ? progress : undefined)
+    miniature(m, pose.entity.type, color, first, pose.stride, swing, .024 * Math.sin(progress * Math.PI), pose.target ? progress : undefined, pose.reaction)
   }
 }
 

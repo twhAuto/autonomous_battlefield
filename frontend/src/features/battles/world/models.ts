@@ -1,5 +1,5 @@
 import {
-  AnimationMixer, LoopOnce, Mesh, MeshStandardMaterial, Plane, SkinnedMesh, Texture, Vector3,
+  AnimationMixer, LoopOnce, Mesh, MeshStandardMaterial, Plane, Quaternion, SkinnedMesh, Texture, Vector3,
   type AnimationAction, type Object3D, type PerspectiveCamera, type Scene,
 } from 'three'
 import { GLTFLoader, type GLTF } from 'three/addons/loaders/GLTFLoader.js'
@@ -86,10 +86,13 @@ function instance(model: GLTF, type: string, building: boolean) {
   })
   const mixer = building ? undefined : new AnimationMixer(root)
   const actions = mixer && new Map(model.animations.map(clip => [clip.name, mixer.clipAction(clip)]))
+  const chest = !building && root.getObjectByName('Chest')
+  const base = new Quaternion()
+  let reacting = false
   let current: AnimationAction | undefined
   return {
     root,
-    sample(motion: Motion | BuildingPose | undefined, phase: number, color: string) {
+    sample(motion: Motion | BuildingPose | undefined, phase: number, color: string, reaction = 0) {
       for (const panel of cloth) panel.color.set(color)
       if (ceiling && typeof motion !== 'string') {
         ceiling.constant = root.position.y + (motion?.ceiling ?? 100)
@@ -99,6 +102,9 @@ function instance(model: GLTF, type: string, building: boolean) {
         return
       }
       if (typeof motion !== 'string' || !mixer || !actions) return
+      // Undo the additive flinch before sampling. The mixer can reuse the
+      // last value when seeking to the same time or changing a pooled actor.
+      if (chest && reacting) chest.quaternion.copy(base)
       const action = actions.get(motion)!
       if (current !== action) {
         current?.stop()
@@ -108,6 +114,12 @@ function instance(model: GLTF, type: string, building: boolean) {
       // never accumulate animation time from a different frame or character.
       current.time = phase * current.getClip().duration
       mixer.update(0)
+      reacting = reaction > 0
+      if (chest && reacting) {
+        base.copy(chest.quaternion)
+        chest.rotateX(-.29 * reaction)
+        chest.rotateZ(.13 * reaction)
+      }
     },
     dispose() {
       root.removeFromParent()
@@ -178,7 +190,7 @@ export function modelLayer(scene: Scene, redraw: () => void, status: (value: Mod
         for (const actor of pool.actors) actor.root.visible = false
       }
     },
-    place(type: string, x: number, y: number, z: number, yaw: number, color: string, motion?: Motion | BuildingPose, phase = 0) {
+    place(type: string, x: number, y: number, z: number, yaw: number, color: string, motion?: Motion | BuildingPose, phase = 0, reaction = 0) {
       const building = typeof motion !== 'string'
       const url = (building ? buildingUrls : modelUrls).get(type)
       if (!url || detail === 'low') return false
@@ -202,7 +214,7 @@ export function modelLayer(scene: Scene, redraw: () => void, status: (value: Mod
       actor.root.visible = true
       actor.root.position.set(x, y, z)
       actor.root.rotation.y = yaw
-      actor.sample(motion, phase, color)
+      actor.sample(motion, phase, color, reaction)
       return true
     },
     dispose() {

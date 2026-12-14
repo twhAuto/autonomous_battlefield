@@ -1,5 +1,6 @@
 // Everything in a pose comes from the displayed state and, during playback, its predecessor.
 import type { BattleBuilding, BattleState, BattleUnit, HexPosition } from '../api/battles'
+import { impactTime } from './projectiles'
 import { hexCenter, hexDistance, movementRoute } from '../presentation/hex'
 
 export type Entity = BattleBuilding | BattleUnit
@@ -8,6 +9,8 @@ export interface Pose extends Point {
   entity: Entity
   stride: number
   gait?: 'Walk' | 'Run'
+  gaitPhase?: number
+  reaction?: number
   yaw: number
   target?: Point
   targetBuilding?: boolean
@@ -68,6 +71,7 @@ function walk(pose: Pose, route: Point[], progress: number) {
   const end = route[index + 1]
   pose.x = start.x + (end.x - start.x) * (step - index)
   pose.z = start.z + (end.z - start.z) * (step - index)
+  pose.gaitPhase = step - index
   pose.stride = progress < 1 ? Math.sin(step * Math.PI * 4) : 0
   pose.yaw = bearing(start, end)
 }
@@ -76,8 +80,16 @@ function walk(pose: Pose, route: Point[], progress: number) {
 // of the order they appear in the response. Fixed attacks always land on their hex.
 export function prepareFrame(state: BattleState, prior?: BattleState) {
   const last = new Map(prior?.units?.map(unit => [unit.id, unit]))
+  const hits = new Map<string, number[]>()
+  const visible = living(state)
+  for (const entity of visible) {
+    if (entity.attackOutcome !== 'hit' || !entity.attackTargetPosition || !entity.attackTargetId) continue
+    const times = hits.get(entity.attackTargetId) ?? []
+    times.push(impactTime(entity))
+    hits.set(entity.attackTargetId, times)
+  }
   const buildings = new Set(state.buildings?.map(b => b.id))
-  const entries = living(state).map(entity => {
+  const entries = visible.map(entity => {
     const previous = last.get(entity.id)
     const route = recordedRoute(entity, previous?.position)
     const running = route.length > 2 || (previous && movementRoute(previous).length > 1)
@@ -87,6 +99,12 @@ export function prepareFrame(state: BattleState, prior?: BattleState) {
     const poses = entries.map(({ entity, route, running, steps, destination }): Pose => {
       const yaw = entity.factionId === state.factions?.[0]?.factionId ? Math.PI / 2 : -Math.PI / 2
       const pose: Pose = { entity, ...destination, stride: 0, yaw }
+      for (const impact of hits.get(entity.id) ?? []) {
+        if (progress <= impact || progress >= 1) continue
+        const p = (progress - impact) / (1 - impact)
+        const weight = Math.sin(Math.PI * Math.sqrt(p)) * (1-p)
+        pose.reaction = Math.max(pose.reaction ?? 0, weight)
+      }
       if (route.length) {
         walk(pose, route, progress)
         pose.steps = steps

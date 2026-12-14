@@ -63,3 +63,25 @@ it('snaps on a discontinuity, allowing only a proved adjacent legacy step', () =
   expect(sample({ ...moving, movementPath: [start, end] })).toMatchObject(point(end))
   expect(prepareFrame(next)(0)[1]).toMatchObject(point(end))
 })
+
+it('plays the hit reaction only on the recorded victim after contact and keeps the pair on their hexes', () => {
+  const attack = { ...ranger, type: 'vanguard', range: 1, attackOutcome: 'hit' as const }
+  const sample = prepareFrame({ ...prior, units: [attack, scout] })
+  for (const t of [0,.32,.55,.63,.8,1]) {
+    const [one,two] = sample(t)
+    expect(one).toMatchObject(point(attack.position))
+    expect(two).toMatchObject(point(scout.position))
+    expect(one.reaction).toBeUndefined()
+    if (t > .56 && t < 1) expect(two.reaction).toBeGreaterThan(0)
+    else expect(two.reaction).toBeUndefined()
+  }
+  const miss = prepareFrame({ ...prior, units: [{...attack,attackOutcome:'miss'}, scout] })
+  expect(miss(.63)[1].reaction).toBeUndefined()
+})
+
+it('plays a gait cycle per recorded route segment', () => {
+  const sample = prepareFrame(next,prior)
+  expect(sample(.2)[1].gaitPhase).toBeCloseTo(.4)
+  expect(sample(.7)[1].gaitPhase).toBeCloseTo(.4)
+  expect(sample(1)[1].gaitPhase).toBe(1)
+})

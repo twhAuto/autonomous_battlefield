@@ -88,6 +88,16 @@ export class Miniatures {
     this.base.setPosition(x, this.height(x, z) + fall * .24 + offset, z)
   }
 
+  // Pivot the upper body about the belt after placing the boots.
+  lean(reaction: number) {
+    const pitch = -.24 * reaction
+    this.brush.rotation.set(pitch,0,0)
+    this.brush.position.set(0,.54*(1-Math.cos(pitch)),-.54*Math.sin(pitch))
+    this.brush.scale.setScalar(1)
+    this.brush.updateMatrix()
+    this.base.multiply(this.brush.matrix)
+  }
+
   put(shape: Shape, tint: string, x: number, y: number, z: number,
     width: number, height: number, depth: number, pitch = 0, roll = 0, yaw = 0) {
     if (y > this.ceiling) return

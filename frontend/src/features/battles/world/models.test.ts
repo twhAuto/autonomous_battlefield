@@ -275,3 +275,43 @@ it('synchronizes the drawn string, released payload and recoil with projectile t
   expect(barrel.position.z).toBeCloseTo(0)
   layer.dispose()
 })
+
+it('keeps both soles planted through the full attack and resets the upper-body hit reaction on a seek', async () => {
+  serveRoster()
+  const { scene, camera, status, layer } = setup()
+  const types = ['vanguard', 'striker', 'pikeman', 'ranger', 'gunner', 'crossbowman']
+  const sample = (phase: number, hit = 0) => {
+    layer.begin(camera, 600, 'high')
+    for (const type of types) layer.place(type, 0, 0, 0, 0, '#69d2ff', 'Combat', phase, hit)
+    scene.updateMatrixWorld(true)
+  }
+  sample(0)
+  await vi.waitFor(() => expect(status).toHaveBeenLastCalledWith('ready'))
+  sample(0)
+  const feet = scene.children.flatMap(root => ['Foot1','Foot-1'].map(name => root.getObjectByName(name)!))
+  const start = feet.map(foot => foot.matrixWorld.clone())
+  const chest = scene.children[0].getObjectByName('Chest')!
+  const rest = chest.quaternion.clone()
+  for (let i = 0; i <= 64; i++) {
+    sample(i / 64)
+    feet.forEach((foot, j) => {
+      const elements = foot.matrixWorld.elements
+      const error = Math.max(...elements.map((n,k) => Math.abs(n - start[j].elements[k])))
+      expect(error).toBeLessThan(.002)
+    })
+  }
+  expect(chest.quaternion.angleTo(rest)).toBeLessThan(.001)
+  sample(.34)
+  const windup = chest.quaternion.clone()
+  sample(timing.melee)
+  expect(chest.quaternion.angleTo(windup)).toBeGreaterThan(.85)
+  const strike = chest.quaternion.clone()
+  sample(timing.melee,.8)
+  expect(chest.quaternion.angleTo(strike)).toBeGreaterThan(.15)
+  const reaction = chest.quaternion.clone()
+  sample(timing.melee,.8)
+  expect(chest.quaternion.equals(reaction)).toBe(true)
+  sample(timing.melee)
+  expect(chest.quaternion.equals(strike)).toBe(true)
+  layer.dispose()
+})

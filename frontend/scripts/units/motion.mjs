@@ -3,16 +3,21 @@ import { pose, motionClips } from '../vanguard/animation.mjs'
 import { bowTracks, rangedPose } from './ranged.mjs'
 import { sides } from './rig.mjs'
 
-function gearPose(type, motion, t) {
-  const strike = motion === 'Combat' ? Math.sin(Math.PI*t)**2 : 0
+function gearPose(type, motion, t, action) {
+  const { anticipation, drive, sweep, settle } = action
+  const strike = drive + .13*settle
   const sway = motion === 'Run' || motion === 'Walk' ? .12*Math.sin(2*Math.PI*t) : 0
   const fall = motion === 'Death' ? (1-Math.cos(Math.PI*t))/2 : 0
   const angle = {
-    striker: .59+1.1*strike, pikeman: .16+1.05*strike, ranger: .08-.16*strike,
-    herbalist: .16, scout: 1.19, engineer: .56+.8*strike, crossbowman: 1.44,
-    gunner: 1.08+.42*strike, raider_cavalry: .48+1.07*strike, heavy_cavalry: .54+.88*strike,
+    striker: .59-1.21*anticipation+1.06*strike, pikeman: .16-.26*anticipation+1.31*drive, ranger: .08-.16*strike,
+    herbalist: .16, scout: 1.19, engineer: .56-1.21*anticipation+1.03*strike, crossbowman: 1.44,
+    gunner: 1.08+.42*strike, raider_cavalry: .48-.84*anticipation+1.07*strike, heavy_cavalry: .54-.32*anticipation+.96*drive,
   }[type]
   const props = { RightItem: [angle*(1-fall)+1.57*fall+sway, -.48*fall, .16+.24*fall] }
+  if (['striker','raider_cavalry','engineer'].includes(type)) {
+    props.RightItem[1] += .48*sweep - .42*anticipation
+    props.RightItem[2] += .44*anticipation - .83*sweep
+  }
   if (type === 'striker') props.LeftItem = [.45+sway+.48*strike+1.09*fall,.17,-.51]
   if (type === 'herbalist') props.LeftItem = [.09+1.48*fall,0,0]
   if (type === 'pikeman' || type.endsWith('cavalry')) props.LeftItem = [-.15-1.42*fall,.42,-.08]
@@ -21,9 +26,10 @@ function gearPose(type, motion, t) {
 
 export function personClips(type) {
   const clips = motionClips((motion,t) => {
-    const p = pose(motion,t)
-    p.props = gearPose(type,motion,t)
-    if (motion === 'Combat' && ['ranger','crossbowman','gunner'].includes(type)) rangedPose(p,type,t)
+    const shooting = motion === 'Combat' && ['ranger','crossbowman','gunner'].includes(type)
+    const p = pose(shooting ? 'Idle' : motion,t)
+    p.props = gearPose(type,motion,t,p.action)
+    if (shooting) rangedPose(p,type,t)
     if (type.endsWith('cavalry')) riding(p,motion,t)
     return p
   })

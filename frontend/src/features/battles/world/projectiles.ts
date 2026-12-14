@@ -25,7 +25,7 @@ function profile({ type, range }: Entity) {
 }
 
 export function impactTime(entity: Entity) {
-  return profile(entity) ? impact : .555
+  return profile(entity) ? impact : timing.melee
 }
 
 export function flight(pose: Pose, t: number, height: Miniatures['height']) {
@@ -88,9 +88,11 @@ export function drawAttack(m: Miniatures, pose: Pose, color: string, t: number) 
   if (!miss && t < 1) {
     // Keep the burst outside the target facade, even when the building's
     // health reached zero and its label has left the living roster.
-    const radius = pose.targetBuilding ? .73 : .12
+    const radius = pose.targetBuilding ? .73 : start ? .12 : .33
     m.at(target.x - radius*Math.sin(pose.yaw), target.z - radius*Math.cos(pose.yaw))
     impactParticles(m, (t-contact)/(1-contact), start?.kind === 'stone' || start?.kind === 'ball')
+    // Leave the contact pose unobscured. Settled frames retain the result marker.
+    if (!start) return
   }
   m.at(target.x, target.z)
   const y = miss ? .35 : 1.48

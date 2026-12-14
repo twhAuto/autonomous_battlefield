@@ -20,8 +20,8 @@ function vanguardGear(m: Miniatures, color: string, y: number, z: number, stride
   m.put('hex', color, .305, y, front + .217, .249, .05, .271, Math.PI / 2)
   m.put('gem', gold, .305, y, front + .26, .082, .082, .057)
 
-  const pitch = .55 + swing
-  const roll = .46 - .33 * swing
+  const pitch = .55 + swing * 1.29
+  const roll = .46 - .83 * swing
   const dx = -Math.sin(roll)
   const dy = Math.cos(roll) * Math.cos(pitch)
   const dz = Math.cos(roll) * Math.sin(pitch)
@@ -57,12 +57,13 @@ function limbs(m: Miniatures, type: string, stride: number, swing: number, lift:
   return { hand, handX, front, pull, armor, reach }
 }
 
-function soldier(m: Miniatures, type: string, color: string, stride: number, swing: number, breath: number, attack?: number) {
+function soldier(m: Miniatures, type: string, color: string, stride: number, swing: number, breath: number, attack: number | undefined, reaction: number) {
   const ranger = type === 'ranger'
   const vanguard = type === 'vanguard'
   const lift = .055 * Math.abs(stride) + breath
   const head = 1.09 + lift
   const { hand, handX, front, pull, armor, reach } = limbs(m, type, stride, swing, lift, attack)
+  if (reaction) m.lean(reaction)
   m.put('box', color, 0, .684 + lift, 0, .44, .49, .315)
   m.put('box', ink, 0, .562 + lift, 0, .458, .088, .34)
   m.put('box', gold, 0, .56 + lift, .18, .104, .09, .03)
@@ -205,13 +206,13 @@ function cart(m: Miniatures, type: string, color: string, swing: number, attack?
   }
 }
 
-export function miniature(m: Miniatures, type: string, color: string, first: boolean, stride = 0, swing = 0, breath = 0, attack?: number) {
+export function miniature(m: Miniatures, type: string, color: string, first: boolean, stride = 0, swing = 0, breath = 0, attack?: number, reaction = 0) {
   if (type === 'raider_cavalry' || type === 'heavy_cavalry') {
     rider(m, color, type === 'heavy_cavalry', stride, swing)
   } else if (type === 'battering_ram' || type === 'catapult' || type === 'cannon') {
     cart(m, type, color, swing, attack)
   } else {
-    soldier(m, type, color, stride, swing, breath, attack)
+    soldier(m, type, color, stride, swing, breath, attack, reaction)
     m.put(first ? 'disc' : 'hex', color, 0, 1.24 + breath, 0, .335, .08, .335)
   }
 }
