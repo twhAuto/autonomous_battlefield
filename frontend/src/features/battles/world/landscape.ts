@@ -5,29 +5,44 @@ import {
 import type { BattleMap } from '../api/battles'
 import { point } from './frame'
 import { Miniatures } from './miniatures'
+import { crown, fir, scatter, tuft } from './vegetation'
 import { type Terrain, variation } from './terrain'
 
 // A repeatable grain texture supplies fine ground detail and the noise source
 // for the cloud layer. Generating it locally keeps replay self-contained.
 function grain() {
-  const size = 128
+  const size = 256
   const bytes = new Uint8Array(size * size * 4)
   for (let i = 0; i < size * size; i++) {
-    const v = 112 + 143 * variation(i, 9)
+    const v = 133 + 113 * variation(i, 9)
     bytes.set([v, v, v, 255], i * 4)
+  }
+  // Fine, overlapping grass fibres wrap at the edge of the texture. The
+  // unmodified alpha channel stays opaque on rutted ground and on slopes.
+  for (let i = 0; i < 7000; i++) {
+    const x = variation(i,18)*size, y = variation(i,29)*size
+    const a = variation(i,4)*5
+    const tone = 117+variation(i,13)*137
+    for (let j = 0; j < 7; j++) {
+      const col = Math.floor(x+j*Math.cos(a)+size)%size
+      const row = Math.floor(y+j*Math.sin(a)+size)%size
+      const index = 4*(row*size+col)
+      bytes[index] = bytes[index+1] = bytes[index+2] = tone
+    }
   }
   const texture = new DataTexture(bytes, size, size)
   texture.wrapS = texture.wrapT = RepeatWrapping
   texture.magFilter = LinearFilter
   texture.minFilter = LinearMipmapLinearFilter
   texture.generateMipmaps = true
+  texture.anisotropy = 4
   texture.needsUpdate = true
   return texture
 }
 
 // Spend most vertices on the meadow and stretch the outer rings out to the horizon.
 function axis(half: number) {
-  const inner = Math.min(100, Math.ceil(half * 3))
+  const inner = Math.min(172, Math.ceil(half * 7))
   const segments = 2 * (inner + 40)
   function offset(index: number) {
     const n = index - segments / 2
@@ -53,12 +68,12 @@ function meadow(terrain: Terrain) {
     const z = cz + row.offset(Math.floor(i / (col.segments + 1)))
     const y = height(x, z)
     position.setXYZ(i, x, y, z)
-    uv.setXY(i, x / 4, z / 4)
-    const mix = terrain.grass(x, z)
+    uv.setXY(i, x / 2.72, z / 2.72)
+    const mix = Math.min(1,Math.max(0,(terrain.grass(x, z)-.5)*1.54+.5))
     if (mix < .5) color.copy(shade).lerp(grass, mix * 2)
     else color.copy(grass).lerp(dry, mix * 2 - 1)
     color.lerp(dirt, terrain.track(x, z)).lerp(rock, Math.min(1, Math.max(0, (y - 4) / 7)))
-    color.multiplyScalar(.74 + .5 * variation(x, z))
+    color.multiplyScalar(.81 + .31 * variation(x, z))
     colors.setXYZ(i, color.r, color.g, color.b)
   }
   geometry.setAttribute('color', colors)
@@ -70,85 +85,112 @@ function meadow(terrain: Terrain) {
   return field
 }
 
-function tree(m: Miniatures, terrain: Terrain, x: number, z: number, scale: number) {
-  const { pine, oak } = terrain.style
-  const v = variation(x, z)
-  m.at(x, z, v * 6)
-  m.put('hex', '#563d29', 0, .31 * scale, 0, .056 * scale, .85 * scale, .062 * scale)
-  if (v < .68) {
-    pine.forEach((color, i) => {
-      const r = (.36 - .075 * i) * scale
-      m.put('cone', color, 0, (.53 + i * .28) * scale, 0, r, (.83 - i * .07) * scale, r, .05, .045 * i, i)
-    })
-  } else {
-    for (let i = 0; i < 5; i++) {
-      const s = scale * (.26 + .11 * variation(x + i, z))
-      m.put('gem', oak[Math.floor(variation(z + i, x) * oak.length)], Math.sin(5 * i) * s * .74,
-        (.65 + i * .085) * scale, Math.cos(5 * i) * s * .74, s, s * 1.12, s, i, v)
+function plants(scene: Scene, terrain: Terrain, pieces: Miniatures) {
+  const saplings = scatter(scene, fir(false), true)
+  const pines = scatter(scene, fir(true), true)
+  const oaks = scatter(scene, crown(false), true)
+  const grove = scatter(scene, crown(true), true)
+  const grass = scatter(scene, tuft(), false)
+  const layers = [saplings, pines, oaks, grove, grass]
+
+  function tree(x: number, z: number, scale: number, distant = false) {
+    const pine = variation(x,z) < .63
+    const palette = pine ? terrain.style.pine : terrain.style.oak
+    const tint = palette[Math.floor(variation(z+1,x)*palette.length)]
+    const foliage = pine ? (distant ? pines : saplings) : (distant ? grove : oaks)
+    const yaw = variation(z,x)*6
+    foliage.plant(x,terrain.height(x,z),z,scale,tint,yaw)
+    pieces.at(x,z,yaw)
+    pieces.put('hex', '#543a28', 0,.25*scale,0,.048*scale,.79*scale,.057*scale)
+    if (!pine && !distant) {
+      for (const s of [-1,1]) {
+        pieces.put('hex','#65472f',s*.10*scale,.42*scale,0,.026*scale,.40*scale,.032*scale,0,-s*.63)
+      }
     }
   }
+
+  function meadowPatch(x: number, z: number, count: number) {
+    for (let i = 0; i < count; i++) {
+      const u = x + variation(x+i,z)*1.65-.825
+      const w = z + variation(z+i,x)*1.5-.75
+      const v = variation(u,w)
+      const track = terrain.track(u,w)
+      if (track > .31) {
+        if (v > .92) {
+          pieces.at(u,w,v*5)
+          pieces.put('stone',terrain.style.stone[i%3],0,.009,0,.061,.029,.041,.14)
+        }
+        continue
+      }
+      // Outward-facing blades leave a shorter patch around the figure's feet.
+      const edge = Math.min(1,Math.hypot(u-x,w-z)*1.55)
+      const size = (.32+.59*v)*(.48+.6*edge)*(1-track)
+      const tint = terrain.style.grass[terrain.grass(u,w) > .64 ? 2 : 1]
+      grass.plant(u,terrain.height(u,w),w,size,tint,7*v)
+      if (v < .952 || edge < .69) continue
+      pieces.at(u,w,v*7)
+      pieces.put('hex','#4b642d',0,.098,0,.008,.22,.008)
+      pieces.put('gem',v>.987?'#ef8045':'#ffe59d',0,.21,0,.035,.026,.037)
+    }
+  }
+  return { tree, meadowPatch, detail: grass.visible, commit: () => layers.forEach(layer => layer.commit()),
+    dispose: () => layers.forEach(layer => layer.dispose()) }
 }
 
-function woodland(m: Miniatures, terrain: Terrain) {
+function woodland(p: ReturnType<typeof plants>, terrain: Terrain) {
   const { style, cx, cz, halfWidth, halfDepth, edge, grass } = terrain
-  const count = Math.round((halfWidth + halfDepth + 28) * 8 * 28 * style.treeDensity)
+  const count = Math.round((halfWidth+halfDepth+28)*8*28*style.treeDensity)
   for (let i = 0; i < count; i++) {
-    const x = cx + (variation(i, 71) * 2 - 1) * (halfWidth + 28)
-    const z = cz + (variation(i, 51) * 2 - 1) * (halfDepth + 28)
-    const d = edge(x, z)
-    if (d < 2 || grass(x * .35, z * .35) > .59 || terrain.track(x, z) > .2) continue
-    tree(m, terrain, x, z, Math.min(.64 + d * .27, 1.15 + variation(i, 55) * 2.8))
+    const x = cx + (variation(i,71)*2-1)*(halfWidth+28)
+    const z = cz + (variation(i,51)*2-1)*(halfDepth+28)
+    const d = edge(x,z)
+    if (d < 1.8 || grass(x*.35,z*.35) > .61 || terrain.track(x,z) > .2) continue
+    p.tree(x,z,Math.min(.54+d*.282,.99+variation(i,55)*2.37),d>6)
   }
 }
 
 function rocks(m: Miniatures, terrain: Terrain, symbol: string, v: number) {
-  const large = symbol === '#'
-  for (let i = 0; i < 7; i++) {
-    const r = large ? .14 + variation(v, i) * .27 : .15
-    const d = i === 0 && large ? 0 : .52
-    const h = i === 0 && large ? 1 + v * .6 : r * (1 + variation(i, v))
-    m.put('stone', terrain.style.stone[i % 3], d * Math.cos(i), h * .23, d * Math.sin(i), r, h, r, .19, v * .6 - .3, i)
-  }
-}
-
-function wildflowers(m: Miniatures, terrain: Terrain, x: number, z: number) {
-  for (let i = 0; i < terrain.style.grassDensity; i++) {
-    const u = x + variation(x + i, z) * 1.6 - .8
-    const w = z + variation(z + i, x) * 1.6 - .8
-    if (terrain.track(u, w) > .3) continue
-    const v = variation(u, w)
-    const h = .055 + v * .17
-    m.at(u, w, 7 * v)
-    m.put('cone', '#66782b', 0, h * .4, 0, .035, h, .027, 0, -.28)
-    m.put('cone', '#b5b73d', -.04, h * .3, 0, .026, h * .85, .026, 0, .38)
-    if (v > .8) m.put('gem', v > .95 ? '#f37b3a' : '#ffefad', .026, h * .83, 0, .047, .037, .05)
+  for (let i = 0; i < 10; i++) {
+    const r = symbol === '#' ? .46 / (1+i*.53) : .13
+    const d = !i && symbol === '#' ? 0 : .38+.26*variation(v,i)
+    const h = r*(1.01 + .79*variation(i,v))
+    const x = d*Math.cos(i*2.4), z = d*Math.sin(i*2.4)
+    m.put('stone',terrain.style.stone[i%3],x,h*.34,z,r*1.23,h,r,.28,v*.63-.34,i)
+    if (i < 3 && symbol === '#') {
+      m.put('stone','#797d50',x-.053,h*.96,z,r*.82,h*.32,r*.88,.17,v*.52-.19,i)
+    }
   }
 }
 
 export function landscape(scene: Scene, map: BattleMap, terrain: Terrain) {
   const field = meadow(terrain)
   scene.add(field)
-  const m = new Miniatures(scene, terrain.height)
-  woodland(m, terrain)
+  const m = new Miniatures(scene,terrain.height)
+  const cover = plants(scene,terrain,m)
+  woodland(cover,terrain)
+  // Bound the blade count on large custom maps.
+  const density = Math.min(terrain.style.grassDensity, Math.ceil(18000/(map.width*map.height)))
   map.rows.forEach((row, y) => [...row].forEach((symbol, col) => {
     const { x, z } = point({ x: col, y })
-    const v = variation(x, z)
+    const v = variation(x,z)
+    cover.meadowPatch(x,z,density)
     if (symbol === 'f') {
-      tree(m, terrain, x - .52, z - .26, 1.12 + .32 * v)
-      tree(m, terrain, x + .54, z - .34, .84)
-      tree(m, terrain, x + .48, z + .48, .56)
+      cover.tree(x-.52,z-.26,1.55+.32*v)
+      cover.tree(x+.54,z-.34,1.11)
+      cover.tree(x+.48,z+.48,.76)
     } else if (symbol === '#' || symbol === 'g') {
-      m.at(x, z)
-      rocks(m, terrain, symbol, v)
-    } else {
-      wildflowers(m, terrain, x, z)
+      m.at(x,z)
+      rocks(m,terrain,symbol,v)
     }
   }))
+  cover.commit()
   m.commit()
   return {
     surface: field.geometry,
+    detail: cover.detail,
     noise: field.material.map!,
     dispose() {
+      cover.dispose()
       m.dispose()
       scene.remove(field)
       field.geometry.dispose()

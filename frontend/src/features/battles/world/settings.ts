@@ -34,11 +34,11 @@ export const cameraSettings = {
 }
 
 export const countryside = {
-  relief: .52, ridgeHeight: 12, treeDensity: .32, grassDensity: 6,
-  grass: ['#657236', '#a0a84b', '#d0b569'], track: '#b79461',
-  stone: ['#766f62', '#b2a389', '#827e76'],
-  pine: ['#254333', '#365831', '#4d6932'],
-  oak: ['#5d7227', '#839330', '#ab8027'],
+  relief: .48, ridgeHeight: 16, treeDensity: .235, grassDensity: 34,
+  grass: ['#374f31', '#7b913e', '#c2ad56'], track: '#ac845d',
+  stone: ['#666358', '#a2967c', '#878477'],
+  pine: ['#173b32', '#28533b', '#477042'],
+  oak: ['#47662e', '#74883b', '#998336'],
   shadowSize: 1024, detailedShadowPixels: 38, maxPixelRatio: 1.5,
 }
 

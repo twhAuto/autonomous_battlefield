@@ -12,7 +12,7 @@ function smooth(t: number) {
   return v * v * (3 - 2 * v)
 }
 
-function noise(x: number, z: number) {
+export function noise(x: number, z: number) {
   const i = Math.floor(x)
   const j = Math.floor(z)
   const u = smooth(x - i)
@@ -48,11 +48,19 @@ export function terrainFor(map: BattleMap, style = countryside) {
     const along = ((x - a.x) * (b.x - a.x) + (z - a.z) * (b.z - a.z)) / length
     const across = ((x - a.x) * (b.z - a.z) - (z - a.z) * (b.x - a.x)) / length
     const bend = Math.sin(along * .51) * Math.sin(Math.PI * along / length)
-    const dist = Math.min(Math.abs(across + bend), Math.abs(along - length * .5 + Math.sin(across * .46) * 1.6) * 1.65)
-    return (1 - smooth((dist - .32) / .56)) * (1 - smooth(edge(x, z) / 9))
+    const main = Math.abs(across + bend)
+    const fork = Math.abs(along - length*.5 + Math.sin(across*.46)*1.6)
+    const grit = noise(x*2.6, z*2.6) - .5
+    const dist = Math.min(main, fork * 1.53) + .113*grit
+    const width = .78 + .36*noise(x*.56,z*.56)
+    const shoulder = 1 - smooth((dist/width - .46)/.51)
+    const rut = 1 - smooth(Math.abs(dist/width - .356)/.22)
+    const center = .32 * smooth((.24-dist)/.21) * noise(x*.91,z*.91)
+    return Math.min(1, shoulder*(.73 + .27*rut - center + .18*grit)) * (1 - smooth(edge(x,z)/9))
   }
 
-  const grass = (x: number, z: number) => .67 * noise(x * .23, z * .23) + .33 * noise(x * .85, z * .85)
+  const grass = (x: number, z: number) =>
+    .52 * noise(x*.19, z*.19) + .31 * noise(x*.87, z*.87) + .17 * noise(x*2.73, z*2.73)
   return { cx, cz, halfWidth, halfDepth, edge, height, track, grass, style }
 }
 
