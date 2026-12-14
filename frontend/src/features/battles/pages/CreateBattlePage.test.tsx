@@ -75,6 +75,8 @@ it('shows the loading state, then prefills two distinct factions and the scenari
   expect(screen.getByRole('button', { name: /DEPLOY COMBATANTS/ })).toBeEnabled()
   expect(screen.getByRole('combobox', { name: 'Tick duration' })).toHaveValue('')
   expect(screen.getByRole('combobox', { name: 'Decision interval' })).toHaveValue('')
+  expect(screen.getByRole('checkbox', { name: 'Smooth Spectator' })).toBeChecked()
+  expect(screen.getByText(/Watch one tick every 1.2s/)).toBeVisible()
 })
 
 it('stages a battle with scripted controllers and navigates to the new battle', async () => {

@@ -410,13 +410,13 @@ upgrades and bonuses, damage and tactic counters, event sequence). `SaveTick` or
 `CompleteBattle` stores it in `battle_replay_frames` with that tick's events, in the
 same guarded statement as the tick.
 
-`GET /v1/battles/{id}/replay?tick=N` reads the final attempt's latest checkpoint at
-or before `N`, resumes the engine with `game.RestoreMatch` in the API process, and
-re-simulates until the next decision window or the battle's last tick. Plans apply
-only at windows, so a segment needs no decision rows. The API refuses an active
-battle, and a segment whose checkpoint is missing, rather than re-simulating across
-a window without its plans. The [API reference](api.md#battle-replay) describes the
-segment contract.
+For both delayed viewing and finished replays, the API reads the attempt's
+nearest checkpoint at or before the requested tick and restores a private
+`game.Match` with `game.RestoreMatch`. It re-simulates only committed ticks
+within that decision window. Plans apply only at windows, so reconstruction
+needs no decision rows. A missing checkpoint prevents reconstruction across the
+gap. The [API reference](api.md#battle-replay) describes how each reader
+selects an attempt and the states it can receive.
 
 ### 5.7 Play a league
 

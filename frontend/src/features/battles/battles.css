@@ -445,3 +445,9 @@ details.upgrade-chips > summary { flex-wrap: wrap; align-content: center; gap: 2
   .faction-summary__plan { flex-basis: 100%; text-align: left; }
   .faction-summary__plan textarea { position: static; width: 100%; margin-top: 6px; box-shadow: none; }
 }
+
+.spectator-choice { display: flex; gap: 12px; align-items: flex-start; margin: 0 0 24px; padding: 14px 16px; background: #111810; border: 1px solid #394737; cursor: pointer; }
+.spectator-choice:has(:checked) { border-color: #637842; }
+.spectator-choice input { accent-color: var(--lime); width: 18px; height: 18px; flex: none; margin: 2px 0; }
+.spectator-choice strong { display: block; color: var(--lime); font: 500 14px 'DM Mono', monospace; }
+.spectator-choice span span { display: block; margin-top: 5px; color: #b7c1b5; font-size: 13px; line-height: 1.5; }

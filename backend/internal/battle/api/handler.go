@@ -83,6 +83,7 @@ func (h *Handler) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /v1/battles/{id}/resume", h.ResumeBattle)
 	mux.HandleFunc("GET /v1/battles/{id}/factions/{factionId}/view", h.GetFactionView)
 	mux.HandleFunc("GET /v1/battles/{id}/events", h.ListEvents)
+	mux.HandleFunc("GET /v1/battles/{id}/spectator", h.GetSpectatorFrames)
 	mux.HandleFunc("GET /v1/battles/{id}/replay", h.GetBattleReplay)
 	mux.HandleFunc("GET /v1/battles/{id}/decisions", h.ListDecisions)
 	mux.HandleFunc("GET /v1/battles/{id}/decisions/{requestId}/context", h.GetDecisionContext)
@@ -267,6 +268,25 @@ func (h *Handler) ListEvents(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	_ = httpapi.WriteJSON(w, http.StatusOK, page)
+}
+
+// GetSpectatorFrames returns consecutive committed states from one attempt.
+func (h *Handler) GetSpectatorFrames(w http.ResponseWriter, r *http.Request) {
+	query := r.URL.Query()
+	attempt, attemptErr := strconv.ParseUint(query.Get("attempt"), 10, 31)
+	from, tickErr := strconv.ParseUint(query.Get("fromTick"), 10, 64)
+	if attemptErr != nil || attempt == 0 || tickErr != nil {
+		apierror.Write(w, r, http.StatusBadRequest, "invalid spectator query")
+		return
+	}
+	frames, err := h.battles.GetSpectatorFrames(r.Context(), r.PathValue("id"), int(attempt), from)
+	unavailable := errorFor(http.StatusConflict, "spectator frames unavailable", battleservice.ErrReplayUnavailable)
+	if writeError(w, r, err, []errorCase{forbiddenError, limitedError, invalidError("invalid spectator query"), notFoundError, unavailable},
+		failure{"spectator_frames_failed", "could not load spectator frames", []any{"battle_id", r.PathValue("id"), "tick", from}}) {
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	_ = httpapi.WriteJSON(w, http.StatusOK, frames)
 }
 
 // GetBattleReplay returns the replay segment containing ?tick (default 0). Players

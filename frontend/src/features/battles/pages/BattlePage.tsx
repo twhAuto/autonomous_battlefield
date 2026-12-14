@@ -4,8 +4,10 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { usePermissions } from '../../auth/SessionContext'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useLocation, useParams } from 'react-router-dom'
 import { BattleApiError, pauseBattle, resumeBattle, stopBattle, type BattleMap, type BattleRun, type DecisionHistory } from '../api/battles'
+import { useSmoothSpectator, type Spectator } from '../hooks/useSmoothSpectator'
+import { SpectatorControls } from '../components/SpectatorControls'
 import { Battlefield, useBattleView } from '../components/Battlefield'
 import { type BattleControlState, type BattleControlAction, type ConnectionState } from '../types'
 import { useDecisionHistory } from '../hooks/useDecisionHistory'
@@ -35,7 +37,9 @@ export function BattlePage() {
 
 function BattleDetail({ id }: Readonly<{ id: string }>) {
   const permissions = usePermissions()
-  const { battle, connection, connectionMessage, retryConnection, applyBattle } = useBattleStatus(id)
+  const { battle: engine, connection, connectionMessage, retryConnection, applyBattle } = useBattleStatus(id)
+  const spectator = useSmoothSpectator(engine, useLocation().state?.spectator)
+  const battle = spectator.displayed
   const {
     selectedAttempt,
     setSelectedAttempt,
@@ -45,8 +49,9 @@ function BattleDetail({ id }: Readonly<{ id: string }>) {
     eventState,
     eventMessage,
     loadEventPage,
-  } = useBattleEventStream(id, battle?.attempt, battle?.status)
-  const { decisions, decisionMessage } = useDecisionHistory(id, battle)
+  } = useBattleEventStream(id, engine?.attempt, engine?.status)
+  const { decisions: history, decisionMessage } = useDecisionHistory(id, engine)
+  const decisions = battle && spectator.behind ? history.filter(item => item.targetTick <= battle.currentTick) : history
   const [controlState, setControlState] = useState<BattleControlState>('idle')
   const [controlMessage, setControlMessage] = useState('')
   const [inspectorSize, setInspectorSize] = useState<InspectorSize>('normal')
@@ -61,7 +66,7 @@ function BattleDetail({ id }: Readonly<{ id: string }>) {
     else if (previous === 'hidden') document.getElementById('inspector-selection')?.focus()
   }, [inspectorSize])
 
-  const progress = battle ? Math.min(100, Math.round((battle.currentTick / battle.requestedTicks) * 100)) : 0
+  const progress = engine ? Math.min(100, Math.round((engine.currentTick / engine.requestedTicks) * 100)) : 0
   const participantNames = useMemo(
     () => new Map(battle?.participants.map((participant) => [participant.id, participant.name]) ?? []),
     [battle?.participants],
@@ -90,12 +95,13 @@ function BattleDetail({ id }: Readonly<{ id: string }>) {
       </BattleState>
     )
   }
-  if (!battle) return null
+  if (!battle || !engine) return null
+  const draining = spectator.behind && engine.status !== 'running'
 
   const winnerName = battle.result?.winnerFactionId
     ? participantNames.get(battle.result.winnerFactionId) ?? battle.result.winnerFactionId
     : null
-  const battleTitle = battleTitleFor(battle)
+  const battleTitle = draining ? 'Watching the finish' : battleTitleFor(battle)
   const displayView = battle.map && battle.state ? { map: battle.map, state: battle.state } : null
   const settled = ['completed', 'stopped', 'failed'].includes(battle.status)
 
@@ -111,23 +117,27 @@ function BattleDetail({ id }: Readonly<{ id: string }>) {
       <div className={layout}>
         <BattleHeader battle={battle} battleTitle={battleTitle} connection={connection} connectionMessage={connectionMessage} retryConnection={retryConnection}>
           <div className="battle-progress-panel">
-            <p>Tick <strong>{battle.currentTick}</strong> of {battle.requestedTicks} maximum</p>
-            <progress className="battle-progress" aria-label="Tick limit used" max={battle.requestedTicks} value={battle.currentTick}>{progress}%</progress>
+            <p>{spectator.active ? 'Engine tick' : 'Tick'} <strong>{engine.currentTick}</strong> of {engine.requestedTicks} maximum</p>
+            <progress className="battle-progress" aria-label="Tick limit used" max={battle.requestedTicks} value={engine.currentTick}>{progress}%</progress>
             {settled && <div className="battle-progress-panel__actions">
               {displayView && !replaying && <button className="compact-action" type="button" onClick={() => setReplaying(true)}>WATCH REPLAY</button>}
               {battle.league && <Link className="compact-action" to={`/leagues/${encodeURIComponent(battle.league.id)}`}>← BACK TO LEAGUE</Link>}
             </div>}
           </div>
           <aside className={`outcome-panel outcome-panel--${battle.paused ? 'paused' : battle.status}`} aria-label={settled ? 'Battle result' : 'Battle control'}>
-            <div className="outcome-panel__summary"><Outcome battle={battle} winnerName={winnerName} /></div>
-            {permissions.canManage(battle.ownerId) && <BattleControls battle={battle} state={controlState} message={controlMessage} onControl={runBattleControl} />}
+            <div className="outcome-panel__summary">
+              {draining ? <><strong>Simulation finished</strong><p>Playing the remaining ticks.</p></> :
+                <Outcome battle={engine} winnerName={winnerName} />}
+            </div>
+            {permissions.canManage(engine.ownerId) && <BattleControls battle={engine} state={controlState} message={controlMessage} onControl={runBattleControl} />}
           </aside>
         </BattleHeader>
 
-        <BattleStage battle={battle} connection={connection} view={displayView} replaying={replaying} decisions={decisions} decisionMessage={decisionMessage} participantNames={participantNames} onExitReplay={() => setReplaying(false)} />
+        <BattleStage battle={battle} spectator={spectator} engineTick={engine.currentTick} connection={connection} view={displayView} replaying={replaying} decisions={decisions} decisionMessage={decisionMessage} participantNames={participantNames} onExitReplay={() => setReplaying(false)} />
         {showInspector && inspectorSize === 'hidden' && <button ref={inspectorRail} className="inspector-rail" type="button" aria-label="Show inspector" onClick={() => setInspectorSize('normal')}><span aria-hidden="true">‹</span> INSPECTOR</button>}
         {showInspector && <BattleInspector key={`${id}:${battle.attempt}`} battle={battle} decisions={decisions} decisionMessage={decisionMessage} size={inspectorSize} onResize={setInspectorSize} events={{
-          battleAttempt: battle.attempt, selectedAttempt, setSelectedAttempt, events, participantNames,
+          battleAttempt: battle.attempt, selectedAttempt, setSelectedAttempt, participantNames,
+          events: spectator.behind && selectedAttempt === battle.attempt ? events.filter(e => e.tick <= battle.currentTick) : events,
           eventCursor, eventHasMore, eventState, eventMessage, loadEventPage,
         }} />}
       </div>
@@ -148,8 +158,10 @@ function worldStatus(battle: BattleRun, connection: ConnectionState) {
 
 // The replay replaces the live stage only after settlement. A covered map
 // stays inert and focus follows the Show map / Show results control.
-function BattleStage({ battle, connection, view, replaying, decisions, decisionMessage, participantNames, onExitReplay }: Readonly<{
+function BattleStage({ battle, spectator, engineTick, connection, view, replaying, decisions, decisionMessage, participantNames, onExitReplay }: Readonly<{
   battle: BattleRun
+  spectator: Spectator
+  engineTick: number
   connection: ConnectionState
   view: { map: BattleMap; state: BattleRun['state'] } | null
   replaying: boolean
@@ -185,13 +197,15 @@ function BattleStage({ battle, connection, view, replaying, decisions, decisionM
   const overlay = !!battle.result && resultsShown
   const liveStatus = worldStatus(battle, connection)
   const moving = liveStatus === 'live' || liveStatus === 'completed'
+  const duration = spectator.active ? spectator.interval : battlePollMilliseconds
+  const controls = battle.status === 'running' ? <SpectatorControls spectator={spectator} engineTick={engineTick} /> : null
   return <>
     <FactionSummaries battle={battle} decisions={decisions} decisionMessage={decisionMessage} />
     {view && <div className={`battle-map-column${overlay ? ' battle-map-column--results' : ''}`}>
-      <Battlefield liveStatus={liveStatus} map={view.map} state={view.state} names={participantNames} view={display}
-        duration={moving ? battlePollMilliseconds : 0} revision={battle.attempt} final={battle.status === 'completed'}
+      <Battlefield liveStatus={spectator.active && liveStatus === 'live' ? 'smooth' : liveStatus} map={view.map} state={view.state} names={participantNames} view={display}
+        duration={moving ? duration : 0} revision={spectator.revision} final={battle.status === 'completed'}
         covered={overlay} contestedTerritory={battle.contestedTerritory}
-        actions={battle.result && !overlay && <button ref={showResults} className="map-toolbar__results" type="button" onClick={() => toggleResults(true)}>Show results</button>} />
+        actions={battle.result && !overlay ? <button ref={showResults} className="map-toolbar__results" type="button" onClick={() => toggleResults(true)}>Show results</button> : controls} />
       {overlay && <BattleStatistics battle={battle} participantNames={participantNames} onShowMap={() => toggleResults(false)} showMapRef={viewMap} />}
     </div>}
   </>

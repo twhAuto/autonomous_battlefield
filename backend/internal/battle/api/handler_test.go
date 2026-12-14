@@ -403,26 +403,27 @@ func TestListEventsMapsServiceErrorsAndDefaults(t *testing.T) {
 }
 
 type fakeBattleService struct {
-	historyInput  battleservice.BattleHistoryInput
-	historyPage   battleservice.BattleHistoryPage
-	rulesVersions battleservice.RulesVersions
-	run           *battleservice.BattleRun
-	page          battleservice.BattleEventPage
-	err           error
-	createInput   battleservice.CreateBattleInput
-	eventsAttempt *int
-	eventsAfter   uint64
-	eventsLimit   int
-	eventsLatest  bool
-	scenarios     []battleservice.ScenarioSummary
-	profiles      []ai.ModelProfile
-	history       []battleservice.DecisionHistory
-	stopCalled    bool
-	pauseCalled   bool
-	resumeCalled  bool
-	replay        battleservice.BattleReplay
-	replayTick    uint64
-	allowance     battleservice.Allowance
+	historyInput     battleservice.BattleHistoryInput
+	historyPage      battleservice.BattleHistoryPage
+	rulesVersions    battleservice.RulesVersions
+	run              *battleservice.BattleRun
+	page             battleservice.BattleEventPage
+	err              error
+	createInput      battleservice.CreateBattleInput
+	eventsAttempt    *int
+	eventsAfter      uint64
+	eventsLimit      int
+	eventsLatest     bool
+	scenarios        []battleservice.ScenarioSummary
+	profiles         []ai.ModelProfile
+	history          []battleservice.DecisionHistory
+	stopCalled       bool
+	pauseCalled      bool
+	resumeCalled     bool
+	replay           battleservice.BattleReplay
+	replayTick       uint64
+	spectatorAttempt int
+	allowance        battleservice.Allowance
 }
 
 func (s *fakeBattleService) ListScenarios() []battleservice.ScenarioSummary { return s.scenarios }
@@ -478,6 +479,12 @@ func (s *fakeBattleService) ListBattleEvents(_ context.Context, _ string, attemp
 	s.eventsLimit = limit
 	s.eventsLatest = latest
 	return s.page, s.err
+}
+
+func (s *fakeBattleService) GetSpectatorFrames(_ context.Context, id string, attempt int, tick uint64) (battleservice.SpectatorFrames, error) {
+	s.spectatorAttempt = attempt
+	s.replayTick = tick
+	return battleservice.SpectatorFrames{BattleID: id, Attempt: attempt, States: []game.State{{Tick: tick}}}, s.err
 }
 
 func (s *fakeBattleService) GetBattleReplay(_ context.Context, _ string, tick uint64) (battleservice.BattleReplay, error) {

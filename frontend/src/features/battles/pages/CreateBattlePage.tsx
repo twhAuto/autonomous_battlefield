@@ -9,6 +9,7 @@ import { Faction, FactionApiError, listFactions } from '../../factions/api/facti
 import { Emblem } from '../../../shared/components/Emblem'
 import { ResponsivePreview } from '../../../shared/components/ResponsivePreview'
 import { MapPreview } from '../components/MapPreview'
+import { viewingInterval } from '../hooks/useSmoothSpectator'
 import { ControllerSelect, controllerInput, resolveSelection, type ModelSelection } from '../components/ControllerSelect'
 import { BattleAllowanceSummary, allowanceBlocker } from '../components/BattleAllowanceSummary'
 
@@ -36,6 +37,7 @@ export function CreateBattlePage() {
   const [secondController, setSecondController] = useState('scripted')
   const [firstSelection, setFirstSelection] = useState<ModelSelection>({})
   const [secondSelection, setSecondSelection] = useState<ModelSelection>({})
+  const [smooth, setSmooth] = useState(true)
   const [tickDuration, setTickDuration] = useState('')
   const [decisionInterval, setDecisionInterval] = useState('')
   const [tickCount, setTickCount] = useState<number | ''>(500)
@@ -120,6 +122,8 @@ export function CreateBattlePage() {
     setTickCount((current) => current === '' ? current : Math.min(current, scenarioMaximum))
   }, [factions, selectedScenario])
 
+  const interval = viewingInterval(tickDuration || selectedScenario?.tickDuration)
+
   async function handleSubmit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault()
     if (allowanceBlocker(allowance)) return
@@ -142,7 +146,7 @@ export function CreateBattlePage() {
         ...(tickDuration && { tickDuration }),
         ...(decisionInterval && { decisionIntervalTicks: Number(decisionInterval) }),
       })
-      navigate(`/battles/${battle.id}`)
+      navigate(`/battles/${battle.id}`, { state: { spectator: { smooth, interval } } })
     } catch (error) {
       setSubmitState('error')
       setSubmitMessage(error instanceof BattleApiError ? error.message : 'The battle could not be queued.')
@@ -251,6 +255,13 @@ export function CreateBattlePage() {
                 {!validTicks && <p className="field-error" role="alert">Enter a whole number from 1 to {maximumTicks}.</p>}
               </div>
 
+              <label className="spectator-choice">
+                <input type="checkbox" checked={smooth} onChange={event => setSmooth(event.target.checked)}
+                  aria-label="Smooth Spectator" aria-describedby="spectator-hint" />
+                <span><strong>Smooth Spectator</strong>
+                  <span id="spectator-hint">Watch one tick every {interval / 1000}s while the battle runs at its selected speed. Jump to live at any time.</span>
+                </span>
+              </label>
               <BattleAllowanceSummary allowance={allowance} onRefresh={() => setAllowanceVersion((value) => value + 1)} />
               <button className="submit-button" type="submit" disabled={!canSubmit}>
                 <span>{submitState === 'submitting' ? 'QUEUING BATTLE…' : 'DEPLOY COMBATANTS'}</span>

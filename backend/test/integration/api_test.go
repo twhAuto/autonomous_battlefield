@@ -307,11 +307,28 @@ func checkCompletedBattle(t *testing.T, api *integrationAPI, viewer *integration
 	}
 	api.expect(t, viewer.get("/v1/battles/"+battleID+"/factions/"+faction+"/view"), http.StatusOK)
 	checkCompletedReplay(t, api, viewer, battleID)
+	checkSpectatorFrames(t, api, viewer, battleID)
 	var history struct{ Battles []struct{ ID string } }
 	api.decode(t, viewer.get("/v1/battles?status=completed&limit=10"), http.StatusOK, &history)
 	if len(history.Battles) != 1 || history.Battles[0].ID != battleID {
 		t.Fatalf("completed history = %+v", history.Battles)
 	}
+}
+
+// A spectator can finish a delayed view after the engine has stopped.
+func checkSpectatorFrames(t *testing.T, api *integrationAPI, viewer *integrationClient, battleID string) {
+	path := "/v1/battles/" + battleID + "/spectator"
+	var response struct {
+		BattleID string
+		Attempt  int
+		States   []struct{ Tick uint64 }
+	}
+	api.decode(t, viewer.get(path+"?attempt=1&fromTick=2"), http.StatusOK, &response)
+	if response.Attempt != 1 || response.BattleID != battleID || len(response.States) != 2 || response.States[0].Tick != 2 || response.States[1].Tick != 3 {
+		t.Fatalf("unexpected spectator response: %+v", response)
+	}
+	api.expectError(t, viewer.get(path+"?attempt=1&fromTick=4"), http.StatusBadRequest, apierror.CodeInvalidRequest)
+	api.expectError(t, viewer.get(path+"?attempt=2&fromTick=1"), http.StatusConflict, apierror.CodeConflict)
 }
 
 // checkCompletedReplay replays the three-tick battle from the opening checkpoint the

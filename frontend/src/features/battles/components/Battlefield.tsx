@@ -71,7 +71,7 @@ export function Battlefield({ map, names, state, view, contestedTerritory, durat
   const toolbar = live && <>
     {actions}
     <ViewControls view={view} />
-    {view.mode === '3d' && <small className="battle-world-status" data-state={liveStatus}>{liveStatus}</small>}
+    {view.mode === '3d' && liveStatus !== 'smooth' && <small className="battle-world-status" data-state={liveStatus}>{liveStatus}</small>}
   </>
   return <>
     {(view.mode === 'loading' || view.mode === '3d') &&

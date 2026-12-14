@@ -371,6 +371,13 @@ export async function listBattleEvents(
   throw new BattleApiError('Battle events could not be loaded.', response.status)
 }
 
+export async function getSpectatorFrames(id: string, attempt: number, fromTick: number, signal: AbortSignal) {
+  const query = new URLSearchParams({ attempt: String(attempt), fromTick: String(fromTick) })
+  const response = await battlefieldFetch(`/v1/battles/${encodeURIComponent(id)}/spectator?${query}`, { signal })
+  if (!response.ok) throw new BattleApiError('Spectator frames unavailable.', response.status)
+  return await response.json() as { battleId: string; attempt: number; states: BattleState[] }
+}
+
 export async function getBattleReplay(id: string, tick: number, signal?: AbortSignal): Promise<BattleReplay> {
   const response = await battlefieldFetch(`/v1/battles/${encodeURIComponent(id)}/replay?tick=${tick}`, { signal })
   if (response.ok) return (await response.json()) as BattleReplay

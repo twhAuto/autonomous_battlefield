@@ -146,6 +146,14 @@ sent for the attempt it replaces.
 `useBattleStatus.test.ts` verifies that a late in-flight response cannot overwrite
 an operator stop or schedule further polls.
 
+[`useSmoothSpectator`](../../frontend/src/features/battles/hooks/useSmoothSpectator.ts)
+buffers a bounded sequence of states for the current attempt. It takes adjacent
+states from status polls and fills gaps with the
+[spectator endpoint](../architecture/api.md#battle-replay). A separate display
+timer advances one tick at a time, bounded by the latest status. Changing
+attempts discards queued states. A failed batch returns the viewer to live
+updates. **Go live** cancels pending reads and jumps to the engine tick.
+
 `useBattleReplay` plays a settled battle from `GET /v1/battles/{id}/replay`
 segments. It debounces seeks, so dragging the timeline loads only the segment where
 it stops, prefetches the next segment while one plays, and shows BUFFERING while it
@@ -172,6 +180,15 @@ opening them never resizes the map viewport (which would refit and lose pan and
 zoom). The inspector can be widened or hidden to a rail; focus moves to the
 replacement control. Narrower screens stack the same regions in document order and
 keep the map's aspect ratio.
+
+**Stage a battle** selects **Smooth Spectator** by default. The form shows the
+display interval and passes the choice to the viewer through navigation state.
+The engine uses the configured tick duration independently. A direct link to a
+running battle opens live, with **Smooth Spectator** available on the map.
+While viewing delayed ticks, the map, faction strips and current-attempt
+inspector follow the viewing tick. The progress bar and operator controls
+follow the engine. Pausing the battle holds playback. When the engine finishes,
+the viewer can watch the remaining ticks before revealing the result.
 
 A battle with a result opens on its after-action statistics (`BattleStatistics`),
 including each faction's totals, units and buildings by type, and upgrade timeline.
@@ -260,11 +277,11 @@ Live battles and replays open on the tactical map. Both use
 [`Battlefield.tsx`](../../frontend/src/features/battles/components/Battlefield.tsx)
 to switch views. Choosing **3D** loads Three.js through
 [`BattleWorld.tsx`](../../frontend/src/features/battles/components/BattleWorld.tsx).
-The live view uses the same spectator snapshots as the tactical map. Status
-refreshes preserve the camera while the map and faction identities stay the
-same. Only consecutive ticks of the same attempt animate. If the engine advances
-several ticks between polls, the viewer displays the latest state directly.
-Use **WATCH REPLAY** after settlement to inspect intervening ticks.
+Both views use the same displayed snapshot. In 3D, left drag pans and right
+drag orbits the current focus. Status refreshes preserve the camera while the map
+and faction identities stay the same. Only consecutive ticks of the same attempt
+animate. Live mode jumps to the latest state when polls skip ticks. Smooth
+Spectator and finished replays can show the intervening ticks.
 
 The [world renderer](../../frontend/src/features/battles/world/scene.ts) owns the
 perspective camera and WebGL resources. Tune **Ground view**, **Fit battlefield**

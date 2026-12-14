@@ -301,6 +301,15 @@ and its payload. Players receive the same events with an empty `data` object.
 
 ### Battle replay
 
+Viewers can fill gaps between live status polls using the
+[spectator endpoint](openapi.yaml). Supply the current attempt and the first
+missing tick. Each response contains consecutive public states from that attempt.
+A running or settled battle can supply these frames so a delayed viewer can finish
+after the engine stops. A future tick returns `400`. A queued battle, a different
+attempt or an unavailable checkpoint returns `409`. Discard buffered states on
+an attempt change. The operation requires battle viewing access and never
+advances the stored match.
+
 `GET /v1/battles/{id}/replay?tick=N` returns one segment of a completed, stopped or
 failed battle's final attempt: the stored checkpoint at or before `N` and every tick
 up to the next decision window or the final tick. Each frame carries that tick's

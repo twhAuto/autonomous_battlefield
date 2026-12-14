@@ -168,3 +168,17 @@
   .battle-map-column > .map-panel.replay-world { min-height: 390px; }
   .battle-cockpit:has(.replay-world:not([hidden])) { height: auto; min-height: max(620px, calc(100dvh - 103px)); }
 }
+
+.map-toolbar .spectator-start { color: #dce2d5; padding: 0 9px; font-size: 12px; }
+.spectator-progress { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; color: #afbcba; font: 12px 'DM Mono', monospace; }
+.spectator-progress strong, .spectator-progress b { color: var(--lime); font-weight: 500; }
+.spectator-progress strong { display: inline-flex; align-items: center; gap: 7px; }
+.spectator-progress strong::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.spectator-progress b { color: white; }
+.spectator-progress small { color: #f5cb8c; }
+.spectator-progress button { padding: 0 10px; }
+@media (max-width: 780px) {
+  .spectator-progress { width: 100%; gap: 6px 12px; }
+  .spectator-progress strong { flex-basis: 100%; }
+  .spectator-progress button { margin-left: auto; }
+}
