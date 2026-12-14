@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import type { BattleMap, BattleState } from '../api/battles'
 import { typeLabel } from '../presentation/entities'
 import { factionColors } from '../presentation/factions'
@@ -12,7 +12,9 @@ interface Props {
   names: Map<string, string>
   state?: BattleState
   duration: number
-  finalTick: number
+  final: boolean
+  actions?: ReactNode
+  covered?: boolean
   seekVersion: number
   lightingId: LightingId
   onLighting: (id: LightingId) => void
@@ -22,8 +24,18 @@ interface Props {
   onFailure: () => void
 }
 
-export function ReplayWorld({ map, names, state, duration, finalTick, seekVersion, lightingId, onLighting, detail, onDetail,
-  onReady, onFailure }: Readonly<Props>) {
+// Live polls return fresh objects, even for an unchanged battlefield. Only
+// changes to rendered geography or faction identities require a new WebGL scene.
+export function BattleWorld(props: Readonly<Props>) {
+  const { map, names } = props
+  const key = JSON.stringify([map.width, map.height, map.rows, map.castleSpawns, [...names.keys()].sort()])
+  return <WorldPanel key={key} {...props} />
+}
+
+function WorldPanel({ map, names, state, duration, final, seekVersion, lightingId, onLighting, detail, onDetail,
+  onReady, onFailure, actions, covered }: Readonly<Props>) {
+  const [source] = useState(() => ({ map, colors: factionColors(names.keys()) }))
+  const panel = useRef<HTMLElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
   const labels = useRef<HTMLDivElement>(null)
   const [world, setWorld] = useState<ReturnType<typeof createWorld>>()
@@ -31,29 +43,33 @@ export function ReplayWorld({ map, names, state, duration, finalTick, seekVersio
   const [model, setModel] = useState<ModelStatus>()
 
   // The SVG view stays available during the lazy load. Cancelling it (including
-  // leaving replay) prevents a late module response from creating a context.
+  // leaving the view) prevents a late module response from creating a context.
   useEffect(() => {
     let cancelled = false
     let instance: ReturnType<typeof createWorld> | undefined
     void import('../world/scene').then(({ createWorld }) => {
       if (cancelled) return
-      instance = createWorld(canvas.current!, labels.current!, map, factionColors(names.keys()), onFailure, setModel)
+      instance = createWorld(canvas.current!, labels.current!, source.map, source.colors, onFailure, setModel)
       setWorld(instance)
       onReady()
     }).catch(() => { if (!cancelled) onFailure() })
     return () => { cancelled = true; instance?.dispose() }
-  }, [map, names, onFailure, onReady])
+  }, [source, onFailure, onReady])
 
   useLayoutEffect(() => { world?.setLighting(lightingId) }, [world, lightingId])
   useLayoutEffect(() => { world?.setDetail(detail) }, [world, detail])
   useLayoutEffect(() => { if (markers) world?.refreshMarkers() }, [world, markers])
   useLayoutEffect(() => {
-    world?.show(state && { state, duration, seekVersion, final: state.tick === finalTick })
-  }, [world, state, duration, seekVersion, finalTick])
+    world?.show(state && { state, duration, seekVersion, final })
+  }, [world, state, duration, seekVersion, final])
+  useLayoutEffect(() => {
+    if (covered && document.fullscreenElement === panel.current) void document.exitFullscreen()
+  }, [covered])
 
   return (
-    <section className="map-panel replay-world" aria-label="3D battlefield" hidden={!world || !state}>
+    <section ref={panel} inert={covered} className="map-panel replay-world" aria-label="3D battlefield" hidden={!world || !state}>
       <div className="map-toolbar">
+        {actions}
         <span>3D BATTLEFIELD · TICK {state?.tick}</span>
         <select aria-label="Lighting" value={lightingId} onChange={event => onLighting(event.target.value as LightingId)}>
           {Object.entries(lighting).map(([id, preset]) => <option key={id} value={id}>{preset.label}</option>)}

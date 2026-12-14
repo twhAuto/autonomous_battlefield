@@ -6,14 +6,14 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { usePermissions } from '../../auth/SessionContext'
 import { Link, useParams } from 'react-router-dom'
 import { BattleApiError, pauseBattle, resumeBattle, stopBattle, type BattleMap, type BattleRun, type DecisionHistory } from '../api/battles'
-import { HexBattleMap } from '../components/HexBattleMap'
-import { type BattleControlState, type BattleControlAction } from '../types'
+import { Battlefield, useBattleView } from '../components/Battlefield'
+import { type BattleControlState, type BattleControlAction, type ConnectionState } from '../types'
 import { useDecisionHistory } from '../hooks/useDecisionHistory'
 import { BattleInspector, type InspectorSize } from '../components/BattleInspector'
 import { FactionSummaries } from '../components/FactionSummaries'
 import { BattleReplay } from '../components/BattleReplay'
 import { BattleHeader, BattleStatistics, battleTitleFor, Outcome, BattleControls, BattleState } from '../components/BattlePresentation'
-import { useBattleStatus } from '../hooks/useBattleStatus'
+import { battlePollMilliseconds, useBattleStatus } from '../hooks/useBattleStatus'
 import { useBattleEventStream } from '../hooks/useBattleEventStream'
 
 const battleControlStates: Record<BattleControlAction, BattleControlState> = {
@@ -124,7 +124,7 @@ function BattleDetail({ id }: Readonly<{ id: string }>) {
           </aside>
         </BattleHeader>
 
-        <BattleStage battle={battle} view={displayView} replaying={replaying} decisions={decisions} decisionMessage={decisionMessage} participantNames={participantNames} onExitReplay={() => setReplaying(false)} />
+        <BattleStage battle={battle} connection={connection} view={displayView} replaying={replaying} decisions={decisions} decisionMessage={decisionMessage} participantNames={participantNames} onExitReplay={() => setReplaying(false)} />
         {showInspector && inspectorSize === 'hidden' && <button ref={inspectorRail} className="inspector-rail" type="button" aria-label="Show inspector" onClick={() => setInspectorSize('normal')}><span aria-hidden="true">‹</span> INSPECTOR</button>}
         {showInspector && <BattleInspector key={`${id}:${battle.attempt}`} battle={battle} decisions={decisions} decisionMessage={decisionMessage} size={inspectorSize} onResize={setInspectorSize} events={{
           battleAttempt: battle.attempt, selectedAttempt, setSelectedAttempt, events, participantNames,
@@ -137,12 +137,20 @@ function BattleDetail({ id }: Readonly<{ id: string }>) {
   )
 }
 
-// The live faction strips and map, or the replay that replaces them. Replay is offered
-// only once a battle settles, and a settled battle never becomes active again. A result
-// covers the map, which stays inert, until the viewer asks for the map; focus follows the
-// swapped control. Leaving a replay returns to the results.
-function BattleStage({ battle, view, replaying, decisions, decisionMessage, participantNames, onExitReplay }: Readonly<{
+// Fullscreen hides the page header, so keep the source of the displayed
+// snapshot visible beside the 3D controls.
+function worldStatus(battle: BattleRun, connection: ConnectionState) {
+  if (connection === 'error') return 'disconnected'
+  if (connection === 'reconnecting' || connection === 'connecting') return connection
+  if (battle.paused) return 'paused'
+  return battle.status === 'running' ? 'live' : battle.status
+}
+
+// The replay replaces the live stage only after settlement. A covered map
+// stays inert and focus follows the Show map / Show results control.
+function BattleStage({ battle, connection, view, replaying, decisions, decisionMessage, participantNames, onExitReplay }: Readonly<{
   battle: BattleRun
+  connection: ConnectionState
   view: { map: BattleMap; state: BattleRun['state'] } | null
   replaying: boolean
   decisions: DecisionHistory[]
@@ -150,7 +158,13 @@ function BattleStage({ battle, view, replaying, decisions, decisionMessage, part
   participantNames: Map<string, string>
   onExitReplay: () => void
 }>) {
+  const display = useBattleView()
+  // Keep a spectator's 3D view visible for the final collapse. The default
+  // tactical view and exiting a replay open on the after-action results.
   const [resultsShown, setResultsShown] = useState(true)
+  useEffect(() => {
+    if (!battle.result) setResultsShown(display.mode !== '3d')
+  }, [battle.result, display.mode])
   const toggled = useRef(false)
   const viewMap = useRef<HTMLButtonElement>(null)
   const showResults = useRef<HTMLButtonElement>(null)
@@ -160,15 +174,24 @@ function BattleStage({ battle, view, replaying, decisions, decisionMessage, part
   const toggleResults = (shown: boolean) => { toggled.current = true; setResultsShown(shown) }
 
   if (replaying && view) {
-    const exitReplay = () => { toggled.current = false; setResultsShown(true); onExitReplay() }
+    const exitReplay = () => {
+      toggled.current = false
+      setResultsShown(true)
+      display.setMode('2d')
+      onExitReplay()
+    }
     return <BattleReplay battle={battle} map={view.map} decisions={decisions} decisionMessage={decisionMessage} participantNames={participantNames} onExit={exitReplay} />
   }
   const overlay = !!battle.result && resultsShown
+  const liveStatus = worldStatus(battle, connection)
+  const moving = liveStatus === 'live' || liveStatus === 'completed'
   return <>
     <FactionSummaries battle={battle} decisions={decisions} decisionMessage={decisionMessage} />
     {view && <div className={`battle-map-column${overlay ? ' battle-map-column--results' : ''}`}>
-      <HexBattleMap map={view.map} state={view.state} factionNames={participantNames} covered={overlay} contestedTerritory={battle.contestedTerritory}
-        actions={battle.result && !resultsShown && <button ref={showResults} className="map-toolbar__results" type="button" onClick={() => toggleResults(true)}>Show results</button>} />
+      <Battlefield liveStatus={liveStatus} map={view.map} state={view.state} names={participantNames} view={display}
+        duration={moving ? battlePollMilliseconds : 0} revision={battle.attempt} final={battle.status === 'completed'}
+        covered={overlay} contestedTerritory={battle.contestedTerritory}
+        actions={battle.result && !overlay && <button ref={showResults} className="map-toolbar__results" type="button" onClick={() => toggleResults(true)}>Show results</button>} />
       {overlay && <BattleStatistics battle={battle} participantNames={participantNames} onShowMap={() => toggleResults(false)} showMapRef={viewMap} />}
     </div>}
   </>

@@ -120,15 +120,20 @@
 .mine-reserve--depleted .mine-reserve__amount { fill: #8d8670; }
 .terrain-glyph--rock { fill: #596977; stroke: #9bafbd; }
 
+.map-toolbar:has(.replay-controls__views) { flex-wrap: wrap; gap: 8px; }
 .replay-controls__views { display: flex; }
 .replay-controls__views button { color: #dce2d5; background: #111510; border: 1px solid #454d41; padding: 0 10px; min-height: 32px; font: inherit; cursor: pointer; }
 .replay-controls__views button[aria-pressed="true"] { background: var(--lime); border-color: var(--lime); color: var(--ink); }
 .replay-controls__views button:disabled { opacity: .6; }
 .battle-map-column > .replay-world[hidden] { display: none; }
 .replay-world .map-toolbar { flex-wrap: wrap; gap: 8px; min-height: 44px; padding: 6px 12px; }
+.replay-world .map-toolbar .text-button { padding-inline: 9px; letter-spacing: normal; }
+.battle-world-status { display: inline-flex; align-items: center; gap: 6px; color: #f5cb8c; font: 11px 'DM Mono', monospace; letter-spacing: .075em; text-transform: uppercase; }
+.battle-world-status::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.battle-world-status[data-state="live"] { color: var(--lime); }
 .replay-world .map-toolbar select { background: #192129; border: 1px solid #48535d; color: #fff; padding: 0 6px; font: inherit; font-size: 12px; min-height: 32px; }
 .replay-world .map-toolbar button { font-size: 12px; }
-.replay-world .map-toolbar button[aria-pressed="true"] { color: var(--lime); border-color: #70884e; }
+.replay-world .map-zoom-controls button[aria-pressed="true"] { color: var(--lime); border-color: #70884e; }
 .replay-world__viewport { position: relative; height: clamp(280px, 56dvh, 540px); background: #424b35; }
 /* The WebGL drawing buffer follows the viewport. Its pixel dimensions must
    never participate in the grid's intrinsic height calculation. */
@@ -147,6 +152,15 @@
 .replay-piece[data-detail="small"] > span { display: none; }
 .replay-piece[data-detail="small"] i { width: 10px; height: 3px; }
 
+@media (max-width: 780px) {
+  .replay-world .map-toolbar { gap: 6px; padding-inline: 8px; }
+  .replay-world .map-toolbar > span { font-size: 11px; letter-spacing: .05em; }
+  .replay-world .map-toolbar select { padding-inline: 3px; }
+  .replay-world .map-zoom-controls { width: 100%; justify-content: space-between; gap: 3px; }
+  .replay-world .map-zoom-controls button { padding-inline: 5px; }
+}
+.replay-world:fullscreen { display: flex; flex-direction: column; background: var(--ink); }
+.replay-world:fullscreen > .map-viewport { flex: 1; min-height: 0; }
 .replay-stage:fullscreen { display: flex; flex-direction: column; background: var(--ink); overflow: auto; }
 .replay-stage:fullscreen > .map-panel { display: flex; flex-direction: column; flex: 1; min-height: 260px; }
 .replay-stage:fullscreen > .map-panel > .map-viewport { flex: 1; min-height: 0; aspect-ratio: auto; }
