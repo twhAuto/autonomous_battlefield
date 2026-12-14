@@ -1,6 +1,7 @@
 // Original low-poly pieces. Width and depth are radii for round primitives.
 import type { BattleMap, BattleState } from '../api/battles'
 import { unknownFactionColor } from '../presentation/factions'
+import { drawAttack } from './projectiles'
 import { miniature } from './figures'
 import { point, type Pose } from './frame'
 import type { Miniatures } from './miniatures'
@@ -62,34 +63,7 @@ function figure(m: Miniatures, pose: Pose, color: string, first: boolean, progre
     const phase = motion === 'Idle' ? ((tick + 3 + progress) % 4) / 4 : progress
     if (models.place(pose.entity.type, x, m.height(x, z), z, pose.yaw, color, motion, phase)) return
     m.at(x, z, pose.yaw, 0, -.115)
-    miniature(m, pose.entity.type, color, first, pose.stride, swing, .024 * Math.sin(progress * Math.PI))
-  }
-}
-
-function action(m: Miniatures, pose: Pose, color: string, t: number) {
-  const { entity, target } = pose
-  if (!target) return
-  const miss = entity.attackOutcome === 'miss'
-  const flight = Math.min(1, t / .72)
-  if ((entity.range ?? 1) > 1) {
-    m.at(pose.x, pose.z, pose.yaw)
-    const length = Math.hypot(target.x - pose.x, target.z - pose.z)
-    const start = 'income' in entity ? 1.55 : .95
-    const end = .76 + m.height(target.x, target.z) - m.height(pose.x, pose.z)
-    // A still frame keeps a dotted arc connecting the two pieces.
-    for (let i = 1; i <= 16; i++) {
-      const p = i / 16
-      if (p > flight) break
-      const radius = flight - p < .13 ? .08 : .036
-      m.put('gem', color, 0, start + (end - start) * p + 3.6 * p * (1 - p), length * p, radius, radius, radius * 2)
-    }
-  }
-  if (flight < .77 || !entity.attackOutcome) return
-  m.at(target.x, target.z)
-  const y = miss ? .35 : 1.48
-  for (const sign of [-1, 1]) {
-    m.put('box', miss ? '#e1effc' : '#ffb52d', miss ? 0 : sign * .13, y, 0, .066, .42, .074, 0, sign * (miss ? .78 : -.5))
-    if (!miss) m.put('gem', '#fff4a1', sign * .32, y + .12, .12, .071, .106, .061)
+    miniature(m, pose.entity.type, color, first, pose.stride, swing, .024 * Math.sin(progress * Math.PI), pose.target ? progress : undefined)
   }
 }
 
@@ -117,7 +91,7 @@ export function drawPieces(m: Miniatures, models: UnitLayer, poses: Pose[], stat
     if (distantSun) distantShade(m, pose, distantSun)
     const color = colors.get(pose.entity.factionId) ?? unknownFactionColor
     figure(m, pose, color, pose.entity.factionId === first, t, models, state.tick)
-    action(m, pose, color, t)
+    drawAttack(m, pose, color, t)
   }
   for (const death of state.unitDeaths ?? []) {
     const { x, z } = point(death.position)

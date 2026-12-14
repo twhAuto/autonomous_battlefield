@@ -1,5 +1,6 @@
 import { VectorKeyframeTrack } from 'three'
 import { pose, motionClips } from '../vanguard/animation.mjs'
+import { bowTracks, rangedPose } from './ranged.mjs'
 import { sides } from './rig.mjs'
 
 function gearPose(type, motion, t) {
@@ -22,9 +23,11 @@ export function personClips(type) {
   const clips = motionClips((motion,t) => {
     const p = pose(motion,t)
     p.props = gearPose(type,motion,t)
+    if (motion === 'Combat' && ['ranger','crossbowman','gunner'].includes(type)) rangedPose(p,type,t)
     if (type.endsWith('cavalry')) riding(p,motion,t)
     return p
   })
+  if (type === 'ranger') clips.forEach(bowTracks)
   if (type.endsWith('cavalry')) {
     const death = clips.find(clip => clip.name === 'Death')
     const times = Array.from({ length: 33 }, (_, i) => i / 32)

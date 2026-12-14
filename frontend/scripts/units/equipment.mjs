@@ -10,6 +10,7 @@ function inHand(r, hand, s) {
   const bone = r.joint(s < 0 ? 'RightItem' : 'LeftItem',hand,x,y,z)
   const at = ([a,b,c]) => [x+a, y+b, z+c]
   return {
+    bone, at,
     stroke: (tint, a,b,...sizes) => r.stroke(bone,tint,at(a),at(b),...sizes),
     oval: (tint, p,...sizes) => r.round(bone,tint,...at(p),...sizes),
     panel: (tint,p,...sizes) => r.block(bone,tint,...at(p),...sizes),
@@ -45,8 +46,15 @@ function buckler({ oval }) {
   oval(steel,[0,0,.211],.091,.091,.074,12)
 }
 
-function bow({ stroke, oval }, horizontal) {
-  const p = (a,b) => horizontal ? [a,.19,b] : [0,a,b]
+function bow(r, { stroke, oval, at, bone }, horizontal) {
+  const draw = horizontal ? null : r.joint('Draw',bone,...at([0,0,0]))
+  if (draw) {
+    const arrow = r.joint('Arrow',draw,...at([.046,0,-.23]))
+    r.stroke(arrow,oak,at([.046,0,-.23]),at([.046,0,.437]),.013)
+    r.stroke(arrow,rim,at([.046,0,.405]),at([.046,0,.514]),.039,0,4)
+    r.stroke(arrow,cloth,at([.046,0,-.208]),at([.046,0,-.111]),.034,.016,4)
+  }
+  const p = (a,b) => horizontal ? [a,.19+b,-.03] : [0,a,b]
   if (horizontal) stroke(iron,[0,-.21,0],[0,.47,0],.051,.039,5)
   for (const s of sides) {
     let prev = p(0,0)
@@ -57,7 +65,11 @@ function bow({ stroke, oval }, horizontal) {
       stroke(i===9 || i===3 ? gold : oak,prev,next,.038-.02*t)
       prev=next
     }
-    stroke(rim,prev,p(0,-.23),.006)
+    if (horizontal) stroke(rim,prev,p(0,-.23),.006)
+    else r.surface(draw,rim,5,1,(u,v)=>{
+      const a = u*2*Math.PI
+      return [...at([.007*Math.cos(a),s*.64*v,-.23+.07*v+.007*Math.sin(a)]),1,v]
+    })
   }
   oval(gold,p(0,0),.061,.052,.045)
 }
@@ -120,6 +132,6 @@ export function equipment(r, {chest, hands}, type) {
     right.stroke(iron,[0,.303,0],[0,.85,0],.052,.068)
     for (const y of [.272,.435,.832]) right.oval(gold,[0,y,0],.074,.033,.074)
   } else {
-    bow(right,type === 'crossbowman')
+    bow(r,right,type === 'crossbowman')
   }
 }

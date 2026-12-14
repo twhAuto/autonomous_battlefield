@@ -13,6 +13,8 @@ const shapes = {
   roof: () => new ConeGeometry(1, 1, 4, 1, false, Math.PI / 4),
   stone: () => new DodecahedronGeometry(1),
   gem: () => new IcosahedronGeometry(1),
+  spark: () => new IcosahedronGeometry(1),
+  smoke: () => new DodecahedronGeometry(1),
   shade: () => new CircleGeometry(1, 12).rotateX(-Math.PI / 2),
 }
 type Shape = keyof typeof shapes
@@ -20,6 +22,7 @@ type Shape = keyof typeof shapes
 export class Miniatures {
   private readonly batches = new Map<Shape, InstancedMesh>()
   private readonly material = new MeshLambertMaterial({ flatShading: true })
+  private readonly glow = new MeshBasicMaterial()
   private readonly shade = new MeshBasicMaterial({ transparent: true, opacity: .43, depthWrite: false })
   private readonly brush = new Object3D()
   private readonly base = new Matrix4()
@@ -50,10 +53,10 @@ export class Miniatures {
 
   private grow(shape: Shape, previous?: InstancedMesh) {
     const count = previous?.count ?? 0
-    const material = shape === 'shade' ? this.shade : this.material
+    const material = shape === 'shade' || shape === 'smoke' ? this.shade : shape === 'spark' ? this.glow : this.material
     const mesh = new InstancedMesh(previous?.geometry ?? shapes[shape](), material, Math.max(32, count * 2))
     mesh.count = count
-    mesh.castShadow = mesh.receiveShadow = shape !== 'shade'
+    mesh.castShadow = mesh.receiveShadow = material === this.material
     // Instances move independently and can cross the entire board in a seek.
     mesh.frustumCulled = false
     if (previous) {
@@ -87,5 +90,6 @@ export class Miniatures {
     }
     this.material.dispose()
     this.shade.dispose()
+    this.glow.dispose()
   }
 }

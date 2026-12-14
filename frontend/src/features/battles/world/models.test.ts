@@ -2,6 +2,7 @@
 import { readFileSync } from 'node:fs'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { MeshStandardMaterial, PerspectiveCamera, Scene, SkinnedMesh, Vector3, type Object3D } from 'three'
+import timing from './shotTiming.json'
 import { miniature } from './figures'
 import { Miniatures } from './miniatures'
 import { parseUnitModel, unitLayer, type Motion } from './models'
@@ -239,4 +240,38 @@ it('retains distinct faction-colored silhouettes in the instanced fallback for e
   }
   expect(shapes.size).toBe(roster.length)
   brush.dispose()
+})
+
+it('synchronizes the drawn string, released payload and recoil with projectile time', async () => {
+  serveRoster()
+  const { layer, camera, scene, status } = setup()
+  const sample = (phase: number) => {
+    layer.begin(camera, 600, 'high')
+    for (const type of ['ranger','catapult','gunner','cannon','crossbowman']) {
+      layer.place(type, 0, 0, 0, 0, '#69d2ff', 'Combat', phase)
+    }
+  }
+  sample(0)
+  await vi.waitFor(() => expect(status).toHaveBeenLastCalledWith('ready'))
+  sample(timing.release - .04)
+  const [archer, catapult, gunner, cannon, crossbowman] = scene.children
+  const draw = archer.getObjectByName('Draw')!
+  const arrow = archer.getObjectByName('Arrow')!
+  const payload = catapult.getObjectByName('Payload')!
+  const barrel = cannon.getObjectByName('Crest')!
+  const arms = [gunner, crossbowman].map(actor => actor.getObjectByName('Arm-1')!)
+  const raised = arms.map(arm => arm.quaternion.clone())
+  expect(draw.position.z).toBeLessThan(-.29)
+  expect(arrow.scale.x).toBe(1)
+  expect(payload.scale.x).toBe(1)
+  sample(timing.release)
+  expect(arrow.scale.x).toBeLessThan(.001)
+  expect(payload.scale.x).toBeLessThan(.001)
+  sample(timing.release + .08)
+  expect(draw.position.z).toBeCloseTo(0)
+  expect(barrel.position.z).toBeLessThan(-.1)
+  arms.forEach((arm, i) => expect(arm.quaternion.angleTo(raised[i])).toBeGreaterThan(.03))
+  sample(1)
+  expect(barrel.position.z).toBeCloseTo(0)
+  layer.dispose()
 })

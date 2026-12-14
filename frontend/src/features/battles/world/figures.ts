@@ -1,4 +1,5 @@
 // Instanced silhouettes for the overview and for individual assets still loading.
+import timing from './shotTiming.json'
 import type { Miniatures } from './miniatures'
 
 const ink = '#202537'
@@ -32,20 +33,28 @@ function vanguardGear(m: Miniatures, color: string, y: number, z: number, stride
   blade(.636, 'gem', '#e2f3ff', .052, .12, .034)
 }
 
-function soldier(m: Miniatures, type: string, color: string, stride: number, swing: number, breath: number) {
+function soldier(m: Miniatures, type: string, color: string, stride: number, swing: number, breath: number, attack?: number) {
   const ranger = type === 'ranger'
   const vanguard = type === 'vanguard'
   const armor = costumes.get(type) ?? '#827260'
   const lift = .055 * Math.abs(stride) + breath
   const head = 1.09 + lift
   const reach = .19 * swing
+  const shooting = attack !== undefined && (ranger || type === 'gunner' || type === 'crossbowman')
+  const raised = shooting ? Math.min(1, attack * 4, (1-attack) * 3) : 0
+  const kick = shooting && attack >= timing.release ? Math.max(0, 1 - (attack - timing.release) * 4) : 0
+  const pull = ranger && shooting && attack < timing.release ? attack / timing.release : 0
+  const hand = .63 + lift + (shooting ? raised * .516 : reach)
+  const front = .09 + stride * .14 + (shooting ? raised * (ranger ? .48 : .246) - kick*.069 : reach*1.6)
   // Boots swing in opposition to the arms.
   for (const side of [-1, 1]) {
     const step = side * stride
     m.put('box', '#413635', side * .13, .33 + Math.max(0, step) * .07, step * .1, .155, .38, .18, -step * .58)
     m.put('box', ink, side * .13, .2 + Math.max(0, step) * .11, step * .18 + .045, .18, .15, .26)
-    m.put('box', armor, side * .28, .78 + lift, reach - step * .09, .2, .242, .26, swing)
-    m.put('box', '#613d2a', side * .29, .63 + lift + reach, .09 + reach * 1.6 - step * .14, .145, .18, .19)
+    const handZ = side < 0 ? front : front + raised * (ranger ? -.15 - pull * .236 : .14) - .28 * stride
+    m.put('box', armor, side * .28, .78 + lift + raised*.247, shooting ? handZ/2 : reach - step * .09,
+      .2, .242, .26 + raised*.214, shooting ? -.24*raised : swing)
+    m.put('box', '#613d2a', side * .29 - Math.max(0, side) * raised * .47, hand, handZ, .145, .18, .19)
   }
   m.put('box', color, 0, .684 + lift, 0, .44, .49, .315)
   m.put('box', ink, 0, .562 + lift, 0, .458, .088, .34)
@@ -61,14 +70,17 @@ function soldier(m: Miniatures, type: string, color: string, stride: number, swi
     m.put('cone', '#306755', 0, head + .25, -.095, .284, .358, .31, -.6)
     m.put('box', color, 0, head - .162, .204, .438, .107, .23)
     for (const side of [-1, 1]) {
-      m.put('box', wood, -.29, .68 + lift + reach + side * .218, .165 + reach * 1.6 + stride * .14, .05, .5, .058, -side * .47)
+      m.put('box', wood, -.29, hand + side * .218, front - .077, .05, .5, .058, -side * .34)
+      const depth = pull * .236
+      m.put('box', steel, -.29, hand + side*.23, front - .15 - depth/2,
+        .014, Math.hypot(.46, depth), .014, side*Math.atan2(depth,.46))
     }
   } else if (vanguard) {
     m.put('box', steel, 0, head - .044, .309, .068, .222, .054)
     m.put('box', color, 0, head + .32, -.04, .12, .21, .36, .17)
     vanguardGear(m, color, .63 + lift + reach, .09 + reach * 1.6, stride, swing)
   } else {
-    uniform(m, type, color, head, .63 + lift + reach, .09 + reach * 1.6 + stride * .14, swing)
+    uniform(m, type, color, head, hand, front, swing)
   }
 }
 
@@ -155,7 +167,7 @@ function rider(m: Miniatures, color: string, heavy: boolean, stride: number, swi
   }
 }
 
-function cart(m: Miniatures, type: string, color: string, swing: number) {
+function cart(m: Miniatures, type: string, color: string, swing: number, attack?: number) {
   m.put('box', wood, 0, .457, 0, .697, .181, 1.146)
   for (const s of [-1, 1]) {
     for (const end of [-1, 1]) {
@@ -172,23 +184,24 @@ function cart(m: Miniatures, type: string, color: string, swing: number) {
     m.put('hex', steel, 0, .746, .789 + .213 * swing, .163, .269, .163, Math.PI / 2)
   } else if (type === 'catapult') {
     for (const s of [-1, 1]) m.put('box', color, s * .23, .713, 0, .155, .559, .304)
-    const tilt = swing - .641
+    const tilt = attack === undefined ? -.641 : Math.min(1, attack / timing.release, (1-attack)*2) * 1.1 - .641
     m.put('box', wood, 0, .937, 0, .148, 1.118, .148, tilt)
-    m.put('stone', ink, 0, .937 + .577 * Math.cos(tilt), .577 * Math.sin(tilt), .19, .19, .19)
+    if (attack === undefined || attack < timing.release) m.put('stone', ink, 0, .937 + .577 * Math.cos(tilt), .577 * Math.sin(tilt), .19, .19, .19)
   } else {
     m.put('box', color, 0, .659, 0, .683, .337, .842)
-    m.put('disc', ink, 0, .864, .161 - swing * .144, .189, 1.109, .189, 1.359)
-    m.put('disc', gold, 0, .965, .648 - swing * .144, .208, .084, .208, 1.359)
+    const kick = attack !== undefined && attack >= timing.release ? Math.max(0, 1-(attack-timing.release)*3) : 0
+    m.put('disc', ink, 0, .864, .161 - kick * .144, .189, 1.109, .189, 1.359)
+    m.put('disc', gold, 0, .965, .648 - kick * .144, .208, .084, .208, 1.359)
   }
 }
 
-export function miniature(m: Miniatures, type: string, color: string, first: boolean, stride = 0, swing = 0, breath = 0) {
+export function miniature(m: Miniatures, type: string, color: string, first: boolean, stride = 0, swing = 0, breath = 0, attack?: number) {
   if (type === 'raider_cavalry' || type === 'heavy_cavalry') {
     rider(m, color, type === 'heavy_cavalry', stride, swing)
   } else if (type === 'battering_ram' || type === 'catapult' || type === 'cannon') {
-    cart(m, type, color, swing)
+    cart(m, type, color, swing, attack)
   } else {
-    soldier(m, type, color, stride, swing, breath)
+    soldier(m, type, color, stride, swing, breath, attack)
     m.put(first ? 'disc' : 'hex', color, 0, 1.24 + breath, 0, .335, .08, .335)
   }
 }

@@ -1,6 +1,7 @@
 // Wheeled miniatures have a chassis, four independently turning wheels and
 // a moving centerpiece. All poses stay relative to the recorded hex.
 import { AnimationClip, Quaternion, QuaternionKeyframeTrack, Vector3, VectorKeyframeTrack } from 'three'
+import { payloadTrack, siegeAction } from './ranged.mjs'
 import { cloth, dark, gold, iron, leather, sides, steel } from './rig.mjs'
 
 const pine = '#b97b43'
@@ -61,7 +62,8 @@ function catapult(r, body, top) {
   r.block(top,iron,0,.664,.335,.366,.291,.307)
   r.loft(top,pine,0,[[1.49,.066,.064,-.38],[1.598,.229,.231,-.46],[1.69,.254,.252,-.49]],12)
   r.band(top,gold,0,1.673,-.491,.256,.048,.256)
-  r.round(top,'#555264',0,1.737,-.483,.213,.214,.213,10)
+  const payload = r.joint('Payload',top,0,1.737,-.483)
+  r.round(payload,'#555264',0,1.737,-.483,.213,.214,.213,10)
 }
 
 function cannon(r, body, top) {
@@ -104,7 +106,7 @@ export function carriageClips(r, type) {
     const moving = name==='Walk' || name==='Run'
     const turn = (bone, angle, axis=xAxis) => new QuaternionKeyframeTrack(bone+'.quaternion',t,
       t.flatMap(p=>new Quaternion().setFromAxisAngle(axis,angle(p)).toArray()))
-    const action = p=>name==='Combat' ? Math.sin(Math.PI*p)**2 : 0
+    const action = p=>name==='Combat' ? siegeAction(type,p) : 0
     const drop = p=>name==='Death' ? p*p*(3-2*p) : 0
     const tracks = [
       turn('Pennant',p=>.19*Math.sin(2*Math.PI*p),new Vector3(0,1,0)),
@@ -114,6 +116,7 @@ export function carriageClips(r, type) {
       new VectorKeyframeTrack('Crest.position',t,t.flatMap(p=>[0,1.11,
         action(p)*({battering_ram:.296,cannon:-.178,catapult:0}[type])])),
     ]
+    if (type === 'catapult') tracks.push(payloadTrack(t,name==='Combat'))
     if (moving) for (const bone of r.joints.filter(b=>b.name.startsWith('Wheel'))) {
       tracks.push(turn(bone.name,p=>2*Math.PI*p))
     }
