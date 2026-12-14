@@ -1,0 +1,73 @@
+import { test, expect, battleId, battleFixture, factionId, rivalId } from './fixtures'
+
+test('3D shares playback and restores the current 2D tick on context loss', async ({ page, api, isMobile }) => {
+  const battle = battleFixture()
+  const frames = Array.from({ length: 90 }, (_, tick) => {
+    const position = { x: 2 + tick % 3, y: 3 }
+    const unit = { type: 'vanguard', factionId, id: 'a', position, health: 50, maxHealth: 70, range: 1 }
+    const target = { x: 6, y: 3 }
+    return { tick, state: { ...battle.state, tick, units: [
+      { ...unit, movedFrom: { x: position.x - 1, y: 3 } },
+      { ...unit, id: 'b', factionId: rivalId, type: 'ranger', position: target,
+        range: 3, attackTargetId: 'a', attackOutcome: 'hit', attackTargetPosition: position },
+    ] }, events: [] }
+  })
+  await page.route('**/replay?tick=*', route => route.fulfill({ json: {
+    battleId, attempt: 1, fromTick: 0, toTick: 89, nextTick: null, finalTick: 89, frames,
+  } }))
+  await page.goto(`/battles/${battleId}`)
+  const button = (name: string) => page.getByRole('button', { name, exact: true })
+  await button('WATCH REPLAY').click()
+  await expect(page.getByText('HEX TACTICAL MAP · TICK 0')).toBeVisible()
+  const speed = page.getByRole('combobox', { name: 'Speed' })
+  await speed.selectOption('2')
+  await button('Next tick').click()
+  await button('3D battlefield').click()
+  const canvas = page.getByLabel('Battlefield camera')
+  await expect(canvas).toBeVisible()
+  await expect(page.getByText('3D BATTLEFIELD · TICK 1')).toBeVisible()
+  const unit = page.getByRole('img', { name: 'Amber · Vanguard · HP 50/70 · (3, 3)' })
+  const location = () => unit.evaluate(el => el.style.transform)
+  const original = await location()
+  await button('Zoom in').click()
+  await expect.poll(location).not.toEqual(original)
+  await button('Fit battlefield').click()
+  await expect.poll(location).toEqual(original)
+  await canvas.press('ArrowRight')
+  await expect.poll(location).not.toEqual(original)
+  if (!isMobile) {
+    await button('Expand replay').click()
+    await expect(button('Restore replay')).toBeVisible()
+    await button('Restore replay').click()
+  }
+  await button('PLAY').click()
+  await expect(page.getByRole('slider')).not.toHaveValue('1')
+  await button('2D tactical map').click()
+  await button('PAUSE').click()
+  await expect(canvas).toHaveCount(0)
+  await expect(speed).toHaveValue('2')
+  await page.getByRole('slider').fill('4')
+  await button('3D battlefield').click()
+  await expect(page.getByText('3D BATTLEFIELD · TICK 4')).toBeVisible()
+  await canvas.dispatchEvent('webglcontextlost')
+  await expect(page.getByText(/3D graphics unavailable/)).toBeVisible()
+  await expect(page.getByText('HEX TACTICAL MAP · TICK 4')).toBeVisible()
+  await expect(speed).toHaveValue('2')
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  expect(api.writes).toEqual([])
+})
+
+test('a browser without WebGL keeps replay controls usable', async ({ page }) => {
+  await page.addInitScript(() => {
+    const getContext = HTMLCanvasElement.prototype.getContext
+    HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, type: string, ...args: unknown[]) {
+      return type === 'webgl2' ? null : Reflect.apply(getContext, this, [type, ...args])
+    }
+  })
+  await page.goto(`/battles/${battleId}`)
+  await page.getByRole('button', { name: 'WATCH REPLAY' }).click()
+  await page.getByRole('button', { name: '3D battlefield' }).click()
+  await expect(page.getByText(/3D graphics unavailable/)).toBeVisible()
+  await page.getByRole('button', { name: 'Next tick' }).click()
+  await expect(page.getByText('HEX TACTICAL MAP · TICK 1')).toBeVisible()
+})

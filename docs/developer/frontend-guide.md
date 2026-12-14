@@ -188,7 +188,9 @@ its results below the page.
 A completed, stopped or failed battle offers **WATCH REPLAY** under its tick
 progress and, for a league battle, **BACK TO LEAGUE** to the league page. `components/BattleReplay.tsx` then replaces the faction strips and map in
 the same grid areas, with playback controls (restart, step, play/pause, a timeline
-slider and speed) above the map. Faction strips show the frame's gold, units,
+slider and speed) above the map. The **2D** and **3D** views share one replay
+clock, so switching preserves the tick, speed and play state. **Expand replay**
+keeps the controls visible in browsers that support fullscreen. Faction strips show the frame's gold, units,
 buildings, castle health and production, and the plan applied by that tick. The
 inspector keeps the final state and the full event history. Sequential ticks animate
 like live updates; a backward seek jumps. **EXIT REPLAY** returns to the final state,
@@ -252,6 +254,15 @@ it inert beneath page content.
 assert the rendered map aspect ratio. Layout values, breakpoints and animation
 timings live in the CSS and components with their tests, not in this guide.
 
+Replays open on the tactical map. Choosing **3D** loads Three.js through
+[`ReplayWorld.tsx`](../../frontend/src/features/battles/components/ReplayWorld.tsx).
+The [world renderer](../../frontend/src/features/battles/world/scene.ts) owns the
+camera and WebGL resources. Change terrain in `world/landscape.ts`, pieces and
+combat effects in `world/army.ts`, and frame interpolation in `world/frame.ts`.
+The renderer shares hex coordinates and movement routes with the tactical map
+through [`presentation/hex.ts`](../../frontend/src/features/battles/presentation/hex.ts).
+If WebGL 2 is unavailable or the graphics context is lost, playback continues in 2D.
+
 - Animation follows server data only. A unit moves along its recorded
   `movementPath` when the path starts at its last displayed position; otherwise it
   jumps. The UI never infers multi-hex routes.
@@ -260,7 +271,7 @@ timings live in the CSS and components with their tests, not in this guide.
   preferences disable motion and transitions.
 - Faction views show allied deaths and visible enemy deaths only; disappearance
   alone never creates a death marker.
-- The expanded map is a native modal dialog that keeps map position and selection.
+- The expanded tactical map is a native modal dialog that keeps map position and selection.
   Opening, closing or resizing it fits the board again; live tick updates keep the
   current camera. Keyboard panning uses the native "Pan with arrow keys" button.
 
