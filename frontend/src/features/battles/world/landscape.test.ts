@@ -68,3 +68,42 @@ it('switches foliage on the same tree instances and disposes high-detail texture
   land.dispose()
   releases.forEach(dispose => expect(dispose).toHaveBeenCalledOnce())
 })
+
+it('continues dense terrain and grass past every map edge before thinning out', () => {
+  const scene = new Scene()
+  const terrain = terrainFor(map)
+  const land = landscape(scene,map,terrain)
+  const { position, uv } = land.surface.attributes
+  const { widthSegments, heightSegments } = land.surface.parameters
+  const columns = widthSegments + 1
+  const center = columns * heightSegments / 2 + widthSegments / 2
+  for (const sign of [-1, 1]) {
+    for (const stride of [1,columns]) {
+      const read = (i: number) => stride === 1 ? position.getX(i) : position.getZ(i)
+      const edge = stride === 1 ? terrain.cx + sign*terrain.halfWidth : terrain.cz + sign*terrain.halfDepth
+      let i = center
+      while (sign*(read(i)-edge) < -.001) i += sign*stride
+      expect(read(i)).toBeCloseTo(edge)
+      const first = i
+      while (sign*(read(i)-edge) < 5) {
+        const next = i + sign*stride
+        expect(Math.abs(read(next)-read(i))).toBeLessThan(.28)
+        i = next
+      }
+      const tex = stride === 1 ? uv.getX.bind(uv) : uv.getY.bind(uv)
+      expect((tex(i)-tex(first))/(read(i)-read(first))).toBeCloseTo((tex(first)-tex(center))/(read(first)-read(center)))
+    }
+  }
+  land.detail(false)
+  const grass = scene.children.find(n => n instanceof InstancedMesh && !n.visible) as InstancedMesh
+  const edges = new Set<string>()
+  const a = grass.instanceMatrix.array
+  for (let i=0; i<grass.count; i++) {
+    const x = a[i*16+12], z = a[i*16+14]
+    expect(terrain.edge(x,z)).toBeLessThan(9)
+    if (Math.abs(x-terrain.cx) > terrain.halfWidth+2) edges.add(x < terrain.cx ? 'west' : 'east')
+    if (Math.abs(z-terrain.cz) > terrain.halfDepth+2) edges.add(z < terrain.cz ? 'north' : 'south')
+  }
+  expect(edges.size).toBe(4)
+  land.dispose()
+})

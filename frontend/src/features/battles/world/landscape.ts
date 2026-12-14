@@ -37,19 +37,27 @@ function grain() {
   texture.magFilter = LinearFilter
   texture.minFilter = LinearMipmapLinearFilter
   texture.generateMipmaps = true
-  texture.anisotropy = 4
+  texture.anisotropy = 8
   texture.needsUpdate = true
   return texture
 }
 
-// Spend most vertices on the meadow and stretch the outer rings out to the horizon.
+// Keep sampling the same height, color and track fields past the last hex.
+// Increase spacing gradually through the verge, then stretch to the horizon.
+const verge = 8
 function axis(half: number) {
   const inner = Math.min(172, Math.ceil(half * 7))
-  const segments = 2 * (inner + 40)
+  const step = half / inner
+  const margin = Math.ceil(verge / (1.5 * step))
+  const segments = 2 * (inner + margin + 40)
   function offset(index: number) {
     const n = index - segments / 2
     const extra = Math.abs(n) - inner
-    return extra <= 0 ? n * half / inner : Math.sign(n) * (half + extra * .38 + extra * extra * .085)
+    if (extra <= 0) return n * step
+    const near = Math.min(extra, margin)
+    const far = extra - near
+    const distance = step * near * (1 + .5 * near / margin) + 2 * step * far + .078 * far * far
+    return Math.sign(n) * (half + distance)
   }
   return { segments, offset }
 }
@@ -170,6 +178,24 @@ function rocks(m: Miniatures, terrain: Terrain, symbol: string, v: number) {
   }
 }
 
+// Continue the staggered meadow patches on all sides, including corners.
+// These sample points have no gameplay meaning. Fade density into the woods.
+function roadside(p: ReturnType<typeof plants>, map: BattleMap, terrain: Terrain, density: number) {
+  const margin = Math.ceil(verge / 1.5)
+  const count = 2 * margin * (map.width + map.height + 2 * margin)
+  const limit = Math.min(density, Math.ceil(11000 / count))
+  for (let y = -margin; y < map.height + margin; y++) {
+    for (let col = -margin; col < map.width + margin; col++) {
+      if (y >= 0 && col >= 0 && y < map.height && col < map.width) continue
+      const { x,z } = point({ x: col, y })
+      const distance = terrain.edge(x,z)
+      const t = Math.min(1, Math.max(0, (distance - 1.5) / (verge - 1.5)))
+      const coverage = 1 - t*t*(3-2*t)
+      if (coverage > 0) p.meadowPatch(x,z,Math.round(limit * coverage))
+    }
+  }
+}
+
 export function landscape(scene: Scene, map: BattleMap, terrain: Terrain) {
   const field = meadow(terrain)
   scene.add(field)
@@ -191,6 +217,7 @@ export function landscape(scene: Scene, map: BattleMap, terrain: Terrain) {
       rocks(m,terrain,symbol,v)
     }
   }))
+  roadside(cover,map,terrain,density)
   cover.commit()
   m.commit()
   return {
