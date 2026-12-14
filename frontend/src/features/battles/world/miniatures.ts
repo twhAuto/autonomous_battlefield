@@ -1,7 +1,7 @@
 // One instanced draw per primitive, regardless of the number of tiles or soldiers.
 // Static terrain and animated pieces keep separate buffers.
 import {
-  BoxGeometry, CircleGeometry, Color, ConeGeometry, CylinderGeometry, DodecahedronGeometry, IcosahedronGeometry,
+  BoxGeometry, CircleGeometry, Color, DataTexture, LinearFilter, ConeGeometry, CylinderGeometry, DodecahedronGeometry, IcosahedronGeometry,
   InstancedMesh, Matrix4, MeshBasicMaterial, MeshLambertMaterial, Object3D, Scene,
 } from 'three'
 
@@ -19,11 +19,26 @@ const shapes = {
 }
 type Shape = keyof typeof shapes
 
+function softShadow() {
+  const size = 32
+  const data = new Uint8Array(size*size*4)
+  for (let i = 0; i < size*size; i++) {
+    const x = (i%size+.5)*2/size-1
+    const z = (Math.floor(i/size)+.5)*2/size-1
+    data.set([255,255,255,255*Math.max(0,1-x*x-z*z)**2], 4*i)
+  }
+  const map = new DataTexture(data,size,size)
+  map.magFilter = map.minFilter = LinearFilter
+  map.needsUpdate = true
+  return new MeshBasicMaterial({ map, transparent: true, opacity: .68, depthWrite: false })
+}
+
 export class Miniatures {
   private readonly batches = new Map<Shape, InstancedMesh>()
   private readonly material = new MeshLambertMaterial({ flatShading: true })
   private readonly glow = new MeshBasicMaterial()
-  private readonly shade = new MeshBasicMaterial({ transparent: true, opacity: .43, depthWrite: false })
+  private readonly shade = softShadow()
+  private readonly smoke = new MeshBasicMaterial({ transparent: true, opacity: .43, depthWrite: false })
   private readonly brush = new Object3D()
   private readonly base = new Matrix4()
   private readonly color = new Color()
@@ -51,9 +66,16 @@ export class Miniatures {
     mesh.count++
   }
 
+  private paint(shape: Shape) {
+    if (shape === 'shade') return this.shade
+    if (shape === 'smoke') return this.smoke
+    if (shape === 'spark') return this.glow
+    return this.material
+  }
+
   private grow(shape: Shape, previous?: InstancedMesh) {
     const count = previous?.count ?? 0
-    const material = shape === 'shade' || shape === 'smoke' ? this.shade : shape === 'spark' ? this.glow : this.material
+    const material = this.paint(shape)
     const mesh = new InstancedMesh(previous?.geometry ?? shapes[shape](), material, Math.max(32, count * 2))
     mesh.count = count
     mesh.castShadow = mesh.receiveShadow = material === this.material
@@ -89,7 +111,9 @@ export class Miniatures {
       mesh.geometry.dispose()
     }
     this.material.dispose()
+    this.shade.map!.dispose()
     this.shade.dispose()
+    this.smoke.dispose()
     this.glow.dispose()
   }
 }

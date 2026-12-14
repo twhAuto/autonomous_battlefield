@@ -52,16 +52,25 @@ export interface Lighting {
   ambient: string
   bounce: string
   haze: number
+  cloud: string
+  fill: number
 }
 
 export const lighting = {
   afternoon: {
-    label: 'Afternoon', direction: [-.9, .86, -.48], sunlight: '#ffdfa6', intensity: 2.85,
-    sky: '#327dbc', horizon: '#ffeace', ambient: '#e3f2ff', bounce: '#c3a586', haze: 104,
+    label: 'Afternoon', direction: [-.79, .94, -.39], sunlight: '#ffe0b1', intensity: 3.02,
+    sky: '#287ec3', horizon: '#d2e2e6', ambient: '#e6f2ff', bounce: '#dfb794',
+    cloud: '#fff9e4', haze: 76, fill: .78,
   },
   dawn: {
-    label: 'Misty dawn', direction: [.64, .41, -.83], sunlight: '#ffbf86', intensity: 2.55,
-    sky: '#4f6999', horizon: '#fbd7c6', ambient: '#b6d3ff', bounce: '#9f8790', haze: 55,
+    label: 'Misty dawn', direction: [.49, .32, -.91], sunlight: '#ffc19a', intensity: 2.24,
+    sky: '#516b9b', horizon: '#e3ced6', ambient: '#b5ceff', bounce: '#a18ba6',
+    cloud: '#fcdfdb', haze: 44, fill: .62,
+  },
+  golden: {
+    label: 'Golden hour', direction: [-.31, .188, -.96], sunlight: '#ffb566', intensity: 3.72,
+    sky: '#495e91', horizon: '#f8bf8c', ambient: '#c6d3fb', bounce: '#d9a27a',
+    cloud: '#ffd3ae', haze: 70, fill: .83,
   },
 } satisfies Record<string, Lighting>
 export type LightingId = keyof typeof lighting

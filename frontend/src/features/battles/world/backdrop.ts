@@ -28,7 +28,7 @@ export function backdrop(actors: Scene, surface: PlaneGeometry) {
   screen.renderOrder = -1
   // Share the landscape geometry so moving shadows follow the slopes.
   const shadows = new Mesh(surface, new ShadowMaterial({
-    opacity: .42, color: '#19192a', depthWrite: false,
+    opacity: .51, color: '#1c2031', depthWrite: false,
     polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
   }))
   shadows.receiveShadow = true

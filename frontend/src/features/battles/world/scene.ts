@@ -76,7 +76,7 @@ export function createWorld(canvas: HTMLCanvasElement, labels: HTMLElement, map:
         const pixels = height * camera.projectionMatrix.elements[5] / (2 * distance)
         const detailed = pixels >= terrain.style.detailedShadowPixels
         land.detail(detailed)
-        light.focus(distance, detailed)
+        light.focus(controls.target, distance, detailed)
         background.shadows.visible = detailed
         background.draw(renderer, ground, camera)
         refresh = false

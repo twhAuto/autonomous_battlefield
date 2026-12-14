@@ -100,7 +100,7 @@ it('uses the tower asset for legacy Watchtower and keeps the structure fixed whe
   expect(scene.children[0].getObjectByName('defense_tower')).toBeDefined()
   expect(scene.children[0].rotation.y).toBe(0)
   expect(poses[0].yaw).toBeCloseTo(Math.PI/2)
-  expect(put.mock.calls.map(([shape]) => shape)).toEqual(['box','cone','gem'])
+  expect(put.mock.calls.map(([shape]) => shape)).toEqual(['shade','box','cone','gem'])
   layer.dispose()
   brush.dispose()
 })

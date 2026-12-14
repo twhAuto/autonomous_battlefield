@@ -48,6 +48,8 @@ test('3D shares playback and restores the current 2D tick on context loss', asyn
   await detail.selectOption('low')
   await expect.poll(location).toEqual(close)
   await detail.selectOption('high')
+  await lighting.selectOption('golden')
+  await expect.poll(location).toEqual(close)
   await lighting.selectOption('dawn')
   await expect(page.getByRole('slider')).toHaveValue('1')
   await expect.poll(location).toEqual(close)

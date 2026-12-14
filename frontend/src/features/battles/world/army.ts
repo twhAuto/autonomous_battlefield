@@ -29,12 +29,12 @@ function figure(m: Miniatures, pose: Pose, color: string, first: boolean, progre
   }
 }
 
-// At overview scale a single ellipse per figure replaces the moving shadow
-// pass. Align it with the sunlight and the local slope of the meadow.
-function distantShade(m: Miniatures, pose: Pose, sun: Lighting) {
-  const [dx, dy, dz] = sun.direction
+// Close views use a contact shadow under the model. In overview the same
+// soft patch stretches towards the shade side in place of a shadow map.
+function groundShade(m: Miniatures, pose: Pose, sun?: Lighting) {
+  const [dx, dy, dz] = sun?.direction ?? [0, 1, 0]
   const building = 'income' in pose.entity
-  const scale = (building ? .72 : .48) / dy
+  const scale = Math.min(1.1, (building ? .72 : .48) / dy)
   const x = pose.x - dx * scale
   const z = pose.z - dz * scale
   const yaw = Math.atan2(-dx, -dz)
@@ -43,14 +43,15 @@ function distantShade(m: Miniatures, pose: Pose, sun: Lighting) {
   const pitch = Math.atan(m.height(x - v, z - u) - m.height(x + v, z + u))
   const roll = Math.atan(m.height(x + u, z - v) - m.height(x - u, z + v))
   m.at(x, z, yaw, 0, .045)
-  m.put('shade', '#211f26', 0, 0, 0, building ? .68 : .36, 1, .32 + scale * Math.hypot(dx, dz), pitch, roll)
+  const radius = building ? 1.01 : .49
+  m.put('shade', '#211f26', 0, 0, 0, radius, 1, radius + scale * Math.hypot(dx, dz), pitch, roll)
 }
 
 export function drawPieces(m: Miniatures, models: ModelLayer, poses: Pose[], state: BattleState, colors: Map<string, string>, t: number, distantSun?: Lighting) {
   m.clear()
   const first = colors.keys().next().value
   for (const pose of poses) {
-    if (distantSun) distantShade(m, pose, distantSun)
+    groundShade(m, pose, distantSun)
     const color = colors.get(pose.entity.factionId) ?? unknownFactionColor
     figure(m, pose, color, pose.entity.factionId === first, t, models, state.tick)
     drawAttack(m, pose, color, t)

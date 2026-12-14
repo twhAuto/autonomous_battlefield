@@ -113,7 +113,16 @@ it('relights the scenery and characters in place without restarting a movement',
   expect(marker.style.transform).not.toEqual(before)
   expect(vi.getTimerCount()).toBe(0)
   world.ground()
-  expect(actors.children.find(child => child instanceof DirectionalLight)?.castShadow).toBe(true)
+  const sun = actors.children.find(child => child instanceof DirectionalLight)!
+  expect(sun.castShadow).toBe(true)
+  const shadowRadius = sun.shadow.camera.right
+  const close = marker.style.transform
+  world.setLighting('golden')
+  expect(marker.style.transform).toBe(close)
+  expect(sun.color.getStyle()).toBe(new DirectionalLight(lighting.golden.sunlight).color.getStyle())
+  expect(actors.fog?.color).toEqual(ground.fog?.color)
+  world.zoom(.6)
+  expect(sun.shadow.camera.right).toBeGreaterThan(shadowRadius)
   expect(fail).not.toHaveBeenCalled()
   world.dispose()
 })
