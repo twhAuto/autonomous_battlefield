@@ -1,6 +1,7 @@
 import { expect, it, vi } from 'vitest'
 import { Scene } from 'three'
 import type { BattleUnit } from '../api/battles'
+import { miniature } from './figures'
 import type { Pose } from './frame'
 import { Miniatures } from './miniatures'
 import { drawAttack, flight } from './projectiles'
@@ -59,5 +60,18 @@ it('ends a miss on the recorded terrain and leaves no flight or smoke on seek', 
   drawAttack(m, { ...pose, target: undefined }, colors, .41)
   expect(put).not.toHaveBeenCalled()
   expect(flight({ ...pose, entity: { ...unit, type: 'striker', range: 1 } }, .5, flat)).toBeUndefined()
+  m.dispose()
+})
+
+it.each(['ranger', 'catapult'])('releases the %s miniature payload on the same frame as the moving projectile', type => {
+  const m = new Miniatures(new Scene(), flat)
+  const put = vi.spyOn(m, 'put')
+  function payloadCount(t: number) {
+    put.mockClear()
+    miniature(m, type, colors, true, 0, Math.sin(Math.PI*t), 0, t)
+    return put.mock.calls.length
+  }
+  expect(payloadCount(release - .01)).toBe(payloadCount(release) + 1)
+  expect(flight(firing(type), release, flat)).toBeDefined()
   m.dispose()
 })

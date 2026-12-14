@@ -33,19 +33,17 @@ function vanguardGear(m: Miniatures, color: string, y: number, z: number, stride
   blade(.636, 'gem', '#e2f3ff', .052, .12, .034)
 }
 
-function soldier(m: Miniatures, type: string, color: string, stride: number, swing: number, breath: number, attack?: number) {
+function limbs(m: Miniatures, type: string, stride: number, swing: number, lift: number, attack?: number) {
   const ranger = type === 'ranger'
-  const vanguard = type === 'vanguard'
-  const armor = costumes.get(type) ?? '#827260'
-  const lift = .055 * Math.abs(stride) + breath
-  const head = 1.09 + lift
   const reach = .19 * swing
+  const armor = costumes.get(type) ?? '#827260'
   const shooting = attack !== undefined && (ranger || type === 'gunner' || type === 'crossbowman')
   const raised = shooting ? Math.min(1, attack * 4, (1-attack) * 3) : 0
   const kick = shooting && attack >= timing.release ? Math.max(0, 1 - (attack - timing.release) * 4) : 0
   const pull = ranger && shooting && attack < timing.release ? attack / timing.release : 0
-  const hand = .63 + lift + (shooting ? raised * .516 : reach)
-  const front = .09 + stride * .14 + (shooting ? raised * (ranger ? .48 : .246) - kick*.069 : reach*1.6)
+  const hand = .63 + lift + (shooting ? raised * .6 : reach)
+  const front = .09 + stride * .14 + (shooting ? raised * (ranger ? .48 : .235) - kick*.069 : reach*1.6)
+  const handX = -.29 + raised * .21
   // Boots swing in opposition to the arms.
   for (const side of [-1, 1]) {
     const step = side * stride
@@ -54,8 +52,17 @@ function soldier(m: Miniatures, type: string, color: string, stride: number, swi
     const handZ = side < 0 ? front : front + raised * (ranger ? -.15 - pull * .236 : .14) - .28 * stride
     m.put('box', armor, side * .28, .78 + lift + raised*.247, shooting ? handZ/2 : reach - step * .09,
       .2, .242, .26 + raised*.214, shooting ? -.24*raised : swing)
-    m.put('box', '#613d2a', side * .29 - Math.max(0, side) * raised * .47, hand, handZ, .145, .18, .19)
+    m.put('box', '#613d2a', side < 0 ? handX : .29 - raised * .32, hand, handZ, .145, .18, .19)
   }
+  return { hand, handX, front, pull, armor, reach }
+}
+
+function soldier(m: Miniatures, type: string, color: string, stride: number, swing: number, breath: number, attack?: number) {
+  const ranger = type === 'ranger'
+  const vanguard = type === 'vanguard'
+  const lift = .055 * Math.abs(stride) + breath
+  const head = 1.09 + lift
+  const { hand, handX, front, pull, armor, reach } = limbs(m, type, stride, swing, lift, attack)
   m.put('box', color, 0, .684 + lift, 0, .44, .49, .315)
   m.put('box', ink, 0, .562 + lift, 0, .458, .088, .34)
   m.put('box', gold, 0, .56 + lift, .18, .104, .09, .03)
@@ -69,10 +76,13 @@ function soldier(m: Miniatures, type: string, color: string, stride: number, swi
   if (ranger) {
     m.put('cone', '#306755', 0, head + .25, -.095, .284, .358, .31, -.6)
     m.put('box', color, 0, head - .162, .204, .438, .107, .23)
+    if (pull > .34) {
+      m.put('box', gold, handX + .031, hand, front + .113 - .236 * pull, .027, .027, .491)
+    }
     for (const side of [-1, 1]) {
-      m.put('box', wood, -.29, hand + side * .218, front - .077, .05, .5, .058, -side * .34)
+      m.put('box', wood, handX, hand + side * .218, front - .077, .05, .5, .058, -side * .34)
       const depth = pull * .236
-      m.put('box', steel, -.29, hand + side*.23, front - .15 - depth/2,
+      m.put('box', steel, handX, hand + side*.23, front - .15 - depth/2,
         .014, Math.hypot(.46, depth), .014, side*Math.atan2(depth,.46))
     }
   } else if (vanguard) {
@@ -80,11 +90,11 @@ function soldier(m: Miniatures, type: string, color: string, stride: number, swi
     m.put('box', color, 0, head + .32, -.04, .12, .21, .36, .17)
     vanguardGear(m, color, .63 + lift + reach, .09 + reach * 1.6, stride, swing)
   } else {
-    uniform(m, type, color, head, hand, front, swing)
+    uniform(m, type, color, head, hand, front, swing, handX)
   }
 }
 
-function uniform(m: Miniatures, type: string, color: string, head: number, y: number, z: number, swing: number) {
+function uniform(m: Miniatures, type: string, color: string, head: number, y: number, z: number, swing: number, handX: number) {
   switch (type) {
     case 'striker':
       for (const s of [-1, 1]) {
@@ -116,14 +126,14 @@ function uniform(m: Miniatures, type: string, color: string, head: number, y: nu
       break
     case 'crossbowman':
       m.put('disc', steel, 0, head + .096, 0, .392, .067, .397)
-      m.put('box', ink, -.29, y, z + .103, .077, .068, .579)
-      for (const s of [-1, 1]) m.put('box', wood, -.29 + s * .166, y, z + .163, .37, .074, .062, 0, 0, s * .519)
+      m.put('box', ink, handX, y, z + .103, .077, .068, .579)
+      for (const s of [-1, 1]) m.put('box', wood, handX + s * .166, y, z + .163, .37, .074, .062, 0, 0, s * .519)
       break
     case 'gunner':
       m.put('disc', ink, 0, head + .073, 0, .44, .062, .436)
       m.put('gem', color, .254, head + .306, -.112, .086, .235, .089, -.402)
-      m.put('hex', ink, -.29, y + .101, z + .238, .062, .835, .062, 1.234)
-      m.put('hex', gold, -.29, y + .229, z + .599, .076, .091, .076, 1.234)
+      m.put('hex', ink, handX, y, z + .238, .062, .835, .062, 1.571)
+      m.put('hex', gold, handX, y, z + .599, .076, .091, .076, 1.571)
   }
 }
 
