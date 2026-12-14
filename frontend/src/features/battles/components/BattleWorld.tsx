@@ -105,8 +105,8 @@ function WorldPanel({ map, names, state, duration, final, seekVersion, lightingI
         {detail !== 'low' && typeof model === 'object' && <output>
           {model.failed.map(typeLabel).join(', ')} {model.failed.length === 1 ? 'model' : 'models'} unavailable. Using low detail.
         </output>}
-        <span>Orbit · drag or Shift + arrows</span>
-        <span>Pan · right drag or arrows</span>
+        <span>Pan · left drag or arrows</span>
+        <span>Orbit · right drag or Shift + arrows</span>
         <span>Zoom · scroll or pinch</span>
       </div>
     </section>

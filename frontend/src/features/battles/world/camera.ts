@@ -1,4 +1,4 @@
-import { MathUtils, PerspectiveCamera, Vector3 } from 'three'
+import { MathUtils, MOUSE, PerspectiveCamera, Vector3 } from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { cameraSettings } from './settings'
 import type { Terrain } from './terrain'
@@ -10,6 +10,8 @@ export function battlefieldCamera(canvas: HTMLCanvasElement, terrain: Terrain, r
   const { fieldOfView, overview, ground, minDistance, maxDistanceFactor, rotateSpeed, damping, panStep } = cameraSettings
   const camera = new PerspectiveCamera(fieldOfView, 1, .08, 1000)
   const controls = new OrbitControls(camera, canvas)
+  controls.mouseButtons.LEFT = MOUSE.PAN
+  controls.mouseButtons.RIGHT = MOUSE.ROTATE
   controls.screenSpacePanning = false
   controls.zoomToCursor = true
   controls.minDistance = minDistance

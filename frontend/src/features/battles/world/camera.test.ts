@@ -87,3 +87,36 @@ it('allows relief to change independently of the tracks and map boundaries', () 
   expect(b.edge(6, 4)).toBe(a.edge(6, 4))
   expect(b.height(200, 100)).toBeGreaterThan(0)
 })
+
+it('pans the pivot with a left drag and orbits the same pivot with a right drag', () => {
+  const canvas = document.createElement('canvas')
+  Object.defineProperties(canvas, {
+    clientWidth: { value: 960 }, clientHeight: { value: 480 },
+    setPointerCapture: { value: vi.fn() }, releasePointerCapture: { value: vi.fn() },
+  })
+  const view = battlefieldCamera(canvas, terrainFor(map), vi.fn())
+  view.controls.enableDamping = false
+  view.resize(960, 480)
+  view.update()
+  function drag(button: number) {
+    const pointer = (type: string, x: number) =>
+      new PointerEvent(type, { button, clientX: x, clientY: 100, pointerId: 1, pointerType: 'mouse' })
+    canvas.dispatchEvent(pointer('pointerdown', 240))
+    canvas.dispatchEvent(pointer('pointermove', 275))
+    canvas.dispatchEvent(pointer('pointerup', 275))
+    view.update()
+  }
+  const { controls } = view
+  const start = controls.target.clone()
+  const bearing = controls.getAzimuthalAngle()
+  const distance = controls.getDistance()
+  drag(0)
+  const panned = controls.target.clone()
+  expect(panned.distanceTo(start)).toBeGreaterThan(.1)
+  expect(controls.getAzimuthalAngle()).toBeCloseTo(bearing)
+  drag(2)
+  expect(controls.getAzimuthalAngle()).not.toBeCloseTo(bearing)
+  expect(controls.target.distanceTo(panned)).toBeLessThan(.0001)
+  expect(controls.getDistance()).toBeCloseTo(distance)
+  view.dispose()
+})
