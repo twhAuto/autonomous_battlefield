@@ -37,7 +37,7 @@ cli_minimum_version() {
 
 # Local CLIs allow the selected version or newer.
 resolve_version_prefixes() {
-  codex_version_prefix='codex-cli 0.159.'
+  codex_version_prefix='codex-cli 0.177.'
   claude_version_prefix='2.1.325 '
   antigravity_version_prefix='1.5.'
   codex_minimum_version="$(cli_minimum_version "${codex_version_prefix}")"
@@ -229,7 +229,11 @@ write_agent_config() {
       printf '      displayName: Codex / ChatGPT subscription\n'
       printf '      provider: codex-cli\n'
       printf '      prefetchContext: %s\n' "${prefetch_context}"
-      printf '      modelOptions:\n        - id: gpt-6.1-sol\n          reasoningEfforts: [low, medium, high]\n        - id: gpt-6.1-terra\n          reasoningEfforts: [low, medium, high]\n        - id: gpt-6-astra\n          reasoningEfforts: [low, medium, high]\n        - id: gpt-6-sol\n          reasoningEfforts: [low, medium, high]\n        - id: gpt-6-luna\n          reasoningEfforts: [low, medium, high]\n        - id: gpt-5.6-sol\n          reasoningEfforts: [low, medium, high]\n        - id: gpt-5.6-terra\n          reasoningEfforts: [low, medium, high]\n        - id: gpt-5.6-luna\n          reasoningEfforts: [low, medium, high]\n'
+      printf '      modelOptions:\n'
+      printf '        - id: %s\n          reasoningEfforts: [low, medium, high]\n' \
+        gpt-6.1-sol gpt-6.1-terra gpt-6-astra gpt-6-sol gpt-6-luna \
+        gpt-5.6-sol gpt-5.6-terra gpt-5.6-luna \
+        gpt-6.3-astra gpt-6.2-sol gpt-6.2-astra
       printf '      runtime: cli\n'
       printf '      model: gpt-5.6-luna\n'
       printf '      scope: local\n'
@@ -256,7 +260,10 @@ write_agent_config() {
       printf '      provider: antigravity-cli\n'
       printf '      runtime: cli\n'
       printf '      model: gemini-3.8-flash-medium\n'
-      printf '      modelOptions:\n        - id: gemini-4-argon-low\n        - id: gemini-4-argon-medium\n        - id: gemini-4-argon-high\n        - id: gemini-4-hydrogen-low\n        - id: gemini-4-hydrogen-medium\n        - id: gemini-4-hydrogen-high\n        - id: gemini-4-hydrogen-xhigh\n        - id: gemini-3.8-flash-low\n        - id: gemini-3.8-flash-medium\n        - id: gemini-3.8-flash-high\n'
+      printf '      modelOptions:\n'
+      printf '        - id: %s\n' \
+        gemini-4-argon-{low,medium,high} gemini-4-hydrogen-{low,medium,high,xhigh} \
+        gemini-3.8-flash-{low,medium,high} gemini-4-neon-{low,medium,high,xhigh}
       printf '      scope: local\n'
       printf '      supportedVersionPrefix: "%s"\n' "${antigravity_version_prefix}"
       printf '      maxSteps: 3\n'

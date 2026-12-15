@@ -92,6 +92,12 @@ data:
               reasoningEfforts: [low, medium, high]
             - id: gpt-5.6-luna
               reasoningEfforts: [low, medium, high]
+            - id: gpt-6.3-astra
+              reasoningEfforts: [low, medium, high]
+            - id: gpt-6.2-sol
+              reasoningEfforts: [low, medium, high]
+            - id: gpt-6.2-astra
+              reasoningEfforts: [low, medium, high]
           scope: cluster
           # Reasoning tokens count against this ceiling; higher efforts can exhaust
           # 1200 before a required function call is emitted.
@@ -107,6 +113,8 @@ data:
           availabilityEnvironmentVariable: GEMINI_PROFILE_AVAILABLE
           modelOptions:
             - id: gemini-3.8-flash
+              reasoningEfforts: [low, medium, high]
+            - id: gemini-4-neon
               reasoningEfforts: [low, medium, high]
           scope: cluster
           # Gemini reasoning tokens count against this ceiling; 1200 can be
@@ -157,8 +165,14 @@ data:
               reasoningEfforts: [low, medium, high]
             - id: gpt-5.6-luna
               reasoningEfforts: [low, medium, high]
+            - id: gpt-6.3-astra
+              reasoningEfforts: [low, medium, high]
+            - id: gpt-6.2-sol
+              reasoningEfforts: [low, medium, high]
+            - id: gpt-6.2-astra
+              reasoningEfforts: [low, medium, high]
           availabilityEnvironmentVariable: CODEX_CLI_PROFILE_AVAILABLE
-          supportedVersionPrefix: codex-cli 0.159.
+          supportedVersionPrefix: codex-cli 0.177.
           scope: local
           maxSteps: 3
           enabled: true
@@ -201,6 +215,10 @@ data:
             - id: gemini-3.8-flash-low
             - id: gemini-3.8-flash-medium
             - id: gemini-3.8-flash-high
+            - id: gemini-4-neon-low
+            - id: gemini-4-neon-medium
+            - id: gemini-4-neon-high
+            - id: gemini-4-neon-xhigh
           availabilityEnvironmentVariable: GEMINI_CLI_PROFILE_AVAILABLE
           supportedVersionPrefix: 1.5.
           scope: local

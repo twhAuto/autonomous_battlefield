@@ -198,7 +198,7 @@ Each update performs these steps in order:
    fingerprints, then restarts the worker. The worker accepts only a CLI whose version
    starts with that prefix, so the executables and the prefix change together. Codex
    and Antigravity accept the release's minor version family, for example
-   `codex-cli 0.159.` for 0.159.2 and `1.5.` for 1.5.9. Claude Code accepts only its
+   `codex-cli 0.177.` for 0.177.4 and `1.5.` for 1.5.9. Claude Code accepts only its
    exact release, for example `2.1.325 `, because each release maps the model aliases
    to fixed models.
 5. Waits up to 90 seconds for the worker to report healthy, not draining and serving

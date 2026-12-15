@@ -527,7 +527,6 @@ exception keeps API decisions running across `*_MODEL` rotation: an API decision
 with no frozen effort whose model is not a listed option, such as the previous
 environment model, runs the worker's current environment model. A listed option
 runs exactly as frozen, even when it was the environment model before a rotation.
-Antigravity exposes no effort controls.
 The setup page never leaves effort implicit: when the chosen model lists efforts
 it preselects `low` (or the first listed effort when `low` is absent) and submits
 it with the model identifier.
@@ -545,29 +544,24 @@ Gemini and Claude APIs in each response's `model` or `modelVersion`. Codex and
 Antigravity report none; their identifiers are already exact model IDs. Decision
 history and the battle page's faction header show it beside the selection.
 
-The shipped CLI catalog offers every model the Codex subscription lists:
-`gpt-6.1-sol`, `gpt-6.1-terra`, `gpt-6-astra`, `gpt-6-sol`, `gpt-6-luna`,
-`gpt-5.6-sol`, `gpt-5.6-terra` and `gpt-5.6-luna` (the published names are, for
-example, GPT-6 Luna). The GPT-6.1 models need Codex 0.159 or newer. Claude offers
-`claude-haiku-5-5`, `claude-sonnet-5-5`, `claude-opus-5-5` and `claude-fable-5-2`,
-which need Claude Code 2.1.325. Antigravity offers `gemini-4-argon-low`,
-`-medium` and `-high`, `gemini-4-hydrogen-low`, `-medium`, `-high` and `-xhigh`,
-and `gemini-3.8-flash-low`, `-medium` and `-high`. The API catalog offers the same `gpt-*` models through the
-OpenAI API, `gemini-3.8-flash` through the Gemini API, and `claude-haiku-5-5`,
-`claude-sonnet-5-5`, `claude-opus-5-5` and `claude-fable-5-1` through the Claude
-API. Codex models, every Claude model and every API model offer low/medium/high
-effort; higher efforts are left out so decisions finish within the decision
-timeout. Antigravity model IDs encode the reasoning level as a suffix, so
-Antigravity has no separate effort choice. CLI profile defaults are `gpt-5.6-luna`, `claude-sonnet-5-5` and
-`gemini-3.8-flash-medium`. Battle and league setup list model profiles under
-separate API and CLI headings.
-See the provider catalogs for [OpenAI](https://developers.openai.com/api/docs/models/gpt-6-luna),
-[Claude Code](https://code.claude.com/docs/en/model-config),
-[Claude API](https://platform.claude.com/docs/en/about-claude/models/overview),
-[Gemini API](https://ai.google.dev/gemini-api/docs/thinking) and
-[Antigravity](https://antigravity.google/docs/models). Subscription availability,
-API access and usage allowances depend on the account; these choices do not assert
-prices.
+Battle and league setup group the [shipped models](../../backend/config.yaml)
+by API and CLI. The OpenAI API and Codex CLI share the same model IDs.
+Antigravity encodes the reasoning level in the model ID, so it has no separate
+effort selector. The other profiles offer `low`, `medium` and `high` to keep
+decisions within the decision timeout.
+
+| Profile | Model IDs |
+| --- | --- |
+| [OpenAI API](https://developers.openai.com/api/docs/models) and [Codex CLI](https://learn.chatgpt.com/docs/models) | `gpt-6.3-astra`, `gpt-6.2-sol`, `gpt-6.2-astra`, `gpt-6.1-sol`, `gpt-6.1-terra`, `gpt-6-astra`, `gpt-6-sol`, `gpt-6-luna`, `gpt-5.6-sol`, `gpt-5.6-terra`, `gpt-5.6-luna` |
+| [Gemini API](https://aistudio.google.com/docs/models) | `gemini-4-neon`, `gemini-3.8-flash` |
+| [Antigravity CLI](https://antigravity.google/docs/models) | `gemini-4-neon` and `gemini-4-hydrogen` take the suffixes `-low`, `-medium`, `-high` or `-xhigh`. For `gemini-4-argon` and `gemini-3.8-flash`, use `-low`, `-medium` or `-high`. |
+| [Claude API](https://platform.claude.com/docs/en/about-claude/models/overview) | `claude-haiku-5-5`, `claude-sonnet-5-5`, `claude-opus-5-5`, `claude-fable-5-1` |
+| [Claude Code](https://code.claude.com/docs/en/model-config) | `claude-haiku-5-5`, `claude-sonnet-5-5`, `claude-opus-5-5`, `claude-fable-5-2` |
+
+Codex defaults to `gpt-5.6-luna`, Antigravity to `gemini-3.8-flash-medium` and
+Claude Code to `claude-sonnet-5-5`. Model availability and usage allowances depend
+on the account. Check the [local CLI requirements](../developer/local-kubernetes.md#subscription-clis)
+or [worker release pins](../operations/cli-worker.md#cli-updates) for the runtime.
 
 The claim request carries `selectionVersion: 1`. An older worker receives HTTP 409
 before leasing a job, preventing it from silently ignoring frozen choices. Workers

@@ -1,9 +1,9 @@
 {
   "codex": {
-    "version": "0.159.2",
+    "version": "0.177.4",
     "archives": {
-      "codex": "26586b0d246d41a799b0ef8ee1add370f0fb0721b3709340f28db612381616ea",
-      "codex-code-mode-host": "fb6b0c4a7b24ed0728d1208ebc0061383da60debc6d61cf63e02c48ac7f7630f"
+      "codex": "ce7f935d57c42f85e579062da33705e99bd1f88dd174d2abd866db077e63d22c",
+      "codex-code-mode-host": "cef25d7c09536ee5cf7584e8fb0ace45c8ea589079919c6fcdc1dcca9a8190ae"
     }
   },
   "claude": {
