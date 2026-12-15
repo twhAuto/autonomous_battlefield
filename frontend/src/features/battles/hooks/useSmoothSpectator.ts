@@ -58,7 +58,7 @@ export function useSmoothSpectator(battle: BattleRun | null, preference?: Specta
   const { mode, start, paused, speed } = playback
   const [queue, setQueue] = useState<Timeline | null>(null)
   const [failed, setFailed] = useState(false)
-  const interval = (battle?.spectatorTickMs ?? preference?.interval ?? viewingInterval()) / speed
+  const interval = (battle?.spectatorTickMs ?? battle?.tickDurationMs ?? preference?.interval ?? viewingInterval()) / speed
   const id = battle?.id
   const attempt = battle?.attempt
   const latest = battle?.state

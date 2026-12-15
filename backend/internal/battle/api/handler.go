@@ -397,6 +397,7 @@ func battleResponse(run *battleservice.BattleRun, ownerName string) any {
 		ScenarioDigest  string  `json:"scenarioDigest"`
 		RequestedTicks  uint64  `json:"requestedTicks"`
 		CurrentTick     uint64  `json:"currentTick"`
+		TickDurationMs  int64   `json:"tickDurationMs,omitempty"`
 		SpectatorTickMs int64   `json:"spectatorTickMs,omitempty"`
 		MaximumUnits    int     `json:"maximumUnits,omitempty"`
 		Contested       bool    `json:"contestedTerritory,omitempty"`
@@ -414,6 +415,7 @@ func battleResponse(run *battleservice.BattleRun, ownerName string) any {
 	}{
 		OwnerID: run.OwnerID, OwnerName: ownerName, ID: run.ID, ScenarioID: run.ScenarioID, ScenarioDigest: run.ScenarioDigest,
 		RequestedTicks: run.RequestedTicks, CurrentTick: run.CurrentTick, Status: run.Status, Paused: run.Paused,
+		TickDurationMs:  run.ScenarioSnapshot.TickDuration.Milliseconds(),
 		SpectatorTickMs: run.ScenarioSnapshot.SpectatorTickDuration.Milliseconds(),
 		MaximumUnits:    run.ScenarioSnapshot.Ruleset.MaximumUnitCount, Contested: run.ScenarioSnapshot.Ruleset.Buildings.ContestedTerritory, Production: productionFor(run),
 		Attempt: run.Attempt, Participants: participants, Result: run.Result,
@@ -479,6 +481,9 @@ func battleResponseFor(r *http.Request, run *battleservice.BattleRun, ownerName 
 		participants = append(participants, map[string]any{"id": f.ID, "name": f.Name, "background": f.Background, "doctrine": f.Doctrine, "controller": f.Controller})
 	}
 	response := map[string]any{"id": run.ID, "ownerId": run.OwnerID, "scenarioId": run.ScenarioID, "requestedTicks": run.RequestedTicks, "currentTick": run.CurrentTick, "production": productionFor(run), "status": run.Status, "paused": run.Paused, "attempt": run.Attempt, "participants": participants, "result": run.Result, "map": run.ScenarioSnapshot.Map, "state": run.CurrentState}
+	if duration := run.ScenarioSnapshot.TickDuration.Milliseconds(); duration > 0 {
+		response["tickDurationMs"] = duration
+	}
 	if duration := run.ScenarioSnapshot.SpectatorTickDuration; duration > 0 {
 		response["spectatorTickMs"] = duration.Milliseconds()
 	}

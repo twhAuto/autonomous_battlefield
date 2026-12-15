@@ -107,7 +107,20 @@ it('never shows ticks ahead of status even if a response races the engine', asyn
   expect(result.current.displayed!.currentTick).toBe(3)
 })
 
-it('supports joining and leaving Smooth Spectator and ignores a late batch after going live', async () => {
+it.each([250, 2000])('paces buffered playback of a direct Normal link at the engine interval of %i ms', async tickDurationMs => {
+  const { result, rerender } = renderHook((run: BattleRun) => useSmoothSpectator(run), {
+    initialProps: battle(10, { tickDurationMs }),
+  })
+  expect(result.current.active).toBe(false)
+  act(() => result.current.toggle())
+  rerender(battle(11, { tickDurationMs }))
+  await advance(tickDurationMs - 1)
+  expect(result.current.displayed!.currentTick).toBe(10)
+  await advance(1)
+  expect(result.current.displayed!.currentTick).toBe(11)
+})
+
+it('supports joining and leaving buffered playback and ignores a late batch after going live', async () => {
   const {result,rerender} = watch(false)
   rerender(battle(5))
   expect(request).not.toHaveBeenCalled()

@@ -148,6 +148,8 @@ export interface BattleRun {
   scenarioDigest: string
   requestedTicks: number
   currentTick: number
+  /** Engine pacing for Normal battles, including those opened by link. */
+  tickDurationMs?: number
   /** Viewer pacing for battles run without inter-tick waits. */
   spectatorTickMs?: number
   /** Per-faction cap on living plus in-training units; absent when unlimited. */

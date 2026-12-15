@@ -82,7 +82,7 @@ const spectatorBatchSize = 8
 
 // GetSpectatorFrames fills gaps in a viewer's timeline. The same attempt can
 // be drained after settlement. Never simulate beyond its committed high-water mark.
-func (s *battleService) GetSpectatorFrames(ctx context.Context, id string, attempt int, from uint64) (SpectatorFrames, error) {
+func (s *battleService) GetSpectatorFrames(ctx context.Context, id string, attempt int, from uint64) (frames SpectatorFrames, err error) {
 	run, err := s.GetBattle(ctx, id)
 	if err != nil {
 		return SpectatorFrames{}, err
@@ -96,6 +96,12 @@ func (s *battleService) GetSpectatorFrames(ctx context.Context, id string, attem
 	if from > run.CurrentTick {
 		return SpectatorFrames{}, ErrInvalidBattle
 	}
+	ctx, span := tracing.StartSpan(ctx, "battlefield.api.spectator_frames",
+		attribute.String("battlefield.battle_id", run.ID),
+		attribute.Int("battlefield.attempt", attempt),
+		attribute.Int64("battlefield.tick", int64(from)),
+	)
+	defer func() { tracing.EndSpan(span, err) }()
 	end := from + min(run.CurrentTick-from, spectatorBatchSize-1)
 	segment, err := s.replaySegment(ctx, run, from, end)
 	if err != nil {

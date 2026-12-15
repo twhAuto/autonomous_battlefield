@@ -2042,6 +2042,10 @@ components:
         scenarioDigest: {type: string}
         requestedTicks: {type: integer}
         currentTick: {type: integer}
+        tickDurationMs:
+          type: integer
+          minimum: 1
+          description: Engine tick interval in milliseconds for a paced battle. Buffered playback uses this interval at 1×. Omitted when the engine runs without inter-tick waits.
         spectatorTickMs:
           type: integer
           minimum: 1
