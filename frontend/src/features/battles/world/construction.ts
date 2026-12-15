@@ -84,11 +84,11 @@ function scaffold(m: Miniatures, height: number, t: number) {
   if (h < .19) return
   for (const s of [-1,1]) {
     for (const a of [-1,1]) {
-      m.put('box','#805338',s*.68,h/2,a*.613,.052,h,.052)
+      m.put('box', '#805338', [s*.68, h/2, a*.613], [.052, h, .052])
     }
     for (let y=.38;y<h;y+=.4) {
-      m.put('box','#d09961',0,y,s*.62,1.449,.051,.116)
-      m.put('box','#97683c',s*.68,y,0,.086,.052,1.266)
+      m.put('box', '#d09961', [0, y, s*.62], [1.449, .051, .116])
+      m.put('box', '#97683c', [s*.68, y, 0], [.086, .052, 1.266])
     }
   }
   dustRing(m,t,1)
@@ -99,33 +99,38 @@ function damage(m: Miniatures, h: number, severity: number, time: number) {
   for (let i=0;i<7;i++) {
     const p = (time*.31+i/7)%1
     const size = severity*(.148+.428*p)*Math.sin(Math.PI*p)
-    m.put('smoke','#3e3734',.19+.556*p,base+p*1.48,.189+.092*Math.sin(8*p),size,size*1.35,size)
+    m.put('smoke', '#3e3734', [.19+.556*p, base+p*1.48, .189+.092*Math.sin(8*p)], [size, size*1.35, size])
   }
   if (severity < .5) return
   for (let i=0;i<4;i++) {
     const flicker = Math.cos(i*4+time*Math.PI*2)
     const flame = (.291+.127*flicker)*severity
-    m.put('ember',i%2 ? '#ffba42' : '#f47123',.134+i*.081,base-.115+flame/2,.272,.068,flame,.079,.15,.17*flicker)
-    m.put('spark','#ffbf53',.173+i*.072,base+.224+flicker*.145,.283,.014,.039,.016,.09,-.28)
+    m.put('ember', i%2 ? '#ffba42' : '#f47123', [.134+i*.081, base-.115+flame/2, .272], [.068, flame, .079], .15, .17*flicker)
+    m.put('spark', '#ffbf53', [.173+i*.072, base+.224+flicker*.145, .283], [.014, .039, .016], .09, -.28)
   }
 }
 
 function rubble(m: Miniatures, t: number, seed: number) {
   const lift = 4*t*(1-t)
-  m.put('shade','#342a29',0,.036,0,.79,1,.79)
+  m.put('shade', '#342a29', [0, .036, 0], [.79, 1, .79])
   for (let i=0;i<11;i++) {
     const a = i*2.4
     const v = variation(i,seed)
     const d = (.14+.534*v)*(.45+.55*t)
     const r = (.075+.092*v)*(.36+.64*t)
-    m.put(i%3 ? 'stone' : 'box',i%3 ? '#74675a' : '#553a2c',d*Math.cos(a),.046+lift*v*.84,d*Math.sin(a),
-      r*1.46,r*.64,r,t*a,v,t*3)
+    m.put(i%3 ? 'stone' : 'box', i%3 ? '#74675a' : '#553a2c', [d*Math.cos(a), .046+lift*v*.84, d*Math.sin(a)], [r*1.46, r*.64, r], t*a, v, t*3)
   }
   dustRing(m,t,1.26)
 }
 
+export interface AnimationTime {
+  tick: number
+  progress: number
+  sites?: Sites
+}
+
 export function showBuilding(m: Miniatures, models: ModelLayer, b: BattleBuilding, pos: Point, color: string,
-  tick: number, t: number, sites?: Sites) {
+  { tick, progress: t, sites }: AnimationTime) {
   const {x,z} = pos
   const type = b.type === 'watchtower' ? 'defense_tower' : b.type
   const h = buildingHeights.get(type) ?? 2.15
@@ -147,13 +152,13 @@ export function showBuilding(m: Miniatures, models: ModelLayer, b: BattleBuildin
     flutter: .5+.5*Math.sin((tick-1+t+seed)*Math.PI*2), soot: Math.max(severity,fall),
   }
   const offset = -h*smooth(fall)
-  if (models.place(type,x,m.height(x,z)+offset,z,0,color,motion)) return
+  if (models.place(type, [x, m.height(x,z)+offset, z], 0, color, motion)) return
   m.at(x,z,0,motion.tilt*2/Math.PI,offset,motion.ceiling)
   buildingFigure(m,type,color,motion.flutter)
 }
 
 export function showRuins(m: Miniatures, models: ModelLayer, sites: Sites, colors: Map<string,string>, tick: number, t: number) {
   for (const b of sites.ruins) {
-    showBuilding(m, models, b, point(b.position), colors.get(b.factionId) ?? '#938673', tick, t, sites)
+    showBuilding(m, models, b, point(b.position), colors.get(b.factionId) ?? '#938673', { tick, progress: t, sites })
   }
 }

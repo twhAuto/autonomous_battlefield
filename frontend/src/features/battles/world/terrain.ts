@@ -2,8 +2,9 @@ import type { BattleMap } from '../api/battles'
 import { point } from './frame'
 import { countryside } from './settings'
 
-export function variation(x: number, z: number) {
-  const n = Math.sin(x * 125.77 + z * 97.18) * 43758.5
+// Ordered seeds let the same tile vary independently in shape, color and yaw.
+export function variation(first: number, second: number) {
+  const n = Math.sin(first * 125.77 + second * 97.18) * 43758.5
   return n - Math.floor(n)
 }
 

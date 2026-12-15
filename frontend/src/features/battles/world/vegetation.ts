@@ -46,15 +46,16 @@ export function fir(distant: boolean) {
       return ring(a, width*(.69+.42*v), y + v*.064 + (j%2)*.026)
     }
     for (let j = 0; j < count; j++) {
-      const a = edge(j), b = edge(j+1)
+      const left = edge(j), right = edge(j+1)
       const hue = .48 + .35*t + .25*variation(i,j)
       const top: XYZ = [.022*t, y + .382 - .097*t, .019*t]
-      mesh.triangle(b, a, top, hue, hue*1.48)
+      // Wind the upper surface toward the light.
+      mesh.triangle(right, left, top, hue, hue*1.48)
       if (distant) continue
-      const mid: XYZ = [(a[0]+b[0])*.62, Math.min(a[1],b[1])-.046, (a[2]+b[2])*.62]
+      const mid: XYZ = [(left[0]+right[0])*.62, Math.min(left[1],right[1])-.046, (left[2]+right[2])*.62]
       const stem: XYZ = [0, y + .13, 0]
-      mesh.triangle(a, mid, stem, hue*.84, hue)
-      mesh.triangle(mid, b, stem, hue*1.12, hue)
+      mesh.triangle(left, mid, stem, hue*.84, hue)
+      mesh.triangle(mid, right, stem, hue*1.12, hue)
     }
   }
   return mesh.finish()
@@ -65,16 +66,18 @@ export function crown(distant: boolean) {
   const mesh = geometry()
   const ico = new IcosahedronGeometry(1)
   const pos = ico.getAttribute('position')
+  function vertex(k: number, offset: XYZ, radius: number): XYZ {
+    return [offset[0]+radius*pos.getX(k), offset[1]+radius*pos.getY(k)*1.19, offset[2]+radius*pos.getZ(k)]
+  }
   const clusters = distant ? 7 : 12
   for (let i = 0; i < clusters; i++) {
     const t = i/(clusters-1)
     const offset = ring(i*2.4, .246*(1-t*t), .535+.431*t)
     const radius = (distant ? .231 : .209) * (.82 + .35*variation(i,11))
-    function vertex(k: number): XYZ {
-      return [offset[0]+radius*pos.getX(k), offset[1]+radius*pos.getY(k)*1.19, offset[2]+radius*pos.getZ(k)]
-    }
     for (let j = 0; j < pos.count; j+=3) {
-      const a = vertex(j), b = vertex(j+1), c = vertex(j+2)
+      const a = vertex(j, offset, radius)
+      const b = vertex(j+1, offset, radius)
+      const c = vertex(j+2, offset, radius)
       const tint = .33 + .59*a[1] + .18*variation(i,j)
       mesh.triangle(a,b,c,tint,tint*1.12)
       if (!distant && j%2 === 0) {

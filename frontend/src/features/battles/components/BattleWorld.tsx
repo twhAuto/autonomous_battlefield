@@ -28,7 +28,7 @@ interface Props {
 // changes to rendered geography or faction identities require a new WebGL scene.
 export function BattleWorld(props: Readonly<Props>) {
   const { map, names } = props
-  const key = JSON.stringify([map.width, map.height, map.rows, map.castleSpawns, [...names.keys()].sort()])
+  const key = JSON.stringify([map.width, map.height, map.rows, map.castleSpawns, [...names.keys()].sort((a, b) => a.localeCompare(b))])
   return <WorldPanel key={key} {...props} />
 }
 

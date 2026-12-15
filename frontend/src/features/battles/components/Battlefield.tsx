@@ -39,11 +39,11 @@ function Fullscreen({ replay }: Readonly<{ replay: boolean }>) {
 export function ViewControls({ view, disabled, replay = false }: Readonly<{ view: View; disabled?: boolean; replay?: boolean }>) {
   const { mode, setMode } = view
   return <>
-    <div className="replay-controls__views" role="group" aria-label={replay ? 'Replay view' : 'Battle view'}>
+    <fieldset className="replay-controls__views" aria-label={replay ? 'Replay view' : 'Battle view'}>
       <button type="button" aria-label="2D tactical map" aria-pressed={mode !== '3d'} onClick={() => setMode('2d')}>2D</button>
       <button type="button" aria-label="3D battlefield" aria-pressed={mode === '3d'} disabled={disabled || mode === 'loading'}
         onClick={() => { if (mode !== '3d') setMode('loading') }}>3D</button>
-    </div>
+    </fieldset>
     {(replay || mode === '3d') && <Fullscreen replay={replay} />}
     {mode === 'loading' && <output>Loading 3D…</output>}
     {mode === 'failed' && <output className="replay-controls__error">

@@ -121,6 +121,7 @@
 .terrain-glyph--rock { fill: #596977; stroke: #9bafbd; }
 
 .map-toolbar:has(.replay-controls__views) { flex-wrap: wrap; gap: 8px; }
+.replay-controls__views, .spectator-progress { min-width: 0; margin: 0; padding: 0; border: 0; }
 .replay-controls__views { display: flex; }
 .replay-controls__views button { color: #dce2d5; background: #111510; border: 1px solid #454d41; padding: 0 10px; min-height: 32px; font: inherit; cursor: pointer; }
 .replay-controls__views button[aria-pressed="true"] { background: var(--lime); border-color: var(--lime); color: var(--ink); }

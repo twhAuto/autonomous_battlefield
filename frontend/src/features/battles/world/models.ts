@@ -91,7 +91,7 @@ function instance(model: GLTF, type: string, building: boolean, animations: Retu
     if (node instanceof SkinnedMesh) {
       const skin = node.skeleton
       const bound = bindings.get(skin.boneInverses)
-      if (bound && bound.bones.length === skin.bones.length && bound.bones.every((bone, i) => bone === skin.bones[i])) {
+      if (bound?.bones.length === skin.bones.length && bound.bones.every((bone, i) => bone === skin.bones[i])) {
         node.skeleton = bound
       } else bindings.set(skin.boneInverses, skin)
     }
@@ -217,7 +217,7 @@ export function modelLayer(scene: Scene, redraw: () => void, status: (value: Mod
         pool.used = 0
       }
     },
-    place(type: string, x: number, y: number, z: number, yaw: number, color: string, motion?: Motion | BuildingPose, phase = 0, reaction = 0) {
+    place(type: string, [x, y, z]: [number, number, number], yaw: number, color: string, motion?: Motion | BuildingPose, phase = 0, reaction = 0) {
       const building = typeof motion !== 'string'
       const url = (building ? buildingUrls : modelUrls).get(type)
       if (!url || detail === 'low') return false

@@ -102,21 +102,24 @@ function plants(scene: Scene, terrain: Terrain, pieces: Miniatures) {
   const grove = scatter(scene, crown(true), true, () => canopy(false, true))
   const grass = scatter(scene, tuft(), false)
   const layers = [saplings, pines, oaks, grove, grass]
+  const nearTrees = { pine: saplings, oak: oaks }
+  const farTrees = { pine: pines, oak: grove }
 
   function tree(x: number, z: number, scale: number, distant = false) {
     const pine = variation(x,z) < .63
     const palette = pine ? terrain.style.pine : terrain.style.oak
     const tint = palette[Math.floor(variation(z+1,x)*palette.length)]
-    const foliage = pine ? (distant ? pines : saplings) : (distant ? grove : oaks)
+    const trees = distant ? farTrees : nearTrees
+    const foliage = pine ? trees.pine : trees.oak
     const yaw = variation(z,x)*6
     foliage.plant(x,terrain.height(x,z),z,scale,tint,yaw)
     pieces.at(x,z,yaw)
-    pieces.put('hex', '#543a28', 0,.25*scale,0,.048*scale,.79*scale,.057*scale)
+    pieces.put('hex', '#543a28', [0, .25*scale, 0], [.048*scale, .79*scale, .057*scale])
     // Continue the taper into the crown to connect the upper tiers.
-    pieces.put('cone','#63452e',0,.85*scale,0,.043*scale,.82*scale,.041*scale)
+    pieces.put('cone', '#63452e', [0, .85*scale, 0], [.043*scale, .82*scale, .041*scale])
     if (!pine && !distant) {
       for (const s of [-1,1]) {
-        pieces.put('hex','#65472f',s*.10*scale,.42*scale,0,.026*scale,.40*scale,.032*scale,0,-s*.63)
+        pieces.put('hex', '#65472f', [s*.10*scale, .42*scale, 0], [.026*scale, .40*scale, .032*scale], 0, -s*.63)
       }
     }
   }
@@ -130,7 +133,7 @@ function plants(scene: Scene, terrain: Terrain, pieces: Miniatures) {
       if (track > .31) {
         if (v > .92) {
           pieces.at(u,w,v*5)
-          pieces.put('stone',terrain.style.stone[i%3],0,.009,0,.061,.029,.041,.14)
+          pieces.put('stone', terrain.style.stone[i%3], [0, .009, 0], [.061, .029, .041], .14)
         }
         continue
       }
@@ -141,8 +144,8 @@ function plants(scene: Scene, terrain: Terrain, pieces: Miniatures) {
       grass.plant(u,terrain.height(u,w),w,size,tint,7*v)
       if (v < .952 || edge < .69) continue
       pieces.at(u,w,v*7)
-      pieces.put('hex','#4b642d',0,.098,0,.008,.22,.008)
-      pieces.put('gem',v>.987?'#ef8045':'#ffe59d',0,.21,0,.035,.026,.037)
+      pieces.put('hex', '#4b642d', [0, .098, 0], [.008, .22, .008])
+      pieces.put('gem', v>.987?'#ef8045':'#ffe59d', [0, .21, 0], [.035, .026, .037])
     }
   }
   function detail(close: boolean, quality: UnitDetail = 'high') {
@@ -171,9 +174,9 @@ function rocks(m: Miniatures, terrain: Terrain, symbol: string, v: number) {
     const d = !i && symbol === '#' ? 0 : .38+.26*variation(v,i)
     const h = r*(1.01 + .79*variation(i,v))
     const x = d*Math.cos(i*2.4), z = d*Math.sin(i*2.4)
-    m.put('stone',terrain.style.stone[i%3],x,h*.34,z,r*1.23,h,r,.28,v*.63-.34,i)
+    m.put('stone', terrain.style.stone[i%3], [x, h*.34, z], [r*1.23, h, r], .28, v*.63-.34, i)
     if (i < 3 && symbol === '#') {
-      m.put('stone','#797d50',x-.053,h*.96,z,r*.82,h*.32,r*.88,.17,v*.52-.19,i)
+      m.put('stone', '#797d50', [x-.053, h*.96, z], [r*.82, h*.32, r*.88], .17, v*.52-.19, i)
     }
   }
 }

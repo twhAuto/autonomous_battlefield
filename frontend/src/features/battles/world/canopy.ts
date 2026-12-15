@@ -10,12 +10,16 @@ const size = 192
 type Point = [number,number,number]
 const circle = 2*Math.PI
 
-function spray(pine: boolean) {
-  const pixels = new Uint8Array(size*size*4)
-  // Transparent texels retain neutral color for mip filtering at the tree line.
-  pixels.fill(255)
-  for (let i = 3; i < pixels.length; i += 4) pixels[i] = 0
+function paintLeaf(pixels: Uint8Array, u: number, v: number, tone: number, wood: boolean) {
+  if (u < 0 || u >= size || v < 0 || v >= size) return
+  const offset = 4*(v*size+u)
+  pixels[offset] = tone
+  pixels[offset+1] = wood ? tone*.78 : tone
+  pixels[offset+2] = wood ? tone*.54 : tone
+  pixels[offset+3] = 255
+}
 
+function foliageBrush(pixels: Uint8Array) {
   // Tapered strokes form the twig, side shoots and their leaves.
   function stroke(x: number, y: number, dx: number, dy: number, width: number, light: number, wood = false) {
     const length = Math.hypot(dx,dy)
@@ -26,17 +30,18 @@ function spray(pine: boolean) {
       for (let n = -radius; n <= radius; n += .72) {
         const u = Math.round(x+t*dx+n*dy/length)
         const v = Math.round(y+t*dy-n*dx/length)
-        if (u<0 || u>=size || v<0 || v>=size) continue
-        const offset = 4*(v*size+u)
         const tone = Math.min(255,light*(.82+.18*t)*(n<0 ? .91 : 1.05))
-        pixels[offset] = tone
-        pixels[offset+1] = wood ? tone*.78 : tone
-        pixels[offset+2] = wood ? tone*.54 : tone
-        pixels[offset+3] = 255
+        paintLeaf(pixels, u, v, tone, wood)
       }
     }
   }
-  stroke(96,1,0,177,4.5,116,true)
+  return stroke
+}
+
+function sideShoots(stroke: ReturnType<typeof foliageBrush>, pine: boolean) {
+  const count = pine ? 21 : 12
+  const leafLength = pine ? 13 : 19
+  const leafWidth = pine ? 1.24 : 4.86
   const rows = pine ? 19 : 11
   for (let i=0; i<rows; i++) for (const s of [-1,1]) {
     const a = variation(i,s)
@@ -45,24 +50,39 @@ function spray(pine: boolean) {
     const dx = s*(22+56*Math.sin(Math.PI*(.1+.9*t))**.6)*(.69+.28*a)
     const dy = 28 + 13*variation(s,i)
     stroke(96,y,dx,dy,1.8,126,true)
-    const count = pine ? 21 : 12
+    const ux = dx/Math.hypot(dx,dy), uy = dy/Math.hypot(dx,dy)
     for (let j=0; j<count; j++) {
       const v = variation(i*count+j,s+13)
       const along = j/count
       const angle = (j%2 ? 1 : -1)*(.42+v*.89)
-      const len = (pine ? 13 : 19)*(.66+variation(j,i)*.57)
-      const ux = dx/Math.hypot(dx,dy), uy = dy/Math.hypot(dx,dy)
+      const len = leafLength*(.66+variation(j,i)*.57)
       stroke(96+dx*along,y+dy*along,
         len*(ux*Math.cos(angle)+uy*Math.sin(angle)), len*(uy*Math.cos(angle)-ux*Math.sin(angle)),
-        pine ? 1.24 : 4.86, 154+69*v+24*t)
+        leafWidth, 154+69*v+24*t)
     }
   }
+}
+
+function spray(pine: boolean) {
+  const pixels = new Uint8Array(size*size*4)
+  // Transparent texels retain neutral color for mip filtering at the tree line.
+  pixels.fill(255)
+  for (let i = 3; i < pixels.length; i += 4) pixels[i] = 0
+
+  const stroke = foliageBrush(pixels)
+  stroke(96,1,0,177,4.5,116,true)
+  sideShoots(stroke, pine)
   const map = new DataTexture(pixels,size,size)
   map.magFilter = LinearFilter
   map.minFilter = LinearMipmapLinearFilter
   map.generateMipmaps = true
   map.needsUpdate = true
   return map
+}
+
+const crowns = {
+  pine: { near: { tiers: 12, boughs: 14 }, far: { tiers: 7, boughs: 8 }, twist: 1.5 },
+  oak: { near: { tiers: 7, boughs: 16 }, far: { tiers: 4, boughs: 10 }, twist: 2.46 },
 }
 
 function branches(pine: boolean, distant: boolean) {
@@ -91,14 +111,14 @@ function branches(pine: boolean, distant: boolean) {
     }
   }
 
-  const tiers = pine ? (distant ? 7 : 12) : (distant ? 4 : 7)
+  const crown = pine ? crowns.pine : crowns.oak
+  const { tiers, boughs } = distant ? crown.far : crown.near
   for (let i=0; i<tiers; i++) {
     const t = i/tiers
-    const number = pine ? (distant ? 8 : 14) : (distant ? 10 : 16)
-    for (let j=0; j<number; j++) {
+    for (let j=0; j<boughs; j++) {
       const v = variation(i,j)
-      const a = (j+.46*v)*circle/number+i*2.4
-      const twist = (variation(j+31,i)-.5)*(pine ? 1.5 : 2.46)
+      const a = (j+.46*v)*circle/boughs+i*2.4
+      const twist = (variation(j+31,i)-.5)*crown.twist
       const tint = .92+.5*t+.38*variation(i+10,j)
       if (pine) {
         const span = (.395-.339*t)*(.735+.36*v)

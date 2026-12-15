@@ -9,13 +9,14 @@ const tau = 2 * Math.PI
 export function trail(m: Miniatures, pose: Pose, t: number) {
   if (!pose.steps || t >= 1) return
   const heavy = pose.entity.type.endsWith('cavalry') || pose.entity.type === 'battering_ram'
-  const size = heavy ? .19 : pose.gait === 'Run' ? .129 : .086
+  const footstep = pose.gait === 'Run' ? .129 : .086
+  const size = heavy ? .19 : footstep
   for (const step of pose.steps) {
     const age = (t - step.at) / .38
     if (age <= 0 || age >= 1) continue
     const r = size * Math.sin(Math.PI * age) * Math.min(1, (1-t)*8)
     m.at(step.x, step.z)
-    m.put('dust', '#cfb78b', age*.12, .041+age*size, 0, r*1.4, r, r*1.3)
+    m.put('dust', '#cfb78b', [age*.12, .041+age*size, 0], [r*1.4, r, r*1.3])
   }
 }
 
@@ -26,7 +27,7 @@ export function dustRing(m: Miniatures, t: number, scale: number) {
     const v = variation(i,4)
     const d = scale*(.44+.58*t+.16*v)
     const r = scale*(.13+.198*v)*Math.sin(Math.PI*t)
-    m.put('dust','#d9bd95',d*Math.cos(angle),.08+t*v*.61,d*Math.sin(angle),r*1.4,r,r*1.39)
+    m.put('dust', '#d9bd95', [d*Math.cos(angle), .08+t*v*.61, d*Math.sin(angle)], [r*1.4, r, r*1.39])
   }
 }
 
@@ -39,7 +40,7 @@ export function impactParticles(m: Miniatures, t: number, siege: boolean) {
     const d = size*(.18 + .491*t)
     const h = .77 + t*(1.84*variation(i,36) - 1.12*t)
     const r = (1-t)*.051
-    m.put('spark', i%2 ? '#ffeaba' : '#ffad36', Math.cos(a)*d, h, Math.sin(a)*d, r,r*2.6,r, a, i)
+    m.put('spark', i%2 ? '#ffeaba' : '#ffad36', [Math.cos(a)*d, h, Math.sin(a)*d], [r, r*2.6, r], a, i)
   }
   if (siege) dustRing(m,t,.73)
 }

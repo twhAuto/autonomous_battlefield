@@ -68,7 +68,7 @@ it.each(['ranger', 'catapult'])('releases the %s miniature payload on the same f
   const put = vi.spyOn(m, 'put')
   function payloadCount(t: number) {
     put.mockClear()
-    miniature(m, type, colors, true, 0, Math.sin(Math.PI*t), 0, t)
+    miniature(m, type, colors, true, { swing: Math.sin(Math.PI*t), attack: t })
     return put.mock.calls.length
   }
   expect(payloadCount(release - .01)).toBe(payloadCount(release) + 1)

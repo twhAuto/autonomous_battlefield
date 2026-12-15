@@ -27,7 +27,7 @@ function setup() {
   const status = vi.fn()
   const layer = modelLayer(scene, redraw, status)
   const draw = (motion: Motion, phase: number, x = 0, color = '#69d2ff') =>
-    layer.place('vanguard', x, .5, 0, .3, color, motion, phase)
+    layer.place('vanguard', [x, .5, 0], .3, color, motion, phase)
   return { scene, camera, redraw, status, layer, draw }
 }
 
@@ -172,7 +172,7 @@ it('keeps each type independently animated, tintable and reusable across seeks',
   const { layer, camera, scene, status } = setup()
   function render(motion: Motion, phase: number, color: string) {
     layer.begin(camera, 'high')
-    return roster.map(type => layer.place(type, 0, 0, 0, 0, color, motion, phase))
+    return roster.map(type => layer.place(type, [0, 0, 0], 0, color, motion, phase))
   }
   expect(render('Idle', 0, '#69d2ff')).toEqual(roster.map(() => false))
   await vi.waitFor(() => expect(status).toHaveBeenLastCalledWith('ready'))
@@ -215,7 +215,7 @@ it('keeps each type independently animated, tintable and reusable across seeks',
 it('defers all requests in Low and isolates a missing type during High detail preloading', async () => {
   serveRoster()
   const { layer, camera, status, scene } = setup()
-  const place = (type: string, x = 0) => layer.place(type, x, 0, 0, 0, '#69d2ff', 'Idle', 0)
+  const place = (type: string, x = 0) => layer.place(type, [x, 0, 0], 0, '#69d2ff', 'Idle', 0)
   layer.begin(camera, 'low')
   expect(place('unknown')).toBe(false)
   expect(place('ranger', 400)).toBe(false)
@@ -255,7 +255,7 @@ it('synchronizes the drawn string, released payload and recoil with projectile t
   const sample = (phase: number) => {
     layer.begin(camera, 'high')
     for (const type of ['ranger','catapult','gunner','cannon','crossbowman']) {
-      layer.place(type, 0, 0, 0, 0, '#69d2ff', 'Combat', phase)
+      layer.place(type, [0, 0, 0], 0, '#69d2ff', 'Combat', phase)
     }
   }
   sample(0)
@@ -289,7 +289,7 @@ it('keeps both soles planted through the full attack and resets the upper-body h
   const types = ['vanguard', 'striker', 'pikeman', 'ranger', 'gunner', 'crossbowman']
   const sample = (phase: number, hit = 0) => {
     layer.begin(camera, 'high')
-    for (const type of types) layer.place(type, 0, 0, 0, 0, '#69d2ff', 'Combat', phase, hit)
+    for (const type of types) layer.place(type, [0, 0, 0], 0, '#69d2ff', 'Combat', phase, hit)
     scene.updateMatrixWorld(true)
   }
   sample(0)

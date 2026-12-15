@@ -18,6 +18,6 @@ export function hexDistance(a: HexPosition, b: HexPosition) {
 // Legacy snapshots can prove one adjacent step, never an intermediate route.
 export function movementRoute(unit: BattleUnit): HexPosition[] {
   const path = unit.movementPath
-  if (path && path.length > 1 && hexDistance(path[path.length - 1], unit.position) === 0) return path
+  if (path && path.length > 1 && hexDistance(path.at(-1)!, unit.position) === 0) return path
   return unit.movedFrom && hexDistance(unit.movedFrom, unit.position) === 1 ? [unit.movedFrom, unit.position] : []
 }

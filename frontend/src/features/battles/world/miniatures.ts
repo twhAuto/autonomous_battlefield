@@ -98,14 +98,14 @@ export class Miniatures {
     this.base.multiply(this.brush.matrix)
   }
 
-  put(shape: Shape, tint: string, x: number, y: number, z: number,
-    width: number, height: number, depth: number, pitch = 0, roll = 0, yaw = 0) {
-    if (y > this.ceiling) return
+  put(shape: Shape, tint: string, position: [x: number, y: number, z: number],
+    scale: [width: number, height: number, depth: number], pitch = 0, roll = 0, yaw = 0) {
+    if (position[1] > this.ceiling) return
     let mesh = this.batches.get(shape)
     if (!mesh || mesh.count === mesh.instanceMatrix.count) mesh = this.grow(shape, mesh)
     const brush = this.brush
-    brush.position.set(x, y, z)
-    brush.scale.set(width, height, depth)
+    brush.position.fromArray(position)
+    brush.scale.fromArray(scale)
     brush.rotation.set(pitch, yaw, roll)
     brush.updateMatrix()
     mesh.setMatrixAt(mesh.count, brush.matrix.premultiply(this.base))

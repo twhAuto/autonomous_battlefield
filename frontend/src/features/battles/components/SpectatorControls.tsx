@@ -12,7 +12,7 @@ export function SpectatorControls({ spectator, engineTick, onExit }: Readonly<{
       {spectator.failed && <output className="replay-controls__error">Buffered playback unavailable. Showing live updates.</output>}
     </>
   }
-  return <div className="spectator-progress" role="group" aria-label={label} data-paused={spectator.paused}>
+  return <fieldset className="spectator-progress" aria-label={label} data-paused={spectator.paused}>
     <strong>{label}</strong>
     <span>Viewing <b>{spectator.displayed?.currentTick}</b></span>
     <span>Engine <b>{engineTick}</b></span>
@@ -27,5 +27,5 @@ export function SpectatorControls({ spectator, engineTick, onExit }: Readonly<{
       </select>
       <button type="button" onClick={onExit}>{spectator.exitLabel}</button>
     </div>
-  </div>
+  </fieldset>
 }

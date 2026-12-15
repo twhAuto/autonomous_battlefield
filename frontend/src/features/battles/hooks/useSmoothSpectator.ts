@@ -6,7 +6,8 @@ import { readPosition, savePosition, type PlaybackSpeed } from './spectatorPosit
 
 export function viewingInterval(duration = '1s') {
   const match = /^(\d+(?:\.\d+)?)(ms|s)$/.exec(duration)
-  const ms = match ? Number(match[1]) * (match[2] === 's' ? 1000 : 1) : 1000
+  if (!match) return 1000
+  const ms = Number(match[1]) * (match[2] === 's' ? 1000 : 1)
   return ms > 0 ? ms : 1000
 }
 
@@ -47,18 +48,17 @@ function initialPlayback(battle: BattleRun | null, smooth: boolean, key?: string
   return { ...defaults, mode: smooth ? 'opening' : 'live' }
 }
 
-export function useSmoothSpectator(battle: BattleRun | null, preference?: SpectatorPreference, positionKey?: string) {
-  const smooth = !!preference?.smooth
-  const [attemptSeen, setAttemptSeen] = useState(battle?.attempt)
-  const [playback, setPlayback] = useState(() => initialPlayback(battle, smooth, positionKey))
-  if (battle && battle.attempt !== attemptSeen) {
-    setAttemptSeen(battle.attempt)
-    setPlayback(initialPlayback(battle, smooth, positionKey))
-  }
-  const { mode, start, paused, speed } = playback
+function nextMissingTick(current: Timeline | null, latest?: BattleState) {
+  if (!current || !latest || current.pending.length >= refillBelow) return null
+  const tick = tail(current).tick + 1
+  return tick <= latest.tick ? tick : null
+}
+
+// The queue and timer only advance within the committed ticks of one attempt.
+function useFrameQueue(battle: BattleRun | null, playback: Playback, interval: number, onFailure: () => void) {
   const [queue, setQueue] = useState<Timeline | null>(null)
-  const [failed, setFailed] = useState(false)
-  const interval = (battle?.spectatorTickMs ?? battle?.tickDurationMs ?? preference?.interval ?? viewingInterval()) / speed
+  const { mode, start, paused } = playback
+  const fail = useEffectEvent(onFailure)
   const id = battle?.id
   const attempt = battle?.attempt
   const latest = battle?.state
@@ -80,8 +80,7 @@ export function useSmoothSpectator(battle: BattleRun | null, preference?: Specta
     })
   }, [eligible, latest, running, id, attempt, opening])
 
-  const next = current && current.pending.length < refillBelow ? tail(current).tick + 1 : null
-  const needed = opening ? start : latest && next !== null && next <= latest.tick ? next : null
+  const needed = opening ? start : nextMissingTick(current, latest)
   const single = latest?.tick === needed ? latest : null
   useEffect(() => {
     if (!id || !attempt || needed === null) return
@@ -104,8 +103,7 @@ export function useSmoothSpectator(battle: BattleRun | null, preference?: Specta
       }
     }).catch(() => {
       if (controller.signal.aborted) return
-      setFailed(true)
-      setPlayback(previous => ({ ...previous, mode: 'live', paused: false }))
+      fail()
     })
     return () => controller.abort()
   }, [id, attempt, needed, single, opening])
@@ -115,7 +113,7 @@ export function useSmoothSpectator(battle: BattleRun | null, preference?: Specta
     if (!ready || !current) return
     // Preserve any prefetched frames, but never step twice before the viewer
     // has rendered the preceding tick.
-    setQueue(q => q && q.shown === current.shown && q.pending.length
+    setQueue(q => q?.shown === current.shown && q.pending.length
       ? { ...q, shown: q.pending[0], pending: q.pending.slice(1) } : q)
   })
   // Keep a steady clock across frames so rendering time does not get added
@@ -126,7 +124,36 @@ export function useSmoothSpectator(battle: BattleRun | null, preference?: Specta
     return () => clearInterval(timer)
   }, [ready, interval, id, attempt])
 
-  const behind = !!(current && latest && current.shown.tick < latest.tick)
+  return { current, opening, ready }
+}
+
+function displayedBattle(battle: BattleRun | null, current: Timeline | null) {
+  if (!battle || !current || current.shown.tick >= battle.state.tick) return battle
+  return {
+    ...battle, currentTick: current.shown.tick, state: current.shown, result: null,
+    status: 'running' as const, production: undefined,
+  }
+}
+
+export function useSmoothSpectator(battle: BattleRun | null, preference?: SpectatorPreference, positionKey?: string) {
+  const smooth = !!preference?.smooth
+  const [attemptSeen, setAttemptSeen] = useState(battle?.attempt)
+  const [playback, setPlayback] = useState(() => initialPlayback(battle, smooth, positionKey))
+  if (battle && battle.attempt !== attemptSeen) {
+    setAttemptSeen(battle.attempt)
+    setPlayback(initialPlayback(battle, smooth, positionKey))
+  }
+  const { mode, paused, speed } = playback
+  const [failed, setFailed] = useState(false)
+  const interval = (battle?.spectatorTickMs ?? battle?.tickDurationMs ?? preference?.interval ?? viewingInterval()) / speed
+  const { current, opening, ready } = useFrameQueue(battle, playback, interval, () => {
+    setFailed(true)
+    setPlayback(previous => ({ ...previous, mode: 'live', paused: false }))
+  })
+  const attempt = battle?.attempt
+  const running = battle?.status === 'running'
+  const displayed = displayedBattle(battle, current)
+  const behind = displayed !== battle
   const active = !!current && (running || behind)
   const tick = current?.shown.tick
   useEffect(() => {
@@ -138,13 +165,10 @@ export function useSmoothSpectator(battle: BattleRun | null, preference?: Specta
       savePosition(positionKey, 'live')
     }
   }, [positionKey, attempt, opening, battle?.status, active, tick, paused, speed, mode, running])
-  const delayed = behind && current && battle ? {
-    ...battle, currentTick: current.shown.tick, state: current.shown, result: null,
-    status: 'running' as const, production: undefined,
-  } : battle
+  const duration = paused ? 0 : interval
   return {
-    displayed: delayed, behind, interval, failed, opening,
-    frameInterval: current ? (paused ? 0 : interval) : undefined,
+    displayed, behind, interval, failed, opening,
+    frameInterval: current ? duration : undefined,
     active, paused, speed, draining: behind && !running,
     exitLabel: running ? 'Go live' : 'Skip to results',
     revision: current ? -current.attempt : (attempt ?? 0),

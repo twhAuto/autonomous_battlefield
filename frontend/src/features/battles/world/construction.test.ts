@@ -46,7 +46,7 @@ it('constructs only a new building observed on an adjacent frame, excluding cast
   const { scene, m, layer, put, shapes, dispose } = overview()
   const roofVisible = () => scene.children.some(mesh =>
     mesh instanceof InstancedMesh && mesh.geometry instanceof ConeGeometry && mesh.count > 0)
-  const draw = (t: number) => showBuilding(m,layer,site,{x:0,z:0},'#cc2200',2,t,building)
+  const draw = (t: number) => showBuilding(m,layer,site,{x:0,z:0},'#cc2200', { tick: 2, progress: t, sites: building })
   draw(.3)
   expect(shapes()).toContain('dust')
   expect(roofVisible()).toBe(false)
@@ -72,9 +72,9 @@ it('synchronizes damage and collapse with the hit, carries late debris once and 
 
   const { m, layer, put, shapes, dispose } = overview()
   const building = damaged.buildings![0]
-  showBuilding(m,layer,building,{x:0,z:0},'#cc2200',3,.4,damage)
+  showBuilding(m,layer,building,{x:0,z:0},'#cc2200', { tick: 3, progress: .4, sites: damage })
   expect(shapes()).not.toContain('smoke')
-  showBuilding(m,layer,building,{x:0,z:0},'#cc2200',3,.98,damage)
+  showBuilding(m,layer,building,{x:0,z:0},'#cc2200', { tick: 3, progress: .98, sites: damage })
   expect(shapes()).toContain('smoke')
   expect(shapes()).toContain('ember')
   put.mockClear()

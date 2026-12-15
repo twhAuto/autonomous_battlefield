@@ -12,6 +12,11 @@ import { buildingHeights, defaultLighting, lighting, unitSettings, type Lighting
 import { terrainFor, type Terrain } from './terrain'
 import { modelLayer, type ModelStatus } from './models'
 
+function markerDetail(pixels: number) {
+  if (pixels >= 44) return 'full'
+  return pixels >= 20 ? 'short' : 'small'
+}
+
 function placeLabels(labels: HTMLElement, poses: Pose[], camera: PerspectiveCamera, terrain: Terrain, width: number, height: number) {
   const position = new Vector3()
   const scale = height * camera.projectionMatrix.elements[5] / 2
@@ -24,7 +29,7 @@ function placeLabels(labels: HTMLElement, poses: Pose[], camera: PerspectiveCame
     const hidden = position.z < -1 || position.z > 1
     if (label.hidden !== hidden) label.hidden = hidden
     if (hidden) return
-    const detail = pixels >= 44 ? 'full' : pixels >= 20 ? 'short' : 'small'
+    const detail = markerDetail(pixels)
     if (label.dataset.detail !== detail) label.dataset.detail = detail
     const left = Math.round((1 + position.x) * width / 2)
     const bottom = Math.round((1 - position.y) * height / 2)
@@ -92,7 +97,9 @@ export function createWorld(canvas: HTMLCanvasElement, labels: HTMLElement, map:
       }
       const poses = sample(t)
       models.begin(camera, quality)
-      drawPieces(army, models, poses, frame.state, colors, elapsed, background.shadows.visible ? undefined : preset, sites)
+      drawPieces(army, models, poses, frame.state, colors, elapsed, {
+        distantSun: background.shadows.visible ? undefined : preset, sites,
+      })
       renderer.render(scene, camera)
       if (!labels.hidden) placeLabels(labels, poses, camera, terrain, width, height)
       if (elapsed < end) schedule()

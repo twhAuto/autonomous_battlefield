@@ -39,6 +39,72 @@ export function BattlePage() {
   return <BattleDetail key={positionKey || id} id={id} positionKey={positionKey} />
 }
 
+function BattleConnection({ connection, connectionMessage, retryConnection }: Readonly<{
+  connection: ConnectionState
+  connectionMessage: string
+  retryConnection: () => void
+}>) {
+  if (connection === 'connecting') {
+    return <BattleState code="ESTABLISHING LINK" title="Locating battle" message="Connecting to the battle engine state…" loading />
+  }
+  if (connection === 'reconnecting' || connection === 'error') {
+    return (
+      <BattleState code="BATTLE LINK INTERRUPTED" title="Battle unavailable" message={connectionMessage}>
+        {connection === 'error' && <button className="compact-action" type="button" onClick={retryConnection}>RETRY CONNECTION</button>}
+      </BattleState>
+    )
+  }
+  return null
+}
+
+function useBattleControl(id: string, applyBattle: (battle: BattleRun) => void) {
+  const [controlState, setControlState] = useState<BattleControlState>('idle')
+  const [controlMessage, setControlMessage] = useState('')
+  const runBattleControl = useCallback(async (action: BattleControlAction) => {
+    setControlState(battleControlStates[action])
+    setControlMessage('')
+    try {
+      const updated = await battleControlRequests[action](id)
+      applyBattle(updated)
+      setControlState('idle')
+    } catch (error) {
+      setControlState('error')
+      setControlMessage(error instanceof BattleApiError ? error.message : 'The battle control could not be applied.')
+    }
+  }, [applyBattle, id])
+
+  return { state: controlState, message: controlMessage, onControl: runBattleControl }
+}
+
+function BattleProgress({ battle, engine, spectator, settled, canReplay, onReplay }: Readonly<{
+  battle: BattleRun
+  engine: BattleRun
+  spectator: Spectator
+  settled: boolean
+  canReplay: boolean
+  onReplay: () => void
+}>) {
+  const progress = Math.min(100, Math.round((engine.currentTick / engine.requestedTicks) * 100))
+  return (
+    <div className="battle-progress-panel">
+      <p>{spectator.active ? 'Engine tick' : 'Tick'} <strong>{engine.currentTick}</strong> of {engine.requestedTicks} maximum</p>
+      <progress className="battle-progress" aria-label="Tick limit used" max={battle.requestedTicks} value={engine.currentTick}>{progress}%</progress>
+      {settled && <div className="battle-progress-panel__actions">
+        {canReplay && <button className="compact-action" type="button" onClick={onReplay}>WATCH REPLAY</button>}
+        {battle.league && <Link className="compact-action" to={`/leagues/${encodeURIComponent(battle.league.id)}`}>← BACK TO LEAGUE</Link>}
+      </div>}
+    </div>
+  )
+}
+
+function battleLayout(hasMap: boolean, showInspector: boolean, inspectorSize: InspectorSize) {
+  return [
+    'battle-cockpit',
+    hasMap ? '' : 'battle-cockpit--events-only',
+    showInspector ? `battle-cockpit--inspector-${inspectorSize}` : 'battle-cockpit--no-inspector',
+  ].filter(Boolean).join(' ')
+}
+
 function BattleDetail({ id, positionKey }: Readonly<{ id: string; positionKey?: string }>) {
   const permissions = usePermissions()
   const { battle: engine, connection, connectionMessage, retryConnection, applyBattle } = useBattleStatus(id)
@@ -56,8 +122,7 @@ function BattleDetail({ id, positionKey }: Readonly<{ id: string; positionKey?: 
   } = useBattleEventStream(id, engine?.attempt, engine?.status)
   const { decisions: history, decisionMessage } = useDecisionHistory(id, engine)
   const decisions = battle && spectator.behind ? history.filter(item => item.targetTick <= battle.currentTick) : history
-  const [controlState, setControlState] = useState<BattleControlState>('idle')
-  const [controlMessage, setControlMessage] = useState('')
+  const control = useBattleControl(id, applyBattle)
   const [inspectorSize, setInspectorSize] = useState<InspectorSize>('normal')
   const [replaying, setReplaying] = useState(false)
   const inspectorRail = useRef<HTMLButtonElement>(null)
@@ -70,36 +135,14 @@ function BattleDetail({ id, positionKey }: Readonly<{ id: string; positionKey?: 
     else if (previous === 'hidden') document.getElementById('inspector-selection')?.focus()
   }, [inspectorSize])
 
-  const progress = engine ? Math.min(100, Math.round((engine.currentTick / engine.requestedTicks) * 100)) : 0
   const participantNames = useMemo(
     () => new Map(battle?.participants.map((participant) => [participant.id, participant.name]) ?? []),
     [battle?.participants],
   )
 
-  const runBattleControl = useCallback(async (action: BattleControlAction) => {
-    setControlState(battleControlStates[action])
-    setControlMessage('')
-    try {
-      const updated = await battleControlRequests[action](id)
-      applyBattle(updated)
-      setControlState('idle')
-    } catch (error) {
-      setControlState('error')
-      setControlMessage(error instanceof BattleApiError ? error.message : 'The battle control could not be applied.')
-    }
-  }, [applyBattle, id])
-
-  if (!battle && connection === 'connecting') {
-    return <BattleState code="ESTABLISHING LINK" title="Locating battle" message="Connecting to the battle engine state…" loading />
+  if (!battle || !engine) {
+    return <BattleConnection connection={connection} connectionMessage={connectionMessage} retryConnection={retryConnection} />
   }
-  if (!battle && (connection === 'reconnecting' || connection === 'error')) {
-    return (
-      <BattleState code="BATTLE LINK INTERRUPTED" title="Battle unavailable" message={connectionMessage}>
-        {connection === 'error' && <button className="compact-action" type="button" onClick={retryConnection}>RETRY CONNECTION</button>}
-      </BattleState>
-    )
-  }
-  if (!battle || !engine) return null
   if (spectator.opening) {
     return <BattleState code="PLAYBACK" title="Loading playback" message="Preparing the battlefield…">
       <button className="compact-action" type="button" onClick={spectator.toggle}>{spectator.exitLabel}</button>
@@ -115,30 +158,20 @@ function BattleDetail({ id, positionKey }: Readonly<{ id: string; positionKey?: 
   const settled = ['completed', 'stopped', 'failed'].includes(battle.status)
 
   const showInspector = permissions.inspect
-  const layout = [
-    'battle-cockpit',
-    displayView ? '' : 'battle-cockpit--events-only',
-    showInspector ? `battle-cockpit--inspector-${inspectorSize}` : 'battle-cockpit--no-inspector',
-  ].filter(Boolean).join(' ')
+  const layout = battleLayout(!!displayView, showInspector, inspectorSize)
 
   return (
     <>
       <div className={layout}>
         <BattleHeader battle={battle} battleTitle={battleTitle} connection={connection} connectionMessage={connectionMessage} retryConnection={retryConnection}>
-          <div className="battle-progress-panel">
-            <p>{spectator.active ? 'Engine tick' : 'Tick'} <strong>{engine.currentTick}</strong> of {engine.requestedTicks} maximum</p>
-            <progress className="battle-progress" aria-label="Tick limit used" max={battle.requestedTicks} value={engine.currentTick}>{progress}%</progress>
-            {settled && <div className="battle-progress-panel__actions">
-              {displayView && !replaying && <button className="compact-action" type="button" onClick={() => setReplaying(true)}>WATCH REPLAY</button>}
-              {battle.league && <Link className="compact-action" to={`/leagues/${encodeURIComponent(battle.league.id)}`}>← BACK TO LEAGUE</Link>}
-            </div>}
-          </div>
+          <BattleProgress battle={battle} engine={engine} spectator={spectator} settled={settled}
+            canReplay={!!displayView && !replaying} onReplay={() => setReplaying(true)} />
           <aside className={`outcome-panel outcome-panel--${battle.paused ? 'paused' : battle.status}`} aria-label={settled ? 'Battle result' : 'Battle control'}>
             <div className="outcome-panel__summary">
               {draining ? <><strong>Simulation finished</strong><p>{spectator.paused ? 'Playback paused.' : 'Playing the remaining ticks.'}</p></> :
                 <Outcome battle={engine} winnerName={winnerName} />}
             </div>
-            {permissions.canManage(engine.ownerId) && <BattleControls battle={engine} state={controlState} message={controlMessage} onControl={runBattleControl} />}
+            {permissions.canManage(engine.ownerId) && <BattleControls battle={engine} {...control} />}
           </aside>
         </BattleHeader>
 
