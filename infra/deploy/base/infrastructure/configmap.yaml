@@ -75,23 +75,7 @@ data:
           modelEnvironmentVariable: OPENAI_MODEL
           credentialEnvironmentVariable: OPENAI_API_KEY
           availabilityEnvironmentVariable: OPENAI_PROFILE_AVAILABLE
-          modelOptions:
-            - id: gpt-6.1-sol
-              reasoningEfforts: [low, medium, high]
-            - id: gpt-6.1-terra
-              reasoningEfforts: [low, medium, high]
-            - id: gpt-6-astra
-              reasoningEfforts: [low, medium, high]
-            - id: gpt-6-sol
-              reasoningEfforts: [low, medium, high]
-            - id: gpt-6-luna
-              reasoningEfforts: [low, medium, high]
-            - id: gpt-5.6-sol
-              reasoningEfforts: [low, medium, high]
-            - id: gpt-5.6-terra
-              reasoningEfforts: [low, medium, high]
-            - id: gpt-5.6-luna
-              reasoningEfforts: [low, medium, high]
+          catalogProfile: openai-api
           scope: cluster
           # Reasoning tokens count against this ceiling; higher efforts can exhaust
           # 1200 before a required function call is emitted.
@@ -105,9 +89,7 @@ data:
           modelEnvironmentVariable: GEMINI_MODEL
           credentialEnvironmentVariable: GEMINI_API_KEY
           availabilityEnvironmentVariable: GEMINI_PROFILE_AVAILABLE
-          modelOptions:
-            - id: gemini-3.8-flash
-              reasoningEfforts: [low, medium, high]
+          catalogProfile: gemini-api
           scope: cluster
           # Gemini reasoning tokens count against this ceiling; 1200 can be
           # exhausted before a required function call is emitted.
@@ -121,15 +103,7 @@ data:
           modelEnvironmentVariable: ANTHROPIC_MODEL
           credentialEnvironmentVariable: ANTHROPIC_API_KEY
           availabilityEnvironmentVariable: ANTHROPIC_PROFILE_AVAILABLE
-          modelOptions:
-            - id: claude-haiku-5-5
-              reasoningEfforts: [low, medium, high]
-            - id: claude-sonnet-5-5
-              reasoningEfforts: [low, medium, high]
-            - id: claude-opus-5-5
-              reasoningEfforts: [low, medium, high]
-            - id: claude-fable-5-1
-              reasoningEfforts: [low, medium, high]
+          catalogProfile: claude-api
           scope: cluster
           # Claude thinking cannot be turned off and counts against this ceiling.
           maxOutputTokens: 16000
@@ -139,26 +113,9 @@ data:
           displayName: Codex / ChatGPT subscription
           provider: codex-cli
           runtime: cli
-          model: gpt-5.6-luna
-          modelOptions:
-            - id: gpt-6.1-sol
-              reasoningEfforts: [low, medium, high]
-            - id: gpt-6.1-terra
-              reasoningEfforts: [low, medium, high]
-            - id: gpt-6-astra
-              reasoningEfforts: [low, medium, high]
-            - id: gpt-6-sol
-              reasoningEfforts: [low, medium, high]
-            - id: gpt-6-luna
-              reasoningEfforts: [low, medium, high]
-            - id: gpt-5.6-sol
-              reasoningEfforts: [low, medium, high]
-            - id: gpt-5.6-terra
-              reasoningEfforts: [low, medium, high]
-            - id: gpt-5.6-luna
-              reasoningEfforts: [low, medium, high]
+          catalogProfile: codex
           availabilityEnvironmentVariable: CODEX_CLI_PROFILE_AVAILABLE
-          supportedVersionPrefix: codex-cli 0.159.
+          supportedVersionPrefix: codex-cli 0.177.
           scope: local
           maxSteps: 3
           enabled: true
@@ -166,20 +123,7 @@ data:
           displayName: Claude subscription
           provider: claude-cli
           runtime: cli
-          model: claude-sonnet-5-5
-          modelOptions:
-            - id: claude-haiku-5-5
-              aliases: [haiku]
-              reasoningEfforts: [low, medium, high]
-            - id: claude-sonnet-5-5
-              aliases: [sonnet]
-              reasoningEfforts: [low, medium, high]
-            - id: claude-opus-5-5
-              aliases: [opus]
-              reasoningEfforts: [low, medium, high]
-            - id: claude-fable-5-2
-              aliases: [fable]
-              reasoningEfforts: [low, medium, high]
+          catalogProfile: claude
           scope: local
           supportedVersionPrefix: "2.1.325 "
           availabilityEnvironmentVariable: CLAUDE_CLI_PROFILE_AVAILABLE
@@ -189,18 +133,7 @@ data:
           displayName: Antigravity / Google subscription
           provider: antigravity-cli
           runtime: cli
-          model: gemini-3.8-flash-medium
-          modelOptions:
-            - id: gemini-4-argon-low
-            - id: gemini-4-argon-medium
-            - id: gemini-4-argon-high
-            - id: gemini-4-hydrogen-low
-            - id: gemini-4-hydrogen-medium
-            - id: gemini-4-hydrogen-high
-            - id: gemini-4-hydrogen-xhigh
-            - id: gemini-3.8-flash-low
-            - id: gemini-3.8-flash-medium
-            - id: gemini-3.8-flash-high
+          catalogProfile: antigravity
           availabilityEnvironmentVariable: GEMINI_CLI_PROFILE_AVAILABLE
           supportedVersionPrefix: 1.5.
           scope: local

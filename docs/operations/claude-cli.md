@@ -1,9 +1,8 @@
 # Claude subscription CLI
 
-The `claude-subscription-local` profile runs the `claude-cli` provider on the host,
-using Claude Code **2.1.325** and the **claude-sonnet-5-5** model.
-It is selectable through
-the same model catalog as Codex and Antigravity, with existing role restrictions.
+The `claude-subscription-local` profile runs the `claude-cli` provider on the host.
+Battle setup offers the [shipped models](../architecture/ai-decisions.md#model-selection-and-latency)
+that the caller's role can use.
 
 1. Install Claude Code 2.1.325 for local development using the [official installation instructions](https://code.claude.com/docs/en/setup)
    (`claude install 2.1.325`), and turn off its automatic updates
@@ -37,27 +36,17 @@ Host managed policies can still make tools unavailable; permission denials fail
 execution rather than being bypassed. The worker requires a validated MCP
 submission, not merely a successful CLI exit or a textual plan.
 
-Battle setup also offers `claude-haiku-5-5` for lighter workloads, and
-`claude-opus-5-5` and `claude-fable-5-2` for more demanding work, each with
-low/medium/high effort. The default is `claude-sonnet-5-5`.
+The catalog uses full model IDs to identify the version each selection runs.
+Claude Code's [aliases](../architecture/api.md#model-and-effort-selection)
+can resolve to different versions across releases. Decision history shows the
+model reported in the CLI's JSON result. Follow
+[model selection rollout](cli-worker.md#model-selection-rollout) to change choices.
 
-The options are full model IDs, so a selection names the model version it runs and
-setup, standings and faction headers show it. Claude Code's aliases (`haiku`,
-`sonnet`, `opus`, `fable`) instead resolve to whatever models the installed release
-maps them to; each option lists its alias, which
-[still selects it](../architecture/api.md#model-and-effort-selection). A release
-accepts only the model IDs it knows, so a newer model needs a newer release; Claude
-Code 2.1.325 knows all four. Decision history shows the model each decision ran, read from the
-CLI's JSON result. To change the models, update `backend/config.yaml`,
-`infra/deploy/base/infrastructure/configmap.yaml`,
-`infra/deploy/agent-vm/config.yaml`, `infra/deploy/agent-vm/managed-settings.json`,
-and `scripts/dev/run-k8s-cli-agent.sh` consistently.
-
-To upgrade the CLI, install the new release beside the old one, run the synthetic
-live check below and one battle decision through the dev launcher, then update the
-version pin in those same files and the Claude Code release in
-`infra/deploy/agent-vm/cli-releases.json`, which the CLI worker job
-[installs on the VM](cli-worker.md#cli-updates). `claude install <version>` keeps
+To upgrade Claude Code, install the candidate release alongside the pinned one,
+run the synthetic check below and verify a battle decision through the dev
+launcher. Follow the [CLI update procedure](cli-worker.md#cli-updates) to
+change the release pin and matching version requirements.
+`claude install <version>` keeps
 earlier releases in `~/.local/share/claude/versions/`; to roll back, point
 `~/.local/bin/claude` at the earlier release.
 

@@ -239,6 +239,7 @@ type ModelOption struct {
 }
 
 type ModelProfile struct {
+	CatalogProfile                  string        `json:"-" yaml:"catalogProfile,omitempty"`
 	PrefetchContext                 *bool         `json:"-" yaml:"prefetchContext,omitempty"`
 	ModelOptions                    []ModelOption `json:"modelOptions,omitempty" yaml:"modelOptions"`
 	ReasoningEffort                 string        `json:"-" yaml:"-"`
