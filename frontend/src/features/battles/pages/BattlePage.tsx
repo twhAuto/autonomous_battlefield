@@ -32,13 +32,17 @@ const battleControlRequests = {
 
 export function BattlePage() {
   const { id = '' } = useParams()
-  return <BattleDetail key={id} id={id} />
+  const location = useLocation()
+  // React Router uses the same "default" key for every directly opened URL.
+  const entry = location.key === 'default' ? window.navigation?.currentEntry?.key : location.key
+  const positionKey = entry && `spectator:${id}:${entry}`
+  return <BattleDetail key={positionKey || id} id={id} positionKey={positionKey} />
 }
 
-function BattleDetail({ id }: Readonly<{ id: string }>) {
+function BattleDetail({ id, positionKey }: Readonly<{ id: string; positionKey?: string }>) {
   const permissions = usePermissions()
   const { battle: engine, connection, connectionMessage, retryConnection, applyBattle } = useBattleStatus(id)
-  const spectator = useSmoothSpectator(engine, useLocation().state?.spectator)
+  const spectator = useSmoothSpectator(engine, useLocation().state?.spectator, positionKey)
   const battle = spectator.displayed
   const {
     selectedAttempt,
@@ -97,11 +101,11 @@ function BattleDetail({ id }: Readonly<{ id: string }>) {
   }
   if (!battle || !engine) return null
   if (spectator.opening) {
-    return <BattleState code="FORWARD PLANNING" title="Loading the opening tick" message="Preparing the battlefield…">
-      <button className="compact-action" type="button" onClick={spectator.toggle}>Go live</button>
+    return <BattleState code="PLAYBACK" title="Loading playback" message="Preparing the battlefield…">
+      <button className="compact-action" type="button" onClick={spectator.toggle}>{spectator.exitLabel}</button>
     </BattleState>
   }
-  const draining = spectator.behind && engine.status !== 'running'
+  const draining = spectator.draining
 
   const winnerName = battle.result?.winnerFactionId
     ? participantNames.get(battle.result.winnerFactionId) ?? battle.result.winnerFactionId
@@ -131,7 +135,7 @@ function BattleDetail({ id }: Readonly<{ id: string }>) {
           </div>
           <aside className={`outcome-panel outcome-panel--${battle.paused ? 'paused' : battle.status}`} aria-label={settled ? 'Battle result' : 'Battle control'}>
             <div className="outcome-panel__summary">
-              {draining ? <><strong>Simulation finished</strong><p>Playing the remaining ticks.</p></> :
+              {draining ? <><strong>Simulation finished</strong><p>{spectator.paused ? 'Playback paused.' : 'Playing the remaining ticks.'}</p></> :
                 <Outcome battle={engine} winnerName={winnerName} />}
             </div>
             {permissions.canManage(engine.ownerId) && <BattleControls battle={engine} state={controlState} message={controlMessage} onControl={runBattleControl} />}
@@ -203,7 +207,11 @@ function BattleStage({ battle, spectator, engineTick, connection, view, replayin
   const liveStatus = worldStatus(battle, connection)
   const moving = liveStatus === 'live' || liveStatus === 'completed'
   const duration = spectator.frameInterval ?? battlePollMilliseconds
-  const controls = battle.status === 'running' ? <SpectatorControls spectator={spectator} engineTick={engineTick} /> : null
+  const controls = battle.status === 'running' ? <SpectatorControls spectator={spectator} engineTick={engineTick}
+    onExit={() => {
+      if (spectator.draining) toggleResults(true)
+      spectator.toggle()
+    }} /> : null
   return <>
     <FactionSummaries battle={battle} decisions={decisions} decisionMessage={decisionMessage} />
     {view && <div className={`battle-map-column${overlay ? ' battle-map-column--results' : ''}`}>

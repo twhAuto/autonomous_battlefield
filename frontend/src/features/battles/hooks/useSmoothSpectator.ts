@@ -2,6 +2,7 @@
 // high-water mark. Request a short state-only batch only when a tick is missing.
 import { useEffect, useEffectEvent, useState } from 'react'
 import { getSpectatorFrames, type BattleRun, type BattleState } from '../api/battles'
+import { readPosition, savePosition, type PlaybackSpeed } from './spectatorPosition'
 
 export function viewingInterval(duration = '1s') {
   const match = /^(\d+(?:\.\d+)?)(ms|s)$/.exec(duration)
@@ -29,14 +30,35 @@ export interface SpectatorPreference {
   interval: number
 }
 
-export function useSmoothSpectator(battle: BattleRun | null, preference?: SpectatorPreference) {
-  // A freshly staged match can finish before its first status response.
-  // Only that navigation starts from the opening. Manually enabling the
-  // viewer joins at the latest tick, and history links open on results.
-  const [mode, setMode] = useState<'opening' | 'live' | 'join'>(preference?.smooth ? 'opening' : 'live')
+interface Playback {
+  mode: 'opening' | 'live' | 'join'
+  start: number
+  paused: boolean
+  speed: PlaybackSpeed
+}
+
+function initialPlayback(battle: BattleRun | null, smooth: boolean, key?: string): Playback {
+  const saved = key && readPosition(key)
+  const defaults = { start: 0, paused: false, speed: 1 } as const
+  if (saved === 'live') return { ...defaults, mode: 'live' }
+  if (saved && saved.attempt === battle?.attempt && saved.tick <= battle.currentTick) {
+    return { mode: 'opening', start: saved.tick, paused: saved.paused, speed: saved.speed }
+  }
+  return { ...defaults, mode: smooth ? 'opening' : 'live' }
+}
+
+export function useSmoothSpectator(battle: BattleRun | null, preference?: SpectatorPreference, positionKey?: string) {
+  const smooth = !!preference?.smooth
+  const [attemptSeen, setAttemptSeen] = useState(battle?.attempt)
+  const [playback, setPlayback] = useState(() => initialPlayback(battle, smooth, positionKey))
+  if (battle && battle.attempt !== attemptSeen) {
+    setAttemptSeen(battle.attempt)
+    setPlayback(initialPlayback(battle, smooth, positionKey))
+  }
+  const { mode, start, paused, speed } = playback
   const [queue, setQueue] = useState<Timeline | null>(null)
   const [failed, setFailed] = useState(false)
-  const interval = battle?.spectatorTickMs ?? preference?.interval ?? viewingInterval()
+  const interval = (battle?.spectatorTickMs ?? preference?.interval ?? viewingInterval()) / speed
   const id = battle?.id
   const attempt = battle?.attempt
   const latest = battle?.state
@@ -44,7 +66,7 @@ export function useSmoothSpectator(battle: BattleRun | null, preference?: Specta
   const eligible = mode !== 'live' && id && attempt && latest && battle.status !== 'queued'
   const current = eligible && queue?.id === id && queue.attempt === attempt && queue.shown.tick <= latest.tick
     ? queue : null
-  const opening = !!eligible && mode === 'opening' && !current && latest.tick > 0
+  const opening = !!eligible && mode === 'opening' && !current && latest.tick > start
 
   useEffect(() => {
     if (!eligible || !latest) {
@@ -59,7 +81,7 @@ export function useSmoothSpectator(battle: BattleRun | null, preference?: Specta
   }, [eligible, latest, running, id, attempt, opening])
 
   const next = current && current.pending.length < refillBelow ? tail(current).tick + 1 : null
-  const needed = opening ? 0 : latest && next !== null && next <= latest.tick ? next : null
+  const needed = opening ? start : latest && next !== null && next <= latest.tick ? next : null
   const single = latest?.tick === needed ? latest : null
   useEffect(() => {
     if (!id || !attempt || needed === null) return
@@ -83,12 +105,12 @@ export function useSmoothSpectator(battle: BattleRun | null, preference?: Specta
     }).catch(() => {
       if (controller.signal.aborted) return
       setFailed(true)
-      setMode('live')
+      setPlayback(previous => ({ ...previous, mode: 'live', paused: false }))
     })
     return () => controller.abort()
   }, [id, attempt, needed, single, opening])
 
-  const ready = !!(current?.pending.length && latest && current.pending[0].tick <= latest.tick && !battle?.paused)
+  const ready = !!(current?.pending.length && latest && current.pending[0].tick <= latest.tick && !battle?.paused && !paused)
   const advance = useEffectEvent(() => {
     if (!ready || !current) return
     // Preserve any prefetched frames, but never step twice before the viewer
@@ -105,19 +127,37 @@ export function useSmoothSpectator(battle: BattleRun | null, preference?: Specta
   }, [ready, interval, id, attempt])
 
   const behind = !!(current && latest && current.shown.tick < latest.tick)
+  const active = !!current && (running || behind)
+  const tick = current?.shown.tick
+  useEffect(() => {
+    if (!positionKey || !attempt || opening || battle?.status === 'queued') return
+    if (active && tick !== undefined) {
+      savePosition(positionKey, { attempt, tick, paused, speed })
+    } else if (mode === 'live' || !running) {
+      // A refresh after leaving playback or reaching the end must stay live.
+      savePosition(positionKey, 'live')
+    }
+  }, [positionKey, attempt, opening, battle?.status, active, tick, paused, speed, mode, running])
   const delayed = behind && current && battle ? {
     ...battle, currentTick: current.shown.tick, state: current.shown, result: null,
     status: 'running' as const, production: undefined,
   } : battle
   return {
     displayed: delayed, behind, interval, failed, opening,
-    frameInterval: current ? interval : undefined,
-    active: !!current && (running || behind),
+    frameInterval: current ? (paused ? 0 : interval) : undefined,
+    active, paused, speed, draining: behind && !running,
+    exitLabel: running ? 'Go live' : 'Skip to results',
     revision: current ? -current.attempt : (attempt ?? 0),
-    buffering: behind && !ready && !battle?.paused,
+    buffering: behind && !ready && !battle?.paused && !paused,
+    togglePause() {
+      setPlayback(previous => ({ ...previous, paused: !previous.paused }))
+    },
+    setSpeed(speed: PlaybackSpeed) {
+      setPlayback(previous => ({ ...previous, speed }))
+    },
     toggle() {
       setFailed(false)
-      setMode(mode === 'live' ? 'join' : 'live')
+      setPlayback(previous => ({ ...previous, mode: previous.mode === 'live' ? 'join' : 'live', paused: false }))
     },
   }
 }

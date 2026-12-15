@@ -150,9 +150,12 @@ an operator stop or schedule further polls.
 buffers a bounded sequence of states for the current attempt. It takes adjacent
 states from status polls and fills gaps with the
 [spectator endpoint](../architecture/api.md#battle-replay). A separate display
-timer advances one tick at a time, bounded by the latest status. Changing
-attempts discards queued states. A failed batch returns the viewer to live
-updates. **Go live** cancels pending reads and jumps to the engine tick.
+timer advances one tick at a time, bounded by the latest status. Session storage
+keeps the viewing tick, speed and pause state for the battle's navigation entry.
+On refresh the viewer requests frames from that tick for the same attempt.
+Changing attempts discards queued states. A failed batch returns the viewer to
+live updates. Playback works without session storage but loses its position on
+refresh.
 
 `useBattleReplay` plays a settled battle from `GET /v1/battles/{id}/replay`
 segments. It debounces seeks, so dragging the timeline loads only the segment where
@@ -187,12 +190,16 @@ default), the engine runs at maximum speed and **Tick duration** paces playback.
 Switching modes preserves the tick duration and decision interval. Staging
 passes the viewing choice through navigation state so the viewer can load tick
 zero even when the first poll finds the match complete. A direct link to a
-running battle opens live. Choosing **Buffered playback** during a Normal battle
-or **Go live** during playback leaves engine timing unchanged.
+running battle opens live. **Buffered playback** lets a viewer follow a Normal
+battle on a separate clock. **Pause playback**, **Resume playback** and the
+speed selector affect only that viewer. At 1× the viewer uses the selected
+tick duration.
 While viewing delayed ticks, the map, faction strips and current-attempt
 inspector follow the viewing tick. The progress bar and operator controls
-follow the engine. Pausing the battle holds playback. When the engine finishes,
-the viewer can watch the remaining ticks before revealing the result.
+follow the engine. Pausing the battle holds playback. **Go live** jumps to the
+engine tick. When the engine finishes, the viewer can watch the remaining ticks
+or choose **Skip to results**. Leaving playback or reaching the end prevents a
+refresh from replaying the opening.
 
 A settled battle opened from history shows its after-action statistics (`BattleStatistics`),
 including each faction's totals, units and buildings by type, and upgrade timeline.
@@ -284,8 +291,8 @@ to switch views. Choosing **3D** loads Three.js through
 Both views use the same displayed snapshot. In 3D, left drag pans and right
 drag orbits the current focus. Status refreshes preserve the camera while the map
 and faction identities stay the same. Only consecutive ticks of the same attempt
-animate. Live mode jumps to the latest state when polls skip ticks. Smooth
-Spectator and finished replays can show the intervening ticks.
+animate. Live mode jumps to the latest state when polls skip ticks. Buffered
+playback and finished replays can show the intervening ticks.
 
 The [world renderer](../../frontend/src/features/battles/world/scene.ts) owns the
 perspective camera and WebGL resources. Tune **Ground view**, **Fit battlefield**

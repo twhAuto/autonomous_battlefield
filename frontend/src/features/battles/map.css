@@ -131,7 +131,7 @@
 .battle-world-status { display: inline-flex; align-items: center; gap: 6px; color: #f5cb8c; font: 11px 'DM Mono', monospace; letter-spacing: .075em; text-transform: uppercase; }
 .battle-world-status::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
 .battle-world-status[data-state="live"] { color: var(--lime); }
-.replay-world .map-toolbar select { background: #192129; border: 1px solid #48535d; color: #fff; padding: 0 6px; font: inherit; font-size: 12px; min-height: 32px; }
+.replay-world .map-toolbar select, .spectator-actions select { background: #192129; border: 1px solid #48535d; color: #fff; padding: 0 6px; font: inherit; font-size: 12px; min-height: 32px; }
 .replay-world .map-toolbar button { font-size: 12px; }
 .replay-world .map-zoom-controls button[aria-pressed="true"] { color: var(--lime); border-color: #70884e; }
 .replay-world__viewport { position: relative; height: clamp(280px, 56dvh, 540px); background: #424b35; }
@@ -176,9 +176,16 @@
 .spectator-progress strong::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
 .spectator-progress b { color: white; }
 .spectator-progress small { color: #f5cb8c; }
-.spectator-progress button { padding: 0 10px; }
+.spectator-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.spectator-actions button { padding: 0 8px; font-size: 12px; }
+.spectator-actions button:first-child { color: var(--lime); border-color: #70884e; }
+.spectator-progress[data-paused="true"] strong::before { background: #f5cb8c; }
 @media (max-width: 780px) {
   .spectator-progress { width: 100%; gap: 6px 12px; }
+  .spectator-actions { width: 100%; }
+  .spectator-actions button { flex: auto; padding-inline: 4px; }
+}
+@media (max-width: 370px) {
   .spectator-progress strong { flex-basis: 100%; }
-  .spectator-progress button { margin-left: auto; }
+  .spectator-actions button span { display: none; }
 }

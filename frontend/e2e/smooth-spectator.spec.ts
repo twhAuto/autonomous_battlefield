@@ -37,7 +37,60 @@ test('staged Forward Planning plays the missing ticks, drains after the finish a
   await expect(page.getByRole('region',{name:'After-action statistics'})).toHaveCount(0)
   await expect(page.getByText('HEX TACTICAL MAP · TICK 4')).toBeVisible()
   await expect(page.getByRole('region',{name:'After-action statistics'})).toBeVisible()
+  await page.reload()
+  await expect(page.getByRole('region',{name:'After-action statistics'})).toBeVisible()
   expect(requests).toBe(1)
+})
+
+test('refresh restores paused playback, then 3D can skip to results without controlling the engine', async ({ page, api }) => {
+  const base = battleFixture()
+  let finished = false
+  const requests: number[] = []
+  await page.route('**/v1/battles/*', route => {
+    if (!api.created || !route.request().url().endsWith(api.created.id)) return route.fallback()
+    const id = api.created.id
+    const currentTick = finished ? 80 : 20
+    return route.fulfill({ json: {
+      ...base, id, currentTick, state: { ...base.state, battleId: id, tick: currentTick },
+      status: finished ? 'completed' : 'running', result: finished ? base.result : null, spectatorTickMs: 500,
+    } })
+  })
+  await page.route('**/v1/battles/*/spectator?*', route => {
+    const from = Number(new URL(route.request().url()).searchParams.get('fromTick'))
+    const battleId = api.created!.id
+    requests.push(from)
+    const states = Array.from({ length: 8 }, (_, i) => ({ ...base.state, battleId, tick: from + i }))
+    return route.fulfill({ json: { battleId, attempt: 1, states } })
+  })
+  await page.goto('/battles/new')
+  await page.getByLabel('Tick duration').selectOption('500ms')
+  await page.getByRole('button', { name: /DEPLOY COMBATANTS/ }).click()
+  const controls = page.getByRole('group', { name: 'Forward Planning' })
+  const button = (name: string) => controls.getByRole('button', { name, exact: true })
+  const speed = controls.getByLabel('Playback speed')
+  await expect(controls).toContainText('Viewing 1')
+  await button('Pause playback').click()
+  const tick = Number(await controls.locator('b').first().innerText())
+  await speed.selectOption('2')
+  await expect(button('Go live')).toBeVisible()
+  finished = true
+  await expect(controls).toContainText('Engine 80')
+  await expect(button('Skip to results')).toBeVisible()
+  await expect(controls).toContainText(`Viewing ${tick}`)
+  await page.reload()
+  await expect(button('Resume playback')).toBeVisible()
+  await expect(speed).toHaveValue('2')
+  expect(requests.at(-1)).toBe(tick)
+  await page.getByRole('button', { name: '3D battlefield' }).click()
+  await expect(page.getByText(`3D BATTLEFIELD · TICK ${tick}`, { exact: true })).toBeVisible()
+  await button('Resume playback').click()
+  await expect(controls).not.toContainText(`Viewing ${tick}`)
+  await button('Skip to results').click()
+  const results = page.getByRole('region', { name: 'After-action statistics' })
+  await expect(results).toBeVisible()
+  await page.reload()
+  await expect(results).toBeVisible()
+  expect(api.writes).toEqual(['POST /v1/battles'])
 })
 
 test('Normal follows live updates and Go live cancels a pending batch', async ({page,api}) => {

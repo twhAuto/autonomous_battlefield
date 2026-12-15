@@ -194,3 +194,91 @@ it('can leave the opening buffer without rewinding the engine when the request c
   expect(result.current.opening).toBe(false)
   expect(result.current.displayed).toBe(first)
 })
+
+it('pauses the viewer while the engine finishes and scales the selected interval on resume', async () => {
+  const { result, rerender } = watch()
+  act(() => result.current.togglePause())
+  rerender(battle(5, { spectatorTickMs: 500 }))
+  await advance(3000)
+  expect(result.current.displayed!.currentTick).toBe(0)
+  expect(result.current.buffering).toBe(false)
+  expect(result.current.exitLabel).toBe('Go live')
+  rerender(battle(7, { status: 'completed', spectatorTickMs: 500 }))
+  act(() => result.current.setSpeed(2))
+  await advance(2000)
+  expect(result.current.draining).toBe(true)
+  expect(result.current.displayed!.currentTick).toBe(0)
+  expect(result.current.exitLabel).toBe('Skip to results')
+  act(() => result.current.togglePause())
+  expect(result.current.frameInterval).toBe(250)
+  await advance(249)
+  expect(result.current.displayed!.currentTick).toBe(0)
+  await advance(1)
+  expect(result.current.displayed!.currentTick).toBe(1)
+  act(() => result.current.setSpeed(0.5))
+  await advance(999)
+  expect(result.current.displayed!.currentTick).toBe(1)
+  await advance(1)
+  expect(result.current.displayed!.currentTick).toBe(2)
+})
+
+it('remembers going live for this history entry, including after the battle completes', async () => {
+  const key = 'live-choice'
+  const battleAtStart = battle(0)
+  const first = renderHook(() => useSmoothSpectator(battleAtStart, preference, key))
+  act(() => first.result.current.toggle())
+  first.unmount()
+  const end = battle(30, { status: 'completed' })
+  const { result } = renderHook(() => useSmoothSpectator(end, preference, key))
+  expect(result.current.displayed).toBe(end)
+  expect(result.current.opening).toBe(false)
+  expect(request).not.toHaveBeenCalled()
+  sessionStorage.removeItem(key)
+})
+
+it('restores a paused viewer exactly at the latest tick and drops that position on a new attempt', async () => {
+  const key = 'resume'
+  const first = battle(8)
+  sessionStorage.setItem(key, JSON.stringify({ attempt: 1, tick: 8, paused: true, speed: 4 }))
+  const { result, rerender } = renderHook((live: BattleRun | null) => useSmoothSpectator(live, preference, key),
+    { initialProps: null as BattleRun | null })
+  rerender(first)
+  expect(request).not.toHaveBeenCalled()
+  rerender(battle(11))
+  await advance(1000)
+  expect(result.current.displayed!.currentTick).toBe(8)
+  expect(result.current.speed).toBe(4)
+  expect(result.current.paused).toBe(true)
+  rerender(battle(12, { attempt: 2 }))
+  await advance(0)
+  expect(request.mock.lastCall![2]).toBe(0)
+  expect(result.current.displayed!.currentTick).toBe(0)
+  expect(result.current.speed).toBe(1)
+  expect(result.current.paused).toBe(false)
+  sessionStorage.removeItem(key)
+})
+
+it.each(['bad json', '{"tick":-1}', '{"tick":3,"attempt":1,"paused":true,"speed":0}',
+  '{"tick":40,"attempt":1,"paused":true,"speed":2}'])('ignores an invalid viewing position %s', async saved => {
+  const first = battle(5)
+  sessionStorage.setItem('invalid', saved)
+  const { result } = renderHook(() => useSmoothSpectator(first, preference, 'invalid'))
+  await advance(0)
+  expect(result.current.displayed!.currentTick).toBe(0)
+  expect(result.current.paused).toBe(false)
+  expect(result.current.speed).toBe(1)
+  sessionStorage.removeItem('invalid')
+})
+
+it('still plays when the browser blocks session storage', async () => {
+  const storage = vi.spyOn(window, 'sessionStorage', 'get').mockImplementation(() => { throw new Error('blocked') })
+  try {
+    const first = battle(5)
+    const { result } = renderHook(() => useSmoothSpectator(first, preference, 'blocked'))
+    await advance(0)
+    await advance()
+    expect(result.current.displayed!.currentTick).toBe(1)
+  } finally {
+    storage.mockRestore()
+  }
+})
