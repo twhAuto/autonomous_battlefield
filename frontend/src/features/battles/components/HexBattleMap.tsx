@@ -2,6 +2,7 @@
 // each faction's territory, entity selection, and map navigation.
 
 import { type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import { centerOf, hexDistance, movementRoute } from '../presentation/hex'
 import { useMobile } from '../../../shared/hooks/useMobile'
 import type { BattleBuilding, BattleMap, BattleState, BattleUnit, GoldMine, HexPosition } from '../api/battles'
 import { TrainingQueue } from './BuildingProduction'
@@ -20,12 +21,13 @@ const root3 = Math.sqrt(3)
  * since a live battle can settle while it is open. `contestedTerritory` marks where
  * territories overlap as closed to construction, as the battle's ruleset does.
  */
-export function HexBattleMap({ map, state, factionNames, actions, covered = false, contestedTerritory = false }: Readonly<{
+export function HexBattleMap({ map, state, factionNames, actions, covered = false, allowFullscreen = true, contestedTerritory = false }: Readonly<{
   map: BattleMap
   state: BattleState
   factionNames: Map<string, string>
   actions?: ReactNode
   covered?: boolean
+  allowFullscreen?: boolean
   contestedTerritory?: boolean
 }>) {
   const markerId = useId()
@@ -114,7 +116,7 @@ export function HexBattleMap({ map, state, factionNames, actions, covered = fals
                 setPan(current => ({ x: current.x + x, y: current.y + y }))
               }
             }}>Pan with arrow keys</button><button type="button" onClick={() => zoom(-0.15)} aria-label="Zoom out">−</button><button type="button" onClick={() => zoom(0.15)} aria-label="Zoom in">+</button><button type="button" onClick={fit}>Fit map</button>
-            {expanded ? <button type="button" autoFocus onClick={() => setExpanded(false)}>Close map</button> : <button ref={expandButton} type="button" onClick={() => setExpanded(true)}>Expand map</button>}
+            {expanded ? <button type="button" autoFocus onClick={() => setExpanded(false)}>Close map</button> : allowFullscreen && <button ref={expandButton} type="button" onClick={() => setExpanded(true)}>Fullscreen</button>}
           </div>
         </div>
       </div>
@@ -346,19 +348,6 @@ function AttackVisual({ unit, target, entities, color, markerId, nodes, label }:
   </g>
 }
 
-function movementRoute(unit: BattleUnit): HexPosition[] {
-  if (unit.movementPath && unit.movementPath.length > 1 && key(unit.movementPath.at(-1)!) === key(unit.position)) return unit.movementPath
-  if (!unit.movedFrom) return []
-  const from = centerOf(unit.movedFrom)
-  const to = centerOf(unit.position)
-  const distance = Math.hypot(to.x - from.x, to.y - from.y)
-  // Old snapshots only contain endpoints: animate an adjacent step, never invent a route.
-  return distance > 0 && distance <= root3 * size + 0.01 ? [unit.movedFrom, unit.position] : []
-}
-
-export function centerOf(position: HexPosition) {
-  return { x: root3 * size * (position.x + 0.5 * (position.y & 1)), y: size * 1.5 * position.y }
-}
 // Clear every icon at the endpoint, including square building selection outlines.
 function actionClearance(fromPosition: HexPosition, position: HexPosition, entities: Entity[]) {
   const from = centerOf(fromPosition)
@@ -467,10 +456,4 @@ function territoryLabel(factionIds: string[] | undefined, factionNames: Map<stri
 
 function hexPath(positions: HexPosition[]) {
   return positions.map((position) => { const center = centerOf(position); return `M${hexPoints(center.x, center.y).replaceAll(' ', 'L')}Z` }).join('')
-}
-
-function hexDistance(a: HexPosition, b: HexPosition) {
-  const aq = a.x - (a.y - (a.y & 1)) / 2
-  const bq = b.x - (b.y - (b.y & 1)) / 2
-  return (Math.abs(aq - bq) + Math.abs(aq + a.y - bq - b.y) + Math.abs(a.y - b.y)) / 2
 }

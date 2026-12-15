@@ -395,6 +395,29 @@ it('plays a replay at the selected speed and seeks from the timeline', async () 
   expect(screen.getByText(/HEX TACTICAL MAP · TICK 1/)).toBeInTheDocument()
 })
 
+it('falls back to the tactical map at the same tick when 3D cannot start', async () => {
+  vi.mocked(getBattle).mockResolvedValue(runningBattle({ status: 'completed', currentTick: 2 }))
+  vi.mocked(getBattleReplay).mockResolvedValue(replaySegment())
+  const context = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null)
+  try {
+    const user = userEvent.setup()
+    renderBattle()
+    await user.click(await screen.findByRole('button', { name: 'WATCH REPLAY' }))
+    await screen.findByText(/HEX TACTICAL MAP · TICK 0/)
+    await user.click(screen.getByRole('button', { name: 'Next tick' }))
+    expect(context).not.toHaveBeenCalled()
+    await user.click(screen.getByRole('button', { name: '3D battlefield' }))
+    expect(await screen.findByText(/3D graphics unavailable/)).toBeInTheDocument()
+    expect(screen.getByText(/HEX TACTICAL MAP · TICK 1/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '2D tactical map' })).toHaveAttribute('aria-pressed', 'true')
+    expect(getBattleReplay).toHaveBeenCalledOnce()
+    await user.click(screen.getByRole('button', { name: '2D tactical map' }))
+    expect(screen.queryByText(/3D graphics unavailable/)).not.toBeInTheDocument()
+  } finally {
+    context.mockRestore()
+  }
+})
+
 it('explains a missing replay and retries it', async () => {
   vi.mocked(getBattle).mockResolvedValue(runningBattle({ status: 'completed', currentTick: 2 }))
   vi.mocked(getBattleReplay)

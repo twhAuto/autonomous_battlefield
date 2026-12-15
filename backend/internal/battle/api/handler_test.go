@@ -32,7 +32,7 @@ func TestCreateBattleReturnsAccepted(t *testing.T) {
 			{"factionId":"4db8d152-1e04-4d10-8824-859c6ed72878","controller":{"type":"scripted"}},
 			{"factionId":"41ac3a2f-3371-4de1-b0f6-70600fcd9052","controller":{"type":"scripted"}}
 		],
-		"tickCount":100, "tickDuration":"500ms", "decisionIntervalTicks":5
+		"tickCount":100, "tickDuration":"500ms", "smoothSpectator":true, "decisionIntervalTicks":5
 	}`))
 	response := httptest.NewRecorder()
 	router.ServeHTTP(response, request)
@@ -43,7 +43,7 @@ func TestCreateBattleReturnsAccepted(t *testing.T) {
 	if response.Header().Get("Location") != "/v1/battles/7f22e693-bacd-46bb-b942-64fa613cd388" {
 		t.Fatalf("Location = %q", response.Header().Get("Location"))
 	}
-	if battles.createInput.TickDuration == nil || *battles.createInput.TickDuration != "500ms" || battles.createInput.DecisionIntervalTicks == nil || *battles.createInput.DecisionIntervalTicks != 5 {
+	if !battles.createInput.SmoothSpectator || battles.createInput.TickDuration == nil || *battles.createInput.TickDuration != "500ms" || battles.createInput.DecisionIntervalTicks == nil || *battles.createInput.DecisionIntervalTicks != 5 {
 		t.Fatalf("timing input = %#v", battles.createInput)
 	}
 	if battles.createInput.TickCount != 100 || battles.createInput.ScenarioID != "skirmish-v1" {
@@ -403,26 +403,27 @@ func TestListEventsMapsServiceErrorsAndDefaults(t *testing.T) {
 }
 
 type fakeBattleService struct {
-	historyInput  battleservice.BattleHistoryInput
-	historyPage   battleservice.BattleHistoryPage
-	rulesVersions battleservice.RulesVersions
-	run           *battleservice.BattleRun
-	page          battleservice.BattleEventPage
-	err           error
-	createInput   battleservice.CreateBattleInput
-	eventsAttempt *int
-	eventsAfter   uint64
-	eventsLimit   int
-	eventsLatest  bool
-	scenarios     []battleservice.ScenarioSummary
-	profiles      []ai.ModelProfile
-	history       []battleservice.DecisionHistory
-	stopCalled    bool
-	pauseCalled   bool
-	resumeCalled  bool
-	replay        battleservice.BattleReplay
-	replayTick    uint64
-	allowance     battleservice.Allowance
+	historyInput     battleservice.BattleHistoryInput
+	historyPage      battleservice.BattleHistoryPage
+	rulesVersions    battleservice.RulesVersions
+	run              *battleservice.BattleRun
+	page             battleservice.BattleEventPage
+	err              error
+	createInput      battleservice.CreateBattleInput
+	eventsAttempt    *int
+	eventsAfter      uint64
+	eventsLimit      int
+	eventsLatest     bool
+	scenarios        []battleservice.ScenarioSummary
+	profiles         []ai.ModelProfile
+	history          []battleservice.DecisionHistory
+	stopCalled       bool
+	pauseCalled      bool
+	resumeCalled     bool
+	replay           battleservice.BattleReplay
+	replayTick       uint64
+	spectatorAttempt int
+	allowance        battleservice.Allowance
 }
 
 func (s *fakeBattleService) ListScenarios() []battleservice.ScenarioSummary { return s.scenarios }
@@ -478,6 +479,12 @@ func (s *fakeBattleService) ListBattleEvents(_ context.Context, _ string, attemp
 	s.eventsLimit = limit
 	s.eventsLatest = latest
 	return s.page, s.err
+}
+
+func (s *fakeBattleService) GetSpectatorFrames(_ context.Context, id string, attempt int, tick uint64) (battleservice.SpectatorFrames, error) {
+	s.spectatorAttempt = attempt
+	s.replayTick = tick
+	return battleservice.SpectatorFrames{BattleID: id, Attempt: attempt, States: []game.State{{Tick: tick}}}, s.err
 }
 
 func (s *fakeBattleService) GetBattleReplay(_ context.Context, _ string, tick uint64) (battleservice.BattleReplay, error) {

@@ -113,8 +113,8 @@ The API stores this resolved value in `battle_runs.scenario_snapshot`. The engin
 - enqueue, list history, read, pause, resume, and stop battles;
 - read events, decision history, and faction perspectives.
 
-[`replay.go`](../../backend/internal/battle/service/replay.go) restores a finished
-battle from its nearest stored checkpoint and re-simulates one replay segment.
+[`replay.go`](../../backend/internal/battle/service/replay.go) restores a battle
+from its nearest stored checkpoint for [delayed viewing and replay](../architecture/api.md#battle-replay).
 [`repository.go`](../../backend/internal/battle/service/repository.go) defines the persistence operations required by these use cases. [`catalog.go`](../../backend/internal/battle/service/catalog.go) defines catalog-facing types and interfaces.
 
 ### `internal/battle/resultcache`: optional read cache

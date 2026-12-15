@@ -246,7 +246,10 @@ func checkMalformedBattleInput(t *testing.T, api *integrationAPI, alice *integra
 }
 
 func checkBattleCreationRetries(t *testing.T, api *integrationAPI, alice, bob *integrationClient, battleID, blue, red string) {
-	body, _ := json.Marshal(battleBody(battleID, blue, red, 3))
+	input := battleBody(battleID, blue, red, 3)
+	input["smoothSpectator"] = true
+	input["tickDuration"] = "5s"
+	body, _ := json.Marshal(input)
 	for attempt := 1; attempt <= 2; attempt++ {
 		response := alice.post("/v1/battles", string(body))
 		if location := response.Header.Get("Location"); response.StatusCode == http.StatusAccepted && location != "/v1/battles/"+battleID {
@@ -264,13 +267,24 @@ func checkBattleCreationRetries(t *testing.T, api *integrationAPI, alice, bob *i
 			t.Fatalf("attempt %d battle = %+v", attempt, created)
 		}
 	}
-	var stored struct{ OwnerID string }
+	var stored struct {
+		OwnerID         string
+		SpectatorTickMs int64
+	}
 	api.decode(t, bob.get("/v1/battles/"+battleID), http.StatusOK, &stored)
+	if stored.SpectatorTickMs != 5000 {
+		t.Fatalf("spectator interval = %d, want 5000 ms", stored.SpectatorTickMs)
+	}
 	if !strings.HasSuffix(stored.OwnerID, "|subject-alice") {
 		t.Fatalf("owner = %q, want the server-assigned identity of the creating player", stored.OwnerID)
 	}
 	api.expectError(t, bob.post("/v1/battles", string(body)), http.StatusConflict, apierror.CodeAlreadyExists)
-	changed, _ := json.Marshal(battleBody(battleID, blue, red, 4))
+	input["tickCount"] = 4
+	changed, _ := json.Marshal(input)
+	api.expectError(t, alice.post("/v1/battles", string(changed)), http.StatusConflict, apierror.CodeAlreadyExists)
+	input["tickCount"] = 3
+	input["smoothSpectator"] = false
+	changed, _ = json.Marshal(input)
 	api.expectError(t, alice.post("/v1/battles", string(changed)), http.StatusConflict, apierror.CodeAlreadyExists)
 }
 
@@ -307,11 +321,28 @@ func checkCompletedBattle(t *testing.T, api *integrationAPI, viewer *integration
 	}
 	api.expect(t, viewer.get("/v1/battles/"+battleID+"/factions/"+faction+"/view"), http.StatusOK)
 	checkCompletedReplay(t, api, viewer, battleID)
+	checkSpectatorFrames(t, api, viewer, battleID)
 	var history struct{ Battles []struct{ ID string } }
 	api.decode(t, viewer.get("/v1/battles?status=completed&limit=10"), http.StatusOK, &history)
 	if len(history.Battles) != 1 || history.Battles[0].ID != battleID {
 		t.Fatalf("completed history = %+v", history.Battles)
 	}
+}
+
+// A spectator can finish a delayed view after the engine has stopped.
+func checkSpectatorFrames(t *testing.T, api *integrationAPI, viewer *integrationClient, battleID string) {
+	path := "/v1/battles/" + battleID + "/spectator"
+	var response struct {
+		BattleID string
+		Attempt  int
+		States   []struct{ Tick uint64 }
+	}
+	api.decode(t, viewer.get(path+"?attempt=1&fromTick=2"), http.StatusOK, &response)
+	if response.Attempt != 1 || response.BattleID != battleID || len(response.States) != 2 || response.States[0].Tick != 2 || response.States[1].Tick != 3 {
+		t.Fatalf("unexpected spectator response: %+v", response)
+	}
+	api.expectError(t, viewer.get(path+"?attempt=1&fromTick=4"), http.StatusBadRequest, apierror.CodeInvalidRequest)
+	api.expectError(t, viewer.get(path+"?attempt=2&fromTick=1"), http.StatusConflict, apierror.CodeConflict)
 }
 
 // checkCompletedReplay replays the three-tick battle from the opening checkpoint the

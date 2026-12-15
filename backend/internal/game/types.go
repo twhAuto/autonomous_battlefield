@@ -223,6 +223,7 @@ type Scenario struct {
 	RulesetID             string          `json:"rulesetId"`
 	MaximumTicks          uint64          `json:"maximumTicks"`
 	TickDuration          time.Duration   `json:"tickDuration"`
+	SpectatorTickDuration time.Duration   `json:"spectatorTickDuration,omitempty"`
 	DecisionIntervalTicks controller.Tick `json:"decisionIntervalTicks"`
 	Map                   Map             `json:"map"`
 	Ruleset               Ruleset         `json:"ruleset"`

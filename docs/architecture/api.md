@@ -214,12 +214,15 @@ does not abandon an `id` that may already hold its battle.
 Optional `tickDuration` (a Go duration from `100ms` to `10s`) and
 `decisionIntervalTicks` (an integer from 1 to 100) override the map's timing for
 this battle. Omitted or null values retain catalog defaults. Invalid overrides
-return `400`; an explicit zero or empty duration is invalid. Both values are
-frozen in the scenario snapshot and digest, so changed timing on a create retry
-returns `409`; equivalent duration spellings such as `500ms` and `0.5s` match.
-The interval may exceed the requested battle length, leaving only the opening
-decision. The tick duration is a pacing target; AI decision waits can extend it.
-Shorter intervals consume the existing per-battle `runtime_policy.decision_executions`
+return `400`, including an explicit zero or empty duration. With `smoothSpectator`
+enabled, the engine advances as soon as each tick is ready and the chosen
+duration paces playback. AI decisions and persistence can still take time.
+The mode and resolved timing are frozen in the scenario snapshot and digest.
+Changing them on a create retry returns `409`. Equivalent duration spellings
+such as `500ms` and `0.5s` match.
+
+The decision interval may exceed the requested battle length, leaving only the
+opening decision. Shorter intervals consume the per-battle `runtime_policy.decision_executions`
 budget sooner (default 100). Claim admission serializes that budget, and new model
 windows immediately fall back once it is spent; timing overrides do not bypass it.
 Only [league](#leagues) battles are exempt.
@@ -300,6 +303,15 @@ combined with a nonzero `after`. The `BattleEvent` schema lists every event type
 and its payload. Players receive the same events with an empty `data` object.
 
 ### Battle replay
+
+Viewers can fill gaps between live status polls using the
+[spectator endpoint](openapi.yaml). Supply the current attempt and the first
+missing tick. Each response contains consecutive public states from that attempt.
+A running or settled battle can supply these frames so a delayed viewer can finish
+after the engine stops. A future tick returns `400`. A queued battle, a different
+attempt or an unavailable checkpoint returns `409`. Discard buffered states on
+an attempt change. The operation requires battle viewing access and never
+advances the stored match.
 
 `GET /v1/battles/{id}/replay?tick=N` returns one segment of a completed, stopped or
 failed battle's final attempt: the stored checkpoint at or before `N` and every tick

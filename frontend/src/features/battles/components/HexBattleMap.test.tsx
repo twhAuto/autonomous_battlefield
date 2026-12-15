@@ -40,7 +40,7 @@ describe('HexBattleMap', () => {
       document.body.style.overflow = 'scroll'
       const { unmount } = render(<HexBattleMap map={map} state={state} factionNames={new Map()} />)
 
-      const expand = screen.getByRole('button', { name: 'Expand map' })
+      const expand = screen.getByRole('button', { name: 'Fullscreen' })
       await userEvent.click(expand)
       expect(showModal).toHaveBeenCalledOnce()
       expect(observe).toHaveBeenCalled()
@@ -48,7 +48,7 @@ describe('HexBattleMap', () => {
       await userEvent.click(screen.getByRole('button', { name: 'Close map' }))
       expect(close).toHaveBeenCalled()
       expect(document.body.style.overflow).toBe('scroll')
-      expect(screen.getByRole('button', { name: 'Expand map' })).toHaveFocus()
+      expect(screen.getByRole('button', { name: 'Fullscreen' })).toHaveFocus()
 
       unmount()
       expect(disconnect).toHaveBeenCalled()
@@ -475,7 +475,7 @@ it('adds page actions to the toolbar outside the expanded dialog', async () => {
   const view = render(<HexBattleMap map={map} state={state} factionNames={new Map()} actions={<button type="button">Show results</button>} />)
   try {
     expect(screen.getByRole('button', { name: 'Show results' })).toBeInTheDocument()
-    await userEvent.click(screen.getByRole('button', { name: 'Expand map' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Fullscreen' }))
     expect(screen.queryByRole('button', { name: 'Show results' })).not.toBeInTheDocument()
   } finally {
     view.unmount()
@@ -529,7 +529,7 @@ it('makes only the inline map inert while covered, never an open dialog', async 
     view.rerender(<HexBattleMap map={map} state={state} factionNames={new Map()} covered />)
     expect(panel()).toHaveAttribute('inert')
     view.rerender(<HexBattleMap map={map} state={state} factionNames={new Map()} />)
-    await userEvent.click(screen.getByRole('button', { name: 'Expand map' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Fullscreen' }))
     // A live battle can settle, and be covered by its results, while the dialog is open.
     view.rerender(<HexBattleMap map={map} state={state} factionNames={new Map()} covered />)
     expect(panel()).not.toHaveAttribute('inert')

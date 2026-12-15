@@ -643,6 +643,45 @@ paths:
         '429': {$ref: '#/components/responses/RateLimited'}
         '500': {$ref: '#/components/responses/Internal'}
 
+  /v1/battles/{id}/spectator:
+    parameters:
+      - {$ref: '#/components/parameters/BattleId'}
+    get:
+      tags: [Battles]
+      operationId: getSpectatorFrames
+      summary: Read consecutive committed states for delayed viewing
+      description: |
+        Returns states starting at the requested tick for the current attempt.
+        The batch ends at the committed tick, the decision window boundary or
+        the batch limit, whichever comes first. Continue with the last returned
+        tick plus one once that tick is committed.
+      parameters:
+        - name: attempt
+          in: query
+          required: true
+          schema: {type: integer, minimum: 1}
+        - name: fromTick
+          in: query
+          required: true
+          schema: {type: integer, minimum: 0}
+      responses:
+        '200':
+          description: A batch of spectator states without events or private checkpoint data.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SpectatorFrames'}
+        '400': {$ref: '#/components/responses/InvalidRequest'}
+        '401': {$ref: '#/components/responses/AuthenticationRequired'}
+        '403': {$ref: '#/components/responses/PermissionDenied'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409':
+          description: The attempt changed, the battle is queued or a checkpoint is missing.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorEnvelope'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '500': {$ref: '#/components/responses/Internal'}
+
   /v1/battles/{id}/replay:
     parameters:
       - {$ref: '#/components/parameters/BattleId'}
@@ -1659,9 +1698,13 @@ components:
                     description: Supported effort for the selected model; omission uses the configured option default or provider default.
                     type: string
         tickDuration:
-          description: Optional Go duration from 100ms to 10s inclusive; omission or null uses the map default. Frozen in the scenario snapshot and digest.
+          description: Optional Go duration from 100ms to 10s inclusive. Omission or null uses the map default. Paces the viewer when smoothSpectator is true and the engine otherwise.
           type: [string, 'null']
           example: 500ms
+        smoothSpectator:
+          description: Enable Forward Planning to run the engine without inter-tick waits and reserve the resolved tick duration for playback.
+          type: boolean
+          default: false
         decisionIntervalTicks:
           description: Optional ticks between decisions after the opening; omission or null uses the map default. May exceed tickCount.
           type: [integer, 'null']
@@ -1999,6 +2042,14 @@ components:
         scenarioDigest: {type: string}
         requestedTicks: {type: integer}
         currentTick: {type: integer}
+        tickDurationMs:
+          type: integer
+          minimum: 1
+          description: Engine tick interval in milliseconds for a paced battle. Buffered playback uses this interval at 1×. Omitted when the engine runs without inter-tick waits.
+        spectatorTickMs:
+          type: integer
+          minimum: 1
+          description: Display interval in milliseconds for a battle staged with Forward Planning. Omitted in Normal mode.
         maximumUnits:
           description: |
             Per-faction unit cap from the battle's ruleset snapshot (`maximumUnitCount`),
@@ -2605,6 +2656,18 @@ components:
           type: array
           description: The events this tick produced, ordered by sequence.
           items: {$ref: '#/components/schemas/ReplayEvent'}
+
+    SpectatorFrames:
+      type: object
+      required: [battleId, attempt, states]
+      properties:
+        battleId: {type: string, format: uuid}
+        attempt: {type: integer, minimum: 1}
+        states:
+          type: array
+          minItems: 1
+          maxItems: 8
+          items: {$ref: '#/components/schemas/BattleState'}
 
     BattleReplay:
       type: object
