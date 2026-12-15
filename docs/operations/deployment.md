@@ -173,8 +173,9 @@ AWS column below describes the intended mapping, not a verified deployment.
 | Public access | Loopback-only Envoy Gateway | ALB-backed Ingress |
 | Non-secret settings | `ConfigMap` | The same `ConfigMap`, with an overlay if needed |
 
-Kustomize is already included in `kubectl`. Render each stage before applying
-it when reviewing a change. The infrastructure overlay requires staged private
+Kustomize is included in `kubectl`. Infrastructure staging uses Python 3 with
+PyYAML to [resolve model profiles](../architecture/configuration.md#configuration-sources).
+Render each stage before applying it when reviewing a change. The infrastructure overlay requires staged private
 secret files and cannot render directly from a clean checkout. Use
 `./scripts/test/test-kind-deployment.sh` for disposable render fixtures; deployment
 stages registered secret inputs into temporary overlays. The remaining overlays
@@ -284,7 +285,8 @@ folder rule. Multiple changed paths contribute the union of their components;
 | `scripts/test/**` and `backend/test/**` | `none` | None |
 | Go `backend/**/*_test.go`, frontend `src/**/*.test.ts`, `src/**/*.test.tsx`, or `src/test/**` | `none` | None |
 | `scripts/ci/lint-go.sh` or `scripts/ci/coverage-check-summary.sh` | `none` | None |
-| `backend/**` | `migration,backend,application` | Backend image |
+| [Model catalog](../../backend/internal/config/model-catalog.yaml) | `infrastructure,migration,backend,application` | Backend image |
+| Other `backend/**` | `migration,backend,application` | Backend image |
 | `frontend/**` | `frontend,application` | Frontend image |
 | `infra/deploy/base/infrastructure/**` or `infra/deploy/overlays/{local,k3s}/infrastructure/**` | `infrastructure` | None |
 | `infra/deploy/base/migration/**` or `infra/deploy/overlays/{local,k3s}/migration/**` | `migration` | None; uses the deployed backend image |

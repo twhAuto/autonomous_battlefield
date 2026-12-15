@@ -647,6 +647,56 @@ func TestShippedAPIProfilesAllowEverySubmission(t *testing.T) {
 	}
 }
 
+func TestShippedModelSelections(t *testing.T) {
+	for _, path := range []string{filepath.Join("..", "..", "config.yaml"), baseConfigMapFile(t)} {
+		raw, err := decode(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		models, err := parseModels(raw, false)
+		if err != nil {
+			t.Fatalf("%s: %v", path, err)
+		}
+		profiles := make(map[string]ai.ModelProfile)
+		for _, p := range models.Profiles {
+			profiles[p.ID] = p
+		}
+		for _, model := range []string{"gpt-6.3-astra", "gpt-6.2-sol", "gpt-6.2-astra"} {
+			checkModelEfforts(t, path, profiles["codex-subscription-local"], model)
+			checkModelEfforts(t, path, profiles["openai-api-balanced"], model)
+		}
+		checkModelEfforts(t, path, profiles["gemini-api-balanced"], "gemini-4-neon")
+
+		// Antigravity encodes the effort in the model ID.
+		agy := profiles["gemini-subscription-local"]
+		for _, level := range []string{"low", "medium", "high", "xhigh"} {
+			model := "gemini-4-neon-" + level
+			checkModelSelection(t, path, agy, model, "")
+			if _, _, err := ai.ResolveModelSelection(agy, model, "low"); err == nil {
+				t.Errorf("%s: %s accepted a separate effort", path, model)
+			}
+		}
+	}
+}
+
+func checkModelEfforts(t *testing.T, path string, p ai.ModelProfile, model string) {
+	t.Helper()
+	for _, effort := range []string{"low", "medium", "high"} {
+		checkModelSelection(t, path, p, model, effort)
+	}
+	if _, _, err := ai.ResolveModelSelection(p, model, "xhigh"); err == nil {
+		t.Errorf("%s: %s accepted xhigh for %s", path, p.ID, model)
+	}
+}
+
+func checkModelSelection(t *testing.T, path string, p ai.ModelProfile, model, effort string) {
+	t.Helper()
+	got, level, err := ai.ResolveModelSelection(p, model, effort)
+	if err != nil || got != model || level != effort {
+		t.Errorf("%s: %s selection (%s, %q) resolved to (%s, %q, %v)", path, p.ID, model, effort, got, level, err)
+	}
+}
+
 // baseConfigMapFile writes the config.yaml held by the cluster ConfigMap to a file.
 func baseConfigMapFile(t *testing.T) string {
 	t.Helper()

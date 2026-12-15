@@ -76,7 +76,7 @@ Apply repairs only what is needed:
 - **`resume-worker`:** resumes claims on a worker that an interrupted run left draining.
 - **`upgrade-worker`:** installs the production worker release; see [worker upgrades](#worker-upgrades).
 - **`upgrade-codex`, `upgrade-claude`, `upgrade-agy`:** install the pinned Codex, Claude Code or Antigravity release; see [CLI updates](#cli-updates).
-- **`sync-worker-config`:** applies [`infra/deploy/agent-vm/managed-settings.json`](../../infra/deploy/agent-vm/managed-settings.json) to `/etc/battlefield-agent/config.yaml`. That is `agentConcurrency` (parallel CLI decisions), each CLI profile's `model`, and the managed profiles' `modelOptions` (including reasoning efforts). `null` removes `agentConcurrency`, so the worker runs one decision at a time. Workers older than the drain support reject the setting, so a value of 1–4 is applied only once the worker runs the production release, or in the same apply that upgrades it. Model options also require the production release binary before configuration sync. Only those fields change. When the worker runs the production release, it validates the new settings (`-check-config`) before they replace the file. The job drains the worker, then updates the guest file, its ownership-marker fingerprint and the host's registered copy (`cli.guest/config.yaml`) together, and restarts the worker.
+- **`sync-worker-config`** applies [managed settings](../../infra/deploy/agent-vm/managed-settings.json) to `/etc/battlefield-agent/config.yaml`. The `catalogProfiles` map selects the embedded catalog entry for each managed profile ID and replaces its inline model settings. The job also sets `agentConcurrency`, removing the key when the value is `null`. It validates the references with the production worker, drains active decisions, updates the guest file, ownership marker and registered host copy together, and restarts the worker.
 
 Secret sync only proceeds when `worker.env` still matches its registered fingerprint
 and contains only the three expected settings. A drifted `worker.env` blocks every
@@ -87,9 +87,8 @@ registered copy, the next plan proposes the sync again, and it completes without
 rewriting the guest. `apply` performs exactly the reviewed repairs. Any other drift, such as a changed
 isolation flag, is reported and left untouched; it needs a reviewed bootstrap change.
 
-To change a CLI model, its selectable models/reasoning efforts, or the concurrency, edit `managed-settings.json` and the matching
-profile in the application ConfigMap and VM template (a test keeps their models and options equal), merge and
-promote, then run `apply`.
+For model changes, follow [model selection rollout](#model-selection-rollout).
+For concurrency changes, follow [concurrent decisions](cli-worker-verification.md#concurrent-decisions).
 
 ## Worker upgrades
 
@@ -198,7 +197,7 @@ Each update performs these steps in order:
    fingerprints, then restarts the worker. The worker accepts only a CLI whose version
    starts with that prefix, so the executables and the prefix change together. Codex
    and Antigravity accept the release's minor version family, for example
-   `codex-cli 0.159.` for 0.159.2 and `1.5.` for 1.5.9. Claude Code accepts only its
+   `codex-cli 0.177.` for 0.177.4 and `1.5.` for 1.5.9. Claude Code accepts only its
    exact release, for example `2.1.325 `, because each release maps the model aliases
    to fixed models.
 5. Waits up to 90 seconds for the worker to report healthy, not draining and serving
@@ -251,32 +250,23 @@ notice; run `apply` to update them.
 
 ## Model selection rollout
 
-The gateway requires `selectionVersion: 1` in agent claims. Old workers receive
-HTTP 409 before leasing jobs. The supported Jenkins job extracts the worker from
-the **deployed production image**, so this release needs a short CLI maintenance
-window: finish active CLI battles and pause new CLI battles, promote `dev` to
-`main` and let production delivery complete, then run `battlefield-platform/cli`
-with `ACTION=plan`, review its repairs, and run `ACTION=apply`. Its approval step
-precedes the upgrade and configuration sync. Until that finishes, old workers
-cannot claim from the new gateway. Run `ACTION=verify` and a CLI battle before
-resuming normal use. This PR does not deploy or restart the production VM.
-
-Keep `modelOptions` and each model's `reasoningEfforts` synchronized across
-`backend/config.yaml`, the application ConfigMap, the VM's `config.yaml`, and
-`managed-settings.json`, plus the host launcher `scripts/dev/run-k8s-cli-agent.sh`.
-The [shipped catalog](../architecture/ai-decisions.md#model-selection-and-latency)
-lists the choices and their efforts.
-Options are operator-approved capabilities, not account-access guarantees; validate
-provider/account access before advertising changes. The default model and default
-effort remain unchanged. Antigravity has no separate effort selector.
-
-`sync-worker-config` installs the managed model options after the worker upgrade
-and validates them with `agent -check-config`. Other profile settings, including
-credentials, enabled status and version constraints, remain under their existing
-ownership. A catalog/worker mismatch fails visibly as `model_selection_unavailable`.
-Verify a battle for each advertised model/effort and confirm selection, accepted
-plan and timing in history before enabling users. Use full provider model IDs when
-version reproducibility matters; aliases can move.
+1. [Edit the named model profile](../developer/backend-guide.md#configuration-and-authored-content).
+   Check the provider account's access to each model and the
+   [CLI release pins](#cli-updates). The catalog defines which options the
+   application offers. A subscription can have a narrower selection.
+2. Finish active CLI battles and pause new ones during the rollout. After
+   promotion to `main` and production delivery, run `battlefield-platform/cli`
+   with `ACTION=plan`. Review its repairs before approving `ACTION=apply`.
+   The job extracts the worker from the deployed production image. The gateway
+   requires `selectionVersion: 1` and returns HTTP 409 for incompatible claims.
+3. Catalog edits reach the VM through the worker binary upgrade. When profile
+   references change, `sync-worker-config` validates them with
+   `agent -check-config` after the worker upgrade. It preserves credentials,
+   profile enablement and CLI version constraints. A catalog mismatch can
+   cause `model_selection_unavailable`.
+4. Run `ACTION=verify` and check each advertised model and effort in a CLI
+   battle. Confirm the selection, accepted plan and timing in history before
+   resuming normal use.
 
 ## Context prefetch comparison
 

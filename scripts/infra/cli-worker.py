@@ -14,6 +14,7 @@ needs no extra egress. No secret is printed, logged, written to a report or put 
 """
 import argparse
 import contextlib
+import copy
 import hashlib
 import importlib.util
 import io
@@ -122,18 +123,22 @@ def with_worker_secret(environment, secret):
 
 
 def managed_settings(path=MANAGED_SETTINGS):
-    """Reviewed worker settings: concurrency, default models and selectable model options.
+    """Reviewed worker settings: concurrency and catalog references or inline choices.
 
     agentConcurrency null means the setting must be absent: the adopted worker binary
     predates it and rejects a config that contains it. Set 1-4 once the worker supports it.
     """
     settings = json.loads(Path(path).read_text())
-    concurrency, models = settings.get('agentConcurrency'), settings.get('models')
-    if (not {'agentConcurrency', 'models'} <= set(settings) <= {'agentConcurrency', 'models', 'modelOptions'}
-            or not (concurrency is None or (type(concurrency) is int and 1 <= concurrency <= 4))
-            or not isinstance(models, dict) or not models
-            or not all(isinstance(k, str) and isinstance(v, str) and MODEL.fullmatch(v) for k, v in models.items())):
-        raise ValueError('Managed CLI worker settings need agentConcurrency null or 1-4, and profile models')
+    concurrency = settings.get('agentConcurrency')
+    if 'agentConcurrency' not in settings or not (concurrency is None or (type(concurrency) is int and 1 <= concurrency <= 4)):
+        raise ValueError('Managed CLI worker settings need agentConcurrency null or 1-4')
+    if 'catalogProfiles' in settings:
+        if set(settings) != {'agentConcurrency', 'catalogProfiles'} or not valid_model_names(settings['catalogProfiles']):
+            raise ValueError('Managed catalogProfiles must map profile IDs to catalog names without inline models')
+        return settings
+    models = settings.get('models')
+    if set(settings) - {'agentConcurrency', 'models', 'modelOptions'} or not valid_model_names(models):
+        raise ValueError('Managed CLI worker settings need profile models')
     options = settings.get('modelOptions', {})
     if not isinstance(options, dict) or set(options) - set(models):
         raise ValueError('Managed modelOptions must name managed model profiles')
@@ -144,6 +149,12 @@ def managed_settings(path=MANAGED_SETTINGS):
         for option in profile_options:
             seen |= managed_option_identifiers(option, seen)
     return settings
+
+
+def valid_model_names(models):
+    return (isinstance(models, dict) and bool(models)
+            and all(isinstance(k, str) and isinstance(v, str) and MODEL.fullmatch(k) and MODEL.fullmatch(v)
+                    for k, v in models.items()))
 
 
 def managed_option_identifiers(option, seen):
@@ -172,25 +183,27 @@ def desired_config(current, settings):
     import yaml
     config = yaml.safe_load(current)
     ai = config['ai']
+    original = copy.deepcopy(ai)
     profiles = {profile['id']: profile for profile in ai['profiles']}
-    if set(settings['models']) - set(profiles):
+    refs = settings.get('catalogProfiles', {})
+    models = settings.get('models', {})
+    if (set(refs) | set(models)) - set(profiles):
         raise ValueError('Managed settings name a profile the worker configuration does not have')
-    concurrency = settings['agentConcurrency']
-    # null requires the key itself to be absent; an explicit `agentConcurrency: null` still breaks older workers.
-    concurrency_matches = ('agentConcurrency' not in ai) if concurrency is None else ai.get('agentConcurrency') == concurrency
-    options = settings.get('modelOptions', {})
-    if (concurrency_matches and all(
-            profiles[name].get('model') == model for name, model in settings['models'].items())
-            and all(profiles[name].get('modelOptions') == value for name, value in options.items())):
-        return current
-    if concurrency is None:
+    if settings['agentConcurrency'] is None:
         ai.pop('agentConcurrency', None)
     else:
-        ai['agentConcurrency'] = concurrency
-    for name, model in settings['models'].items():
+        ai['agentConcurrency'] = settings['agentConcurrency']
+    for name, ref in refs.items():
+        profiles[name].pop('model', None)
+        profiles[name].pop('modelOptions', None)
+        profiles[name]['catalogProfile'] = ref
+    for name, model in models.items():
+        profiles[name].pop('catalogProfile', None)
         profiles[name]['model'] = model
-    for name, value in options.items():
+    for name, value in settings.get('modelOptions', {}).items():
         profiles[name]['modelOptions'] = value
+    if ai == original:
+        return current
     return yaml.safe_dump(config, sort_keys=False, default_flow_style=False)
 
 
@@ -779,7 +792,8 @@ class Worker:
             'drain_supported': isinstance(status, dict),
             'draining': isinstance(status, dict) and status.get('draining') is True,
             # Older workers reject new fields; install them only with the release binary.
-            'config_needs_upgrade': (settings['agentConcurrency'] is not None or bool(settings.get('modelOptions'))) and not current,
+            'config_needs_upgrade': not current and (settings['agentConcurrency'] is not None
+                                                     or bool(settings.get('modelOptions') or settings.get('catalogProfiles'))),
         }
 
     def release(self):

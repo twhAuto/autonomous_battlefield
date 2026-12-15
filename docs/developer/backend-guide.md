@@ -473,13 +473,35 @@ cancellation without application DDL, then verifies successful migration after r
 
 | Path | Purpose |
 | --- | --- |
-| [`backend/config.yaml`](../../backend/config.yaml) | Local process configuration and model-profile definitions |
+| [`backend/internal/config/model-catalog.yaml`](../../backend/internal/config/model-catalog.yaml) | Shared model options, aliases, reasoning efforts and CLI defaults |
+| [`backend/config.yaml`](../../backend/config.yaml) | Local process configuration and model profiles |
 | [`.env.example`](../../.env.example) | Shared dev/production application settings schema |
 | [`backend/gamedata/content`](../../backend/gamedata/content) | Versioned unit, upgrade, building and knowledge-card libraries |
 | [`backend/gamedata/rulesets`](../../backend/gamedata/rulesets) | Library selections, starting gold, building limits and combat values |
 | [`backend/gamedata/scenarios`](../../backend/gamedata/scenarios) | Map identity and geometry; shared timing/plans live in `backend/gamedata/battlefield.yaml` |
 | [`infra/deploy/base/infrastructure/configmap.yaml`](../../infra/deploy/base/infrastructure/configmap.yaml) | Cluster configuration equivalent |
 | [`infra/deploy/environments/deployment.env.example`](../../infra/deploy/environments/deployment.env.example) | Deployment environment profile template consumed by the shared resolver |
+
+Edit the [catalog](../../backend/internal/config/model-catalog.yaml) to change
+model choices. The YAML anchor `&openai_models` shares the OpenAI list with
+Codex. Order determines the [role fallback](../architecture/ai-decisions.md#model-selection-and-latency).
+Keep the CLI default among the listed IDs. API defaults come from the profile's
+model environment variable.
+
+Use `catalogProfile` to select a named entry in a runtime profile. For example,
+these fields in the Codex profile select its model choices.
+
+```yaml
+provider: codex-cli
+runtime: cli
+catalogProfile: codex
+```
+
+The [loader](../../backend/internal/config/catalog.go) embeds the catalog, so
+rebuild the backend after editing it. Run `go test ./internal/config` from
+`backend/` to check profile resolution. For deployment, see
+[configuration sources](../architecture/configuration.md#configuration-sources)
+and [CLI rollout](../operations/cli-worker.md#model-selection-rollout).
 
 `internal/config/config.go` owns the per-binary result types, strict decoding,
 common parsing helpers, and the loaders. Each loader parses only the sections its
