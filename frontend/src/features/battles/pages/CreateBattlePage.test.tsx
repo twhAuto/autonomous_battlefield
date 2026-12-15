@@ -75,6 +75,35 @@ it('shows the loading state, then prefills two distinct factions and the scenari
   expect(screen.getByRole('button', { name: /DEPLOY COMBATANTS/ })).toBeEnabled()
   expect(screen.getByRole('combobox', { name: 'Tick duration' })).toHaveValue('')
   expect(screen.getByRole('combobox', { name: 'Decision interval' })).toHaveValue('')
+  expect(screen.getByRole('group', { name: 'Battle mode' })).toBeVisible()
+  expect(screen.getByRole('radio', { name: 'Forward Planning' })).toBeChecked()
+  expect(screen.getByRole('radio', { name: 'Normal' })).not.toBeChecked()
+  expect(screen.getByText(/Playback shows one tick every 1s/)).toBeVisible()
+})
+
+it('switches the clock controlled by tick duration without resetting either timing choice', async () => {
+  const user = userEvent.setup()
+  renderPage()
+  const tick = await screen.findByLabelText('Tick duration')
+  const decisions = screen.getByLabelText('Decision interval')
+  await user.selectOptions(tick, '500ms')
+  await user.selectOptions(decisions, '5')
+  const normal = screen.getByRole('radio', { name: 'Normal' })
+  const forward = screen.getByRole('radio', { name: 'Forward Planning' })
+  await user.click(normal)
+  expect(normal).toBeChecked()
+  expect(forward).not.toBeChecked()
+  expect(screen.getByRole('group', { name: 'Battle mode' })).toHaveAccessibleDescription(/Tick duration sets the engine speed/)
+  expect(tick).toHaveAccessibleDescription(/Time between simulation ticks/)
+  expect(tick).toHaveValue('500ms')
+  expect(decisions).toHaveValue('5')
+  await user.keyboard('{ArrowRight}')
+  expect(forward).toBeChecked()
+  expect(tick).toHaveAccessibleDescription(/Time per displayed tick/)
+  expect(screen.getByText(/Playback shows one tick every 0.5s/)).toBeVisible()
+  expect(tick).toHaveValue('500ms')
+  expect(decisions).toHaveValue('5')
+  expect(createBattle).not.toHaveBeenCalled()
 })
 
 it('stages a battle with scripted controllers and navigates to the new battle', async () => {
@@ -83,7 +112,7 @@ it('stages a battle with scripted controllers and navigates to the new battle', 
   await user.click(await screen.findByRole('button', { name: /DEPLOY COMBATANTS/ }))
   await screen.findByRole('heading', { name: 'Battle staged' })
   expect(createBattle).toHaveBeenCalledWith({
-    id: expect.any(String), scenarioId: scenario.id, tickCount: 500,
+    id: expect.any(String), scenarioId: scenario.id, tickCount: 500, smoothSpectator: true,
     participants: [
       { factionId: 'north', controller: { type: 'scripted' } },
       { factionId: 'south', controller: { type: 'scripted' } },

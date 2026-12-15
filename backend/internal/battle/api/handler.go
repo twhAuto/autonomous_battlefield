@@ -83,6 +83,7 @@ func (h *Handler) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /v1/battles/{id}/resume", h.ResumeBattle)
 	mux.HandleFunc("GET /v1/battles/{id}/factions/{factionId}/view", h.GetFactionView)
 	mux.HandleFunc("GET /v1/battles/{id}/events", h.ListEvents)
+	mux.HandleFunc("GET /v1/battles/{id}/spectator", h.GetSpectatorFrames)
 	mux.HandleFunc("GET /v1/battles/{id}/replay", h.GetBattleReplay)
 	mux.HandleFunc("GET /v1/battles/{id}/decisions", h.ListDecisions)
 	mux.HandleFunc("GET /v1/battles/{id}/decisions/{requestId}/context", h.GetDecisionContext)
@@ -207,6 +208,7 @@ func (h *Handler) CreateBattle(w http.ResponseWriter, r *http.Request) {
 		} `json:"participants"`
 		TickCount             uint64  `json:"tickCount"`
 		TickDuration          *string `json:"tickDuration,omitempty"`
+		SmoothSpectator       bool    `json:"smoothSpectator,omitempty"`
 		DecisionIntervalTicks *uint64 `json:"decisionIntervalTicks,omitempty"`
 	}
 	if err := httpapi.ReadJSON(w, r, &request); err != nil {
@@ -217,7 +219,11 @@ func (h *Handler) CreateBattle(w http.ResponseWriter, r *http.Request) {
 	for index, participant := range request.Participants {
 		participants[index] = battleservice.ParticipantInput{FactionID: participant.FactionID, Controller: game.ControllerConfig{Type: participant.Controller.Type, ProfileID: participant.Controller.ProfileID, ModelIdentifier: participant.Controller.ModelIdentifier, ReasoningEffort: participant.Controller.ReasoningEffort}}
 	}
-	run, err := h.battles.CreateBattle(r.Context(), battleservice.CreateBattleInput{ID: request.ID, ScenarioID: request.ScenarioID, Participants: participants, TickCount: request.TickCount, TickDuration: request.TickDuration, DecisionIntervalTicks: request.DecisionIntervalTicks})
+	run, err := h.battles.CreateBattle(r.Context(), battleservice.CreateBattleInput{
+		ID: request.ID, ScenarioID: request.ScenarioID, Participants: participants,
+		TickCount: request.TickCount, TickDuration: request.TickDuration, SmoothSpectator: request.SmoothSpectator,
+		DecisionIntervalTicks: request.DecisionIntervalTicks,
+	})
 	if writeError(w, r, err, []errorCase{
 		forbiddenError, limitedError, invalidError("invalid battle"),
 		errorFor(http.StatusNotFound, "battle dependency not found", battleservice.ErrBattleFactionMissing, battleservice.ErrScenarioNotFound),
@@ -267,6 +273,25 @@ func (h *Handler) ListEvents(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	_ = httpapi.WriteJSON(w, http.StatusOK, page)
+}
+
+// GetSpectatorFrames returns consecutive committed states from one attempt.
+func (h *Handler) GetSpectatorFrames(w http.ResponseWriter, r *http.Request) {
+	query := r.URL.Query()
+	attempt, attemptErr := strconv.ParseUint(query.Get("attempt"), 10, 31)
+	from, tickErr := strconv.ParseUint(query.Get("fromTick"), 10, 64)
+	if attemptErr != nil || attempt == 0 || tickErr != nil {
+		apierror.Write(w, r, http.StatusBadRequest, "invalid spectator query")
+		return
+	}
+	frames, err := h.battles.GetSpectatorFrames(r.Context(), r.PathValue("id"), int(attempt), from)
+	unavailable := errorFor(http.StatusConflict, "spectator frames unavailable", battleservice.ErrReplayUnavailable)
+	if writeError(w, r, err, []errorCase{forbiddenError, limitedError, invalidError("invalid spectator query"), notFoundError, unavailable},
+		failure{"spectator_frames_failed", "could not load spectator frames", []any{"battle_id", r.PathValue("id"), "tick", from}}) {
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	_ = httpapi.WriteJSON(w, http.StatusOK, frames)
 }
 
 // GetBattleReplay returns the replay segment containing ?tick (default 0). Players
@@ -365,30 +390,34 @@ func battleResponse(run *battleservice.BattleRun, ownerName string) any {
 		participants = append(participants, map[string]any{"id": faction.ID, "name": faction.Name, "controller": faction.Controller, "background": faction.Background, "doctrine": faction.Doctrine})
 	}
 	return struct {
-		OwnerID        string  `json:"ownerId"`
-		OwnerName      string  `json:"ownerName,omitempty"`
-		ID             string  `json:"id"`
-		ScenarioID     string  `json:"scenarioId"`
-		ScenarioDigest string  `json:"scenarioDigest"`
-		RequestedTicks uint64  `json:"requestedTicks"`
-		CurrentTick    uint64  `json:"currentTick"`
-		MaximumUnits   int     `json:"maximumUnits,omitempty"`
-		Contested      bool    `json:"contestedTerritory,omitempty"`
-		Production     any     `json:"production"`
-		Status         string  `json:"status"`
-		Paused         bool    `json:"paused"`
-		Attempt        int     `json:"attempt"`
-		Participants   any     `json:"participants"`
-		Result         any     `json:"result"`
-		Map            any     `json:"map"`
-		State          any     `json:"state"`
-		ErrorCode      *string `json:"errorCode,omitempty"`
-		ErrorMessage   *string `json:"errorMessage,omitempty"`
-		League         any     `json:"league,omitempty"`
+		OwnerID         string  `json:"ownerId"`
+		OwnerName       string  `json:"ownerName,omitempty"`
+		ID              string  `json:"id"`
+		ScenarioID      string  `json:"scenarioId"`
+		ScenarioDigest  string  `json:"scenarioDigest"`
+		RequestedTicks  uint64  `json:"requestedTicks"`
+		CurrentTick     uint64  `json:"currentTick"`
+		TickDurationMs  int64   `json:"tickDurationMs,omitempty"`
+		SpectatorTickMs int64   `json:"spectatorTickMs,omitempty"`
+		MaximumUnits    int     `json:"maximumUnits,omitempty"`
+		Contested       bool    `json:"contestedTerritory,omitempty"`
+		Production      any     `json:"production"`
+		Status          string  `json:"status"`
+		Paused          bool    `json:"paused"`
+		Attempt         int     `json:"attempt"`
+		Participants    any     `json:"participants"`
+		Result          any     `json:"result"`
+		Map             any     `json:"map"`
+		State           any     `json:"state"`
+		ErrorCode       *string `json:"errorCode,omitempty"`
+		ErrorMessage    *string `json:"errorMessage,omitempty"`
+		League          any     `json:"league,omitempty"`
 	}{
 		OwnerID: run.OwnerID, OwnerName: ownerName, ID: run.ID, ScenarioID: run.ScenarioID, ScenarioDigest: run.ScenarioDigest,
 		RequestedTicks: run.RequestedTicks, CurrentTick: run.CurrentTick, Status: run.Status, Paused: run.Paused,
-		MaximumUnits: run.ScenarioSnapshot.Ruleset.MaximumUnitCount, Contested: run.ScenarioSnapshot.Ruleset.Buildings.ContestedTerritory, Production: productionFor(run),
+		TickDurationMs:  run.ScenarioSnapshot.TickDuration.Milliseconds(),
+		SpectatorTickMs: run.ScenarioSnapshot.SpectatorTickDuration.Milliseconds(),
+		MaximumUnits:    run.ScenarioSnapshot.Ruleset.MaximumUnitCount, Contested: run.ScenarioSnapshot.Ruleset.Buildings.ContestedTerritory, Production: productionFor(run),
 		Attempt: run.Attempt, Participants: participants, Result: run.Result,
 		Map: run.ScenarioSnapshot.Map, State: run.CurrentState,
 		ErrorCode: run.ErrorCode, ErrorMessage: run.ErrorMessage,
@@ -452,6 +481,12 @@ func battleResponseFor(r *http.Request, run *battleservice.BattleRun, ownerName 
 		participants = append(participants, map[string]any{"id": f.ID, "name": f.Name, "background": f.Background, "doctrine": f.Doctrine, "controller": f.Controller})
 	}
 	response := map[string]any{"id": run.ID, "ownerId": run.OwnerID, "scenarioId": run.ScenarioID, "requestedTicks": run.RequestedTicks, "currentTick": run.CurrentTick, "production": productionFor(run), "status": run.Status, "paused": run.Paused, "attempt": run.Attempt, "participants": participants, "result": run.Result, "map": run.ScenarioSnapshot.Map, "state": run.CurrentState}
+	if duration := run.ScenarioSnapshot.TickDuration.Milliseconds(); duration > 0 {
+		response["tickDurationMs"] = duration
+	}
+	if duration := run.ScenarioSnapshot.SpectatorTickDuration; duration > 0 {
+		response["spectatorTickMs"] = duration.Milliseconds()
+	}
 	if ownerName != "" {
 		response["ownerName"] = ownerName
 	}

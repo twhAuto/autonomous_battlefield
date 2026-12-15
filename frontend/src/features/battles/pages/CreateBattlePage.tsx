@@ -9,6 +9,7 @@ import { Faction, FactionApiError, listFactions } from '../../factions/api/facti
 import { Emblem } from '../../../shared/components/Emblem'
 import { ResponsivePreview } from '../../../shared/components/ResponsivePreview'
 import { MapPreview } from '../components/MapPreview'
+import { viewingInterval } from '../hooks/useSmoothSpectator'
 import { ControllerSelect, controllerInput, resolveSelection, type ModelSelection } from '../components/ControllerSelect'
 import { BattleAllowanceSummary, allowanceBlocker } from '../components/BattleAllowanceSummary'
 
@@ -36,6 +37,7 @@ export function CreateBattlePage() {
   const [secondController, setSecondController] = useState('scripted')
   const [firstSelection, setFirstSelection] = useState<ModelSelection>({})
   const [secondSelection, setSecondSelection] = useState<ModelSelection>({})
+  const [forwardPlanning, setForwardPlanning] = useState(true)
   const [tickDuration, setTickDuration] = useState('')
   const [decisionInterval, setDecisionInterval] = useState('')
   const [tickCount, setTickCount] = useState<number | ''>(500)
@@ -120,6 +122,8 @@ export function CreateBattlePage() {
     setTickCount((current) => current === '' ? current : Math.min(current, scenarioMaximum))
   }, [factions, selectedScenario])
 
+  const interval = viewingInterval(tickDuration || selectedScenario?.tickDuration)
+
   async function handleSubmit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault()
     if (allowanceBlocker(allowance)) return
@@ -139,10 +143,11 @@ export function CreateBattlePage() {
           { factionId: secondFactionID, controller: controllerInput(secondController, resolveSelection(profiles.find(profile => profile.id === secondController), secondSelection)) },
         ],
         tickCount: Number(tickCount),
+        smoothSpectator: forwardPlanning,
         ...(tickDuration && { tickDuration }),
         ...(decisionInterval && { decisionIntervalTicks: Number(decisionInterval) }),
       })
-      navigate(`/battles/${battle.id}`)
+      navigate(`/battles/${battle.id}`, { state: { spectator: { smooth: forwardPlanning, interval } } })
     } catch (error) {
       setSubmitState('error')
       setSubmitMessage(error instanceof BattleApiError ? error.message : 'The battle could not be queued.')
@@ -221,6 +226,26 @@ export function CreateBattlePage() {
               {firstFactionID === secondFactionID && <p className="field-error" role="alert">Choose two different factions.</p>}
               {factions.length < 2 && <p className="field-error" role="alert">Create two factions before deployment.</p>}
               {profilesError && <p className="field-error" role="alert">AI controllers could not be loaded. Reload the page to try again, or choose Scripted.</p>}
+              <fieldset className="battle-mode" aria-describedby="battle-mode-hint">
+                <legend>Battle mode</legend>
+                <div className="battle-mode__switch">
+                  <label>
+                    <input type="radio" name="battle-mode" value="normal" checked={!forwardPlanning}
+                      onChange={() => setForwardPlanning(false)} />
+                    <span>Normal</span>
+                  </label>
+                  <label>
+                    <input type="radio" name="battle-mode" value="forward-planning" checked={forwardPlanning}
+                      onChange={() => setForwardPlanning(true)} />
+                    <span>Forward Planning</span>
+                  </label>
+                </div>
+                <p id="battle-mode-hint" className="field-hint" aria-live="polite">
+                  {forwardPlanning
+                    ? `The engine runs at maximum speed. Playback shows one tick every ${interval / 1000}s.`
+                    : 'Tick duration sets the engine speed. You watch the battle live.'}
+                </p>
+              </fieldset>
               <div className="battle-timing-grid">
                 <div className="battle-form__field">
                   <label htmlFor="tick-duration">Tick duration</label>
@@ -232,7 +257,7 @@ export function CreateBattlePage() {
                     <option value="2s">2 seconds</option>
                     <option value="5s">5 seconds</option>
                   </select>
-                  <p id="tick-duration-hint" className="field-hint">Time between simulation ticks. AI decisions may add waiting time.</p>
+                  <p id="tick-duration-hint" className="field-hint">{forwardPlanning ? 'Time per displayed tick.' : 'Time between simulation ticks.'} AI decisions may add waiting time.</p>
                 </div>
                 <div className="battle-form__field">
                   <label htmlFor="decision-interval">Decision interval</label>
