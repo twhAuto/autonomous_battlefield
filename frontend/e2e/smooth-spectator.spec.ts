@@ -1,6 +1,6 @@
 import { test, expect, battleFixture, factionId } from './fixtures'
 
-test('staged Smooth Spectator plays the missing ticks, drains after the finish and keeps summaries on the map tick', async ({ page, api }) => {
+test('staged Forward Planning plays the missing ticks, drains after the finish and keeps summaries on the map tick', async ({ page, api }) => {
   const base = battleFixture()
   const engine = 5
   let requests = 0
@@ -24,11 +24,10 @@ test('staged Smooth Spectator plays the missing ticks, drains after the finish a
       states:Array.from({ length:engine-from+1 },(_,i)=>snapshot(id,from+i))}})
   })
   await page.goto('/battles/new')
-  const smooth = page.getByRole('checkbox', { name: 'Smooth Spectator' })
-  await expect(smooth).toBeChecked()
+  await expect(page.getByRole('radio', { name: 'Forward Planning' })).toBeChecked()
   await page.getByLabel('Tick duration').selectOption('500ms')
   await page.getByRole('button',{name:/DEPLOY COMBATANTS/}).click()
-  const meter = page.getByRole('group',{name:'Smooth Spectator'})
+  const meter = page.getByRole('group',{name:'Forward Planning'})
   await expect(meter).toContainText('Viewing 0')
   expect(api.created).toMatchObject({tickDuration:'500ms', smoothSpectator:true})
   await expect(meter).toContainText('Engine 5')
@@ -41,7 +40,7 @@ test('staged Smooth Spectator plays the missing ticks, drains after the finish a
   expect(requests).toBe(1)
 })
 
-test('the Stage battle opt-out follows live updates and Go live cancels a pending batch', async ({page,api}) => {
+test('Normal follows live updates and Go live cancels a pending batch', async ({page,api}) => {
   let tick=1
   let requested=false
   let release!: () => void
@@ -58,14 +57,17 @@ test('the Stage battle opt-out follows live updates and Go live cancels a pendin
     await route.abort()
   })
   await page.goto('/battles/new')
-  await page.getByRole('checkbox',{name:'Smooth Spectator'}).uncheck()
+  await page.getByLabel('Tick duration').selectOption('2s')
+  await page.getByRole('radio', { name: 'Normal' }).check()
+  await expect(page.getByRole('radio', { name: 'Forward Planning' })).not.toBeChecked()
+  await expect(page.getByLabel('Tick duration')).toHaveValue('2s')
   await page.getByRole('button',{name:/DEPLOY COMBATANTS/}).click()
   await expect(page.getByText('HEX TACTICAL MAP · TICK 1')).toBeVisible()
-  expect(api.created).toMatchObject({smoothSpectator:false})
+  expect(api.created).toMatchObject({smoothSpectator:false, tickDuration:'2s'})
   tick=4
   await expect(page.getByText('HEX TACTICAL MAP · TICK 4')).toBeVisible()
   expect(requested).toBe(false)
-  await page.getByRole('button',{name:'Smooth Spectator'}).click()
+  await page.getByRole('button',{name:'Buffered playback'}).click()
   await page.getByRole('button',{name:'3D battlefield'}).click()
   await expect(page.getByLabel('Battlefield camera')).toBeVisible()
   tick=9

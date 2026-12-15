@@ -1702,7 +1702,7 @@ components:
           type: [string, 'null']
           example: 500ms
         smoothSpectator:
-          description: Run the engine without inter-tick waits and reserve the resolved tick duration for spectator playback.
+          description: Enable Forward Planning to run the engine without inter-tick waits and reserve the resolved tick duration for playback.
           type: boolean
           default: false
         decisionIntervalTicks:
@@ -2045,7 +2045,7 @@ components:
         spectatorTickMs:
           type: integer
           minimum: 1
-          description: Display interval in milliseconds for a battle staged with Smooth Spectator. Omitted for ordinary paced battles.
+          description: Display interval in milliseconds for a battle staged with Forward Planning. Omitted in Normal mode.
         maximumUnits:
           description: |
             Per-faction unit cap from the battle's ruleset snapshot (`maximumUnitCount`),

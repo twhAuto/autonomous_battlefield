@@ -37,7 +37,7 @@ export function CreateBattlePage() {
   const [secondController, setSecondController] = useState('scripted')
   const [firstSelection, setFirstSelection] = useState<ModelSelection>({})
   const [secondSelection, setSecondSelection] = useState<ModelSelection>({})
-  const [smooth, setSmooth] = useState(true)
+  const [forwardPlanning, setForwardPlanning] = useState(true)
   const [tickDuration, setTickDuration] = useState('')
   const [decisionInterval, setDecisionInterval] = useState('')
   const [tickCount, setTickCount] = useState<number | ''>(500)
@@ -143,11 +143,11 @@ export function CreateBattlePage() {
           { factionId: secondFactionID, controller: controllerInput(secondController, resolveSelection(profiles.find(profile => profile.id === secondController), secondSelection)) },
         ],
         tickCount: Number(tickCount),
-        smoothSpectator: smooth,
+        smoothSpectator: forwardPlanning,
         ...(tickDuration && { tickDuration }),
         ...(decisionInterval && { decisionIntervalTicks: Number(decisionInterval) }),
       })
-      navigate(`/battles/${battle.id}`, { state: { spectator: { smooth, interval } } })
+      navigate(`/battles/${battle.id}`, { state: { spectator: { smooth: forwardPlanning, interval } } })
     } catch (error) {
       setSubmitState('error')
       setSubmitMessage(error instanceof BattleApiError ? error.message : 'The battle could not be queued.')
@@ -226,6 +226,26 @@ export function CreateBattlePage() {
               {firstFactionID === secondFactionID && <p className="field-error" role="alert">Choose two different factions.</p>}
               {factions.length < 2 && <p className="field-error" role="alert">Create two factions before deployment.</p>}
               {profilesError && <p className="field-error" role="alert">AI controllers could not be loaded. Reload the page to try again, or choose Scripted.</p>}
+              <fieldset className="battle-mode" aria-describedby="battle-mode-hint">
+                <legend>Battle mode</legend>
+                <div className="battle-mode__switch">
+                  <label>
+                    <input type="radio" name="battle-mode" value="normal" checked={!forwardPlanning}
+                      onChange={() => setForwardPlanning(false)} />
+                    <span>Normal</span>
+                  </label>
+                  <label>
+                    <input type="radio" name="battle-mode" value="forward-planning" checked={forwardPlanning}
+                      onChange={() => setForwardPlanning(true)} />
+                    <span>Forward Planning</span>
+                  </label>
+                </div>
+                <p id="battle-mode-hint" className="field-hint" aria-live="polite">
+                  {forwardPlanning
+                    ? `The engine runs at maximum speed. Playback shows one tick every ${interval / 1000}s.`
+                    : 'Tick duration sets the engine speed. You watch the battle live.'}
+                </p>
+              </fieldset>
               <div className="battle-timing-grid">
                 <div className="battle-form__field">
                   <label htmlFor="tick-duration">Tick duration</label>
@@ -237,7 +257,7 @@ export function CreateBattlePage() {
                     <option value="2s">2 seconds</option>
                     <option value="5s">5 seconds</option>
                   </select>
-                  <p id="tick-duration-hint" className="field-hint">{smooth ? 'Time per displayed tick.' : 'Time between simulation ticks.'} AI decisions may add waiting time.</p>
+                  <p id="tick-duration-hint" className="field-hint">{forwardPlanning ? 'Time per displayed tick.' : 'Time between simulation ticks.'} AI decisions may add waiting time.</p>
                 </div>
                 <div className="battle-form__field">
                   <label htmlFor="decision-interval">Decision interval</label>
@@ -256,13 +276,6 @@ export function CreateBattlePage() {
                 {!validTicks && <p className="field-error" role="alert">Enter a whole number from 1 to {maximumTicks}.</p>}
               </div>
 
-              <label className="spectator-choice">
-                <input type="checkbox" checked={smooth} onChange={event => setSmooth(event.target.checked)}
-                  aria-label="Smooth Spectator" aria-describedby="spectator-hint" />
-                <span><strong>Smooth Spectator</strong>
-                  <span id="spectator-hint">Run the engine at maximum speed and show one tick every {interval / 1000}s. Go live anytime.</span>
-                </span>
-              </label>
               <BattleAllowanceSummary allowance={allowance} onRefresh={() => setAllowanceVersion((value) => value + 1)} />
               <button className="submit-button" type="submit" disabled={!canSubmit}>
                 <span>{submitState === 'submitting' ? 'QUEUING BATTLE…' : 'DEPLOY COMBATANTS'}</span>

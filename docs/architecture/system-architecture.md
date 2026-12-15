@@ -268,7 +268,7 @@ complete resolved scenario and initial state, so later edits to factions or cata
 YAML cannot change an existing run. Battle creation accepts optional tick-duration
 (100ms–10s) and decision-interval (1–100 ticks) overrides. The service applies
 validated overrides before computing the scenario digest and initial match.
-For Smooth Spectator, the snapshot stores the resolved duration in
+For Forward Planning, the snapshot stores the resolved duration in
 `SpectatorTickDuration` and uses zero for the worker's tick delay. An unpaced
 catalog entry uses one second for display. The worker still checks pause state,
 awaits required decisions and persists transitions in order.

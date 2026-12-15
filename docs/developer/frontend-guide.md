@@ -181,12 +181,14 @@ zoom). The inspector can be widened or hidden to a rail; focus moves to the
 replacement control. Narrower screens stack the same regions in document order and
 keep the map's aspect ratio.
 
-**Stage a battle** selects **Smooth Spectator** by default. The engine runs
-without a pacing delay and **Tick duration** sets the time per displayed tick.
-With the option off, **Tick duration** sets the engine pace. Staging passes
-the viewing choice through navigation state so the viewer can load tick zero
-even when the first poll finds the match complete. A direct link to a running
-battle opens live. Switching views during a match leaves engine timing unchanged.
+**Stage a battle** offers two modes. In **Normal**, **Tick duration** paces
+the engine and the viewer follows live updates. In **Forward Planning** (the
+default), the engine runs at maximum speed and **Tick duration** paces playback.
+Switching modes preserves the tick duration and decision interval. Staging
+passes the viewing choice through navigation state so the viewer can load tick
+zero even when the first poll finds the match complete. A direct link to a
+running battle opens live. Choosing **Buffered playback** during a Normal battle
+or **Go live** during playback leaves engine timing unchanged.
 While viewing delayed ticks, the map, faction strips and current-attempt
 inspector follow the viewing tick. The progress bar and operator controls
 follow the engine. Pausing the battle holds playback. When the engine finishes,

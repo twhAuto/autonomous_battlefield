@@ -11,8 +11,22 @@ main.main-content--battle { --battle-sidebar-width: 360px; --battle-column-gap: 
 .combatants-grid { display: grid; grid-template-columns: minmax(0, 1fr) 42px minmax(0, 1fr); align-items: start; gap: 12px; }
 .versus-mark { align-self: start; margin-top: 42px; color: var(--lime); text-align: center; font: 500 12px 'DM Mono', monospace; letter-spacing: .08em; }
 .combatants-grid select + label { margin-top: 20px; }
+.battle-form .battle-mode { border: 0; margin: 0; min-width: 0; padding: 0; }
+.battle-mode legend { margin-bottom: 10px; padding: 0; color: #cbd0c5; font: 500 12px 'DM Mono', monospace; letter-spacing: .12em; text-transform: uppercase; }
+.battle-mode__switch { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; border: 1px solid #454d41; background: var(--ink); }
+.battle-mode__switch label { position: relative; margin: 0; text-transform: none; letter-spacing: normal; font-size: 13px; }
+.battle-mode__switch input { position: absolute; inset: 0; margin: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.battle-mode__switch span { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 4px; text-align: center; }
+.battle-mode__switch label:hover span { background: #252d21; }
+.battle-mode__switch input:checked + span { color: var(--ink); background: var(--lime); }
+.battle-mode__switch input:checked + span::before { content: ''; width: 9px; height: 5px; border-left: 2px solid; border-bottom: 2px solid; transform: translateY(-1px) rotate(-45deg); }
+.battle-mode__switch input:focus-visible + span { outline: 2px solid currentColor; outline-offset: -4px; }
+@media (max-width: 480px) {
+  .battle-mode__switch { grid-template-columns: 2fr 3fr; }
+  .battle-mode__switch label { font-size: 12px; }
+}
 .battle-timing-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; align-items: start; }
-.battle-timing-grid .field-hint { margin-bottom: 0; }
+.combatants-grid .field-hint:last-child, .battle-timing-grid .field-hint { margin-bottom: 0; }
 .battle-preview { position: relative; min-width: 0; overflow: hidden; background: #151a14; }
 .battle-preview__combatants { position: relative; z-index: 1; display: flex; min-height: 420px; flex-direction: column; justify-content: center; padding: 40px; }
 .map-preview { position: relative; z-index: 1; margin: 0; padding: 24px 40px 0; }
@@ -445,9 +459,3 @@ details.upgrade-chips > summary { flex-wrap: wrap; align-content: center; gap: 2
   .faction-summary__plan { flex-basis: 100%; text-align: left; }
   .faction-summary__plan textarea { position: static; width: 100%; margin-top: 6px; box-shadow: none; }
 }
-
-.spectator-choice { display: flex; gap: 12px; align-items: flex-start; margin: 0 0 24px; padding: 14px 16px; background: #111810; border: 1px solid #394737; cursor: pointer; }
-.spectator-choice:has(:checked) { border-color: #637842; }
-.spectator-choice input { accent-color: var(--lime); width: 18px; height: 18px; flex: none; margin: 2px 0; }
-.spectator-choice strong { display: block; color: var(--lime); font: 500 14px 'DM Mono', monospace; }
-.spectator-choice span span { display: block; margin-top: 5px; color: #b7c1b5; font-size: 13px; line-height: 1.5; }

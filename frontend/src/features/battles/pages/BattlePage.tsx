@@ -97,7 +97,7 @@ function BattleDetail({ id }: Readonly<{ id: string }>) {
   }
   if (!battle || !engine) return null
   if (spectator.opening) {
-    return <BattleState code="SMOOTH SPECTATOR" title="Loading the opening tick" message="Preparing the battlefield…">
+    return <BattleState code="FORWARD PLANNING" title="Loading the opening tick" message="Preparing the battlefield…">
       <button className="compact-action" type="button" onClick={spectator.toggle}>Go live</button>
     </BattleState>
   }
