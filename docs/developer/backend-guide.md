@@ -473,13 +473,35 @@ cancellation without application DDL, then verifies successful migration after r
 
 | Path | Purpose |
 | --- | --- |
-| [`backend/config.yaml`](../../backend/config.yaml) | Local process configuration and model-profile definitions |
+| [`backend/model-catalog.yaml`](../../backend/model-catalog.yaml) | Shared model options, aliases, reasoning efforts and CLI defaults |
+| [`backend/config.yaml`](../../backend/config.yaml) | Local process configuration and model profiles |
 | [`.env.example`](../../.env.example) | Shared dev/production application settings schema |
 | [`backend/gamedata/content`](../../backend/gamedata/content) | Versioned unit, upgrade, building and knowledge-card libraries |
 | [`backend/gamedata/rulesets`](../../backend/gamedata/rulesets) | Library selections, starting gold, building limits and combat values |
 | [`backend/gamedata/scenarios`](../../backend/gamedata/scenarios) | Map identity and geometry; shared timing/plans live in `backend/gamedata/battlefield.yaml` |
 | [`infra/deploy/base/infrastructure/configmap.yaml`](../../infra/deploy/base/infrastructure/configmap.yaml) | Cluster configuration equivalent |
 | [`infra/deploy/environments/deployment.env.example`](../../infra/deploy/environments/deployment.env.example) | Deployment environment profile template consumed by the shared resolver |
+
+To change a model in a shipped profile, edit only the catalog. Keep the order
+intentional because it determines the [role fallback](../architecture/ai-decisions.md#model-selection-and-latency).
+The YAML anchor `&openai_models` supplies both OpenAI and Codex. Use a separate
+effort list for any option that differs from `*efforts`. The CLI default must be
+a listed ID. API defaults come from the profile's model environment variable.
+
+From the repository root, run the [generator](../../scripts/dev/generate-model-catalog.py)
+with Python 3 and PyYAML, then commit the catalog and generated changes together.
+
+```bash
+python3 scripts/dev/generate-model-catalog.py
+python3 scripts/dev/generate-model-catalog.py --check
+```
+
+The generator updates the marked blocks in the local configuration, cluster
+ConfigMap and [VM template](../../infra/deploy/agent-vm/config.yaml), plus the
+model fields in [managed settings](../../infra/deploy/agent-vm/managed-settings.json).
+The deployment suite runs `--check` with the project's pinned Python tools.
+Keep endpoints, enablement, concurrency and release pins outside generated blocks.
+See [CLI rollout](../operations/cli-worker.md#model-selection-rollout) for production.
 
 `internal/config/config.go` owns the per-binary result types, strict decoding,
 common parsing helpers, and the loaders. Each loader parses only the sections its

@@ -210,6 +210,21 @@ select_profiles() {
   fi
 }
 
+# The managed JSON contains the same generated CLI model fields as the VM template.
+# JSON values are valid YAML, so the launcher only needs the Python standard library.
+write_cli_models() {
+  python3 - "${project_dir}/infra/deploy/agent-vm/managed-settings.json" "$1" <<'PYTHON'
+import json
+import sys
+
+with open(sys.argv[1]) as source:
+    settings = json.load(source)
+profile = sys.argv[2]
+print('      model: ' + json.dumps(settings['models'][profile]))
+print('      modelOptions: ' + json.dumps(settings['modelOptions'][profile]))
+PYTHON
+}
+
 write_agent_config() {
   local prefetch_context="${HOST_CLI_PREFETCH_CONTEXT:-true}"
   if [[ "${prefetch_context}" != true && "${prefetch_context}" != false ]]; then
@@ -229,13 +244,8 @@ write_agent_config() {
       printf '      displayName: Codex / ChatGPT subscription\n'
       printf '      provider: codex-cli\n'
       printf '      prefetchContext: %s\n' "${prefetch_context}"
-      printf '      modelOptions:\n'
-      printf '        - id: %s\n          reasoningEfforts: [low, medium, high]\n' \
-        gpt-6.1-sol gpt-6.1-terra gpt-6-astra gpt-6-sol gpt-6-luna \
-        gpt-5.6-sol gpt-5.6-terra gpt-5.6-luna \
-        gpt-6.3-astra gpt-6.2-sol gpt-6.2-astra
       printf '      runtime: cli\n'
-      printf '      model: gpt-5.6-luna\n'
+      write_cli_models codex-subscription-local
       printf '      scope: local\n'
       printf '      supportedVersionPrefix: "%s"\n' "${codex_version_prefix}"
       printf '      maxSteps: 3\n'
@@ -246,9 +256,8 @@ write_agent_config() {
       printf '      displayName: Claude subscription\n'
       printf '      provider: claude-cli\n'
       printf '      prefetchContext: %s\n' "${prefetch_context}"
-      printf '      modelOptions:\n        - id: claude-haiku-5-5\n          aliases: [haiku]\n          reasoningEfforts: [low, medium, high]\n        - id: claude-sonnet-5-5\n          aliases: [sonnet]\n          reasoningEfforts: [low, medium, high]\n        - id: claude-opus-5-5\n          aliases: [opus]\n          reasoningEfforts: [low, medium, high]\n        - id: claude-fable-5-2\n          aliases: [fable]\n          reasoningEfforts: [low, medium, high]\n'
       printf '      runtime: cli\n'
-      printf '      model: claude-sonnet-5-5\n'
+      write_cli_models claude-subscription-local
       printf '      scope: local\n'
       printf '      supportedVersionPrefix: "%s"\n' "${claude_version_prefix}"
       printf '      maxSteps: 3\n'
@@ -259,11 +268,7 @@ write_agent_config() {
       printf '      displayName: Antigravity / Google subscription\n'
       printf '      provider: antigravity-cli\n'
       printf '      runtime: cli\n'
-      printf '      model: gemini-3.8-flash-medium\n'
-      printf '      modelOptions:\n'
-      printf '        - id: %s\n' \
-        gemini-4-argon-{low,medium,high} gemini-4-hydrogen-{low,medium,high,xhigh} \
-        gemini-3.8-flash-{low,medium,high} gemini-4-neon-{low,medium,high,xhigh}
+      write_cli_models gemini-subscription-local
       printf '      scope: local\n'
       printf '      supportedVersionPrefix: "%s"\n' "${antigravity_version_prefix}"
       printf '      maxSteps: 3\n'

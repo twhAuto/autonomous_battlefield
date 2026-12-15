@@ -544,24 +544,18 @@ Gemini and Claude APIs in each response's `model` or `modelVersion`. Codex and
 Antigravity report none; their identifiers are already exact model IDs. Decision
 history and the battle page's faction header show it beside the selection.
 
-Battle and league setup group the [shipped models](../../backend/config.yaml)
-by API and CLI. The OpenAI API and Codex CLI share the same model IDs.
-Antigravity encodes the reasoning level in the model ID, so it has no separate
-effort selector. The other profiles offer `low`, `medium` and `high` to keep
-decisions within the decision timeout.
+Battle and league setup group the choices by API and CLI. The
+[model catalog](../../backend/model-catalog.yaml) defines the ordered options,
+aliases, reasoning efforts and CLI defaults. The OpenAI API and Codex share one
+list. Claude Code and the Claude API can offer different versions. Antigravity
+encodes the effort in each model ID, so it has no separate effort selector.
 
-| Profile | Model IDs |
-| --- | --- |
-| [OpenAI API](https://developers.openai.com/api/docs/models) and [Codex CLI](https://learn.chatgpt.com/docs/models) | `gpt-6.3-astra`, `gpt-6.2-sol`, `gpt-6.2-astra`, `gpt-6.1-sol`, `gpt-6.1-terra`, `gpt-6-astra`, `gpt-6-sol`, `gpt-6-luna`, `gpt-5.6-sol`, `gpt-5.6-terra`, `gpt-5.6-luna` |
-| [Gemini API](https://aistudio.google.com/docs/models) | `gemini-4-neon`, `gemini-3.8-flash` |
-| [Antigravity CLI](https://antigravity.google/docs/models) | `gemini-4-neon` and `gemini-4-hydrogen` take the suffixes `-low`, `-medium`, `-high` or `-xhigh`. For `gemini-4-argon` and `gemini-3.8-flash`, use `-low`, `-medium` or `-high`. |
-| [Claude API](https://platform.claude.com/docs/en/about-claude/models/overview) | `claude-haiku-5-5`, `claude-sonnet-5-5`, `claude-opus-5-5`, `claude-fable-5-1` |
-| [Claude Code](https://code.claude.com/docs/en/model-config) | `claude-haiku-5-5`, `claude-sonnet-5-5`, `claude-opus-5-5`, `claude-fable-5-2` |
-
-Codex defaults to `gpt-5.6-luna`, Antigravity to `gemini-3.8-flash-medium` and
-Claude Code to `claude-sonnet-5-5`. Model availability and usage allowances depend
-on the account. Check the [local CLI requirements](../developer/local-kubernetes.md#subscription-clis)
-or [worker release pins](../operations/cli-worker.md#cli-updates) for the runtime.
+The [catalog generator](../developer/backend-guide.md#configuration-and-authored-content)
+writes those fields into the standalone, Kubernetes and VM configurations.
+The local CLI launcher reads the same generated model settings as the VM sync
+job. Each runtime retains its own endpoints, credentials and availability
+settings. Model access also depends on the provider account and the
+[installed CLI version](../operations/cli-worker.md#cli-updates).
 
 The claim request carries `selectionVersion: 1`. An older worker receives HTTP 409
 before leasing a job, preventing it from silently ignoring frozen choices. Workers

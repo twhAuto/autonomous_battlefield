@@ -653,6 +653,9 @@ func TestShippedModelSelections(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		if err := validateAIProfiles(raw.AI.Profiles, false); err != nil {
+			t.Fatalf("%s: %v", path, err)
+		}
 		profiles := make(map[string]ai.ModelProfile)
 		for _, p := range raw.AI.Profiles {
 			profiles[p.ID] = p

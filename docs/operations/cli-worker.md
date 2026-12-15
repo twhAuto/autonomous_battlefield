@@ -87,9 +87,8 @@ registered copy, the next plan proposes the sync again, and it completes without
 rewriting the guest. `apply` performs exactly the reviewed repairs. Any other drift, such as a changed
 isolation flag, is reported and left untouched; it needs a reviewed bootstrap change.
 
-To change a CLI model, its selectable models/reasoning efforts, or the concurrency, edit `managed-settings.json` and the matching
-profile in the application ConfigMap and VM template (a test keeps their models and options equal), merge and
-promote, then run `apply`.
+For model changes, follow [model selection rollout](#model-selection-rollout).
+For concurrency changes, follow [concurrent decisions](cli-worker-verification.md#concurrent-decisions).
 
 ## Worker upgrades
 
@@ -251,32 +250,22 @@ notice; run `apply` to update them.
 
 ## Model selection rollout
 
-The gateway requires `selectionVersion: 1` in agent claims. Old workers receive
-HTTP 409 before leasing jobs. The supported Jenkins job extracts the worker from
-the **deployed production image**, so this release needs a short CLI maintenance
-window: finish active CLI battles and pause new CLI battles, promote `dev` to
-`main` and let production delivery complete, then run `battlefield-platform/cli`
-with `ACTION=plan`, review its repairs, and run `ACTION=apply`. Its approval step
-precedes the upgrade and configuration sync. Until that finishes, old workers
-cannot claim from the new gateway. Run `ACTION=verify` and a CLI battle before
-resuming normal use. This PR does not deploy or restart the production VM.
-
-Keep `modelOptions` and each model's `reasoningEfforts` synchronized across
-`backend/config.yaml`, the application ConfigMap, the VM's `config.yaml`, and
-`managed-settings.json`, plus the host launcher `scripts/dev/run-k8s-cli-agent.sh`.
-The [shipped catalog](../architecture/ai-decisions.md#model-selection-and-latency)
-lists the choices and their efforts.
-Options are operator-approved capabilities, not account-access guarantees; validate
-provider/account access before advertising changes. The default model and default
-effort remain unchanged. Antigravity has no separate effort selector.
-
-`sync-worker-config` installs the managed model options after the worker upgrade
-and validates them with `agent -check-config`. Other profile settings, including
-credentials, enabled status and version constraints, remain under their existing
-ownership. A catalog/worker mismatch fails visibly as `model_selection_unavailable`.
-Verify a battle for each advertised model/effort and confirm selection, accepted
-plan and timing in history before enabling users. Use full provider model IDs when
-version reproducibility matters; aliases can move.
+1. [Edit the model catalog and regenerate the settings](../developer/backend-guide.md#configuration-and-authored-content).
+   Check the provider account's access to each model and the
+   [CLI release pins](#cli-updates). The catalog defines which options the
+   application offers. A subscription can have a narrower selection.
+2. Finish active CLI battles and pause new ones during the rollout. After
+   promotion to `main` and production delivery, run `battlefield-platform/cli`
+   with `ACTION=plan`. Review its repairs before approving `ACTION=apply`.
+   The job extracts the worker from the deployed production image. The gateway
+   requires `selectionVersion: 1` and returns HTTP 409 for incompatible claims.
+3. The `sync-worker-config` repair validates the managed options with
+   `agent -check-config` after the worker upgrade. It preserves credentials,
+   profile enablement and CLI version constraints. A catalog mismatch can
+   cause `model_selection_unavailable`.
+4. Run `ACTION=verify` and check each advertised model and effort in a CLI
+   battle. Confirm the selection, accepted plan and timing in history before
+   resuming normal use.
 
 ## Context prefetch comparison
 

@@ -1,0 +1,83 @@
+# Edit these choices, then run python3 scripts/dev/generate-model-catalog.py.
+# Order determines the fallback when a role cannot use the configured model.
+
+openai-api-balanced:
+  modelOptions: &openai_models
+    - id: gpt-6.1-sol
+      reasoningEfforts: &efforts [low, medium, high]
+    - id: gpt-6.1-terra
+      reasoningEfforts: *efforts
+    - id: gpt-6-astra
+      reasoningEfforts: *efforts
+    - id: gpt-6-sol
+      reasoningEfforts: *efforts
+    - id: gpt-6-luna
+      reasoningEfforts: *efforts
+    - id: gpt-5.6-sol
+      reasoningEfforts: *efforts
+    - id: gpt-5.6-terra
+      reasoningEfforts: *efforts
+    - id: gpt-5.6-luna
+      reasoningEfforts: *efforts
+    - id: gpt-6.3-astra
+      reasoningEfforts: *efforts
+    - id: gpt-6.2-sol
+      reasoningEfforts: *efforts
+    - id: gpt-6.2-astra
+      reasoningEfforts: *efforts
+
+gemini-api-balanced:
+  modelOptions:
+    - id: gemini-3.8-flash
+      reasoningEfforts: *efforts
+    - id: gemini-4-neon
+      reasoningEfforts: *efforts
+
+claude-api-balanced:
+  modelOptions:
+    - id: claude-haiku-5-5
+      reasoningEfforts: *efforts
+    - id: claude-sonnet-5-5
+      reasoningEfforts: *efforts
+    - id: claude-opus-5-5
+      reasoningEfforts: *efforts
+    - id: claude-fable-5-1
+      reasoningEfforts: *efforts
+
+codex-subscription-local:
+  model: gpt-5.6-luna
+  modelOptions: *openai_models
+
+claude-subscription-local:
+  model: claude-sonnet-5-5
+  modelOptions:
+    - id: claude-haiku-5-5
+      aliases: [haiku]
+      reasoningEfforts: *efforts
+    - id: claude-sonnet-5-5
+      aliases: [sonnet]
+      reasoningEfforts: *efforts
+    - id: claude-opus-5-5
+      aliases: [opus]
+      reasoningEfforts: *efforts
+    - id: claude-fable-5-2
+      aliases: [fable]
+      reasoningEfforts: *efforts
+
+gemini-subscription-local:
+  model: gemini-3.8-flash-medium
+  modelOptions:
+    - id: gemini-4-argon-low
+    - id: gemini-4-argon-medium
+    - id: gemini-4-argon-high
+    - id: gemini-4-hydrogen-low
+    - id: gemini-4-hydrogen-medium
+    - id: gemini-4-hydrogen-high
+    - id: gemini-4-hydrogen-xhigh
+    - id: gemini-3.8-flash-low
+    - id: gemini-3.8-flash-medium
+    - id: gemini-3.8-flash-high
+    - id: gemini-4-neon-low
+    - id: gemini-4-neon-medium
+    - id: gemini-4-neon-high
+    - id: gemini-4-neon-xhigh

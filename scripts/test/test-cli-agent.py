@@ -13,6 +13,7 @@ SOURCE = (ROOT / 'scripts/dev/run-k8s-cli-agent.sh').read_text()
 FUNCTIONS = '\n'.join(re.findall(r'^\w+\(\) \{\n.*?^\}', SOURCE, re.M | re.S))
 DEFAULT_CONCURRENCY = re.search(r'^agent_concurrency="\$\{HOST_AGENT_CONCURRENCY:-(\d+)\}"$', SOURCE, re.M).group(1)
 BASE_ENV = {key: value for key, value in os.environ.items() if key != 'HOST_CLI_PREFETCH_CONTEXT'}
+BASE_ENV['project_dir'] = str(ROOT)
 
 
 def configured_prefixes(text):
@@ -47,8 +48,11 @@ set_profile_flags false false false
         result = self.run_profile('claude', 'claude')
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn('provider: claude-cli', result.stdout)
-        self.assertIn('model: claude-sonnet-5-5', result.stdout)
-        self.assertIn('aliases: [sonnet]', result.stdout)
+        settings = json.loads((ROOT / 'infra/deploy/agent-vm/managed-settings.json').read_text())
+        for key, field in [('models', 'model'), ('modelOptions', 'modelOptions')]:
+            value = next(line.split(': ', 1)[1] for line in result.stdout.splitlines()
+                         if line.strip().startswith(field + ': '))
+            self.assertEqual(json.loads(value), settings[key]['claude-subscription-local'])
         self.assertNotIn('provider: codex-cli', result.stdout)
         self.assertIn('"CLAUDE_CLI_PROFILE_AVAILABLE":"true"', result.stderr)
         self.assertIn('"CLAUDE_CLI_PROFILE_AVAILABLE":"false"', result.stderr)
