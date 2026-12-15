@@ -38,12 +38,13 @@ const versions = () => reply(200, { current: '9', versions: ['9', '8'] })
 function serve(body: () => Response = () => reply(200, report()), rulesVersions = versions) {
   vi.mocked(fetch).mockImplementation(async (input) => {
     const url = String(input)
+    if (url.includes('/v1/analytics/elo')) return reply(200, { controllers: [], matches: [], selfPlay: 0, excludedForFallback: 0 })
     if (url.includes('/v1/leagues')) return reply(200, { leagues: [{ id: 'league-1', name: 'Autumn cup' }] })
     return url.includes('/v1/battles/rules-versions') ? rulesVersions() : body()
   })
 }
 
-const analyticsCalls = () => vi.mocked(fetch).mock.calls.map(([input]) => String(input)).filter(url => url.includes('/v1/analytics'))
+const analyticsCalls = () => vi.mocked(fetch).mock.calls.map(([input]) => String(input)).filter(url => url.includes('/v1/analytics?') || url.endsWith('/v1/analytics'))
 const optionNames = (select: HTMLElement) => within(select).getAllByRole('option').map(option => option.textContent)
 
 function show(entry: string | { pathname: string; search?: string; state?: unknown } = '/analytics') {
@@ -92,14 +93,20 @@ it('keeps filters in the URL and refetches with them', async () => {
   await screen.findByRole('option', { name: 'Autumn cup' })
   await user.selectOptions(screen.getByLabelText('Battles'), 'league-1')
   await user.selectOptions(rules, '8')
-  await user.click(screen.getByRole('checkbox', { name: 'Leave out battles with scripted fallbacks' }))
-  expect(lastSearch).toBe('?leagueId=league-1&rulesVersion=8&fallback=exclude')
+  const toggle = screen.getByRole('checkbox', { name: 'Include battles with fallbacks' })
+  expect(toggle).not.toBeChecked()
   expect(analyticsCalls().at(-1)).toContain('leagueId=league-1&rulesVersion=8&excludeFallback=true')
+  await user.click(toggle)
+  expect(lastSearch).toBe('?leagueId=league-1&rulesVersion=8&fallback=include')
+  expect(analyticsCalls().at(-1)).toMatch(/leagueId=league-1&rulesVersion=8$/)
+  expect(fetch).toHaveBeenCalledWith(expect.stringContaining('/analytics/elo?leagueId=league-1&rulesVersion=8&excludeFallback=false'), expect.anything())
   await user.selectOptions(rules, 'all')
   expect(analyticsCalls().at(-1)).toContain('rulesVersion=all')
   await user.selectOptions(screen.getByLabelText('Battles'), '')
   await user.selectOptions(rules, '')
-  expect(lastSearch).toBe('?fallback=exclude')
+  expect(lastSearch).toBe('?fallback=include')
+  await user.click(toggle)
+  expect(lastSearch).toBe('')
   expect(analyticsCalls().at(-1)).toMatch(/\/v1\/analytics\?excludeFallback=true$/)
 })
 

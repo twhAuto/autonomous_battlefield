@@ -1084,6 +1084,43 @@ paths:
         '409': {$ref: '#/components/responses/Conflict'}
         '500': {$ref: '#/components/responses/Internal'}
 
+  /v1/analytics/elo:
+    get:
+      tags: [Analytics]
+      operationId: getEloHistory
+      summary: Read controller rating changes in battle completion order
+      parameters:
+        - name: leagueId
+          in: query
+          description: Rate only battles from this league.
+          schema: {type: string, format: uuid}
+        - name: rulesVersion
+          in: query
+          description: One version or `all`. Defaults to the requested battle's version for a single battle and the current version otherwise.
+          schema: {type: string}
+        - name: since
+          in: query
+          description: Start rating with battles completed at or after this time.
+          schema: {type: string, format: date-time}
+        - name: excludeFallback
+          in: query
+          description: Skip battles where either model used a fallback.
+          schema: {type: boolean, default: true}
+        - name: battleId
+          in: query
+          description: Return changes and exclusion counts only for this battle. Earlier eligible results determine its starting ratings.
+          schema: {type: string, format: uuid}
+      responses:
+        '200':
+          description: Rating history. A battle outside the selection returns empty lists and zero counts.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/EloHistory'}
+        '400': {$ref: '#/components/responses/InvalidRequest'}
+        '401': {$ref: '#/components/responses/AuthenticationRequired'}
+        '403': {$ref: '#/components/responses/PermissionDenied'}
+        '500': {$ref: '#/components/responses/Internal'}
+
   /v1/analytics:
     get:
       tags: [Analytics]
@@ -2335,6 +2372,38 @@ components:
         runtime: {type: string}
         modelIdentifier: {type: string}
         reasoningEffort: {type: string}
+
+    EloHistory:
+      type: object
+      required: [controllers, matches, selfPlay, excludedForFallback]
+      properties:
+        controllers:
+          type: array
+          items: {$ref: '#/components/schemas/AnalyticsController'}
+        selfPlay: {type: integer, description: Battles between identical controllers.}
+        excludedForFallback: {type: integer, description: Remaining battles omitted because of a fallback.}
+        matches:
+          type: array
+          items:
+            type: object
+            required: [battleId, rulesVersion, fallback, score, sides]
+            properties:
+              battleId: {type: string, format: uuid}
+              rulesVersion: {type: string}
+              fallback: {type: boolean}
+              score: {type: number, enum: [0, 0.5, 1], description: "First side's result (loss, draw, win)."}
+              sides:
+                type: array
+                description: Ratings in spawn order.
+                minItems: 2
+                maxItems: 2
+                items:
+                  type: object
+                  required: [controller, before, after]
+                  properties:
+                    controller: {type: integer, minimum: 0, description: Zero-based index into this response's controllers.}
+                    before: {type: number}
+                    after: {type: number}
 
     AnalyticsOutcome:
       description: |

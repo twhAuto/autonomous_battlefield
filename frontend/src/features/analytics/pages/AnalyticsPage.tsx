@@ -6,7 +6,8 @@ import { type ReactNode, useEffect, useState } from 'react'
 import { Link, useLocation, useSearchParams } from 'react-router-dom'
 import { RulesVersionSelect } from '../../battles/components/RulesVersionSelect'
 import { listLeagues, type LeagueSummary } from '../../leagues/api/leagues'
-import { controllerKey, controllerName, getAnalytics, type AnalyticsReport, type Matchup, type ModelUnit } from '../api/analytics'
+import { controllerKey, controllerName, getAnalytics, statisticsFilters, type AnalyticsReport, type Matchup, type ModelUnit } from '../api/analytics'
+import { EloLeaderboard } from '../components/EloLeaderboard'
 import { percent, WinRateChart } from '../components/WinRateChart'
 
 /** Navigation state a league page's link sets so Statistics offers the way back to it. */
@@ -28,10 +29,7 @@ export function AnalyticsPage() {
   const location = useLocation()
   // The way back follows where the page was opened from, not the league filter.
   const backToLeague = originLeague(location.state)
-  const leagueId = params.get('leagueId') ?? ''
-  // Links made before the Rules dropdown say rules=all for every version.
-  const rulesVersion = params.get('rulesVersion') ?? (params.get('rules') === 'all' ? 'all' : '')
-  const excludeFallback = params.get('fallback') === 'exclude'
+  const { leagueId, rulesVersion, excludeFallback } = statisticsFilters(params)
   const [report, setReport] = useState<AnalyticsReport | null>(null)
   const [leagues, setLeagues] = useState<LeagueSummary[]>([])
   const [loading, setLoading] = useState(true)
@@ -71,7 +69,7 @@ export function AnalyticsPage() {
       <section className="page-header page-header--directory">
         <Link className="back-link" to="/">← MAIN MENU</Link>
         <div className="hero__eyebrow"><span>06</span> STATISTICS</div>
-        <div className="directory-title"><div><h1>Statistics</h1><p>Which models win, which units and upgrades decide battles, and whether maps and sides are fair, across completed battles.</p></div>
+        <div className="directory-title"><div><h1>Statistics</h1><p>Compare controller ratings, battle outcomes, army composition and map balance.</p></div>
           {backToLeague && <Link className="compact-action" to={`/leagues/${encodeURIComponent(backToLeague)}`}>← BACK TO LEAGUE</Link>}</div>
       </section>
       <form className="analytics-filters" aria-label="Statistics filters" onSubmit={event => event.preventDefault()}>
@@ -83,8 +81,9 @@ export function AnalyticsPage() {
           </optgroup>
         </select></label>
         <RulesVersionSelect currentByDefault value={rulesVersion} onChange={version => setFilter('rulesVersion', version)} />
-        <label><input type="checkbox" checked={excludeFallback} onChange={event => setFilter('fallback', event.target.checked ? 'exclude' : '')} /> Leave out battles with scripted fallbacks</label>
+        <label><input type="checkbox" checked={!excludeFallback} onChange={event => setFilter('fallback', event.target.checked ? 'include' : '')} /> Include battles with fallbacks</label>
       </form>
+      <EloLeaderboard key={params.toString()} />
       {error && <div className="directory-state directory-state--error" role="alert"><h2>Statistics unavailable</h2><p>{error}</p></div>}
       {!report && loading && !error && <output className="analytics-loading">Loading statistics…</output>}
       {report && <div className={loading ? 'analytics analytics--refreshing' : 'analytics'} aria-busy={loading}><ReportBody report={report} /></div>}
@@ -105,7 +104,7 @@ function ReportBody({ report }: Readonly<{ report: AnalyticsReport }>) {
         <div><dt>Left out for fallbacks</dt><dd>{report.excludedForFallback}</dd></div>
         <div><dt>Sides with unit data</dt><dd>{report.sidesWithUnitStats}</dd></div>
       </dl>
-      {report.truncated && <p className="field-hint">Only the 5,000 most recent battles are included.</p>}
+      {report.truncated && <p className="field-hint">Only the 5,000 most recent battles are included in the tables below. Elo uses the full history.</p>}
       <ModelsSection report={report} />
       <HeadToHead report={report} />
       <UnitsSection report={report} />

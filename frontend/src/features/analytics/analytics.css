@@ -47,3 +47,37 @@
   .win-rate-chart__row { grid-template-columns: 1fr auto; gap: 4px 12px; }
   .win-rate-chart__track { grid-column: 1 / -1; grid-row: 2; }
 }
+.analytics-filters input[type="checkbox"] { accent-color: var(--lime); }
+.elo-mobile { display: none; }
+.elo-table thead th:nth-child(2), .elo-table td:first-child { text-align: left; }
+.elo-table th[scope="row"] { white-space: normal; overflow-wrap: anywhere; }
+.elo-table strong { font: 500 17px 'DM Mono', monospace; }
+.elo-leader { color: var(--lime); background: rgb(190 233 96 / 6%); }
+.elo-history { padding: 18px; margin: 14px 0; background: #151a14; border: 1px solid var(--line); }
+.elo-cursor, .elo-changes > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 16px; }
+.elo-cursor { color: #c8cfc1; font: 13px 'DM Mono', monospace; }
+.elo-cursor a { color: var(--lime); }
+.elo-history input[type="range"] { width: 100%; margin: 12px 0; accent-color: var(--lime); }
+.elo-changes { display: grid; gap: 6px; font-size: 14px; overflow-wrap: anywhere; }
+.elo-changes strong { font: 500 14px 'DM Mono', monospace; white-space: nowrap; }
+.elo-positive { color: var(--lime); }
+.elo-negative { color: #ffad96; }
+.battle-elo { margin: 16px; }
+.battle-elo .section-label { margin-bottom: 10px; flex-wrap: wrap; gap: 6px; }
+.elo-chart { --elo-alt: #87c9ff; border-top: 1px solid var(--line); margin-top: 16px; }
+.elo-chart h3 { font-size: 16px; font-weight: 500; margin: 14px 0; }
+.elo-choices { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); }
+.elo-choices label { display: grid; gap: 6px; min-width: 0; font: 13px 'DM Mono', monospace; color: var(--lime); }
+.elo-choices label + label { color: var(--elo-alt); }
+.elo-choices select { min-width: 0; width: 100%; padding: 8px; font: inherit; color: #d5dbce; background: var(--ink); border: 1px solid #454d41; }
+.elo-plot { display: flex; gap: 10px; margin: 14px 0 8px; }
+.elo-plot > div { display: flex; flex-direction: column; justify-content: space-between; color: var(--muted); font: 12px 'DM Mono', monospace; }
+.elo-plot svg { width: 100%; min-width: 0; height: 160px; overflow: visible; }
+@media (max-width: 640px) {
+  .elo-history { padding: 12px; }
+  .elo-table th, .elo-table td { padding-inline: 6px; }
+  .elo-table :is(th, td):nth-child(4), .elo-table :is(th, td):nth-child(5) { display: none; }
+  .elo-mobile { display: block; margin-top: 4px; color: var(--muted); font: 11px 'DM Mono', monospace; }
+  .elo-table th[scope="row"] { width: 100%; }
+  .elo-table strong { font-size: 15px; }
+}

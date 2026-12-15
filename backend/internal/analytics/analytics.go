@@ -71,6 +71,9 @@ type Controller struct {
 }
 
 func controllerOf(c game.ControllerConfig) Controller {
+	if c.Type == "" {
+		return Controller{Type: "scripted"}
+	}
 	if c.Type != "model" {
 		return Controller{Type: c.Type}
 	}

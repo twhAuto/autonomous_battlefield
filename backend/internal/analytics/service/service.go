@@ -36,14 +36,16 @@ type Query struct {
 
 // Filter is the storage-side selection; empty fields select everything.
 type Filter struct {
-	LeagueID     string
-	RulesVersion string
-	Since        *time.Time
+	LeagueID         string
+	RulesVersion     string
+	Since            *time.Time
+	MatchBattleRules bool
 }
 
-// Repository returns completed battles, newest first, at most limit of them.
+// Repository bounds detailed reports but streams rating inputs oldest first.
 type Repository interface {
 	CompletedBattles(context.Context, Filter, int) ([]analytics.Battle, error)
+	WalkElo(context.Context, Filter, string, func(analytics.EloResult)) error
 }
 
 type Service struct {
@@ -56,12 +58,12 @@ func New(repo Repository, currentRules string) *Service {
 	return &Service{repo: repo, currentRules: currentRules}
 }
 
-func (s *Service) Report(ctx context.Context, q Query) (analytics.Report, error) {
+func (s *Service) selection(ctx context.Context, q Query) (Filter, error) {
 	if actor, ok := authn.ActorFromContext(ctx); !ok || !actor.CanView() {
-		return analytics.Report{}, authn.ErrForbidden
+		return Filter{}, authn.ErrForbidden
 	}
 	if q.LeagueID != "" && !uuidPattern.MatchString(q.LeagueID) {
-		return analytics.Report{}, ErrInvalidQuery
+		return Filter{}, ErrInvalidQuery
 	}
 	rules := q.RulesVersion
 	if rules == "" {
@@ -70,7 +72,37 @@ func (s *Service) Report(ctx context.Context, q Query) (analytics.Report, error)
 	if rules == AllRulesVersions {
 		rules = ""
 	}
-	battles, err := s.repo.CompletedBattles(ctx, Filter{LeagueID: strings.ToLower(q.LeagueID), RulesVersion: rules, Since: q.Since}, MaxBattles+1)
+	return Filter{LeagueID: strings.ToLower(q.LeagueID), RulesVersion: rules, Since: q.Since}, nil
+}
+
+// Elo returns the whole trajectory or the changes for one battle. Without an
+// explicit version, a single battle uses its own frozen rules version.
+func (s *Service) Elo(ctx context.Context, q Query, battleID string) (analytics.EloHistory, error) {
+	filter, err := s.selection(ctx, q)
+	if err != nil {
+		return analytics.EloHistory{}, err
+	}
+	if battleID != "" && !uuidPattern.MatchString(battleID) {
+		return analytics.EloHistory{}, ErrInvalidQuery
+	}
+	battleID = strings.ToLower(battleID)
+	replay := analytics.NewEloReplay(q.ExcludeFallback, battleID)
+	if battleID != "" && q.RulesVersion == "" {
+		filter.RulesVersion = ""
+		filter.MatchBattleRules = true
+	}
+	if err := s.repo.WalkElo(ctx, filter, battleID, replay.Apply); err != nil {
+		return analytics.EloHistory{}, err
+	}
+	return replay.History, nil
+}
+
+func (s *Service) Report(ctx context.Context, q Query) (analytics.Report, error) {
+	filter, err := s.selection(ctx, q)
+	if err != nil {
+		return analytics.Report{}, err
+	}
+	battles, err := s.repo.CompletedBattles(ctx, filter, MaxBattles+1)
 	if err != nil {
 		return analytics.Report{}, err
 	}
@@ -89,8 +121,8 @@ func (s *Service) Report(ctx context.Context, q Query) (analytics.Report, error)
 	}
 	report := analytics.Aggregate(kept)
 	report.Truncated, report.ExcludedForFallback = truncated, len(battles)-len(kept)
-	if rules != "" {
-		report.RulesVersion = &rules
+	if filter.RulesVersion != "" {
+		report.RulesVersion = &filter.RulesVersion
 	}
 	return report, nil
 }
