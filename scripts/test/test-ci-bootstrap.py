@@ -6,6 +6,7 @@ import importlib.util
 import io
 import json
 import os
+import re
 import subprocess
 import xml.etree.ElementTree as ET
 from pathlib import Path
@@ -255,6 +256,17 @@ class LifecycleTests(unittest.TestCase):
 
 
 class ReleaseTests(unittest.TestCase):
+    def test_pinned_go_toolchains_meet_the_backend_minimum(self):
+        module = (ROOT / 'backend/go.mod').read_text()
+        dockerfile = (ROOT / 'backend/Dockerfile').read_text()
+        agent = json.loads((ROOT / 'infra/jenkins/controller-lock.json').read_text())['go']
+        minimum = re.search(r'^go ([\d.]+)$', module, re.MULTILINE).group(1)
+        builder = re.search(r'^# Base image: golang:([\d.]+)-alpine$', dockerfile, re.MULTILINE).group(1)
+        for source, version in [('Jenkins', agent['version']), ('Docker', builder)]:
+            with self.subTest(source=source):
+                self.assertGreaterEqual(tuple(map(int, version.split('.'))), tuple(map(int, minimum.split('.'))))
+        self.assertEqual(agent['url'], f"https://go.dev/dl/go{agent['version']}.linux-amd64.tar.gz")
+
     def test_plugin_closure_includes_every_required_dependency_and_platform_pin(self):
         lock = json.loads((ROOT / 'infra/jenkins/controller-lock.json').read_text())
         platform = json.loads((ROOT / 'infra/jenkins/platform-plugins.json').read_text())
