@@ -56,6 +56,13 @@ while IFS= read -r -d '' changed_file; do
       ;;
     scripts/ci/coverage-check-summary.sh|scripts/ci/lint-go.sh)
       ;;
+    backend/internal/config/model-catalog.yaml)
+      # The worker embeds the catalog and the staged ConfigMap expands it.
+      infrastructure=1
+      backend=1
+      migration=1
+      application=1
+      ;;
     backend/*)
       backend=1
       migration=1

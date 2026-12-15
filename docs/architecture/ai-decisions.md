@@ -545,17 +545,15 @@ Antigravity report none; their identifiers are already exact model IDs. Decision
 history and the battle page's faction header show it beside the selection.
 
 Battle and league setup group the choices by API and CLI. The
-[model catalog](../../backend/model-catalog.yaml) defines the ordered options,
+[model catalog](../../backend/internal/config/model-catalog.yaml) defines the ordered options,
 aliases, reasoning efforts and CLI defaults. The OpenAI API and Codex share one
 list. Claude Code and the Claude API can offer different versions. Antigravity
 encodes the effort in each model ID, so it has no separate effort selector.
 
-The [catalog generator](../developer/backend-guide.md#configuration-and-authored-content)
-writes those fields into the standalone, Kubernetes and VM configurations.
-The local CLI launcher reads the same generated model settings as the VM sync
-job. Each runtime retains its own endpoints, credentials and availability
-settings. Model access also depends on the provider account and the
-[installed CLI version](../operations/cli-worker.md#cli-updates).
+The [runtime configuration](configuration.md#configuration-sources) selects a
+named catalog entry for each profile. The profile keeps its own endpoints,
+credentials and availability settings. Model access also depends on the
+provider account and the [installed CLI version](../operations/cli-worker.md#cli-updates).
 
 The claim request carries `selectionVersion: 1`. An older worker receives HTTP 409
 before leasing a job, preventing it from silently ignoring frozen choices. Workers

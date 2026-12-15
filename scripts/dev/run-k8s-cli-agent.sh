@@ -210,21 +210,6 @@ select_profiles() {
   fi
 }
 
-# The managed JSON contains the same generated CLI model fields as the VM template.
-# JSON values are valid YAML, so the launcher only needs the Python standard library.
-write_cli_models() {
-  python3 - "${project_dir}/infra/deploy/agent-vm/managed-settings.json" "$1" <<'PYTHON'
-import json
-import sys
-
-with open(sys.argv[1]) as source:
-    settings = json.load(source)
-profile = sys.argv[2]
-print('      model: ' + json.dumps(settings['models'][profile]))
-print('      modelOptions: ' + json.dumps(settings['modelOptions'][profile]))
-PYTHON
-}
-
 write_agent_config() {
   local prefetch_context="${HOST_CLI_PREFETCH_CONTEXT:-true}"
   if [[ "${prefetch_context}" != true && "${prefetch_context}" != false ]]; then
@@ -245,7 +230,7 @@ write_agent_config() {
       printf '      provider: codex-cli\n'
       printf '      prefetchContext: %s\n' "${prefetch_context}"
       printf '      runtime: cli\n'
-      write_cli_models codex-subscription-local
+      printf '      catalogProfile: codex\n'
       printf '      scope: local\n'
       printf '      supportedVersionPrefix: "%s"\n' "${codex_version_prefix}"
       printf '      maxSteps: 3\n'
@@ -257,7 +242,7 @@ write_agent_config() {
       printf '      provider: claude-cli\n'
       printf '      prefetchContext: %s\n' "${prefetch_context}"
       printf '      runtime: cli\n'
-      write_cli_models claude-subscription-local
+      printf '      catalogProfile: claude\n'
       printf '      scope: local\n'
       printf '      supportedVersionPrefix: "%s"\n' "${claude_version_prefix}"
       printf '      maxSteps: 3\n'
@@ -268,7 +253,7 @@ write_agent_config() {
       printf '      displayName: Antigravity / Google subscription\n'
       printf '      provider: antigravity-cli\n'
       printf '      runtime: cli\n'
-      write_cli_models gemini-subscription-local
+      printf '      catalogProfile: antigravity\n'
       printf '      scope: local\n'
       printf '      supportedVersionPrefix: "%s"\n' "${antigravity_version_prefix}"
       printf '      maxSteps: 3\n'

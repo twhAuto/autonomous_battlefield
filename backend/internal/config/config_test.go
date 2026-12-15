@@ -653,11 +653,12 @@ func TestShippedModelSelections(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := validateAIProfiles(raw.AI.Profiles, false); err != nil {
+		models, err := parseModels(raw, false)
+		if err != nil {
 			t.Fatalf("%s: %v", path, err)
 		}
 		profiles := make(map[string]ai.ModelProfile)
-		for _, p := range raw.AI.Profiles {
+		for _, p := range models.Profiles {
 			profiles[p.ID] = p
 		}
 		for _, model := range []string{"gpt-6.3-astra", "gpt-6.2-sol", "gpt-6.2-astra"} {

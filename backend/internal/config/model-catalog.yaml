@@ -1,7 +1,9 @@
-# Edit these choices, then run python3 scripts/dev/generate-model-catalog.py.
+# The API and agent embed these profiles at build time.
 # Order determines the fallback when a role cannot use the configured model.
 
-openai-api-balanced:
+openai-api:
+  provider: openai
+  runtime: api
   modelOptions: &openai_models
     - id: gpt-6.1-sol
       reasoningEfforts: &efforts [low, medium, high]
@@ -26,14 +28,18 @@ openai-api-balanced:
     - id: gpt-6.2-astra
       reasoningEfforts: *efforts
 
-gemini-api-balanced:
+gemini-api:
+  provider: gemini
+  runtime: api
   modelOptions:
     - id: gemini-3.8-flash
       reasoningEfforts: *efforts
     - id: gemini-4-neon
       reasoningEfforts: *efforts
 
-claude-api-balanced:
+claude-api:
+  provider: anthropic
+  runtime: api
   modelOptions:
     - id: claude-haiku-5-5
       reasoningEfforts: *efforts
@@ -44,11 +50,15 @@ claude-api-balanced:
     - id: claude-fable-5-1
       reasoningEfforts: *efforts
 
-codex-subscription-local:
+codex:
+  provider: codex-cli
+  runtime: cli
   model: gpt-5.6-luna
   modelOptions: *openai_models
 
-claude-subscription-local:
+claude:
+  provider: claude-cli
+  runtime: cli
   model: claude-sonnet-5-5
   modelOptions:
     - id: claude-haiku-5-5
@@ -64,7 +74,9 @@ claude-subscription-local:
       aliases: [fable]
       reasoningEfforts: *efforts
 
-gemini-subscription-local:
+antigravity:
+  provider: antigravity-cli
+  runtime: cli
   model: gemini-3.8-flash-medium
   modelOptions:
     - id: gemini-4-argon-low

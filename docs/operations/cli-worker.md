@@ -76,7 +76,7 @@ Apply repairs only what is needed:
 - **`resume-worker`:** resumes claims on a worker that an interrupted run left draining.
 - **`upgrade-worker`:** installs the production worker release; see [worker upgrades](#worker-upgrades).
 - **`upgrade-codex`, `upgrade-claude`, `upgrade-agy`:** install the pinned Codex, Claude Code or Antigravity release; see [CLI updates](#cli-updates).
-- **`sync-worker-config`:** applies [`infra/deploy/agent-vm/managed-settings.json`](../../infra/deploy/agent-vm/managed-settings.json) to `/etc/battlefield-agent/config.yaml`. That is `agentConcurrency` (parallel CLI decisions), each CLI profile's `model`, and the managed profiles' `modelOptions` (including reasoning efforts). `null` removes `agentConcurrency`, so the worker runs one decision at a time. Workers older than the drain support reject the setting, so a value of 1–4 is applied only once the worker runs the production release, or in the same apply that upgrades it. Model options also require the production release binary before configuration sync. Only those fields change. When the worker runs the production release, it validates the new settings (`-check-config`) before they replace the file. The job drains the worker, then updates the guest file, its ownership-marker fingerprint and the host's registered copy (`cli.guest/config.yaml`) together, and restarts the worker.
+- **`sync-worker-config`** applies [managed settings](../../infra/deploy/agent-vm/managed-settings.json) to `/etc/battlefield-agent/config.yaml`. The `catalogProfiles` map selects the embedded catalog entry for each managed profile ID and replaces its inline model settings. The job also sets `agentConcurrency`, removing the key when the value is `null`. It validates the references with the production worker, drains active decisions, updates the guest file, ownership marker and registered host copy together, and restarts the worker.
 
 Secret sync only proceeds when `worker.env` still matches its registered fingerprint
 and contains only the three expected settings. A drifted `worker.env` blocks every
@@ -250,7 +250,7 @@ notice; run `apply` to update them.
 
 ## Model selection rollout
 
-1. [Edit the model catalog and regenerate the settings](../developer/backend-guide.md#configuration-and-authored-content).
+1. [Edit the named model profile](../developer/backend-guide.md#configuration-and-authored-content).
    Check the provider account's access to each model and the
    [CLI release pins](#cli-updates). The catalog defines which options the
    application offers. A subscription can have a narrower selection.
@@ -259,7 +259,8 @@ notice; run `apply` to update them.
    with `ACTION=plan`. Review its repairs before approving `ACTION=apply`.
    The job extracts the worker from the deployed production image. The gateway
    requires `selectionVersion: 1` and returns HTTP 409 for incompatible claims.
-3. The `sync-worker-config` repair validates the managed options with
+3. Catalog edits reach the VM through the worker binary upgrade. When profile
+   references change, `sync-worker-config` validates them with
    `agent -check-config` after the worker upgrade. It preserves credentials,
    profile enablement and CLI version constraints. A catalog mismatch can
    cause `model_selection_unavailable`.

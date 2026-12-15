@@ -150,6 +150,7 @@ assert_detection "none" "scripts/ci/run-vm.sh"
 
 assert_detection "frontend,application" "frontend/src/app/App.tsx"
 assert_detection "migration,backend,application" "backend/internal/app/app.go"
+assert_detection "infrastructure,migration,backend,application" "backend/internal/config/model-catalog.yaml"
 assert_detection "observability" "infra/deploy/overlays/local/observability/prometheus/prometheus.yml"
 assert_detection "observability" "infra/deploy/langfuse/collector-config.yaml"
 assert_detection "observability" "infra/deploy/overlays/local/logging-collector/fluent-bit.conf"

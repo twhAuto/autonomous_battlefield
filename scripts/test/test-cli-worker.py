@@ -347,9 +347,11 @@ class ConfigTests(unittest.TestCase):
         instance.config = {'guest': {'artifacts': {'battlefield-agent': {'sha256': 'old'}}}}
         instance.release_info = {'sha256': 'new'}
         settings = dict(SETTINGS, agentConcurrency=None, modelOptions={'claude-subscription-local': [{'id': 'sonnet'}]})
-        with mock.patch.object(worker, 'managed_settings', return_value=settings):
-            self.assertTrue(instance.binary_checks('old', None)['config_needs_upgrade'])
-            self.assertFalse(instance.binary_checks('new', None)['config_needs_upgrade'])
+        refs = {'agentConcurrency': None, 'catalogProfiles': {'claude-subscription-local': 'claude'}}
+        for choices in (settings, refs):
+            with mock.patch.object(worker, 'managed_settings', return_value=choices):
+                self.assertTrue(instance.binary_checks('old', None)['config_needs_upgrade'])
+                self.assertFalse(instance.binary_checks('new', None)['config_needs_upgrade'])
 
     def test_invalid_model_options_are_rejected(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -410,28 +412,46 @@ class ConfigTests(unittest.TestCase):
     def test_managed_settings_match_the_application_profile_catalog(self):
         import yaml
         settings = worker.managed_settings()
-        catalog = {}
-        options = {}
-        for document in yaml.safe_load_all((ROOT / 'infra/deploy/base/infrastructure/configmap.yaml').read_text()):
-            if document and document.get('kind') == 'ConfigMap':
-                for value in document['data'].values():
-                    if 'profiles' in value:
-                        catalog = {p['id']: p['model'] for p in yaml.safe_load(value)['ai']['profiles'] if p['runtime'] == 'cli'}
-                        options = {p['id']: p['modelOptions'] for p in yaml.safe_load(value)['ai']['profiles'] if p['runtime'] == 'cli' and 'modelOptions' in p}
-        self.assertEqual(settings['models'], catalog)
-        self.assertEqual(settings['modelOptions'], options)
         template = yaml.safe_load((ROOT / 'infra/deploy/agent-vm/config.yaml').read_text())['ai']
-        self.assertEqual({p['id']: p['model'] for p in template['profiles']}, settings['models'])
-        self.assertEqual({p['id']: p['modelOptions'] for p in template['profiles'] if 'modelOptions' in p}, settings['modelOptions'])
         if settings['agentConcurrency'] is not None:
             self.assertEqual(template['agentConcurrency'], settings['agentConcurrency'])
         launcher_tests = load('cli_agent_tests', ROOT / 'scripts/test/test-cli-agent.py')
         generated = launcher_tests.CLIProfiles().run_profile('all', 'codex gemini claude')
         self.assertEqual(generated.returncode, 0, generated.stderr)
-        for source in [(ROOT / 'backend/config.yaml').read_text(), generated.stdout]:
-            profiles = [p for p in yaml.safe_load(source)['ai']['profiles'] if p['runtime'] == 'cli']
-            self.assertEqual({p['id']: p['model'] for p in profiles}, settings['models'])
-            self.assertEqual({p['id']: p['modelOptions'] for p in profiles if 'modelOptions' in p}, settings['modelOptions'])
+        cluster = yaml.safe_load((ROOT / 'infra/deploy/base/infrastructure/configmap.yaml').read_text())
+        sources = [(ROOT / 'backend/config.yaml').read_text(), cluster['data']['config.yaml'], generated.stdout]
+        catalog = yaml.safe_load((ROOT / 'backend/internal/config/model-catalog.yaml').read_text())
+        for config in [template, *(yaml.safe_load(source)['ai'] for source in sources)]:
+            profiles = [p for p in config['profiles'] if p['runtime'] == 'cli']
+            self.assertEqual({p['id']: p['catalogProfile'] for p in profiles}, settings['catalogProfiles'])
+            for profile in profiles:
+                self.assertFalse({'model', 'modelOptions'} & profile.keys())
+                entry = catalog[profile['catalogProfile']]
+                self.assertEqual((entry['provider'], entry['runtime']), (profile['provider'], 'cli'))
+
+    def test_catalog_sync_replaces_inline_choices_only_on_managed_profiles(self):
+        import yaml
+        current = worker.desired_config(CONFIG, dict(SETTINGS, modelOptions={'claude-subscription-local': [{'id': 'sonnet'}]}))
+        settings = {'agentConcurrency': 4, 'catalogProfiles': {'claude-subscription-local': 'claude'}}
+        result = worker.desired_config(current, settings)
+        expected = yaml.safe_load(current)
+        profile = expected['ai']['profiles'][0]
+        del profile['model'], profile['modelOptions']
+        profile['catalogProfile'] = 'claude'
+        self.assertEqual(yaml.safe_load(result), expected)
+        self.assertIs(worker.desired_config(result, settings), result)
+        self.assertEqual(yaml.safe_load(worker.desired_config(result, SETTINGS)), yaml.safe_load(worker.desired_config(CONFIG, SETTINGS)))
+
+    def test_catalog_settings_reject_mixed_or_invalid_references(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'managed.json'
+            for refs in [{}, {'a': ''}, {'a': 'two words'}, {'a': ['b']}]:
+                path.write_text(json.dumps({'agentConcurrency': 2, 'catalogProfiles': refs}))
+                with self.assertRaises(ValueError):
+                    worker.managed_settings(path)
+            path.write_text(json.dumps(dict(SETTINGS, catalogProfiles={'a': 'claude'})))
+            with self.assertRaises(ValueError):
+                worker.managed_settings(path)
 
     def test_version_prefix_changes_only_the_cli_profiles(self):
         import yaml
