@@ -25,15 +25,30 @@ func NewHandler(analytics *analyticsservice.Service) *Handler {
 
 func (h *Handler) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /v1/analytics", h.GetReport)
+	mux.HandleFunc("GET /v1/analytics/elo", h.GetElo)
 }
 
 func (h *Handler) GetReport(w http.ResponseWriter, r *http.Request) {
-	query, ok := parseQuery(r)
+	query, ok := parseQuery(r, false)
 	if !ok {
-		apierror.Write(w, r, http.StatusBadRequest, "invalid analytics query")
+		writeReport(w, r, nil, analyticsservice.ErrInvalidQuery)
 		return
 	}
 	report, err := h.analytics.Report(r.Context(), query)
+	writeReport(w, r, report, err)
+}
+
+func (h *Handler) GetElo(w http.ResponseWriter, r *http.Request) {
+	query, ok := parseQuery(r, true)
+	if !ok {
+		writeReport(w, r, nil, analyticsservice.ErrInvalidQuery)
+		return
+	}
+	history, err := h.analytics.Elo(r.Context(), query, r.URL.Query().Get("battleId"))
+	writeReport(w, r, history, err)
+}
+
+func writeReport(w http.ResponseWriter, r *http.Request, report any, err error) {
 	switch {
 	case errors.Is(err, authn.ErrForbidden):
 		apierror.Write(w, r, http.StatusForbidden, "permission denied")
@@ -47,9 +62,9 @@ func (h *Handler) GetReport(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-func parseQuery(r *http.Request) (analyticsservice.Query, bool) {
+func parseQuery(r *http.Request, excludeFallback bool) (analyticsservice.Query, bool) {
 	values := r.URL.Query()
-	query := analyticsservice.Query{LeagueID: values.Get("leagueId"), RulesVersion: values.Get("rulesVersion")}
+	query := analyticsservice.Query{ExcludeFallback: excludeFallback, LeagueID: values.Get("leagueId"), RulesVersion: values.Get("rulesVersion")}
 	if raw := values.Get("since"); raw != "" {
 		since, err := time.Parse(time.RFC3339, raw)
 		if err != nil {

@@ -424,25 +424,27 @@ champion. Repeating it returns `200` with the league unchanged.
 
 ## Analytics
 
-`GET /v1/analytics` summarizes completed battles for every signed-in role: per
-controller (scripted, or profile, model and reasoning effort) the win, draw and loss
-record, castle wins, a 95% Wilson interval on the win rate, mean ticks to win,
-fallback and invalid-plan rates, mean decision latency and tokens per battle; the
-same outcomes per faction; a head-to-head record for every pair of controllers; per
-unit type the totals, kills per loss, damage per gold and its share of winning and
-losing armies, and each controller's army mix; per upgrade the purchase rate, mean
-purchase tick and win rate with and without it; and per map the draw rate, mean
-length and each spawn side's wins.
+Every role with view access can read completed battle statistics. A controller
+is either the deterministic scripted player or a combination of profile, provider,
+runtime, model and reasoning effort. Both reports support league, time, rules
+version and fallback filters. Decisions come from the final attempt. A retry
+that reuses a fallback counts as a fallback. Choosing the scripted controller
+deliberately does not. See the [API contract](openapi.yaml) for query defaults.
 
-`leagueId`, `since` and `excludeFallback=true` narrow the battles. `rulesVersion`
-defaults to the current rules, so balance changes do not mix; it can name another
-version, or `all` for every version. A report reads at most the 5000 most recent
-battles and says when it was truncated. Unit and upgrade figures use only results
-with per-type statistics, so battles completed before those were recorded count for
-outcomes alone. A model's
-decisions come from its battles' final attempts; a fallback plan a retry reused from
-an earlier attempt still counts as a fallback. A renamed faction is reported under
-its newest name.
+`GET /v1/analytics/elo` rates distinct opposing controllers across the entire
+selection in ascending completion time, breaking ties by battle ID. Each starts
+at 1,500. For ratings A and B the first side expects a score of
+`1 / (1 + 10^((B - A) / 400))`. It gains 32 times the difference between its
+actual and expected scores. Its opponent loses the same amount. Ratings retain
+fractional points. A battle draw scores half a point even when a league
+tiebreak advances one side. A forfeit without a completed battle earns no rating.
+
+`GET /v1/analytics` summarizes up to the 5,000 most recent matching battles,
+applying the fallback filter after that limit. It reports controller and faction
+records, castle wins, Wilson intervals on win rate, time to win, decision
+reliability, latency, token use, head-to-head records and map balance. A renamed
+faction appears under its newest name. Unit and upgrade figures use only results
+with per-type statistics. Other results still count toward outcomes.
 
 ## Faction background generation
 

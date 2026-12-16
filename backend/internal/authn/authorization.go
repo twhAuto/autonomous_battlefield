@@ -190,6 +190,7 @@ var routeRules = []routeRule{
 	{pattern: "GET /v1/leagues", permission: PermissionView},
 	{pattern: "GET /v1/leagues/{id}", permission: PermissionView},
 	{pattern: "GET /v1/analytics", permission: PermissionView},
+	{pattern: "GET /v1/analytics/elo", permission: PermissionView},
 	{pattern: "POST /v1/leagues", permission: PermissionAdmin},
 	{pattern: "POST /v1/leagues/{id}/cancel", permission: PermissionAdmin},
 	{pattern: "POST /v1/leagues/{id}/entrants/{entrant}/disqualify", permission: PermissionAdmin},
