@@ -438,8 +438,6 @@ at 1,500. For ratings A and B the first side expects a score of
 actual and expected scores. Its opponent loses the same amount. Ratings retain
 fractional points. A battle draw scores half a point even when a league
 tiebreak advances one side. A forfeit without a completed battle earns no rating.
-Statistics excludes fallback battles by default and marks controllers with fewer
-than ten rated battles provisional. Peak Elo includes the starting rating.
 
 `GET /v1/analytics` summarizes up to the 5,000 most recent matching battles,
 applying the fallback filter after that limit. It reports controller and faction

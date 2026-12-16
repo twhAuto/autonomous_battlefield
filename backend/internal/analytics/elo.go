@@ -1,5 +1,3 @@
-// Elo replays completed results in completion order. The history references each
-// controller by index so the full profile only travels once per response.
 package analytics
 
 import (
@@ -35,6 +33,8 @@ type EloMatch struct {
 	Sides        [2]EloChange `json:"sides"`
 }
 
+// EloHistory lists matches in completion order. Each side refers to a controller
+// by index so the response carries each profile only once.
 type EloHistory struct {
 	Controllers         []Controller `json:"controllers"`
 	Matches             []EloMatch   `json:"matches"`
