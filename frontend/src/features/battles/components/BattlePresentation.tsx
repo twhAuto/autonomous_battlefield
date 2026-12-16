@@ -1,6 +1,7 @@
 // Presentational pieces for battle headings, connection state, statistics, outcomes, and
 // controls; data loading stays in the page and hooks.
 
+import { BattleElo } from '../../analytics/components/EloMatch'
 import { type ReactNode, type Ref } from 'react'
 import { Link } from 'react-router-dom'
 import { BattleRun } from '../api/battles'
@@ -62,6 +63,7 @@ export function BattleStatistics({ battle, participantNames, onShowMap, showMapR
           <span>AFTER-ACTION STATISTICS · {battle.result.ticksRun} TICKS</span>
         </div>
         : <div className="section-label"><span>AFTER-ACTION STATISTICS</span><span>{battle.result.ticksRun} TICKS</span></div>}
+      {battle.status === 'completed' && <BattleElo id={battle.id} />}
       <div className="statistics-grid">
         {battle.result.factions.map((stats) => (
           <article key={stats.factionId} className="statistics-card">

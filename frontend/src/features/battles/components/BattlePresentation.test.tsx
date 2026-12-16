@@ -55,12 +55,12 @@ it('names the winner with its model, and a scripted winner without one', () => {
 })
 
 it('heads each faction statistics card with its model and marks the winner', () => {
-  render(<BattleStatistics battle={completed} participantNames={names} />)
+  render(<MemoryRouter><BattleStatistics battle={completed} participantNames={names} /></MemoryRouter>)
   expect(screen.getByRole('heading', { name: 'Jov gpt-6.1-sol · high Winner' })).toBeInTheDocument()
   expect(screen.getByRole('heading', { name: 'WS' })).toBeInTheDocument()
 })
 
 it('marks no winner after a draw', () => {
-  render(<BattleStatistics battle={{ ...completed, result: { ...completed.result!, winnerFactionId: null } }} participantNames={names} />)
+  render(<MemoryRouter><BattleStatistics battle={{ ...completed, result: { ...completed.result!, winnerFactionId: null } }} participantNames={names} /></MemoryRouter>)
   expect(screen.queryByText('Winner')).not.toBeInTheDocument()
 })
