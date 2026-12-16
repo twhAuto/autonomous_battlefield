@@ -47,11 +47,14 @@ export function eloName(history: EloHistory, index: number) {
 
 // Keep sub-point movements visible even when both ratings round to the same integer.
 const ratingText = new Intl.NumberFormat('en', { useGrouping: false, maximumFractionDigits: 2 })
-export function eloChange(before: number, after: number) {
-  const delta = after - before
+function formatDelta(delta: number) {
+  if (delta !== 0 && Math.abs(delta) < 0.005) {
+    return delta > 0 ? 'gain <0.01' : 'loss <0.01'
+  }
   const sign = delta > 0 ? '+' : ''
-  const change = delta !== 0 && Math.abs(delta) < 0.005
-    ? (delta > 0 ? 'gain <0.01' : 'loss <0.01')
-    : sign + ratingText.format(delta)
-  return `${ratingText.format(before)} → ${ratingText.format(after)} (${change})`
+  return sign + ratingText.format(delta)
+}
+
+export function eloChange(before: number, after: number) {
+  return `${ratingText.format(before)} → ${ratingText.format(after)} (${formatDelta(after - before)})`
 }

@@ -21,13 +21,18 @@ export function useElo(battleId = '') {
   return { history, failed, params }
 }
 
+function resultLabel(score: number) {
+  if (score === 0.5) return 'Draw'
+  return score === 1 ? 'Win' : 'Loss'
+}
+
 export function MatchChanges({ history, match }: Readonly<{ history: EloHistory; match: EloMatch }>) {
   return (
     <div className="elo-changes" aria-live="polite">
       {match.sides.map(({ controller, before, after }, side) => {
         const score = side === 0 ? match.score : 1 - match.score
         return <div key={controller}>
-          <span>{score === 0.5 ? 'Draw' : score ? 'Win' : 'Loss'} · {eloName(history, controller)}</span>
+          <span>{resultLabel(score)} · {eloName(history, controller)}</span>
           <strong className={after >= before ? 'elo-positive' : 'elo-negative'}>{eloChange(before, after)}</strong>
         </div>
       })}

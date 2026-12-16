@@ -31,7 +31,7 @@ func (h *Handler) RegisterRoutes(mux *http.ServeMux) {
 func (h *Handler) GetReport(w http.ResponseWriter, r *http.Request) {
 	query, ok := parseQuery(r, false)
 	if !ok {
-		apierror.Write(w, r, http.StatusBadRequest, "invalid analytics query")
+		writeReport(w, r, nil, analyticsservice.ErrInvalidQuery)
 		return
 	}
 	report, err := h.analytics.Report(r.Context(), query)
@@ -41,7 +41,7 @@ func (h *Handler) GetReport(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) GetElo(w http.ResponseWriter, r *http.Request) {
 	query, ok := parseQuery(r, true)
 	if !ok {
-		apierror.Write(w, r, http.StatusBadRequest, "invalid analytics query")
+		writeReport(w, r, nil, analyticsservice.ErrInvalidQuery)
 		return
 	}
 	history, err := h.analytics.Elo(r.Context(), query, r.URL.Query().Get("battleId"))

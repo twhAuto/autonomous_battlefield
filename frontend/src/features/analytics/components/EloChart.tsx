@@ -17,9 +17,11 @@ export function EloChart({ history, rows, count }: Readonly<{ history: EloHistor
   const [selection, setSelection] = useState([rows[0].index, rows[1].index])
   const first = rows.find(r => r.index === selection[0]) ?? rows[0]
   const second = rows.find(r => r.index !== first.index && r.index === selection[1]) ?? rows.find(r => r.index !== first.index)!
-  const pair = [first, second]
-  const lines = pair.map(row => series(history, row.index, count))
-  const range = lines.flat().reduce((extent, point) => Math.max(extent, Math.abs(point.rating - 1500)), 1)
+  const lines = [
+    { style: 'Solid', label: 'First controller', row: first, other: second, points: series(history, first.index, count) },
+    { style: 'Dashed', label: 'Second controller', row: second, other: first, points: series(history, second.index, count) },
+  ]
+  const range = lines.flatMap(line => line.points).reduce((extent, point) => Math.max(extent, Math.abs(point.rating - 1500)), 1)
   const bound = Math.ceil(range / 25) * 25
   const y = (rating: number) => 80 - (rating - 1500) * 72 / bound
   const name = (row: Standing) => eloName(history, row.index)
@@ -27,26 +29,25 @@ export function EloChart({ history, rows, count }: Readonly<{ history: EloHistor
     <div className="elo-chart">
       <h3>Rating history</h3>
       <div className="elo-choices">
-        {pair.map((current, i) => (
-          <label key={i}>
-            <span>{i ? 'Dashed' : 'Solid'} · {Math.round(current.rating)}</span>
-            <select aria-label={i ? 'Second controller' : 'First controller'} value={current.index}
-              onChange={event => setSelection(pair.map((row, j) => i === j ? Number(event.target.value) : row.index))}>
-              {rows.map(row => <option key={row.index} value={row.index} disabled={row.index === pair[1 - i].index}>{name(row)}</option>)}
+        {lines.map(({ style, label, row: current, other }) => (
+          <label key={style}>
+            <span>{style} · {Math.round(current.rating)}</span>
+            <select aria-label={label} value={current.index}
+              onChange={event => setSelection(lines.map(line => line.style === style ? Number(event.target.value) : line.row.index))}>
+              {rows.map(row => <option key={row.index} value={row.index} disabled={row.index === other.index}>{name(row)}</option>)}
             </select>
           </label>
         ))}
       </div>
-      <div className="elo-plot">
-        <div>{[1500 + bound, 1500, 1500 - bound].map(tick => <span key={tick}>{tick}</span>)}</div>
-        <svg viewBox="0 0 600 160" preserveAspectRatio="none" role="img"
-          aria-label={`Elo through ${count} rated battles. ${name(first)} at ${Math.round(first.rating)}, ${name(second)} at ${Math.round(second.rating)}.`}>
+      <figure className="elo-plot" aria-label={`Elo through ${count} rated battles. ${name(first)} at ${Math.round(first.rating)}, ${name(second)} at ${Math.round(second.rating)}.`}>
+        <div aria-hidden="true">{[1500 + bound, 1500, 1500 - bound].map(tick => <span key={tick}>{tick}</span>)}</div>
+        <svg viewBox="0 0 600 160" preserveAspectRatio="none" aria-hidden="true">
           {[8, 80, 152].map(tick => <line key={tick} x1={0} x2={600} y1={tick} y2={tick} stroke="var(--line)" />)}
-          {lines.map((line, i) => <path key={i} vectorEffect="non-scaling-stroke" fill="none" strokeWidth={2}
-            stroke={i ? 'var(--elo-alt)' : 'var(--lime)'} strokeDasharray={i ? '6 4' : undefined}
-            d={'M0 80' + line.slice(1).map(p => ` H${p.game * 600 / count} V${y(p.rating)}`).join('') + ' H600'} />)}
+          {lines.map(({ style, points }) => <path key={style} vectorEffect="non-scaling-stroke" fill="none" strokeWidth={2}
+            stroke={style === 'Solid' ? 'var(--lime)' : 'var(--elo-alt)'} strokeDasharray={style === 'Dashed' ? '6 4' : undefined}
+            d={'M0 80' + points.slice(1).map(p => ` H${p.game * 600 / count} V${y(p.rating)}`).join('') + ' H600'} />)}
         </svg>
-      </div>
+      </figure>
       <div className="elo-cursor"><span>Start</span><span>Rated battle {count}</span></div>
     </div>
   )

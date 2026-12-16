@@ -12,6 +12,7 @@ import (
 
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/analytics"
 	analyticsservice "github.com/twhAuto/autonomous_battlefield/backend/internal/analytics/service"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/apierror"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/authn"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/game"
 )
@@ -77,6 +78,17 @@ func TestGetReportErrors(t *testing.T) {
 		}
 	}
 }
+
+func TestInvalidQueryResponseAcrossReports(t *testing.T) {
+	for _, target := range []string{"/v1/analytics?since=bad", "/v1/analytics/elo?excludeFallback=bad", "/v1/analytics/elo?battleId=bad"} {
+		response := serve(t, &fakeRepo{}, authn.Tester, target)
+		var body struct{ Error apierror.ErrorBody }
+		if err := json.Unmarshal(response.Body.Bytes(), &body); err != nil || body.Error.Code != apierror.CodeInvalidRequest || body.Error.Message != "invalid analytics query" {
+			t.Errorf("%s: unexpected error response %s", target, response.Body.String())
+		}
+	}
+}
+
 func TestEloDefaultAndExplicitFallback(t *testing.T) {
 	result := analytics.EloResult{ID: "00000000-0000-4000-8000-0000000000aa", Fallback: true, Score: 1}
 	result.Controllers[0] = game.ControllerConfig{Type: "model", ProfileID: "a"}
