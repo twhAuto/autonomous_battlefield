@@ -37,9 +37,9 @@ cli_minimum_version() {
 
 # Local CLIs allow the selected version or newer.
 resolve_version_prefixes() {
-  codex_version_prefix='codex-cli 0.159.'
-  claude_version_prefix='2.1.267 '
-  antigravity_version_prefix='1.2.'
+  codex_version_prefix='codex-cli 0.177.'
+  claude_version_prefix='2.1.325 '
+  antigravity_version_prefix='1.5.'
   codex_minimum_version="$(cli_minimum_version "${codex_version_prefix}")"
   claude_minimum_version="$(cli_minimum_version "${claude_version_prefix}")"
   antigravity_minimum_version="$(cli_minimum_version "${antigravity_version_prefix}")"
@@ -229,9 +229,8 @@ write_agent_config() {
       printf '      displayName: Codex / ChatGPT subscription\n'
       printf '      provider: codex-cli\n'
       printf '      prefetchContext: %s\n' "${prefetch_context}"
-      printf '      modelOptions:\n        - id: gpt-6.1-sol\n          reasoningEfforts: [low, medium, high]\n        - id: gpt-6.1-terra\n          reasoningEfforts: [low, medium, high]\n        - id: gpt-6-astra\n          reasoningEfforts: [low, medium, high]\n        - id: gpt-6-sol\n          reasoningEfforts: [low, medium, high]\n        - id: gpt-6-luna\n          reasoningEfforts: [low, medium, high]\n        - id: gpt-5.6-sol\n          reasoningEfforts: [low, medium, high]\n        - id: gpt-5.6-terra\n          reasoningEfforts: [low, medium, high]\n        - id: gpt-5.6-luna\n          reasoningEfforts: [low, medium, high]\n'
       printf '      runtime: cli\n'
-      printf '      model: gpt-5.6-luna\n'
+      printf '      catalogProfile: codex\n'
       printf '      scope: local\n'
       printf '      supportedVersionPrefix: "%s"\n' "${codex_version_prefix}"
       printf '      maxSteps: 3\n'
@@ -242,9 +241,8 @@ write_agent_config() {
       printf '      displayName: Claude subscription\n'
       printf '      provider: claude-cli\n'
       printf '      prefetchContext: %s\n' "${prefetch_context}"
-      printf '      modelOptions:\n        - id: haiku\n        - id: sonnet\n          reasoningEfforts: [low, medium, high]\n        - id: opus\n          reasoningEfforts: [low, medium, high]\n        - id: fable\n          reasoningEfforts: [low, medium, high]\n'
       printf '      runtime: cli\n'
-      printf '      model: sonnet\n'
+      printf '      catalogProfile: claude\n'
       printf '      scope: local\n'
       printf '      supportedVersionPrefix: "%s"\n' "${claude_version_prefix}"
       printf '      maxSteps: 3\n'
@@ -255,8 +253,7 @@ write_agent_config() {
       printf '      displayName: Antigravity / Google subscription\n'
       printf '      provider: antigravity-cli\n'
       printf '      runtime: cli\n'
-      printf '      model: gemini-3.8-flash-medium\n'
-      printf '      modelOptions:\n        - id: gemini-3.8-flash-low\n        - id: gemini-3.8-flash-medium\n        - id: gemini-3.8-flash-high\n'
+      printf '      catalogProfile: antigravity\n'
       printf '      scope: local\n'
       printf '      supportedVersionPrefix: "%s"\n' "${antigravity_version_prefix}"
       printf '      maxSteps: 3\n'

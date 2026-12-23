@@ -5,7 +5,7 @@ and React frontend. Create factions, choose scripted or AI controllers, and watc
 them compete on authored hex maps. AI controllers propose strategy plans; the game
 engine validates and executes them.
 
-![A live league battle on the hex tactical map, with both factions' status and the inspector](docs/images/battle.png)
+![Replay of a finished battle on the hex map: two factions expand from their castles, clash in the centre, and one destroys the other's castle](docs/images/replay.gif)
 
 It is a personal project for practising production engineering end to end: a small
 product held to the delivery, security, observability and documentation standards
@@ -31,18 +31,25 @@ production), Jenkins and SonarQube.
 - Create reusable factions with editable names, emblems, backgrounds and strategic doctrines.
 - Run two-faction castle-siege battles on open maps with autonomous combat, terrain bonuses, building-range expansion, defending castles, five specialized training buildings and continuous AI-selected unit production.
 - Give each faction a scripted controller or a model, choosing the model and reasoning effort from the operator allowlist, and set tick duration and decision interval or keep map defaults.
-- Inspect live battles, saved results, events and AI decision history, and replay finished battles tick by tick.
+- Watch live battles and replay finished matches on the tactical map or in the [3D battlefield](docs/developer/frontend-guide.md#map-layout-and-motion). Inspect saved results, events and AI decision history.
 - Run AI leagues (Admins start them; everyone can follow them), with group and knockout stages played in the background.
 - Compare models, factions, units, upgrades and maps across completed battles on the Statistics page.
 - Invite Players and Testers from the Members page, and manage model access by role.
 - Choose a display name on first sign-in; every battle and faction shows who started or created it, never an email.
+
+![A live league battle on the hex tactical map, with both factions' status and the inspector](docs/images/battle.png)
 
 | League groups and live fixtures | Statistics across completed battles |
 | --- | --- |
 | ![A running eight-entrant league with four live opening matches](docs/images/league.png) | ![Statistics page with win rates by model controller](docs/images/statistics.png) |
 
 The hosted application is at [play.ordinalfrontier.com](https://play.ordinalfrontier.com)
-and requires an invitation. Battles are finite and use authored maps. See
+and requires an invitation. Anyone can watch battles, leagues and statistics
+read-only at [guest.ordinalfrontier.com](https://guest.ordinalfrontier.com) after
+signing in with a one-time code sent by email. Both run on one home server that is
+not kept online all the time, so either address may be unavailable.
+
+Battles are finite and use authored maps. See
 [game rules](docs/game/game-rules.md) and the
 [Frontier Siege roster](docs/game/frontier-siege.md) for supported gameplay.
 Every map shares the full roster, three-level Arsenal/Plating/Industry upgrades,
@@ -106,18 +113,20 @@ Start with the [documentation index](docs/README.md) for the full guide catalogu
 | Understand the system | [System architecture](docs/architecture/system-architecture.md), [AI decisions](docs/architecture/ai-decisions.md), [database](docs/architecture/database.md) |
 | Use the API | [HTTP reference](docs/architecture/api.md), [OpenAPI](docs/architecture/openapi.yaml) |
 | Author game content or compare controllers | [Content authoring](docs/developer/content-library.md), [AI comparisons](docs/developer/ai-comparisons.md) |
-| Deploy, operate or recover an environment | [Environment operations](docs/operations/environments.md), [deployment](docs/operations/deployment.md) |
+| Deploy, operate or recover an environment | [Deployment and environment setup](docs/operations/deployment.md) |
 
-## Contributing and checks
+## Development workflow
 
 Work branches and pull requests target `dev`; promotion to `main` is a separate
 release action. See [contributor CI](docs/developer/ci.md) for the checks and
 [AI development policy](docs/developer/ai-development-policy.md) for assisted changes.
+The project does not accept outside contributions, and Jenkins builds only pull
+requests from branches of this repository.
 
 ```bash
 ./scripts/ci/lint-go.sh
 ./scripts/test/with-test-postgres.sh ./scripts/test/test-go-coverage.sh
-(cd frontend && npm ci && npm test -- --coverage && npm run build)
+(cd frontend && npm ci --ignore-scripts && npm test -- --coverage && npm run build)
 (cd frontend && npx playwright install chromium && npm run test:e2e)
 ```
 
@@ -134,13 +143,13 @@ criteria in a private Notion backlog; the `AB-NN` IDs in branch names, commit
 subjects and pull-request titles refer to those tickets, so their links are not
 publicly viewable. Agents follow [AGENTS.md](AGENTS.md) and the repository
 [skills](.agents/skills/). Each substantive pull request gets one advisory review
-from the other agent ([cross-review](docs/developer/cross-review.md)) and must pass
-the Jenkins pipeline before the author merges it. The
+from the other agent ([cross-review](docs/developer/cross-review.md)) and runs
+through the Jenkins pipeline before it merges; the author normally does the merge. The
 [AI-assisted development policy](docs/developer/ai-development-policy.md) sets what
-each pull request records and which changes need human approval.
+each pull request records and which changes the author approves personally.
 
-## License
+## License and security
 
 Copyright © 2026 Tan Wei Hao. All rights reserved. The source is shared for
-portfolio and learning purposes; no license is granted to copy, modify or
-distribute it.
+portfolio and learning purposes under the terms in [LICENSE](LICENSE). To report a
+vulnerability, follow the [security policy](SECURITY.md).

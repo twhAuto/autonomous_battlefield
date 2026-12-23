@@ -12,9 +12,9 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/twh09/autonomous_battlefield/backend/internal/analytics"
-	analyticsservice "github.com/twh09/autonomous_battlefield/backend/internal/analytics/service"
-	"github.com/twh09/autonomous_battlefield/backend/internal/postgres"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/analytics"
+	analyticsservice "github.com/twhAuto/autonomous_battlefield/backend/internal/analytics/service"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/postgres"
 )
 
 const (
@@ -159,5 +159,43 @@ func TestCompletedBattleDecodingAgainstPostgres(t *testing.T) {
 	}
 	if away.Decisions != (analytics.Decisions{}) {
 		t.Fatalf("scripted side decisions = %+v", away.Decisions)
+	}
+}
+func TestEloResultsAgainstPostgres(t *testing.T) {
+	db := privateDatabase(t)
+	seed(t, db)
+	repo := NewPostgres(db)
+	read := func(f analyticsservice.Filter, id string) []analytics.EloResult {
+		var rows []analytics.EloResult
+		err := repo.WalkElo(context.Background(), f, id, func(result analytics.EloResult) { rows = append(rows, result) })
+		if err != nil {
+			t.Fatal(err)
+		}
+		return rows
+	}
+	all := analyticsservice.Filter{}
+	rows := read(all, "")
+	if len(rows) != 2 || rows[0].ID != olderBattle || rows[0].Fallback || !rows[1].Fallback || rows[0].Score != 1 || rows[0].Controllers[0].ReasoningEffort != "low" || rows[0].Controllers[1].Type != "scripted" {
+		t.Fatalf("history %+v", rows)
+	}
+	if got := read(analyticsservice.Filter{MatchBattleRules: true}, recentBattle); len(got) != 1 || got[0].RulesVersion != "9" {
+		t.Fatalf("battle rules %+v", got)
+	}
+	if got := read(all, olderBattle); len(got) != 1 || got[0].ID != olderBattle {
+		t.Fatalf("cutoff %+v", got)
+	}
+	exec(t, db, `UPDATE battle_decisions SET status='accepted', resolved_plan='{}' WHERE status='fallback' AND attempt=2`)
+	if got := read(analyticsservice.Filter{LeagueID: leagueID}, ""); len(got) != 1 || !got[0].Fallback {
+		t.Fatalf("reused fallback %+v", got)
+	}
+	exec(t, db, `UPDATE battle_decisions SET fallback_source='retry_reuse' WHERE fallback_source='scripted_fallback'`)
+	exec(t, db, `UPDATE battle_runs SET completed_at=(SELECT completed_at FROM battle_runs WHERE id=$1),result='{"winnerFactionId":null}' WHERE id=$2`, recentBattle, olderBattle)
+	rows = read(all, "")
+	if len(rows) != 2 || rows[0].ID != recentBattle || rows[0].Fallback || rows[1].Score != 0.5 {
+		t.Fatalf("tied timestamps, retry and draw %+v", rows)
+	}
+	exec(t, db, `UPDATE battle_runs SET result=jsonb_build_object('winnerFactionId',$1::text) WHERE id=$2`, factionB, recentBattle)
+	if got := read(all, recentBattle); len(got) != 1 || got[0].Score != 0 {
+		t.Fatalf("second side win and tie cutoff %+v", got)
 	}
 }

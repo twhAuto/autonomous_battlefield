@@ -124,9 +124,12 @@ if [[ -n "${ci_build_number}" ]]; then
   frontend_tags+=(--tag "${frontend_image}:${build_version}")
 fi
 
+# Both builds rerun the runtime stage, because a cached `apk upgrade` layer keeps packages
+# that have since had security fixes.
 if [[ "${build_backend}" == "1" ]]; then
   echo "Building ${backend_image}:${image_tag} (version ${build_version})"
   docker build --builder default \
+    --no-cache-filter runtime \
     "${common_labels[@]}" \
     "${backend_tags[@]}" \
     "${project_dir}/backend"
@@ -135,6 +138,7 @@ fi
 if [[ "${build_frontend}" == "1" ]]; then
   echo "Building ${frontend_image}:${image_tag} (version ${build_version})"
   docker build --builder default \
+    --no-cache-filter runtime \
     "${common_labels[@]}" \
     "${frontend_tags[@]}" \
     "${project_dir}/frontend"

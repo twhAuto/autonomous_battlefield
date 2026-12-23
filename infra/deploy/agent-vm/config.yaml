@@ -9,55 +9,26 @@ ai:
       displayName: Codex subscription
       provider: codex-cli
       runtime: cli
-      model: gpt-5.6-luna
-      modelOptions:
-        - id: gpt-6.1-sol
-          reasoningEfforts: [low, medium, high]
-        - id: gpt-6.1-terra
-          reasoningEfforts: [low, medium, high]
-        - id: gpt-6-astra
-          reasoningEfforts: [low, medium, high]
-        - id: gpt-6-sol
-          reasoningEfforts: [low, medium, high]
-        - id: gpt-6-luna
-          reasoningEfforts: [low, medium, high]
-        - id: gpt-5.6-sol
-          reasoningEfforts: [low, medium, high]
-        - id: gpt-5.6-terra
-          reasoningEfforts: [low, medium, high]
-        - id: gpt-5.6-luna
-          reasoningEfforts: [low, medium, high]
+      catalogProfile: codex
       scope: local
-      supportedVersionPrefix: codex-cli 0.159.
+      supportedVersionPrefix: codex-cli 0.177.
       maxSteps: 3
       enabled: true
     - id: claude-subscription-local
       displayName: Claude subscription
       provider: claude-cli
       runtime: cli
-      model: sonnet
-      modelOptions:
-        - id: haiku
-        - id: sonnet
-          reasoningEfforts: [low, medium, high]
-        - id: opus
-          reasoningEfforts: [low, medium, high]
-        - id: fable
-          reasoningEfforts: [low, medium, high]
+      catalogProfile: claude
       scope: local
-      supportedVersionPrefix: "2.1.267 "
+      supportedVersionPrefix: "2.1.325 "
       maxSteps: 3
       enabled: false
     - id: gemini-subscription-local
       displayName: Antigravity subscription
       provider: antigravity-cli
       runtime: cli
-      model: gemini-3.8-flash-medium
-      modelOptions:
-        - id: gemini-3.8-flash-low
-        - id: gemini-3.8-flash-medium
-        - id: gemini-3.8-flash-high
+      catalogProfile: antigravity
       scope: local
-      supportedVersionPrefix: 1.2.
+      supportedVersionPrefix: 1.5.
       maxSteps: 3
       enabled: false

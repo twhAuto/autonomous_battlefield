@@ -12,10 +12,10 @@ import (
 
 	"go.opentelemetry.io/otel/attribute"
 
-	"github.com/twh09/autonomous_battlefield/backend/internal/ai"
-	"github.com/twh09/autonomous_battlefield/backend/internal/ai/agentview"
-	"github.com/twh09/autonomous_battlefield/backend/internal/ai/prompts"
-	"github.com/twh09/autonomous_battlefield/backend/internal/ai/providers"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai/agentview"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai/prompts"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai/providers"
 )
 
 type APIRunner struct {
@@ -57,6 +57,14 @@ func (r APIRunner) run(ctx context.Context, session ai.DecisionSession, delivery
 	clientSession = identityContextSession{DecisionToolSession: clientSession, identity: session}
 	messages := []ai.Message{first}
 	usage := ai.Usage{Scope: "api_calls", ModelCalls: new(int64)}
+	resolvedModel := ""
+	// Every outcome after the first turn carries the summed usage and the model the
+	// provider last reported.
+	finish := func(result ai.DecisionResult, err error) (ai.DecisionResult, error) {
+		result.Usage = usage
+		result.RecordResolvedModel(resolvedModel)
+		return result, err
+	}
 	for step := 0; step < session.Profile.MaxSteps; step++ {
 		turnCtx, span := generationSpan(ctx, session, "api_call")
 		messageJSON, _ := json.Marshal(messages)
@@ -64,31 +72,39 @@ func (r APIRunner) run(ctx context.Context, session ai.DecisionSession, delivery
 		span.SetAttributes(attribute.String("battlefield.context_delivery", delivery), attribute.Int("battlefield.prompt.system_bytes", len(prompts.SessionSystem(session))), attribute.Int("battlefield.prompt.message_json_bytes", len(messageJSON)), attribute.Int("battlefield.prompt.tool_schema_json_bytes", len(toolJSON)))
 		turn, err := r.Provider.NextTurn(turnCtx, ai.ModelTurnRequest{SystemPrompt: prompts.SessionSystem(session), Messages: messages, Tools: tools, MaxTokens: session.Profile.MaxOutputTokens})
 		finishGeneration(span, turn.Usage, err != nil)
-		*usage.ModelCalls++
-		usage.TokensReported = usage.TokensReported || turn.Usage.TokensReported
-		sumOptional(&usage.CachedInputTokens, turn.Usage.CachedInputTokens)
-		sumOptional(&usage.ReasoningOutputTokens, turn.Usage.ReasoningOutputTokens)
-		usage.InputTokens += turn.Usage.InputTokens
-		usage.OutputTokens += turn.Usage.OutputTokens
-		usage.Requests += max(1, turn.Usage.Requests)
+		addTurnUsage(&usage, turn.Usage)
+		if turn.Model != "" {
+			resolvedModel = turn.Model
+		}
 		if err != nil {
-			return ai.DecisionResult{ErrorCategory: providerErrorCategory(ctx, err), Usage: usage}, err
+			return finish(ai.DecisionResult{ErrorCategory: providerErrorCategory(ctx, err)}, err)
 		}
 		if len(turn.ToolCalls) == 0 {
-			return ai.DecisionResult{ErrorCategory: "no_progress", Usage: usage}, fmt.Errorf("provider returned no tool call")
+			return finish(ai.DecisionResult{ErrorCategory: "no_progress"}, fmt.Errorf("provider returned no tool call"))
 		}
 		calls := withCallIDs(turn.ToolCalls, step)
 		messages = append(messages, ai.Message{Role: "assistant", Content: turn.Text, ToolCalls: calls, ProviderContent: turn.ProviderContent})
 		accepted, updatedMessages, err := executeToolCalls(ctx, clientSession, calls, messages, prompts.SessionToolNames(session))
 		if err != nil {
-			return ai.DecisionResult{ErrorCategory: toolErrorCategory(err), Usage: usage}, err
+			return finish(ai.DecisionResult{ErrorCategory: toolErrorCategory(err)}, err)
 		}
 		messages = updatedMessages
 		if accepted {
-			return ai.DecisionResult{Accepted: true, Usage: usage}, nil
+			return finish(ai.DecisionResult{Accepted: true}, nil)
 		}
 	}
-	return ai.DecisionResult{ErrorCategory: "step_limit", Usage: usage}, fmt.Errorf("provider exceeded %d steps", session.Profile.MaxSteps)
+	return finish(ai.DecisionResult{ErrorCategory: "step_limit"}, fmt.Errorf("provider exceeded %d steps", session.Profile.MaxSteps))
+}
+
+// addTurnUsage adds one model call and its reported usage to the decision's total.
+func addTurnUsage(total *ai.Usage, turn ai.Usage) {
+	*total.ModelCalls++
+	total.TokensReported = total.TokensReported || turn.TokensReported
+	sumOptional(&total.CachedInputTokens, turn.CachedInputTokens)
+	sumOptional(&total.ReasoningOutputTokens, turn.ReasoningOutputTokens)
+	total.InputTokens += turn.InputTokens
+	total.OutputTokens += turn.OutputTokens
+	total.Requests += max(1, turn.Requests)
 }
 
 // firstMessage renders the decision prompt, with the context inline when it is

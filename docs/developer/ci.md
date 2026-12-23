@@ -73,6 +73,18 @@ For a pull request targeting `dev` or `main`, the pipeline performs:
 5. Local image builds, frontend container startup/static-asset verification and
    vulnerability scans, without publication or production credentials.
 
+Step 2 runs for one build at a time; see
+[concurrency](../operations/jenkins.md#concurrency). While it runs, the build
+samples the agent every five seconds into the archived `artifacts/host-load.tsv`:
+load average, CPU busy and I/O-wait shares, available memory, swap in use, and the
+kernel's pressure figures for CPU, memory and I/O (the share of the last ten
+seconds in which some task waited for that resource). The stage ends by printing
+the averages and peaks in a line starting `Host load over`. When a check fails
+on a time limit, compare that line with a build that passed. High CPU or memory
+pressure means the checks competed for the host. The cause can be another build
+or host workload, or the change under test using more CPU or memory, so check
+which before rerunning.
+
 Backend integration packages run concurrently against the disposable PostgreSQL
 database. Migration fixtures use the same advisory lock as startup, including
 tests that upgrade or downgrade selected versions. Separate schemas alone do not
@@ -97,8 +109,12 @@ diagnosing a failure. Agent setup and credentials are in
 ### Pinned tools and registry access
 
 Security scanners, Kubeconform, Conftest, Syft, Cosign, ORAS, k6 and ZAP run from
-the versions pinned in `scripts/ci/tool-versions.env`, which is also the default
-Trivy pin for local image scans (`TRIVY_IMAGE` overrides it locally). The
+the images pinned by digest in `scripts/ci/tool-versions.env`
+([image pins](../operations/supply-chain-runbook.md#image-pins)), which is also the
+default Trivy pin for local image scans (`TRIVY_IMAGE` overrides it locally).
+Frontend dependencies install with `npm ci --ignore-scripts` in the pipeline and the
+frontend image, so no dependency's install script runs; a dependency that needs one
+fails there. The
 source-security stage owns the shared manifest rendering, schema checks and policy
 checks on both PR and `main` builds; the deployment-script checks exercise
 staging, component selection and scanner launchers separately.
@@ -154,8 +170,13 @@ files while keeping source and examples. PR and `main` builds run both.
 
 ### Source security
 
-The source-security stage first runs a full npm audit from a digest-pinned Node
-container. If the npm advisory endpoint is still unavailable after a bounded retry,
+The source-security stage archives Go vulnerability findings in `govulncheck.json`
+and evaluates that report with govulncheck's text converter. Reachable findings,
+scanner errors and conversion errors fail the gate; `govulncheck.txt` contains the
+readable summary. JSON-mode exit status alone does not enforce vulnerability findings.
+
+The stage also runs a full npm audit from a digest-pinned Node container.
+If the npm advisory endpoint is still unavailable after a bounded retry,
 the stage requires a passing Trivy lockfile scan of all frontend dependencies,
 including development and unfixed vulnerabilities. A definitive npm vulnerability
 report is never replaced by that fallback. The archived `npm-audit-mode.json`
@@ -242,7 +263,7 @@ committing the intended source so the worktree is clean:
 ```bash
 ./scripts/ci/lint-go.sh
 ./scripts/test/with-test-postgres.sh ./scripts/test/test-go-coverage.sh
-(cd frontend && npm ci && npm test -- --coverage && npm run build)
+(cd frontend && npm ci --ignore-scripts && npm test -- --coverage && npm run build)
 BUILD_NUMBER=1 ./scripts/ci/build-images.sh
 ./scripts/ci/scan-images.sh "$(git rev-parse HEAD)"
 ROLLBACK_ON_FAILURE=1 ./scripts/cd/deploy.sh "$(git rev-parse HEAD)"

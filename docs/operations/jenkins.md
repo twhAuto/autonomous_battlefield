@@ -44,8 +44,9 @@ change; ordinary adoption preserves existing identities.
 
 CI bootstrap seeds the repository and assurance jobs with Job DSL. New jobs start
 **disabled** until an operator enables them after reviewing their credentials and
-target. Bootstrap never re-seeds an existing job, so if a Jenkinsfile moves, update
-that job's **Script Path** by hand.
+target. Bootstrap never re-seeds an existing job, so when a job definition changes,
+such as a moved Jenkinsfile or different PR discovery, update that job's
+configuration by hand to match it.
 
 | Job | Definition | Trigger | Purpose |
 | --- | --- | --- | --- |
@@ -56,7 +57,8 @@ that job's **Script Path** by hand.
 ### Repository job
 
 The Multibranch job uses the `github-app-battlefield` credential and builds only
-`main` and `PR-N` heads. It merges each origin PR with its current target, and it
+`main` and `PR-N` heads. It discovers PRs only from branches in this repository,
+never from forks. It merges each origin PR with its current target, and it
 excludes branches that are also filed as PRs. Pushes to `dev` and work branches
 therefore build nothing. A merged `dev` head is covered by its PR's last build when
 `git rev-parse MERGE^{tree}` equals `git merge-tree --write-tree TARGET HEAD`, where
@@ -151,12 +153,24 @@ compilation; see [disk quota](#disk-quota-and-go-caches) when that runs out.
 
 ### Concurrency
 
-PR builds isolate PostgreSQL test ports, Playwright ports and image tags by build,
-so they can share the four executors. `main` uses `disableConcurrentBuilds()` and
-holds the `battlefield-production-platform` lock for its rollout, the same lock the
-platform jobs take for their whole operation. Size executors to the host's
-capacity; sharing the agent does not remove locking requirements for other
-deployment or drill jobs.
+One build at a time runs the parallel PR checks. The `PR continuous integration`
+stage holds the `battlefield-pr-verification` lock, because several of its checks
+use every CPU: a second build starting them starves the first past its test,
+browser and deployment-script time limits. Other PR builds queue for the lock in
+arrival order, each occupying an executor while it waits. The stage's 30-minute
+limit starts when the build gets the lock, so time in the queue does not count
+against it. The SonarQube, image build and image scan stages that follow run
+outside the lock, with 15 minutes each, and can overlap the next build's checks.
+Each build [records the host's load](../developer/ci.md#pull-request-verification)
+during the locked stage.
+
+`main` does not take that lock, so a delivery can overlap one PR build; builds
+isolate PostgreSQL test ports, Playwright ports and image tags, so the two do not
+collide on those. `main` uses `disableConcurrentBuilds()`, has 45 minutes for
+`Main delivery`, and holds the `battlefield-production-platform` lock for its
+rollout, the same lock the platform jobs take for their whole operation. Size
+executors to the host's capacity; sharing the agent does not remove locking
+requirements for other deployment or drill jobs.
 
 ### Shared CI and production agent
 
@@ -167,9 +181,10 @@ host access, so mistakes or malicious code can affect production. Stage-scoped
 credentials and main-only delivery still apply, but a PR-editable Jenkinsfile and
 inherited Multibranch credentials are not a security boundary.
 
-Limit automatic PR builds to trusted repository authors, keep builds off the
-controller's built-in node, and do not run untrusted fork PRs. Revisit isolation
-before accepting untrusted contributors: a separate CI VM and Docker daemon,
+Only accounts that can push to the repository can start a PR build, because the
+[repository job](#repository-job) never discovers fork PRs. Keep builds off the
+controller's built-in node. Revisit isolation before accepting contributors without
+push access: a separate CI VM and Docker daemon,
 delivery credentials scoped to trusted jobs, and controller-enforced node access.
 A second label or executor on this host would not provide that isolation.
 
@@ -190,6 +205,7 @@ is the authoritative input schema.
 | `battlefield-cosign-public-key` | secret file | Reviewed public verification key |
 | `battlefield-production-kubeconfig` | secret file | Dedicated production kubeconfig; bound only during rollout or an explicit assurance load |
 | `battlefield-production-access-service-token` | secret file | Restricted CI service identity; bound only for production smoke, load and authenticated response capture |
+| `battlefield-production-application-env` | secret file | Production application `.env`; bound only during rollout and CLI worker checks and repairs |
 | `sonarqube-battlefield-token` | secret text | SonarQube analysis |
 
 The assurance job's `provider-eval` mode also uses `battlefield-openai-api-key` or
@@ -199,11 +215,24 @@ folder holds its own credentials; see [platform jobs](platform-jobs.md#managed-c
 
 ### Production application configuration
 
-The agent reads `~/.config/autonomous-battlefield/production/.env` for database,
-authentication, provider and integration settings; the adjacent `deployment.env`
-identifies the cluster. Keep both private. The application file is parsed as
-literal data, and Jenkins binds no separate database credential. After editing
-only `.env`, run the `main` pipeline with `APPLY_CONFIGURATION`.
+The `battlefield-production-application-env` credential holds the production
+application `.env`: database, authentication, provider and integration settings.
+Rollout, the CLI worker check and the [CLI worker job](cli-worker.md) bind it as
+`BATTLEFIELD_APPLICATION_FILE`; pull-request stages never do. The file is parsed as
+literal data, and Jenkins binds no separate database credential.
+
+Keep no `.env`, and no backup copy of one, in the agent user's home: every build,
+pull requests included, runs as that user and can read its files. The agent's
+`~/.config/autonomous-battlefield/production/deployment.env` identifies the cluster
+and stays there. Keep the master copy of `.env` outside the agent host. To change a
+setting, edit that copy, upload it over the credential's file in **Manage Jenkins →
+Credentials**, then run the `main` pipeline with `APPLY_CONFIGURATION`.
+
+The credential removes the standing copy from the agent user's home; it does not
+isolate the file. While a delivery or CLI worker job has it bound, a build running
+on another of the agent's executors can read the temporary copy, and a build can
+bind the credential by editing its own Jenkinsfile; see
+[shared CI and production agent](#shared-ci-and-production-agent).
 
 ### CI service identity
 
@@ -507,7 +536,7 @@ services and run `DEPLOY_ENV=production ./scripts/cd/smoke-test.sh` as the agent
 account. Do not run the dev bootstrap on this machine. If the production cluster
 is missing, recover its data and registered identity rather than recreating it.
 
-[Environment operations](environments.md) cover production registration and
+[Production setup](deployment.md#production-setup) covers production registration and
 configuration, and [K3s delivery](k3s-delivery.md) covers the kubeconfig credential
 and database export and restore. WSL needs only Docker and its dev cluster for
 local work; local Jenkins and SonarQube need not be running.

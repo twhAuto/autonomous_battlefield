@@ -14,8 +14,8 @@ import (
 	"github.com/anthropics/anthropic-sdk-go/v2"
 	"github.com/anthropics/anthropic-sdk-go/v2/option"
 
-	"github.com/twh09/autonomous_battlefield/backend/internal/ai"
-	"github.com/twh09/autonomous_battlefield/backend/internal/observability/tracing"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/observability/tracing"
 )
 
 type Anthropic struct {
@@ -189,7 +189,7 @@ func anthropicTools(definitions []ai.ToolDefinition) ([]anthropic.ToolUnionParam
 }
 
 func anthropicResult(response *anthropic.Message) (ai.ModelTurnResult, error) {
-	result := ai.ModelTurnResult{Usage: anthropicUsage(response)}
+	result := ai.ModelTurnResult{Usage: anthropicUsage(response), Model: string(response.Model)}
 	if response.StopReason == anthropic.StopReasonRefusal {
 		return result, ErrRefusal
 	}

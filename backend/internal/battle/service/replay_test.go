@@ -9,7 +9,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/twh09/autonomous_battlefield/backend/internal/game"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/game"
 )
 
 const replayBattleID = "0f5c3a0e-8f6d-4c1e-9d3b-2a7f6e5d4c3b"
@@ -142,4 +142,65 @@ func jsonOf(t *testing.T, value any) string {
 		t.Fatal(err)
 	}
 	return string(data)
+}
+
+func TestSpectatorFramesUseCommittedTicksOfCurrentAttempt(t *testing.T) {
+	repo, recorded := replayFixture(t, 60)
+	byTick := make(map[uint64]game.State)
+	for _, transition := range recorded {
+		byTick[transition.Tick] = transition.State
+	}
+	svc := NewService(repo, nil, nil, 100, Options{})
+	repo.run.Status = "running"
+	repo.run.CurrentTick = 34
+	for _, test := range []struct{ from, to uint64 }{{10, 17}, {18, 19}, {31, 34}, {34, 34}} {
+		page, err := svc.GetSpectatorFrames(context.Background(), replayBattleID, 2, test.from)
+		if err != nil || page.Attempt != 2 || repo.frameAttempt != 2 || page.BattleID != replayBattleID || len(page.States) != int(test.to-test.from+1) {
+			t.Fatalf("from=%d frames=%d err=%v", test.from, len(page.States), err)
+		}
+		for i, state := range page.States {
+			tick := test.from + uint64(i)
+			if state.Tick != tick || jsonOf(t, state) != jsonOf(t, byTick[tick]) {
+				t.Fatalf("different spectator state at tick %d", tick)
+			}
+		}
+	}
+	for _, status := range []string{"completed", "stopped", "failed"} {
+		repo.run.Status = status
+		page, err := svc.GetSpectatorFrames(context.Background(), replayBattleID, 2, 33)
+		if err != nil || len(page.States) != 2 {
+			t.Fatalf("cannot drain %s battle: %v", status, err)
+		}
+	}
+}
+
+func TestSpectatorFramesRejectGapsRequeuesAndFutureTicks(t *testing.T) {
+	repo, _ := replayFixture(t, 60)
+	svc := NewService(repo, nil, nil, 100, Options{})
+	for _, test := range []struct {
+		status  string
+		attempt int
+		from    uint64
+		want    error
+	}{
+		{"running", 1, 10, ErrReplayUnavailable},
+		{"queued", 2, 10, ErrReplayUnavailable},
+		{"running", 2, 61, ErrInvalidBattle},
+		{"running", 2, 5, ErrReplayUnavailable},
+		{"running", 0, 10, ErrInvalidBattle},
+	} {
+		repo.run.Status = test.status
+		_, err := svc.GetSpectatorFrames(context.Background(), replayBattleID, test.attempt, test.from)
+		if !errors.Is(err, test.want) {
+			t.Errorf("%+v: got %v", test, err)
+		}
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := svc.GetSpectatorFrames(ctx, replayBattleID, 2, 13); !errors.Is(err, context.Canceled) {
+		t.Fatalf("cancelled spectator: %v", err)
+	}
+	if _, err := svc.GetSpectatorFrames(context.Background(), "bad-id", 2, 13); !errors.Is(err, ErrInvalidBattle) {
+		t.Fatalf("invalid id: %v", err)
+	}
 }

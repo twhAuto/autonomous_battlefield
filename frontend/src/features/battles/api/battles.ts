@@ -27,6 +27,7 @@ export interface CreateBattleInput {
   participants: [BattleParticipantInput, BattleParticipantInput]
   tickCount: number
   tickDuration?: string
+  smoothSpectator?: boolean
   decisionIntervalTicks?: number
 }
 
@@ -147,6 +148,10 @@ export interface BattleRun {
   scenarioDigest: string
   requestedTicks: number
   currentTick: number
+  /** Engine pacing for Normal battles, including those opened by link. */
+  tickDurationMs?: number
+  /** Viewer pacing for battles run without inter-tick waits. */
+  spectatorTickMs?: number
   /** Per-faction cap on living plus in-training units; absent when unlimited. */
   maximumUnits?: number
   /** True when the ruleset closes construction where faction territories overlap. */
@@ -198,6 +203,9 @@ export interface DecisionHistory {
   requestId: string; factionId: string; targetTick: number; status: 'pending' | 'running' | 'accepted' | 'fallback' | 'failed'
   controllerType: 'scripted' | 'model'
   profileId?: string; provider?: string; runtime?: string; modelIdentifier?: string
+  // The model the provider reported running, when it named one; an alias selection
+  // such as `opus` shows here as its full model ID.
+  resolvedModel?: string
   fallbackSource?: string; errorCategory?: string
   resolvedPlan?: {
     name?: string
@@ -366,6 +374,13 @@ export async function listBattleEvents(
   if (response.status === 404) throw new BattleApiError('This battle could not be found.', 404)
   if (response.status === 400) throw new BattleApiError('That battle attempt or event cursor is invalid.', 400)
   throw new BattleApiError('Battle events could not be loaded.', response.status)
+}
+
+export async function getSpectatorFrames(id: string, attempt: number, fromTick: number, signal: AbortSignal) {
+  const query = new URLSearchParams({ attempt: String(attempt), fromTick: String(fromTick) })
+  const response = await battlefieldFetch(`/v1/battles/${encodeURIComponent(id)}/spectator?${query}`, { signal })
+  if (!response.ok) throw new BattleApiError('Spectator frames unavailable.', response.status)
+  return await response.json() as { battleId: string; attempt: number; states: BattleState[] }
 }
 
 export async function getBattleReplay(id: string, tick: number, signal?: AbortSignal): Promise<BattleReplay> {

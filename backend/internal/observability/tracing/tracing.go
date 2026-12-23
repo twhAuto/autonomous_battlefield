@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/twh09/autonomous_battlefield/backend/internal/observability/redact"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/observability/redact"
 	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
@@ -24,7 +24,7 @@ import (
 	"go.opentelemetry.io/otel/trace"
 )
 
-const instrumentationName = "github.com/twh09/autonomous_battlefield/backend"
+const instrumentationName = "github.com/twhAuto/autonomous_battlefield/backend"
 
 // Configure installs the trace propagator and, when an OTLP endpoint is set, an
 // exporting tracer provider for service. The returned function flushes and stops it.
@@ -71,6 +71,16 @@ func environment() string {
 
 func HTTPHandler(operation string, handler http.Handler) http.Handler {
 	return otelhttp.NewHandler(handler, operation)
+}
+
+// RecordHTTPRoute sets the matched route pattern as http.route on the current server
+// span. The HTTP instrumentation reads the pattern when the span starts, before any
+// route has matched, so the router supplies it once known. An empty route is ignored.
+func RecordHTTPRoute(ctx context.Context, route string) {
+	if route == "" {
+		return
+	}
+	trace.SpanFromContext(ctx).SetAttributes(attribute.String("http.route", route))
 }
 
 func HTTPClient(base http.RoundTripper) *http.Client {

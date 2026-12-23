@@ -260,7 +260,7 @@ cluster_deploy_validate_artifacts() {
 
   if deployment_component_selected infrastructure && [[ ! -f "${secret_file}" ]]; then
     echo "Database secret file not found: ${secret_file}" >&2
-    echo "See docs/operations/environments.md to prepare the private database file; .env.example is reference-only." >&2
+    echo "See docs/operations/deployment.md#production-setup to prepare the private database file; .env.example is reference-only." >&2
     return 1
   fi
 }
@@ -353,6 +353,9 @@ cluster_deploy_prepare_overlays() {
   fi
 
   if deployment_component_selected infrastructure; then
+    # A rollback changes the image alone. Its config must also work with older readers.
+    python3 "${project_dir}/scripts/lib/render-model-profiles.py" \
+      >"${runtime_dir}/infra/deploy/base/infrastructure/configmap.yaml" || return
     cluster_deploy_prepare_database_secret \
       "${runtime_dir}/infra/deploy/overlays/local/infrastructure/secret.env"
     cluster_deploy_prepare_ai_secret \

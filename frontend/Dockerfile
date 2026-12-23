@@ -7,7 +7,8 @@ FROM node@sha256:44fce696f38ba8c987c4db89954051000bbd05ffd8d8659ba15ed4a8602e937
 WORKDIR /src
 
 COPY package.json package-lock.json ./
-RUN npm ci
+# No locked dependency needs an install script, so none of them may run one.
+RUN npm ci --ignore-scripts
 
 COPY . .
 
@@ -16,8 +17,8 @@ ENV VITE_API_URL=${VITE_API_URL}
 
 RUN npm run build
 
-# Base image: ghcr.io/nginx/nginx-unprivileged:1.30.6-alpine3.24-slim
-FROM ghcr.io/nginx/nginx-unprivileged@sha256:ea8a305bb7bff1e622c8223a097bf5c7664d36b05371717e23dc69972e1924e6
+# Base image: ghcr.io/nginx/nginx-unprivileged:1.30.7-alpine3.24-slim
+FROM ghcr.io/nginx/nginx-unprivileged@sha256:8432c57ac86f178741af2b89948bd9087cb9df1c415bc1ab4d23735c4f0e3e61 AS runtime
 
 USER root
 

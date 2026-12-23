@@ -213,8 +213,8 @@ The battlefield is fully visible, so enemy losses are faction-visible facts. The
 engine reads only these five event types within the remembered ticks.
 Memory is part of the frozen, hashed observation; there is no mutable scratchpad,
 and attempts never read memory from earlier attempts. A plan is reused only when the
-observation hash, prompt and tool versions, and profile, provider, runtime and model
-all match. [AI controller comparisons](../developer/ai-comparisons.md) measure these
+observation hash, prompt and tool versions, and profile, provider, runtime, model and
+reasoning effort all match. [AI controller comparisons](../developer/ai-comparisons.md) measure these
 contracts.
 
 ## Decision context
@@ -531,37 +531,33 @@ exception keeps API decisions running across `*_MODEL` rotation: an API decision
 with no frozen effort whose model is not a listed option, such as the previous
 environment model, runs the worker's current environment model. A listed option
 runs exactly as frozen, even when it was the environment model before a rotation.
-Antigravity exposes no effort controls.
 The setup page never leaves effort implicit: when the chosen model lists efforts
 it preselects `low` (or the first listed effort when `low` is absent) and submits
 it with the model identifier.
 Codex receives `model_reasoning_effort`, Claude CLI `--effort`, OpenAI
 `reasoning.effort`, Gemini `thinkingConfig.thinkingLevel` and the Claude API
-`output_config.effort`. The CLI model identifier is the requested identifier; aliases such as `sonnet` can resolve
-to a new provider version and are not an immutable model-version guarantee.
+`output_config.effort`. The CLI model identifier is the requested identifier. Every
+shipped option is a full model ID; a provider alias, such as Claude Code's `sonnet`,
+could resolve to a new model version. An option can list `aliases`, other identifiers
+that [select it](api.md#model-and-effort-selection). Each Claude subscription option
+lists Claude Code's alias for its model, such as `opus` for `claude-opus-5-5`.
+Each decision also records `resolvedModel` in provider metadata: the model
+the provider reports having run. Claude Code reports it in the result's `modelUsage`
+(the model with the most output when a session used several), and the OpenAI,
+Gemini and Claude APIs in each response's `model` or `modelVersion`. Codex and
+Antigravity report none; their identifiers are already exact model IDs. Decision
+history and the battle page's faction header show it beside the selection.
 
-The shipped CLI catalog offers every model the Codex subscription lists:
-`gpt-6.1-sol`, `gpt-6.1-terra`, `gpt-6-astra`, `gpt-6-sol`, `gpt-6-luna`,
-`gpt-5.6-sol`, `gpt-5.6-terra` and `gpt-5.6-luna` (the published names are, for
-example, GPT-6 Luna). The GPT-6.1 models need Codex 0.159 or newer. Claude offers
-`haiku`, `sonnet`, `opus` and `fable`, and Antigravity `gemini-3.8-flash-low`,
-`-medium` and `-high`. The API catalog offers the same `gpt-*` models through the
-OpenAI API, `gemini-3.8-flash` through the Gemini API, and `claude-haiku-5-5`,
-`claude-sonnet-5-5`, `claude-opus-5-5` and `claude-fable-5-1` through the Claude
-API. Codex models, Sonnet, Opus, Fable and every API model offer low/medium/high
-effort; higher efforts are left out so decisions finish within the decision
-timeout. Haiku uses model-default effort because the alias can resolve to a model
-without effort support on older supported CLIs. Antigravity's Flash variants encode
-reasoning in the model ID. CLI profile defaults are `gpt-5.6-luna`, `sonnet` and
-`gemini-3.8-flash-medium`. Battle and league setup list model profiles under
-separate API and CLI headings.
-See the provider catalogs for [OpenAI](https://developers.openai.com/api/docs/models/gpt-6-luna),
-[Claude Code](https://code.claude.com/docs/en/model-config),
-[Claude API](https://platform.claude.com/docs/en/about-claude/models/overview),
-[Gemini API](https://ai.google.dev/gemini-api/docs/thinking) and
-[Antigravity](https://antigravity.google/docs/models). Subscription availability,
-API access and usage allowances depend on the account; these choices do not assert
-prices.
+Battle and league setup group the choices by API and CLI. The
+[model catalog](../../backend/internal/config/model-catalog.yaml) defines the ordered options,
+aliases, reasoning efforts and CLI defaults. The OpenAI API and Codex share one
+list. Claude Code and the Claude API can offer different versions. Antigravity
+encodes the effort in each model ID, so it has no separate effort selector.
+
+The [runtime configuration](configuration.md#configuration-sources) selects a
+named catalog entry for each profile. The profile keeps its own endpoints,
+credentials and availability settings. Model access also depends on the
+provider account and the [installed CLI version](../operations/cli-worker.md#cli-updates).
 
 The claim request carries `selectionVersion: 1`. An older worker receives HTTP 409
 before leasing a job, preventing it from silently ignoring frozen choices. Workers

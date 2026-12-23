@@ -131,8 +131,9 @@ accessing the PC remotely, the initial SSH to the PC is one additional hop.
 
 A fresh bootstrap needs these artifacts. Once a worker is registered,
 [`battlefield-platform/cli`](cli-worker.md#worker-upgrades) upgrades its binary to
-each production release and [its Codex](cli-worker.md#codex-updates) to the pinned
-release.
+each production release and [its CLIs](cli-worker.md#cli-updates) to their pinned
+releases. Claude Code (`claude`) and Antigravity (`agy`) are optional artifacts; the
+job adopts either when it is installed later.
 
 On the host, obtain the `battlefield-agent` binary from the same verified backend
 release deployed in production. For example, extract `/app/agent` from the running
@@ -278,8 +279,7 @@ managed way to change that. Do not hand-edit its environment or profiles; see th
 Only after recording these checks, set `BATTLEFIELD_CLI_ISOLATION_VERIFIED=true` in
 the API's private AI configuration and enable the desired CLI availability flag.
 Production startup rejects advertised CLI profiles without this flag, but the flag
-is an operator attestation, not proof of isolation. Invite Testers only after
-the gate passes; Players can be invited earlier while CLI stays off.
+is an operator attestation, not proof of isolation.
 
 ## Verify before advertising availability
 

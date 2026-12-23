@@ -10,10 +10,10 @@ import (
 	"strings"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/twh09/autonomous_battlefield/backend/internal/analytics"
-	analyticsservice "github.com/twh09/autonomous_battlefield/backend/internal/analytics/service"
-	"github.com/twh09/autonomous_battlefield/backend/internal/game"
-	"github.com/twh09/autonomous_battlefield/backend/internal/postgres"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/analytics"
+	analyticsservice "github.com/twhAuto/autonomous_battlefield/backend/internal/analytics/service"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/game"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/postgres"
 )
 
 type Postgres struct {
@@ -24,14 +24,18 @@ func NewPostgres(db postgres.DBTX) *Postgres {
 	return &Postgres{db: db}
 }
 
+const completedFilter = ` WHERE r.status = 'completed' AND r.result IS NOT NULL
+		  AND ($1 = '' OR r.rules_version = $1)
+		  AND ($2::timestamptz IS NULL OR r.completed_at >= $2)
+		  AND ($3 = '' OR EXISTS (SELECT 1 FROM league_fixtures f WHERE f.battle_id = r.id AND f.league_id::text = $3)) `
+
+// Reused plans retain the source of the original fallback on the final attempt.
+const fallbackDecision = `(d.status IN ('fallback', 'failed') OR d.fallback_source IN ('scripted_fallback', 'previous_plan'))`
+
 func (r *Postgres) CompletedBattles(ctx context.Context, filter analyticsservice.Filter, limit int) ([]analytics.Battle, error) {
 	rows, err := r.db.Query(ctx, `
 		SELECT r.id, r.scenario_id, COALESCE(r.scenario_snapshot->>'rulesVersion', ''), r.scenario_snapshot->'factions', r.result
-		FROM battle_runs r
-		WHERE r.status = 'completed' AND r.result IS NOT NULL
-		  AND ($1 = '' OR r.scenario_snapshot->>'rulesVersion' = $1)
-		  AND ($2::timestamptz IS NULL OR r.completed_at >= $2)
-		  AND ($3 = '' OR EXISTS (SELECT 1 FROM league_fixtures f WHERE f.battle_id = r.id AND f.league_id::text = $3))
+		FROM battle_runs r `+completedFilter+`
 		ORDER BY r.completed_at DESC, r.id DESC
 		LIMIT $4`, filter.RulesVersion, filter.Since, filter.LeagueID, limit)
 	if err != nil {
@@ -95,7 +99,7 @@ func (r *Postgres) addDecisions(ctx context.Context, battles []analytics.Battle)
 	rows, err := r.db.Query(ctx, `
 		SELECT d.battle_id::text, d.faction_id::text,
 		       count(*),
-		       count(*) FILTER (WHERE d.status IN ('fallback', 'failed') OR d.fallback_source IN ('scripted_fallback', 'previous_plan')),
+		       count(*) FILTER (WHERE `+fallbackDecision+`),
 		       count(*) FILTER (WHERE COALESCE((d.provider_metadata->>'validationFailures')::integer, 0) > 0),
 		       count(*) FILTER (WHERE d.resolved_at IS NOT NULL),
 		       COALESCE(sum(EXTRACT(epoch FROM d.resolved_at - d.created_at) * 1000) FILTER (WHERE d.resolved_at IS NOT NULL), 0)::float8,
@@ -123,6 +127,46 @@ func (r *Postgres) addDecisions(ctx context.Context, battles []analytics.Battle)
 				}
 			}
 		}
+	}
+	return rows.Err()
+}
+
+// WalkElo streams one compact row per result in a single snapshot. Do not load
+// observations, unit statistics or the full scenario for historical ratings.
+func (r *Postgres) WalkElo(ctx context.Context, filter analyticsservice.Filter, battleID string, visit func(analytics.EloResult)) error {
+	args := []any{filter.RulesVersion, filter.Since, filter.LeagueID}
+	scope := completedFilter
+	if battleID != "" {
+		scope = ` JOIN battle_runs target ON target.id = $4 AND target.status = 'completed'
+			AND (r.completed_at, r.id) <= (target.completed_at, target.id) ` + completedFilter
+		args = append(args, battleID)
+		if filter.MatchBattleRules {
+			scope += ` AND r.rules_version IS NOT DISTINCT FROM target.rules_version `
+		}
+	}
+	rows, err := r.db.Query(ctx, `
+		SELECT r.id, COALESCE(r.rules_version, ''),
+		       COALESCE(r.scenario_snapshot #> '{factions,0,controller}', '{}'),
+		       COALESCE(r.scenario_snapshot #> '{factions,1,controller}', '{}'),
+		       CASE
+		         WHEN r.result->>'winnerFactionId' IS NULL THEN 0.5
+		         WHEN r.result->>'winnerFactionId' = r.scenario_snapshot #>> '{factions,0,id}' THEN 1.0
+		         WHEN r.result->>'winnerFactionId' = r.scenario_snapshot #>> '{factions,1,id}' THEN 0.0
+		       END::float8,
+		       EXISTS (SELECT 1 FROM battle_decisions d
+		               WHERE d.battle_id = r.id AND d.attempt = r.attempt AND d.controller_type = 'model'
+		                 AND `+fallbackDecision+`)
+		FROM battle_runs r `+scope+` ORDER BY r.completed_at, r.id`, args...)
+	if err != nil {
+		return fmt.Errorf("query Elo history: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var b analytics.EloResult
+		if err := rows.Scan(&b.ID, &b.RulesVersion, &b.Controllers[0], &b.Controllers[1], &b.Score, &b.Fallback); err != nil {
+			return fmt.Errorf("scan Elo result: %w", err)
+		}
+		visit(b)
 	}
 	return rows.Err()
 }

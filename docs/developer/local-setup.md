@@ -3,7 +3,7 @@
 Use the registered Kind environment to build and run working-tree changes.
 The [configuration model](../architecture/configuration.md) describes file locations,
 credential precedence and cluster identity checks. For production, see
-[environment operations](../operations/environments.md).
+[production setup](../operations/deployment.md#production-setup).
 
 ## WSL setup and normal use
 
@@ -79,7 +79,8 @@ Local CLIs allow the selected stable version or newer.
 See [Antigravity setup](../operations/antigravity-cli.md),
 [Claude setup](../operations/claude-cli.md) and
 [subscription CLI details](local-kubernetes.md#subscription-clis).
-Configured model/version prefixes live in `backend/config.yaml`; the
+See the [model catalog](../../backend/internal/config/model-catalog.yaml) for choices and
+`backend/config.yaml` for local version prefixes. The
 [execution contract](../architecture/ai-decisions.md#model-execution)
 explains their isolation boundaries.
 

@@ -53,3 +53,32 @@ export async function getAnalytics(query: AnalyticsQuery, signal?: AbortSignal):
 export function controllerKey(controller: AnalyticsController) {
   return [controller.type, controller.profileId, controller.modelIdentifier, controller.reasoningEffort, controller.provider, controller.runtime].join('|')
 }
+export interface EloChange { controller: number; before: number; after: number }
+export interface EloMatch {
+  battleId: string; rulesVersion: string; fallback: boolean
+  score: number; sides: [EloChange, EloChange]
+}
+export interface EloHistory {
+  controllers: AnalyticsController[]; matches: EloMatch[]
+  selfPlay: number; excludedForFallback: number
+}
+
+// Older links use rules=all and fallback=exclude.
+export function statisticsFilters(params: URLSearchParams) {
+  return {
+    leagueId: params.get('leagueId') ?? '',
+    rulesVersion: params.get('rulesVersion') ?? (params.get('rules') === 'all' ? 'all' : ''),
+    excludeFallback: params.get('fallback') !== 'include',
+  }
+}
+
+export async function getElo(query: AnalyticsQuery, battleId: string, signal: AbortSignal): Promise<EloHistory> {
+  const params = new URLSearchParams()
+  if (query.leagueId) params.set('leagueId', query.leagueId)
+  if (query.rulesVersion) params.set('rulesVersion', query.rulesVersion)
+  if (query.excludeFallback === false) params.set('excludeFallback', 'false')
+  if (battleId) params.set('battleId', battleId)
+  const response = await analyticsFetch('/v1/analytics/elo' + (params.size ? `?${params}` : ''), { signal })
+  if (!response.ok) throw new AnalyticsApiError('Elo history could not be loaded.', response.status)
+  return response.json()
+}

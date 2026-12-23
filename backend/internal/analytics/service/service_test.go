@@ -8,16 +8,25 @@ import (
 	"testing"
 	"time"
 
-	"github.com/twh09/autonomous_battlefield/backend/internal/analytics"
-	"github.com/twh09/autonomous_battlefield/backend/internal/authn"
-	"github.com/twh09/autonomous_battlefield/backend/internal/game"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/analytics"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/authn"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/game"
 )
 
 type fakeRepo struct {
+	results []analytics.EloResult
 	battles []analytics.Battle
 	err     error
 	filter  Filter
 	limit   int
+}
+
+func (r *fakeRepo) WalkElo(_ context.Context, filter Filter, _ string, visit func(analytics.EloResult)) error {
+	r.filter = filter
+	for _, result := range r.results {
+		visit(result)
+	}
+	return r.err
 }
 
 func (r *fakeRepo) CompletedBattles(_ context.Context, filter Filter, limit int) ([]analytics.Battle, error) {
@@ -92,5 +101,26 @@ func TestReportRejectsServiceIdentitiesInvalidLeaguesAndStorageErrors(t *testing
 	failure := errors.New("database down")
 	if _, err := New(&fakeRepo{err: failure}, "9").Report(inspector(), Query{}); !errors.Is(err, failure) {
 		t.Fatalf("storage err = %v", err)
+	}
+}
+func TestEloBeyondReportLimitAndSingleBattle(t *testing.T) {
+	const id = "00000000-0000-4000-8000-0000000000ab"
+	repo := &fakeRepo{}
+	for i := 0; i < MaxBattles+1; i++ {
+		result := analytics.EloResult{Score: 0.5}
+		result.Controllers[0] = game.ControllerConfig{Type: "model", ProfileID: "test"}
+		repo.results = append(repo.results, result)
+	}
+	repo.results[0].Score = 1
+	repo.results[len(repo.results)-1].ID = id
+	svc := New(repo, "13")
+	full, err := svc.Elo(inspector(), Query{}, "")
+	if err != nil || len(full.Matches) != MaxBattles+1 || repo.filter.RulesVersion != "13" || full.Matches[0].Sides[0].After != 1516 {
+		t.Fatalf("history length %d, filter %+v, error %v", len(full.Matches), repo.filter, err)
+	}
+	repo.results = append(repo.results[:1], repo.results[MaxBattles])
+	single, err := svc.Elo(inspector(), Query{}, id)
+	if err != nil || len(single.Matches) != 1 || single.Matches[0].Sides[0].Before != 1516 || !repo.filter.MatchBattleRules || repo.filter.RulesVersion != "" {
+		t.Fatalf("battle history %+v, filter %+v, error %v", single, repo.filter, err)
 	}
 }

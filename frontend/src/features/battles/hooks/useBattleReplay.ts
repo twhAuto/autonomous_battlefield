@@ -15,6 +15,7 @@ export const replayCachedSegments = 6
 
 export interface BattleReplayControls {
   tick: number
+  seekVersion: number
   frame: ReplayFrame | null
   playing: boolean
   buffering: boolean
@@ -35,6 +36,8 @@ function covering(segments: BattleReplay[], tick: number) {
 /** Replays battle `id` from tick 0 to `finalTick`; mount it only for a settled battle. */
 export function useBattleReplay(id: string, finalTick: number): BattleReplayControls {
   const [segments, setSegments] = useState<BattleReplay[]>([])
+  // Distinguish a manual seek of exactly one tick from uninterrupted playback.
+  const [seekVersion, setSeekVersion] = useState(0)
   const [tick, setTick] = useState(0)
   const [playing, setPlaying] = useState(false)
   const [speed, setSpeed] = useState<ReplaySpeed>(1)
@@ -100,14 +103,14 @@ export function useBattleReplay(id: string, finalTick: number): BattleReplayCont
 
   const clamp = useCallback((target: number) => Math.max(0, Math.min(finalTick, Math.round(target))), [finalTick])
   return {
-    tick, frame, playing, speed, error,
+    tick, frame, playing, speed, seekVersion, error,
     buffering: playing && frame !== null && tick < finalTick && !following,
     play: () => {
       setTick((value) => (value >= finalTick ? 0 : value))
       setPlaying(true)
     },
     pause: () => setPlaying(false),
-    seek: (target: number) => setTick(clamp(target)),
+    seek: (target: number) => { setSeekVersion(value => value + 1); setTick(clamp(target)) },
     step: (offset: number) => {
       setPlaying(false)
       setTick((value) => clamp(value + offset))

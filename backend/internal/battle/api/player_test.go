@@ -9,11 +9,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/twh09/autonomous_battlefield/backend/internal/ai"
-	"github.com/twh09/autonomous_battlefield/backend/internal/authn"
-	battleservice "github.com/twh09/autonomous_battlefield/backend/internal/battle/service"
-	"github.com/twh09/autonomous_battlefield/backend/internal/game"
-	"github.com/twh09/autonomous_battlefield/backend/internal/httpapi"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/authn"
+	battleservice "github.com/twhAuto/autonomous_battlefield/backend/internal/battle/service"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/game"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/httpapi"
 )
 
 func TestPlayerProjectionAfterSharedCachedRead(t *testing.T) {
@@ -50,7 +50,7 @@ func TestPlayerDecisionHistoryKeepsPlansAndDropsDiagnostics(t *testing.T) {
 		RequestID: "request", FactionID: "faction", TargetTick: 10, Status: "fallback", ControllerType: "model",
 		ResolvedPlan:    map[string]any{"name": "Hold the bridge", "rationale": "Protect the economy."},
 		ContextDelivery: secret, CLIProcessStartMS: &started, ReasoningEffort: secret, ClaimedAt: &claimed, TraceURL: secret,
-		ProfileID: secret, Provider: secret, Runtime: secret, ModelIdentifier: secret, FallbackSource: secret, ErrorCategory: secret,
+		ProfileID: secret, Provider: secret, Runtime: secret, ModelIdentifier: secret, ResolvedModel: secret, FallbackSource: secret, ErrorCategory: secret,
 		Usage: ai.Usage{Scope: secret, InputTokens: 4242},
 	}}}
 	router := httpapi.NewRouter(NewHandler(battles))
@@ -180,5 +180,22 @@ func TestModelProfileListShowsEachRoleOnlyItsModels(t *testing.T) {
 	}
 	if admin := list(authn.Admin); !strings.Contains(admin, `{"id":"fable"}`) || strings.Contains(admin, "tester-only") {
 		t.Fatalf("admin list: %s", admin)
+	}
+}
+
+func TestSpectatorIntervalVisibleToEveryViewer(t *testing.T) {
+	run := &battleservice.BattleRun{ScenarioSnapshot: game.Scenario{SpectatorTickDuration: 250 * time.Millisecond}}
+	for _, role := range []authn.Role{authn.Player, authn.Guest, authn.Tester, authn.Admin} {
+		request := httptest.NewRequest("GET", "/", nil)
+		request = request.WithContext(authn.WithActor(context.Background(), authn.Actor{ID: "spectator", Role: role}))
+		raw, err := json.Marshal(battleResponseFor(request, run, ""))
+		if err != nil || !strings.Contains(string(raw), `"spectatorTickMs":250`) {
+			t.Fatalf("role %v: %s, %v", role, raw, err)
+		}
+		normal := &battleservice.BattleRun{ScenarioSnapshot: game.Scenario{TickDuration: 2 * time.Second}}
+		raw, err = json.Marshal(battleResponseFor(request, normal, ""))
+		if err != nil || !strings.Contains(string(raw), `"tickDurationMs":2000`) || strings.Contains(string(raw), "spectatorTickMs") {
+			t.Fatalf("normal battle for role %v: %s, %v", role, raw, err)
+		}
 	}
 }

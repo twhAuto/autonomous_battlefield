@@ -5,6 +5,8 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { BattleApiError, BattleRun, getBattle } from '../api/battles'
 import { type ConnectionState } from '../types'
 
+export const battlePollMilliseconds = 1000
+
 /** Tracks one battle, stopping automatic polling at terminal status or after bounded reconnect failures. */
 export function useBattleStatus(id: string) {
   const [battle, setBattle] = useState<BattleRun | null>(null)
@@ -28,7 +30,7 @@ export function useBattleStatus(id: string) {
         setConnectionMessage('')
         if (current.status === 'queued' || current.status === 'running') {
           setConnection('live')
-          timer = setTimeout(poll, 1000)
+          timer = setTimeout(poll, battlePollMilliseconds)
         } else {
           setConnection('settled')
         }

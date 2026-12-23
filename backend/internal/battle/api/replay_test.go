@@ -11,10 +11,10 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/twh09/autonomous_battlefield/backend/internal/apierror"
-	"github.com/twh09/autonomous_battlefield/backend/internal/authn"
-	battleservice "github.com/twh09/autonomous_battlefield/backend/internal/battle/service"
-	"github.com/twh09/autonomous_battlefield/backend/internal/game"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/apierror"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/authn"
+	battleservice "github.com/twhAuto/autonomous_battlefield/backend/internal/battle/service"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/game"
 )
 
 const replayRouteBattleID = "7f22e693-bacd-46bb-b942-64fa613cd388"
@@ -81,6 +81,38 @@ func TestBattleReplayRouteMapsErrors(t *testing.T) {
 		response := replayRequest(t, &fakeBattleService{err: test.err}, "?tick=3", authn.Tester)
 		if response.Code != test.status || envelopeOf(t, response).Code != test.code {
 			t.Fatalf("%v: status=%d body=%s", test.err, response.Code, response.Body.String())
+		}
+	}
+}
+
+func TestSpectatorRoute(t *testing.T) {
+	for _, test := range []struct {
+		query  string
+		err    error
+		status int
+	}{
+		{"?attempt=2&fromTick=9", nil, 200},
+		{"?attempt=0&fromTick=9", nil, 400},
+		{"?attempt=1", nil, 400},
+		{"?fromTick=0", nil, 400},
+		{"?attempt=2&fromTick=-1", nil, 400},
+		{"?attempt=2&fromTick=9", battleservice.ErrReplayUnavailable, 409},
+		{"?attempt=2&fromTick=9", battleservice.ErrBattleNotFound, 404},
+	} {
+		battles := &fakeBattleService{err: test.err}
+		mux := http.NewServeMux()
+		NewHandler(battles).RegisterRoutes(mux)
+		request := httptest.NewRequest(http.MethodGet, "/v1/battles/"+replayRouteBattleID+"/spectator"+test.query, nil)
+		response := httptest.NewRecorder()
+		mux.ServeHTTP(response, request)
+		if response.Code != test.status {
+			t.Fatalf("%s: status=%d body=%s", test.query, response.Code, response.Body)
+		}
+		if response.Code == http.StatusOK {
+			var body battleservice.SpectatorFrames
+			if err := json.Unmarshal(response.Body.Bytes(), &body); err != nil || body.BattleID != replayRouteBattleID || battles.spectatorAttempt != 2 || battles.replayTick != 9 || len(body.States) != 1 || body.States[0].Tick != 9 || response.Header().Get("Cache-Control") != "no-store" {
+				t.Fatalf("spectator response: %s", response.Body)
+			}
 		}
 	}
 }

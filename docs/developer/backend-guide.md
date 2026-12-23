@@ -113,8 +113,8 @@ The API stores this resolved value in `battle_runs.scenario_snapshot`. The engin
 - enqueue, list history, read, pause, resume, and stop battles;
 - read events, decision history, and faction perspectives.
 
-[`replay.go`](../../backend/internal/battle/service/replay.go) restores a finished
-battle from its nearest stored checkpoint and re-simulates one replay segment.
+[`replay.go`](../../backend/internal/battle/service/replay.go) restores a battle
+from its nearest stored checkpoint for [delayed viewing and replay](../architecture/api.md#battle-replay).
 [`repository.go`](../../backend/internal/battle/service/repository.go) defines the persistence operations required by these use cases. [`catalog.go`](../../backend/internal/battle/service/catalog.go) defines catalog-facing types and interfaces.
 
 ### `internal/battle/resultcache`: optional read cache
@@ -477,13 +477,35 @@ cancellation without application DDL, then verifies successful migration after r
 
 | Path | Purpose |
 | --- | --- |
-| [`backend/config.yaml`](../../backend/config.yaml) | Local process configuration and model-profile definitions |
+| [`backend/internal/config/model-catalog.yaml`](../../backend/internal/config/model-catalog.yaml) | Shared model options, aliases, reasoning efforts and CLI defaults |
+| [`backend/config.yaml`](../../backend/config.yaml) | Local process configuration and model profiles |
 | [`.env.example`](../../.env.example) | Shared dev/production application settings schema |
 | [`backend/gamedata/content`](../../backend/gamedata/content) | Versioned unit, upgrade, building and knowledge-card libraries |
 | [`backend/gamedata/rulesets`](../../backend/gamedata/rulesets) | Library selections, starting gold, building limits and combat values |
 | [`backend/gamedata/scenarios`](../../backend/gamedata/scenarios) | Map identity and geometry; shared timing/plans live in `backend/gamedata/battlefield.yaml` |
 | [`infra/deploy/base/infrastructure/configmap.yaml`](../../infra/deploy/base/infrastructure/configmap.yaml) | Cluster configuration equivalent |
 | [`infra/deploy/environments/deployment.env.example`](../../infra/deploy/environments/deployment.env.example) | Deployment environment profile template consumed by the shared resolver |
+
+Edit the [catalog](../../backend/internal/config/model-catalog.yaml) to change
+model choices. The YAML anchor `&openai_models` shares the OpenAI list with
+Codex. Order determines the [role fallback](../architecture/ai-decisions.md#model-selection-and-latency).
+Keep the CLI default among the listed IDs. API defaults come from the profile's
+model environment variable.
+
+Use `catalogProfile` to select a named entry in a runtime profile. For example,
+these fields in the Codex profile select its model choices.
+
+```yaml
+provider: codex-cli
+runtime: cli
+catalogProfile: codex
+```
+
+The [loader](../../backend/internal/config/catalog.go) embeds the catalog, so
+rebuild the backend after editing it. Run `go test ./internal/config` from
+`backend/` to check profile resolution. For deployment, see
+[configuration sources](../architecture/configuration.md#configuration-sources)
+and [CLI rollout](../operations/cli-worker.md#model-selection-rollout).
 
 `internal/config/config.go` owns the per-binary result types, strict decoding,
 common parsing helpers, and the loaders. Each loader parses only the sections its
@@ -526,7 +548,7 @@ Where to start for each cross-cutting feature. The linked page owns its behavior
 | Construction, training and production | `game/construction.go`, `training.go`, `training_sources.go`, `continuous_production.go`, `initialization.go`, `structures.go` | `features/battles/components/BuildingProduction.tsx` | `game` tests | [Game rules](../game/game-rules.md#construction-and-training) |
 | Upgrades, specialists and unit unlocks | `game/upgrade_levels.go`, `upgrade_effects.go`, `upgrades.go`, `specialists.go`, `unit_unlocks.go` (`ValidateUnitUnlocks`, shared with `ai/decision/validate.go`) | `features/battles/presentation/upgrades.ts`, `components/UpgradeIcon.tsx` | catalog `late_game_test.go` | [Game rules](../game/game-rules.md#resources-and-upgrades), [Frontier Siege](../game/frontier-siege.md#three-level-upgrades) |
 | AI leagues | `internal/league` (pure schedule, standings and knockout rules), `league/service` (`scheduler.go`), `league/repo`, `league/api`; `cmd/server` starts the scheduler; `GetBattle` in `battle/repo/battles.go` returns a battle's league | `features/leagues`: `LeaguesPage`, `CreateLeaguePage` (estimates in `presentation/leagues.ts`), `LeaguePage` with `components/LeagueStandings.tsx` | `league_test.go`, `league/repo/postgres_integration_test.go`, `migrations/leagues_integration_test.go`; league page tests | [HTTP API](../architecture/api.md#leagues), [architecture](../architecture/system-architecture.md#57-play-a-league) |
-| Analytics | `internal/analytics` (`Aggregate`, `Wilson`; `units.go` unit, upgrade and map tallies), `analytics/service` (rules-version default, fallback filter, `MaxBattles` cap), `analytics/repo` (frozen results and final-attempt decisions), `analytics/api` | `features/analytics/pages/AnalyticsPage.tsx`, `components/WinRateChart.tsx` | `analytics_test.go`, `analytics/repo/postgres_integration_test.go`, `AnalyticsPage.test.tsx` | [HTTP API](../architecture/api.md#analytics) |
+| Analytics | `internal/analytics` (outcome and unit tallies, `elo.go` rating replay), `analytics/service` (report selection), `analytics/repo` (frozen results and final-attempt decisions), `analytics/api` | `features/analytics/pages/AnalyticsPage.tsx`, `components/EloLeaderboard.tsx`, `components/WinRateChart.tsx` | `analytics_test.go`, `elo_test.go`, `analytics/repo/postgres_integration_test.go`, `AnalyticsPage.test.tsx` | [HTTP API](../architecture/api.md#analytics) |
 | Model and effort selection, decision timing | `ai/selection.go`, `ai/timing.go`; `ai/agent/executor.go` checks the claimed selection; battle decision repository | `features/battles/components/ControllerSelect.tsx` (battle and league setup), `DecisionTiming.tsx` | selection and decision lifecycle tests; `scripts/test/test-cli-worker.py` | [AI decisions](../architecture/ai-decisions.md#model-selection-and-latency) |
 | Context prefetch and CLI runner | `ai/runner/prefetch.go`, `cli.go`, `cli_failure.go` (rate-limit classification); `cmd/aieval/comparison.go` | — | `ai/runner/prefetch_test.go`; `scripts/test/test-cli-agent.py` | [Context prefetch](../architecture/ai-decisions.md#context-prefetch) |
 | Faction emblems | `faction/service` allowlist, `faction/repo/postgres.go` | `shared/domain/emblems.ts`, `shared/components/Emblem.tsx` | `faction_emblem_integration_test.go`; component and browser tests | [HTTP API](../architecture/api.md#factions) |

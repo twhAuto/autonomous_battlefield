@@ -47,7 +47,8 @@ set_profile_flags false false false
         result = self.run_profile('claude', 'claude')
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn('provider: claude-cli', result.stdout)
-        self.assertIn('model: sonnet', result.stdout)
+        self.assertIn('catalogProfile: claude', result.stdout)
+        self.assertNotIn('modelOptions:', result.stdout)
         self.assertNotIn('provider: codex-cli', result.stdout)
         self.assertIn('"CLAUDE_CLI_PROFILE_AVAILABLE":"true"', result.stderr)
         self.assertIn('"CLAUDE_CLI_PROFILE_AVAILABLE":"false"', result.stderr)
@@ -120,30 +121,30 @@ set_profile_flags false false false
 
     def test_stable_versions_compare_numerically_and_reject_unknown_banners(self):
         cases = [
-            ('codex', 'codex-cli 0.159.0', True),
-            ('codex', 'codex-cli 0.159.2', True),
+            ('codex', 'codex-cli 0.177.0', True),
+            ('codex', 'codex-cli 0.177.4', True),
             ('codex', 'codex-cli 0.1000.0', True),
             ('codex', 'codex-cli 1.0.0', True),
-            ('codex', 'codex-cli 0.158.99', False),
-            ('codex', 'codex-cli 0.155.0', False),
+            ('codex', 'codex-cli 0.176.99', False),
+            ('codex', 'codex-cli 0.159.2', False),
             ('codex', 'codex-cli 0.99.99', False),
-            ('codex', 'codex-cli 0.159.2-rc.1', False),
-            ('codex', 'codex-cli 0.159.0-beta', False),
-            ('codex', 'codex-cli 0.159', False),
+            ('codex', 'codex-cli 0.177.4-rc.1', False),
+            ('codex', 'codex-cli 0.177.0-beta', False),
+            ('codex', 'codex-cli 0.177', False),
             ('codex', 'codex-cli 0.9999999999999999999.0', False),
-            ('codex', 'other-cli 0.159.2', False),
-            ('agy', '1.2.0', True),
-            ('agy', '1.4.5', True),
+            ('codex', 'other-cli 0.177.4', False),
+            ('agy', '1.5.0', True),
+            ('agy', '1.5.9', True),
             ('agy', '1.10.0', True),
             ('agy', '2.0.0', True),
-            ('agy', '1.1.99', False),
-            ('agy', '1.4.5-dev', False),
-            ('agy', '1.4.5\nunexpected output', False),
-            ('claude', '2.1.267 (Claude Code)', True),
-            ('claude', '2.1.300 (Claude Code)', True),
+            ('agy', '1.4.99', False),
+            ('agy', '1.5.9-dev', False),
+            ('agy', '1.5.9\nunexpected output', False),
+            ('claude', '2.1.325 (Claude Code)', True),
+            ('claude', '2.1.400 (Claude Code)', True),
             ('claude', '2.2.0 (Claude Code)', True),
             ('claude', '3.0.0 (Claude Code)', True),
-            ('claude', '2.1.266 (Claude Code)', False),
+            ('claude', '2.1.324 (Claude Code)', False),
             ('claude', '2.0.999 (Claude Code)', False),
             ('claude', '2.2.0-beta (Claude Code)', False),
             ('claude', '2.2.0 (Unknown)', False),
@@ -174,7 +175,7 @@ printf '%s' "${{{name}_version_prefix}}"
 
     def test_newer_versions_reach_config_and_still_require_authentication(self):
         with tempfile.TemporaryDirectory() as runtime:
-            versions = {'codex': 'codex-cli 0.159.2', 'agy': '1.4.5', 'claude': '2.1.300 (Claude Code)'}
+            versions = {'codex': 'codex-cli 0.177.4', 'agy': '1.6.0', 'claude': '2.1.400 (Claude Code)'}
             for binary, version in versions.items():
                 fake = Path(runtime, binary)
                 fake.write_text(f'#!/usr/bin/env bash\necho "{version}"\n')

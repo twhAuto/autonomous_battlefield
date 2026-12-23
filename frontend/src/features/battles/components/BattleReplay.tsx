@@ -1,10 +1,11 @@
 // Replaces the live faction strips and map with a recorded replay: playback controls
 // above the frame's battlefield.
 
+import type { ReactNode } from 'react'
 import type { BattleMap, BattleRun, DecisionHistory } from '../api/battles'
-import { replaySpeeds, useBattleReplay, type BattleReplayControls, type ReplaySpeed } from '../hooks/useBattleReplay'
+import { replaySpeeds, replayTickMilliseconds, useBattleReplay, type BattleReplayControls, type ReplaySpeed } from '../hooks/useBattleReplay'
 import { FactionSummaries } from './FactionSummaries'
-import { HexBattleMap } from './HexBattleMap'
+import { Battlefield, ViewControls, useBattleView } from './Battlefield'
 
 export function BattleReplay({ battle, map, decisions, decisionMessage, participantNames, onExit }: Readonly<{
   battle: BattleRun
@@ -16,20 +17,27 @@ export function BattleReplay({ battle, map, decisions, decisionMessage, particip
 }>) {
   const replay = useBattleReplay(battle.id, battle.currentTick)
   const frame = replay.frame
+  const view = useBattleView()
+  const duration = replay.playing && !replay.buffering ? replayTickMilliseconds / replay.speed : 0
   return <>
     {frame
       ? <FactionSummaries battle={{ ...battle, currentTick: frame.tick, state: frame.state }} decisions={decisions} decisionMessage={decisionMessage} />
       : <section className="faction-summaries" aria-label="Faction summaries" />}
-    <div className="battle-map-column">
-      <ReplayControls replay={replay} finalTick={battle.currentTick} onExit={onExit} />
-      {frame
-        ? <HexBattleMap map={map} state={frame.state} factionNames={participantNames} contestedTerritory={battle.contestedTerritory} />
-        : !replay.error && <output className="replay-loading">Loading replay…</output>}
+    <div className="battle-map-column replay-stage">
+      <ReplayControls replay={replay} finalTick={battle.currentTick} onExit={onExit}>
+        <ViewControls view={view} disabled={!frame} replay />
+      </ReplayControls>
+      <Battlefield map={map} names={participantNames} state={frame?.state} view={view}
+        contestedTerritory={battle.contestedTerritory} duration={duration} revision={replay.seekVersion}
+        final={frame?.tick === battle.currentTick} />
+      {!frame && !replay.error && <output className="replay-loading">Loading replay…</output>}
     </div>
   </>
 }
 
-function ReplayControls({ replay, finalTick, onExit }: Readonly<{ replay: BattleReplayControls; finalTick: number; onExit: () => void }>) {
+function ReplayControls({ replay, finalTick, onExit, children }: Readonly<{
+  replay: BattleReplayControls; finalTick: number; onExit: () => void; children: ReactNode
+}>) {
   return <section className="replay-controls" aria-label="Replay controls">
     <div className="replay-controls__buttons">
       <button type="button" aria-label="Restart replay" disabled={replay.tick === 0} onClick={() => { replay.pause(); replay.seek(0) }}>⏮</button>
@@ -50,6 +58,7 @@ function ReplayControls({ replay, finalTick, onExit }: Readonly<{ replay: Battle
         {replaySpeeds.map((speed) => <option key={speed} value={speed}>{speed}×</option>)}
       </select>
     </label>
+    {children}
     <button type="button" className="text-button" onClick={onExit}>EXIT REPLAY</button>
     {replay.error && <div className="replay-controls__error" role="alert">{replay.error} <button type="button" onClick={replay.retry}>Retry</button></div>}
   </section>

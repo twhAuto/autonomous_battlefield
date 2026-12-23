@@ -2,7 +2,7 @@ import { test, expect } from './fixtures'
 
 test('main menu cards support keyboard navigation to every destination', async ({ page }) => {
   await page.route('**/v1/leagues', route => route.fulfill({ json: { leagues: [] } }))
-  await page.route('**/v1/analytics', route => route.fulfill({ json: { battles: 0 } }))
+  await page.route('**/v1/analytics?*', route => route.fulfill({ json: { battles: 0 } }))
   const destinations = [
     ['Stage battle', '/battles/new', 'Stage a battle'],
     ['Factions', '/factions', 'Factions'],

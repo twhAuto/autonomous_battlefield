@@ -7,7 +7,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/twh09/autonomous_battlefield/backend/internal/apierror"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/apierror"
 )
 
 type Role string
@@ -178,6 +178,7 @@ var routeRules = []routeRule{
 	{pattern: "POST /v1/battles/{id}/resume", permission: PermissionPlay},
 	{pattern: "GET /v1/battles/{id}/factions/{factionId}/view", permission: PermissionView},
 	{pattern: "GET /v1/battles/{id}/events", permission: PermissionView},
+	{pattern: "GET /v1/battles/{id}/spectator", permission: PermissionView},
 	{pattern: "GET /v1/battles/{id}/replay", permission: PermissionView},
 	{pattern: "GET /v1/battles/{id}/decisions", permission: PermissionView},
 	{pattern: "GET /v1/faction-background-generations/options", permission: PermissionPlay},
@@ -189,6 +190,7 @@ var routeRules = []routeRule{
 	{pattern: "GET /v1/leagues", permission: PermissionView},
 	{pattern: "GET /v1/leagues/{id}", permission: PermissionView},
 	{pattern: "GET /v1/analytics", permission: PermissionView},
+	{pattern: "GET /v1/analytics/elo", permission: PermissionView},
 	{pattern: "POST /v1/leagues", permission: PermissionAdmin},
 	{pattern: "POST /v1/leagues/{id}/cancel", permission: PermissionAdmin},
 	{pattern: "POST /v1/leagues/{id}/entrants/{entrant}/disqualify", permission: PermissionAdmin},

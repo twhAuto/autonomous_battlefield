@@ -6,19 +6,19 @@ ID stays `gemini-subscription-local` and its availability flag
 `GEMINI_CLI_PROFILE_AVAILABLE`, from the retired Gemini CLI provider, so existing
 battle configurations keep working.
 
-Battle setup offers `gemini-3.8-flash-low`, `gemini-3.8-flash-medium` and
-`gemini-3.8-flash-high`. Low favors lighter reasoning; medium remains the default.
-The reasoning level is part of the model ID, so there is no separate effort
-selector. Run `agy models` to check which IDs the signed-in account exposes
-before enabling a profile; listing a model does not verify a successful battle
-submission. See [Google's model catalog](https://antigravity.google/docs/models)
+Battle setup offers the Antigravity models in the
+[shipped catalog](../architecture/ai-decisions.md#model-selection-and-latency).
+Each model ID ends in its reasoning level, so there is no separate effort selector;
+lower levels answer faster with lighter reasoning. Run `agy models` to check which
+IDs the signed-in account exposes before enabling a profile; listing a model does
+not verify a successful battle submission. See [Google's model catalog](https://antigravity.google/docs/models)
 for plan availability.
 
 ## WSL setup
 
 1. Install Antigravity CLI using the
    [official installation instructions](https://antigravity.google/docs/cli/install/).
-   Local use requires stable version 1.2.0 or newer; check `agy --version`. The host
+   Local use requires stable version 1.5.0 or newer; check `agy --version`. The host
    launcher includes `~/.local/bin` on PATH.
 2. Run `agy` interactively and complete Google sign-in. The worker supports the
    host OS keyring (with an accessible Linux secret service/session D-Bus
@@ -32,15 +32,12 @@ for plan availability.
 5. Select the Antigravity subscription profile in the battle form. Verify that a
    decision at a planning tick submits a strategy and reports usage.
 
-The default model is `gemini-3.8-flash-medium`. Model access depends on the signed-in
-account; consult `agy models` when diagnosing availability. Change models and options
-consistently in `backend/config.yaml`,
-`infra/deploy/base/infrastructure/configmap.yaml`,
-`infra/deploy/agent-vm/config.yaml`,
-`infra/deploy/agent-vm/managed-settings.json` (applied to the CLI VM by
-[`battlefield-platform/cli`](cli-worker.md)), and `scripts/dev/run-k8s-cli-agent.sh` if selecting
-another supported model. A retired model fails the decision within seconds with
-error category `cli` and no tokens.
+Check `agy models` when diagnosing availability. To change the default or the
+offered choices, follow [model selection rollout](cli-worker.md#model-selection-rollout).
+A retired model fails the decision within seconds with
+error category `cli` and no tokens. A model can need a newer Antigravity release;
+the VM runs the one pinned in `infra/deploy/agent-vm/cli-releases.json`, which the
+CLI worker job [installs](cli-worker.md#cli-updates).
 
 ## Isolation and troubleshooting
 
@@ -89,6 +86,7 @@ run from `backend`:
 PATH="$HOME/.local/bin:$PATH" BATTLEFIELD_LIVE_AGY=1 go test ./internal/ai/mcpserver -run '^TestAntigravityLiveDecision$' -v -count=1
 ```
 
-This uses the installed CLI and its subscription allowance. Normal test runs skip
-it. It verifies a substantive submission for the exact context tick through the
+It runs `gemini-3.8-flash-medium` unless `BATTLEFIELD_LIVE_AGY_MODEL` names another
+Antigravity model ID; use it to check a model before offering it. This uses the
+installed CLI and its subscription allowance. Normal test runs skip it. It verifies a substantive submission for the exact context tick through the
 application MCP server; it does not deploy or alter existing battles.

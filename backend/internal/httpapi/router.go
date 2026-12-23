@@ -8,7 +8,7 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/twh09/autonomous_battlefield/backend/internal/apierror"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/apierror"
 )
 
 type RouteRegistrar interface {
@@ -32,7 +32,7 @@ func NewRouterWithMiddleware(middlewares []Middleware, registrars ...RouteRegist
 	for index := len(middlewares) - 1; index >= 0; index-- {
 		handler = middlewares[index](handler)
 	}
-	return requestLogging(handler, slog.Default())
+	return requestLogging(handler, mux, slog.Default())
 }
 
 // unmatchedAPIRoutes gives unknown /v1 routes the JSON error envelope. ServeMux would

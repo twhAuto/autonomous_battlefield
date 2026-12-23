@@ -1,7 +1,8 @@
 // Draws a static terrain layout of a scenario map with both castle spawns, for battle setup.
 
 import type { BattleMap } from '../api/battles'
-import { centerOf, hexPoints, terrainClass, terrainDescription } from './HexBattleMap'
+import { centerOf } from '../presentation/hex'
+import { hexPoints, terrainClass, terrainDescription } from './HexBattleMap'
 import { TerrainGlyph } from './TerrainGlyph'
 import { factionColors, unknownFactionColor } from '../presentation/factions'
 

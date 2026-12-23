@@ -34,8 +34,9 @@ The frontend is a React/Vite single-page application.
 | [`features/leagues/api/leagues.ts`](../../frontend/src/features/leagues/api/leagues.ts) | Typed league list, read, create and cancel requests, and entrant disqualification |
 | [`features/leagues/pages/CreateLeaguePage.tsx`](../../frontend/src/features/leagues/pages/CreateLeaguePage.tsx) | League setup: name, 8 or 16 entrants with faction, group and controller, maps, timing, and estimates of battles, duration and model decisions; `?from=<league id>` pre-fills the form from that league, and copied factions, maps, profiles, models or efforts that no longer exist block starting until replaced |
 | [`features/leagues/pages/LeaguePage.tsx`](../../frontend/src/features/leagues/pages/LeaguePage.tsx) | Rules versions its battles ran on, running battles with tick progress, each group's placements, win and loss records and five matches, the knockout bracket, and fixtures with battle links and tiebreak winners (`components/LeagueStandings.tsx`), each entrant named with its controller, and [disqualifications](../architecture/api.md#leagues), refreshed while the league runs; for Admins, cancellation, disqualification of an entrant picked from the page header (`components/DisqualifyEntrant.tsx`), and **START AGAIN** into a pre-filled setup |
-| [`features/analytics/pages/AnalyticsPage.tsx`](../../frontend/src/features/analytics/pages/AnalyticsPage.tsx) | Statistics report with URL-backed league, rules-version and fallback filters: model, head-to-head, unit, army-mix, upgrade, faction and map tables |
-| [`features/analytics/components/WinRateChart.tsx`](../../frontend/src/features/analytics/components/WinRateChart.tsx) | Model leaderboard: win rate per controller with its 95% interval |
+| [`features/analytics/pages/AnalyticsPage.tsx`](../../frontend/src/features/analytics/pages/AnalyticsPage.tsx) | The Statistics page uses URL-backed league, rules-version and fallback filters across the leaderboard and detailed tables. It excludes battles with fallbacks by default. |
+| [`features/analytics/components/EloLeaderboard.tsx`](../../frontend/src/features/analytics/components/EloLeaderboard.tsx) | Controller rankings and history comparison. Ratings are provisional until a controller completes ten rated battles. Peak Elo includes the starting rating. [`EloMatch.tsx`](../../frontend/src/features/analytics/components/EloMatch.tsx) shows rating changes in battle results. |
+| [`features/analytics/components/WinRateChart.tsx`](../../frontend/src/features/analytics/components/WinRateChart.tsx) | Win rate per controller with its 95% interval |
 | [`features/admin/pages/MembersPage.tsx`](../../frontend/src/features/admin/pages/MembersPage.tsx) | Managed Player and Tester invitations, role changes, removal, sync retry, and game link (Admins only, when enabled) |
 | [`shared/components/Emblem.tsx`](../../frontend/src/shared/components/Emblem.tsx) | Saved faction symbol with name-derived colors |
 
@@ -146,6 +147,17 @@ sent for the attempt it replaces.
 `useBattleStatus.test.ts` verifies that a late in-flight response cannot overwrite
 an operator stop or schedule further polls.
 
+[`useSmoothSpectator`](../../frontend/src/features/battles/hooks/useSmoothSpectator.ts)
+buffers a bounded sequence of states for the current attempt. It takes adjacent
+states from status polls and fills gaps with the
+[spectator endpoint](../architecture/api.md#battle-replay). A separate display
+timer advances one tick at a time, bounded by the latest status. Session storage
+keeps the viewing tick, speed and pause state for the battle's navigation entry.
+On refresh the viewer requests frames from that tick for the same attempt.
+Changing attempts discards queued states. A failed batch returns the viewer to
+live updates. Playback works without session storage but loses its position on
+refresh.
+
 `useBattleReplay` plays a settled battle from `GET /v1/battles/{id}/replay`
 segments. It debounces seeks, so dragging the timeline loads only the segment where
 it stops, prefetches the next segment while one plays, and shows BUFFERING while it
@@ -173,9 +185,27 @@ zoom). The inspector can be widened or hidden to a rail; focus moves to the
 replacement control. Narrower screens stack the same regions in document order and
 keep the map's aspect ratio.
 
-A battle with a result opens on its after-action statistics (`BattleStatistics`:
-each faction's totals, units and buildings by type, and upgrade timeline), laid over
-the map so viewers see the outcome without scrolling. Each faction's card heading and
+**Stage a battle** offers two modes. In **Normal**, **Tick duration** paces
+the engine and the viewer follows live updates. In **Forward Planning** (the
+default), the engine runs at maximum speed and **Tick duration** paces playback.
+Switching modes preserves the tick duration and decision interval. Staging
+passes the viewing choice through navigation state so the viewer can load tick
+zero even when the first poll finds the match complete. A direct link to a
+running battle opens live. **Buffered playback** lets a viewer follow a Normal
+battle on a separate clock. **Pause playback**, **Resume playback** and the
+speed selector affect only that viewer. At 1× the viewer uses the selected
+tick duration.
+While viewing delayed ticks, the map, faction strips and current-attempt
+inspector follow the viewing tick. The progress bar and operator controls
+follow the engine. Pausing the battle holds playback. **Go live** jumps to the
+engine tick. When the engine finishes, the viewer can watch the remaining ticks
+or choose **Skip to results**. Leaving playback or reaching the end prevents a
+refresh from replaying the opening.
+
+A settled battle opened from history shows its after-action statistics (`BattleStatistics`),
+including each faction's totals, units and buildings by type, and upgrade timeline.
+Spectators watching a live battle in 3D stay on the battlefield at the final tick
+and can choose **Show results** to open the statistics. Each faction's card heading and
 the header's outcome name the faction with the same model label as its faction strip;
 the winner's card is marked **Winner**. The covered map is inert, so
 keyboard and assistive-technology users reach the results first. The results' header is a
@@ -188,7 +218,10 @@ its results below the page.
 A completed, stopped or failed battle offers **WATCH REPLAY** under its tick
 progress and, for a league battle, **BACK TO LEAGUE** to the league page. `components/BattleReplay.tsx` then replaces the faction strips and map in
 the same grid areas, with playback controls (restart, step, play/pause, a timeline
-slider and speed) above the map. Faction strips show the frame's gold, units,
+slider and speed) above the map. The **2D** and **3D** views share one replay
+clock, so switching preserves the tick, speed and play state. **Fullscreen**
+keeps the playback controls visible in browsers that support the Fullscreen API.
+**Exit fullscreen** returns to the embedded replay. Faction strips show the frame's gold, units,
 buildings, castle health and production, and the plan applied by that tick. The
 inspector keeps the final state and the full event history. Sequential ticks animate
 like live updates; a backward seek jumps. **EXIT REPLAY** returns to the final state,
@@ -252,15 +285,82 @@ it inert beneath page content.
 assert the rendered map aspect ratio. Layout values, breakpoints and animation
 timings live in the CSS and components with their tests, not in this guide.
 
+Live battles and replays open on the tactical map. Both use
+[`Battlefield.tsx`](../../frontend/src/features/battles/components/Battlefield.tsx)
+to switch views. Choosing **3D** loads Three.js through
+[`BattleWorld.tsx`](../../frontend/src/features/battles/components/BattleWorld.tsx).
+Both views use the same displayed snapshot. In 3D, left drag pans and right
+drag orbits the current focus. Status refreshes preserve the camera while the map
+and faction identities stay the same. Only consecutive ticks of the same attempt
+animate. Live mode jumps to the latest state when polls skip ticks. Buffered
+playback and finished replays can show the intervening ticks.
+
+The [world renderer](../../frontend/src/features/battles/world/scene.ts) owns the
+perspective camera and WebGL resources. Tune **Ground view**, **Fit battlefield**
+and the countryside palette and density in [`world/settings.ts`](../../frontend/src/features/battles/world/settings.ts).
+Each `lighting` entry controls sunlight, fill, clouds and haze in
+[`world/atmosphere.ts`](../../frontend/src/features/battles/world/atmosphere.ts)
+and appears in the lighting menu. Switch presets while paused to compare the
+same view at the same tick.
+
+The renderer shares hex coordinates and movement routes with the tactical map
+through [`presentation/hex.ts`](../../frontend/src/features/battles/presentation/hex.ts).
+The height function in `world/terrain.ts` keeps scenery, units and markers on the
+same surface. Elevation and tracks are purely visual. Change ground textures
+and placement in [`world/landscape.ts`](../../frontend/src/features/battles/world/landscape.ts)
+and the instanced tree and grass shapes in [`world/vegetation.ts`](../../frontend/src/features/battles/world/vegetation.ts).
+The renderer caches scenery and depth until the camera, lighting or detail
+setting changes.
+If WebGL 2 is unavailable or the graphics context is lost, the map returns to 2D
+and live updates or replay playback continue.
+
+**High** is the default. It loads models for the types in the current frame
+and uses textured 3D branches from
+[`world/canopy.ts`](../../frontend/src/features/battles/world/canopy.ts).
+Close views also show fine grass and focused shadows.
+**Low** uses simpler trees and the instanced miniatures in
+[`world/figures.ts`](../../frontend/src/features/battles/world/figures.ts) and
+[`world/buildings.ts`](../../frontend/src/features/battles/world/buildings.ts).
+Zooming and switching between 2D and 3D preserve the selection. Each type
+keeps its miniature while loading or if its model fails.
+
+To replace a model, export a self-contained GLB named for its type ID, with the
+ground at Y=0, Y up, forward along +Z, embedded textures and a material named
+`Faction` for the tinted surfaces. Pause in **Ground view** to compare both
+factions and detail levels. The exporters run from `frontend/` with dependencies
+installed and overwrite the selected files. Omit type IDs to rebuild a whole set.
+The [unit exporter](../../frontend/scripts/units/optimize.mjs) simplifies each
+material group before writing the GLB. Check thin trim, joint seams and cloth
+edges at close range after changing its tolerance.
+
+| Asset | Model contract | Regenerate |
+| --- | --- | --- |
+| [Units](../../frontend/src/features/battles/world/units) | Skinned faction material and in-place `Idle`, `Walk`, `Run`, `Combat` and `Death` clips. Tune scale and marker height in `unitSettings`. | [`node scripts/units/export.mjs ranger`](../../frontend/scripts/units/export.mjs) |
+| [Vanguard](../../frontend/src/features/battles/world/vanguard.glb) | Same contract as other units, with a separate exporter. | [`node scripts/vanguard/export.mjs`](../../frontend/scripts/vanguard/export.mjs) |
+| [Buildings](../../frontend/src/features/battles/world/buildings) | Center the foundation on the hex in world units. An optional `FlagFlutter` morph target moves the banner. Set `buildingHeights` above the highest point for construction and marker clearance. Legacy Watchtower uses `defense_tower.glb`. | [`node scripts/buildings/export.mjs castle`](../../frontend/scripts/buildings/export.mjs) |
+
+The 3D viewer samples poses and [projectiles](../../frontend/src/features/battles/world/projectiles.ts)
+from the same tick progress. Keep attacks in place with feet planted. Match
+melee contact and ranged release to
+[`shotTiming.json`](../../frontend/src/features/battles/world/shotTiming.json).
+Regenerate the affected unit assets after editing those timings. Flight follows
+the recorded target or fixed hex. A settled tick shows the recorded outcome.
+[`world/particles.ts`](../../frontend/src/features/battles/world/particles.ts)
+places dust along verified routes and sparks at confirmed hits.
+[`world/construction.ts`](../../frontend/src/features/battles/world/construction.ts)
+uses consecutive frames to stage construction and collapse. A recorded
+zero-health building leaves rubble until another structure occupies its hex.
+Seeking restores the settled scene without replaying those transitions.
+
 - Animation follows server data only. A unit moves along its recorded
   `movementPath` when the path starts at its last displayed position; otherwise it
   jumps. The UI never infers multi-hex routes.
-- Effects such as attack nudges, impact markers and death markers come from the
-  current tick's state; polling and map controls do not replay them. Reduced-motion
+- Impact and death markers come from the current tick. Only the tactical map
+  nudges attackers forward. Polling and map controls do not replay effects. Reduced-motion
   preferences disable motion and transitions.
 - Faction views show allied deaths and visible enemy deaths only; disappearance
   alone never creates a death marker.
-- The expanded map is a native modal dialog that keeps map position and selection.
+- **Fullscreen** on the tactical map opens a native modal dialog that keeps map position and selection.
   Opening, closing or resizing it fits the board again; live tick updates keep the
   current camera. Keyboard panning uses the native "Pan with arrow keys" button.
 

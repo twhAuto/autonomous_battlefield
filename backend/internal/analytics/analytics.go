@@ -8,7 +8,7 @@ import (
 	"math"
 	"sort"
 
-	"github.com/twh09/autonomous_battlefield/backend/internal/game"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/game"
 )
 
 // Battle is one completed battle; Sides are in spawn order.
@@ -71,6 +71,9 @@ type Controller struct {
 }
 
 func controllerOf(c game.ControllerConfig) Controller {
+	if c.Type == "" {
+		return Controller{Type: "scripted"}
+	}
 	if c.Type != "model" {
 		return Controller{Type: c.Type}
 	}

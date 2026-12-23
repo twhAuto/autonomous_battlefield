@@ -62,7 +62,7 @@ can manage.
 Selecting a model controller, for a battle or for background generation, requires
 an enabled, verified profile and a role the
 [model access policy](#model-access-administration) allows for both the profile and
-the model. Players need explicit approval for each API and CLI profile.
+the model. Players need explicit approval for each profile.
 
 ### Display names
 
@@ -214,12 +214,15 @@ does not abandon an `id` that may already hold its battle.
 Optional `tickDuration` (a Go duration from `100ms` to `10s`) and
 `decisionIntervalTicks` (an integer from 1 to 100) override the map's timing for
 this battle. Omitted or null values retain catalog defaults. Invalid overrides
-return `400`; an explicit zero or empty duration is invalid. Both values are
-frozen in the scenario snapshot and digest, so changed timing on a create retry
-returns `409`; equivalent duration spellings such as `500ms` and `0.5s` match.
-The interval may exceed the requested battle length, leaving only the opening
-decision. The tick duration is a pacing target; AI decision waits can extend it.
-Shorter intervals consume the existing per-battle `runtime_policy.decision_executions`
+return `400`, including an explicit zero or empty duration. With `smoothSpectator`
+enabled, the engine advances as soon as each tick is ready and the chosen
+duration paces playback. AI decisions and persistence can still take time.
+The mode and resolved timing are frozen in the scenario snapshot and digest.
+Changing them on a create retry returns `409`. Equivalent duration spellings
+such as `500ms` and `0.5s` match.
+
+The decision interval may exceed the requested battle length, leaving only the
+opening decision. Shorter intervals consume the per-battle `runtime_policy.decision_executions`
 budget sooner (default 100). Claim admission serializes that budget, and new model
 windows immediately fall back once it is spent; timing overrides do not bypass it.
 Only [league](#leagues) battles are exempt.
@@ -300,6 +303,15 @@ combined with a nonzero `after`. The `BattleEvent` schema lists every event type
 and its payload. Players receive the same events with an empty `data` object.
 
 ### Battle replay
+
+Viewers can fill gaps between live status polls using the
+[spectator endpoint](openapi.yaml). Supply the current attempt and the first
+missing tick. Each response contains consecutive public states from that attempt.
+A running or settled battle can supply these frames so a delayed viewer can finish
+after the engine stops. A future tick returns `400`. A queued battle, a different
+attempt or an unavailable checkpoint returns `409`. Discard buffered states on
+an attempt change. The operation requires battle viewing access and never
+advances the stored match.
 
 `GET /v1/battles/{id}/replay?tick=N` returns one segment of a completed, stopped or
 failed battle's final attempt: the stored checkpoint at or before `N` and every tick
@@ -412,25 +424,27 @@ champion. Repeating it returns `200` with the league unchanged.
 
 ## Analytics
 
-`GET /v1/analytics` summarizes completed battles for every signed-in role: per
-controller (scripted, or profile, model and reasoning effort) the win, draw and loss
-record, castle wins, a 95% Wilson interval on the win rate, mean ticks to win,
-fallback and invalid-plan rates, mean decision latency and tokens per battle; the
-same outcomes per faction; a head-to-head record for every pair of controllers; per
-unit type the totals, kills per loss, damage per gold and its share of winning and
-losing armies, and each controller's army mix; per upgrade the purchase rate, mean
-purchase tick and win rate with and without it; and per map the draw rate, mean
-length and each spawn side's wins.
+Every role with view access can read completed battle statistics. A controller
+is either the deterministic scripted player or a combination of profile, provider,
+runtime, model and reasoning effort. Both reports support league, time, rules
+version and fallback filters. Decisions come from the final attempt. A retry
+that reuses a fallback counts as a fallback. Choosing the scripted controller
+deliberately does not. See the [API contract](openapi.yaml) for query defaults.
 
-`leagueId`, `since` and `excludeFallback=true` narrow the battles. `rulesVersion`
-defaults to the current rules, so balance changes do not mix; it can name another
-version, or `all` for every version. A report reads at most the 5000 most recent
-battles and says when it was truncated. Unit and upgrade figures use only results
-with per-type statistics, so battles completed before those were recorded count for
-outcomes alone. A model's
-decisions come from its battles' final attempts; a fallback plan a retry reused from
-an earlier attempt still counts as a fallback. A renamed faction is reported under
-its newest name.
+`GET /v1/analytics/elo` rates distinct opposing controllers across the entire
+selection in ascending completion time, breaking ties by battle ID. Each starts
+at 1,500. For ratings A and B the first side expects a score of
+`1 / (1 + 10^((B - A) / 400))`. It gains 32 times the difference between its
+actual and expected scores. Its opponent loses the same amount. Ratings retain
+fractional points. A battle draw scores half a point even when a league
+tiebreak advances one side. A forfeit without a completed battle earns no rating.
+
+`GET /v1/analytics` summarizes up to the 5,000 most recent matching battles,
+applying the fallback filter after that limit. It reports controller and faction
+records, castle wins, Wilson intervals on win rate, time to win, decision
+reliability, latency, token use, head-to-head records and map balance. A renamed
+faction appears under its newest name. Unit and upgrade figures use only results
+with per-type statistics. Other results still count toward outcomes.
 
 ## Faction background generation
 
@@ -527,18 +541,22 @@ emit `unit_repaired` events and use support-action target markers.
 
 `GET /v1/model-profiles` includes `modelOptions` for each listed profile, limited to
 the models the caller's role may use. Each option contains `id`, `reasoningEfforts`,
-and an optional `defaultReasoningEffort`. An absent option list means only the
+an optional `defaultReasoningEffort`, and optional `aliases`. An absent option list means only the
 configured model is selectable. `POST /v1/battles` accepts optional `modelIdentifier`
 and `reasoningEffort` in each model controller. Unsupported combinations return 422;
 scripted controllers reject these model fields. The
 [model access](#model-access-administration) role checks for the profile and the
 model still apply.
-The selection is frozen for execution and retry matching. Provider aliases remain
-aliases, rather than promises of a specific underlying version.
+The selection is frozen for execution and retry matching. A `modelIdentifier` that
+names one of an option's `aliases` selects that option, and the frozen selection
+records the option's `id`; model access rules saved under an alias apply to the
+option too.
 
 Decision history includes `reasoningEffort`, `claimedAt`, `contextServedAt`,
-`runnerCompletedAt`, and optional `cliProcessStartMs`. Absent timestamps mean
-unknown. `createdAt` to
+`runnerCompletedAt`, optional `cliProcessStartMs`, and optional `resolvedModel`, the
+model the provider reported running (see
+[model selection](ai-decisions.md#model-selection-and-latency)); it is absent when
+the provider names none. Absent timestamps mean unknown. `createdAt` to
 `resolvedAt` measures total wait until acceptance/fallback/failure, not subprocess
 shutdown. Reclaimed jobs report the latest claim while preserving total wait.
 Internal agent claims require `selectionVersion: 1`; incompatible workers receive

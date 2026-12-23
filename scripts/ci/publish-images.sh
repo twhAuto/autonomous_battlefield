@@ -50,7 +50,9 @@ publish() {
   local metadata="${artifact_dir}/${component}-build-metadata.json"
   local digest
 
+  # Rerun the runtime stage: a cached `apk upgrade` layer keeps packages that have since had security fixes.
   docker buildx build --builder "${builder}" \
+    --no-cache-filter runtime \
     --platform "${platform}" \
     --push \
     --sbom=true \

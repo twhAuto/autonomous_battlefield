@@ -6,9 +6,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/twh09/autonomous_battlefield/backend/internal/authn"
-	"github.com/twh09/autonomous_battlefield/backend/internal/faction"
-	"github.com/twh09/autonomous_battlefield/backend/internal/game"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/authn"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/faction"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/game"
 )
 
 func TestBattleTimingValidation(t *testing.T) {
@@ -89,5 +89,59 @@ func TestCreateBattleFreezesTimingAndRejectsChangedRetry(t *testing.T) {
 	duration = "0s"
 	if _, err := svc.CreateBattle(ctx, input); !errors.Is(err, ErrInvalidBattle) {
 		t.Fatalf("invalid override: %v", err)
+	}
+}
+
+func TestSmoothSpectatorSeparatesEngineAndViewerTiming(t *testing.T) {
+	for _, test := range []struct {
+		name     string
+		selected string
+		want     time.Duration
+	}{
+		{"map default", "", 2 * time.Second},
+		{"quarter second", "250ms", 250 * time.Millisecond},
+		{"half second", "500ms", 500 * time.Millisecond},
+		{"slow display", "5s", 5 * time.Second},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			scenario := serviceTestScenario([2]FactionIdentity{{ID: "a", Name: "A"}, {ID: "b", Name: "B"}})
+			scenario.TickDuration = 2 * time.Second
+			input := CreateBattleInput{SmoothSpectator: true}
+			if test.selected != "" {
+				input.TickDuration = &test.selected
+			}
+			if err := applyBattleTiming(&scenario, input); err != nil {
+				t.Fatal(err)
+			}
+			match, err := game.NewMatch("smooth", scenario, 10)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if match.TickDuration() != 0 || match.Scenario().SpectatorTickDuration != test.want {
+				t.Fatalf("engine interval %v, viewer interval %v", match.TickDuration(), match.Scenario().SpectatorTickDuration)
+			}
+		})
+	}
+}
+
+func TestSmoothSpectatorKeepsValidationAndDistinctDigests(t *testing.T) {
+	var digests = map[string]bool{}
+	for _, test := range []struct {
+		duration string
+		smooth   bool
+	}{{"1s", true}, {"2s", true}, {"1s", false}} {
+		scenario := game.Scenario{}
+		if err := applyBattleTiming(&scenario, CreateBattleInput{TickDuration: &test.duration, SmoothSpectator: test.smooth}); err != nil {
+			t.Fatal(err)
+		}
+		digest, err := ScenarioDigest(scenario)
+		if err != nil || digests[digest] {
+			t.Fatalf("digest %q, err %v", digest, err)
+		}
+		digests[digest] = true
+	}
+	invalid := "0s"
+	if err := applyBattleTiming(&game.Scenario{}, CreateBattleInput{TickDuration: &invalid, SmoothSpectator: true}); !errors.Is(err, ErrInvalidBattle) {
+		t.Fatalf("invalid duration accepted: %v", err)
 	}
 }

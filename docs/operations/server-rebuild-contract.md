@@ -4,25 +4,25 @@ Use this contract to identify the state, credentials and service boundaries that
 must survive a server rebuild. The linked runbooks own the exact procedures.
 Before an operation, inspect the registered host and production profile; addresses,
 capacity, route health and credential availability require fresh verification.
-Notion holds task status and the
-[original host inventory and decision evidence](https://app.notion.com/p/3eeb7a19f8f7811db7cac1a298399aa4).
+The private Notion workspace holds task status and the original host inventory and
+decision evidence.
 
 ## Registered facts
 
-Other runbooks use placeholders for this deployment's identities. These are the
-current registered values; the private inventory and Jenkins configuration remain
-authoritative, so check them before an operation.
+Runbooks use placeholders for installation-specific identities. Resolve them from
+the private inventory and Jenkins configuration before an operation; do not copy
+host addresses, operator accounts or filesystem UUIDs into shared documentation.
 
-| Fact | Current value | Where it is set |
-| --- | --- | --- |
-| Host LAN address (`<host>`) | `192.168.1.126`, kept by a router reservation | Private `server/inventory.json` |
-| Registered operator (`<operator>`): host account, Jenkins agent user and owner of the production profile | `twh09` | Private `server/inventory.json` |
-| Jenkins administrator and platform-job approver | `whtan` | `submitter` in `infra/jenkins/Jenkinsfile.{platform,vm,k3s,cli}`; default `--user` / `--jenkins-user` / `--ci-admin` of `seed-platform.py`, `setup-platform.py` and `server.sh` |
-| Jenkins controller | `http://192.168.1.126:8080` (reach it through an SSH tunnel) | Native Jenkins service |
-| Host data partition (`<data-uuid>`) | ext4 UUID `75db9b1d-5c46-4e5b-bd94-5391b2a35411`, mounted at `/srv/battlefield-data` | Private inventory `data_uuid` / `data_mount` |
+| Fact | Authoritative source |
+| --- | --- |
+| Host LAN address (`<host>`) | Private `server/inventory.json`; verify the router reservation. |
+| Registered operator (`<operator>`): host account, Jenkins agent user and owner of the production profile | Private `server/inventory.json`. |
+| Jenkins administrator and platform-job approver | Configured Jenkins identity and the `submitter` in `infra/jenkins/Jenkinsfile.{platform,vm,k3s,cli}`; check the effective `--user`, `--jenkins-user` and `--ci-admin` inputs when seeding or setting up services. |
+| Jenkins controller | Native Jenkins service on the registered host; connect through a strict SSH tunnel to a loopback URL. |
+| Host data partition (`<data-uuid>`) | Private inventory `data_uuid` / `data_mount`; verify the filesystem mounted at `/srv/battlefield-data`. |
 
-Technical identifiers such as the `ghcr.io/twh09/...` image namespace and the Go
-module path are part of the code, not registration facts.
+Container registry namespaces and the Go module path identify published artifacts
+and source packages; they are not private host registration values.
 
 ## Selected layout and capacity
 
@@ -89,7 +89,7 @@ matching recovery material exists before relying on it.
 | K3s disks / datastore | `/srv/battlefield-data/libvirt/images`; guest `/srv/battlefield/{k3s,kubelet,node,platform,storage}` | K3s uses its retained SQLite datastore. Certificates, token and node registration are retained with the data disk; guest OS replacement must not create a second cluster over missing storage. |
 | Application PostgreSQL | `data-battlefield-postgres-0`, 10 GiB request on `battlefield-retained`; guest local-path directory beneath `/srv/battlefield/storage` | Runtime credentials in Kubernetes and private production `.env`; the newest three `age`-encrypted migration dumps in `~/.local/state/battlefield/backups`, readable only with the workstation backup identity. Do not recreate the database password during rebuild. |
 | Monitoring | Elasticsearch `battlefield-elasticsearch-data`, 20 GiB request on the same retained guest filesystem; Grafana, Prometheus, Tempo and other resources from deployment manifests | Only declared PVC data survives pod/OS changes. Other ephemeral telemetry is recreated. Retained Kind telemetry is separate from K3s data. |
-| Production registration | `~/.config/autonomous-battlefield/production/{deployment.env,kubeconfig,kubelet-ca.crt,recovery.json,.env,tunnel-credentials.json}` | Restore the matching cluster registration, signing/Access inputs and recovery record. `~/.kube/config` may still select Kind; always use the explicit production profile. |
+| Production registration | `~/.config/autonomous-battlefield/production/{deployment.env,kubeconfig,kubelet-ca.crt,recovery.json,tunnel-credentials.json}` | Restore the matching cluster registration, signing/Access inputs and recovery record. The application `.env` is a [Jenkins credential](jenkins.md#production-application-configuration), not a file in this directory. `~/.kube/config` may still select Kind; always use the explicit production profile. |
 | Cloudflare | External account/zone, locally managed tunnel, CNAME, Access application/policies/identity providers/service tokens; local connector JSON above | Workstation API token at `~/.config/autonomous-battlefield/bootstrap/cloudflare-api-token`, imported into Vault. It does not replace the connector secret or Access service-token secret. Preserve application audience/issuer and identity references. |
 | CLI VM | `/var/lib/libvirt/images/battlefield-agent/{root.qcow2,seed.iso}`; private `server/cli.json`, `cli.files/`, optional `cli.guest/` and `cli-inputs.vault` on the controller used for capture | Guest `/var/lib/battlefield-worker` contains provider login homes; worker control secret is separate from app/signing/Kubernetes credentials. `~/.ssh/battlefield-vm-admin` is the host's admin key. Rebuild can require interactive provider sign-in; ordinary adoption must preserve homes. |
 | Local TLS / trust | `/etc/caddy/Caddyfile`, service user `caddy`, home `/var/lib/caddy`; public roots under `/usr/local/share/ca-certificates/` | The [HTTPS capture](local-https-platform.md#prerequisites-and-capture) verifies and encrypts the matching root certificate/private key beneath `/var/lib/caddy/.local/share/caddy/pki/authorities/local/`. Foundation `ca_files` contains public trust inputs only. Installed public roots alone cannot recreate the issuing CA. |
@@ -203,7 +203,7 @@ separate and retain their evidence privately:
 - **Complete reconstruction:** require clean-install, repeat-apply and reboot
   evidence for the required workflows plus verified application delivery and
   restored data/credentials. Worker release updates, monitoring lifecycle and
-  Player CLI enablement require their own verification; a server rebuild does
+  CLI profile enablement require their own verification; a server rebuild does
   not establish them automatically.
 
 Recovery remains constrained by the surviving state and credentials above.

@@ -1,16 +1,17 @@
 # Claude subscription CLI
 
-The `claude-subscription-local` profile runs the `claude-cli` provider on the host,
-using Claude Code **2.1.267** locally and the **sonnet** model alias.
-It is selectable through
-the same model catalog as Codex and Antigravity, with existing role restrictions.
+The `claude-subscription-local` profile runs the `claude-cli` provider on the host.
+Battle setup offers the [shipped models](../architecture/ai-decisions.md#model-selection-and-latency)
+that the caller's role can use.
 
-1. Install Claude Code 2.1.267 for local development using the [official installation instructions](https://code.claude.com/docs/en/setup),
-   and turn off its automatic updates (`"autoUpdates": false` in `~/.claude.json`).
-   The profile accepts only a CLI whose `claude --version` output starts with the
-   profile's `supportedVersionPrefix` (`"2.1.267 "`); any other version, newer
-   included, leaves the profile unavailable as "claude CLI version is not supported".
-   Raise it only through the CLI upgrade described below.
+1. Install Claude Code 2.1.325 for local development using the [official installation instructions](https://code.claude.com/docs/en/setup)
+   (`claude install 2.1.325`), and turn off its automatic updates
+   (`"autoUpdates": false` in `~/.claude.json`). The profile's
+   `supportedVersionPrefix` (`"2.1.325 "`) is the minimum the dev launcher accepts;
+   a worker configured directly, such as the agent VM, accepts only a
+   `claude --version` output that starts with it. Any other version there leaves
+   the profile unavailable as "claude CLI version is not supported". Raise it only
+   through the CLI upgrade described below.
 2. Run `claude auth login` and sign in with a Claude subscription. The worker checks
    `claude auth status --json` for a saved `claude.ai` login. API-key and Console logins do
    not satisfy this profile. Authentication stays on the host in its native location.
@@ -35,17 +36,19 @@ Host managed policies can still make tools unavailable; permission denials fail
 execution rather than being bypassed. The worker requires a validated MCP
 submission, not merely a successful CLI exit or a textual plan.
 
-Battle setup also offers `haiku` for lighter workloads, and `opus` and `fable` for
-more demanding work. Haiku uses model-default effort so it works with older supported
-CLI versions whose Haiku model does not expose effort settings; Sonnet, Opus and
-Fable offer low/medium/high effort. The default is `sonnet`.
+The catalog uses full model IDs to identify the version each selection runs.
+Claude Code's [aliases](../architecture/api.md#model-and-effort-selection)
+can resolve to different versions across releases. Decision history shows the
+model reported in the CLI's JSON result. Follow
+[model selection rollout](cli-worker.md#model-selection-rollout) to change choices.
 
-The model aliases follow the account's current model versions. To pin a model,
-update `backend/config.yaml`, `infra/deploy/base/infrastructure/configmap.yaml`,
-`infra/deploy/agent-vm/config.yaml`, `infra/deploy/agent-vm/managed-settings.json`,
-and `scripts/dev/run-k8s-cli-agent.sh` consistently.
-When upgrading the production CLI, verify restricted-mode behavior and update the
-version pin in those same files.
+To upgrade Claude Code, install the candidate release alongside the pinned one,
+run the synthetic check below and verify a battle decision through the dev
+launcher. Follow the [CLI update procedure](cli-worker.md#cli-updates) to
+change the release pin and matching version requirements.
+`claude install <version>` keeps
+earlier releases in `~/.local/share/claude/versions/`; to roll back, point
+`~/.local/bin/claude` at the earlier release.
 
 A synthetic live check uses the existing subscription and makes model requests:
 
@@ -74,7 +77,7 @@ registered dev kubeconfig and context. Health probes bypass HTTP proxies and
 check that the forwarding process is still alive.
 
 The pinned CLI's `auth status --help` confirms JSON is the default; the worker
-requests `--json` explicitly. A live synthetic check on 2.1.267 verified both
+requests `--json` explicitly. A live synthetic check on 2.1.325 verified both
 subscription authentication and MCP submission with `--tools ""` (which removes
 built-in tools, not MCP tools). Claude stdout is parsed as one JSON document,
 including multiline output; stderr is discarded so diagnostics cannot corrupt it.

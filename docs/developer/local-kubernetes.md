@@ -82,8 +82,8 @@ worker is connected:
 The helper supports `auto`, `codex`, `antigravity`, `claude`, `both` and `all`
 (`gemini` is a compatibility alias). `both` means Codex plus Antigravity, and
 `all` requires all three CLIs. `auto` selects every available authenticated CLI.
-Local CLIs allow the selected stable version or newer: Codex `0.159.0+`,
-Antigravity `1.2.0+` and Claude `2.1.267+`. A saved login is required.
+Use a saved login and a stable release of Codex `0.177.0` or later,
+Antigravity `1.5.0` or later, or Claude Code `2.1.325` or later.
 Name a CLI explicitly to see why it was rejected.
 
 The host agent runs `HOST_AGENT_CONCURRENCY` decision slots (default `8`, range
@@ -108,10 +108,9 @@ the agent's reason. A CLI that updated itself after the helper checked its versi
 fails the agent's own check, so the helper then re-pins the installed versions and
 restarts the agent once; it exits if the agent serves none of the selected CLIs.
 No CLI login directory or provider credential is mounted into the cluster. Keep it
-running for the whole battle and press Ctrl+C afterwards. The generated host
-profile passes `--model gpt-5.6-luna` to Codex, `--model gemini-3.8-flash-medium`
-to Antigravity and `--model sonnet` to Claude, matching the profiles deployed to
-the API. Install and sign in with [Claude setup](../operations/claude-cli.md) and
+running for the whole battle and press Ctrl+C afterwards. The host agent passes the
+[selected model](../architecture/ai-decisions.md#model-selection-and-latency)
+to the CLI with `--model`. Install and sign in with [Claude setup](../operations/claude-cli.md) and
 [Antigravity setup](../operations/antigravity-cli.md). Do not reuse these
 credentials outside the disposable local cluster.
 
@@ -194,7 +193,7 @@ kubectl config current-context  # must be battlefield-dev
 ```
 
 For production inspection, use the production profile as described in
-[environments](../operations/environments.md); local cleanup commands below are for dev.
+[production setup](../operations/deployment.md#production-setup); local cleanup commands below are for dev.
 
 ### PostgreSQL and configuration
 

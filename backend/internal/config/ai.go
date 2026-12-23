@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/twh09/autonomous_battlefield/backend/internal/ai"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai"
 )
 
 // Models is the model-profile catalog the API server lists and the agent runs.
@@ -41,10 +41,14 @@ func parseModels(raw fileConfig, production bool) (Models, error) {
 	if err != nil {
 		return Models{}, err
 	}
-	if err := validateAIProfiles(raw.AI.Profiles, production); err != nil {
+	profiles, err := resolveCatalogProfiles(raw.AI.Profiles)
+	if err != nil {
 		return Models{}, err
 	}
-	return Models{Environment: environment, DecisionTimeout: timeout, Profiles: append([]ai.ModelProfile(nil), raw.AI.Profiles...)}, nil
+	if err := validateAIProfiles(profiles, production); err != nil {
+		return Models{}, err
+	}
+	return Models{Environment: environment, DecisionTimeout: timeout, Profiles: profiles}, nil
 }
 
 func parseDecisionTimeout(raw fileConfig) (time.Duration, error) {

@@ -1,8 +1,8 @@
 # Builds the API, engine, AI gateway, and agent binaries and packages them with their runtime
 # configuration in a non-root image. Game content and migrations are embedded in the binaries.
 
-# Base image: golang:1.26.10-alpine
-FROM golang@sha256:9ce231b28998b32e116927c61aa5c406183061d4f3f2d61b292c88e7f6bdf7ca AS build
+# Base image: golang:1.26.12-alpine
+FROM golang@sha256:d8fb4fff81351d1107e8cf6e1e542e556dcb78bb55e70631c65813e4a4e685dd AS build
 
 WORKDIR /src
 
@@ -25,7 +25,7 @@ RUN CGO_ENABLED=0 go build \
     && CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/ai-gateway ./cmd/aigateway
 
 # Base image: alpine:3.23
-FROM alpine@sha256:85fe1e81d6758c208f3e1eed4338a1997e19d4be002d4dd32d3100c9a8c010a0
+FROM alpine@sha256:469c9ea410b9215eaee7976ba6c0639039b444be8e5d638f7abbada189971eb2 AS runtime
 
 RUN apk upgrade --no-cache \
     && apk add --no-cache ca-certificates \

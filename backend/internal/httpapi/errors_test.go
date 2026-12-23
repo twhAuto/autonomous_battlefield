@@ -8,7 +8,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/twh09/autonomous_battlefield/backend/internal/apierror"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/apierror"
 )
 
 // The request ID the logging middleware assigns must reach the error envelope, so a
@@ -17,7 +17,7 @@ func TestErrorEnvelopeCarriesTheMiddlewareRequestID(t *testing.T) {
 	logger := slog.New(slog.NewJSONHandler(io.Discard, nil))
 	handler := requestLogging(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		apierror.Write(w, r, http.StatusInternalServerError, "could not load battle")
-	}), logger)
+	}), nil, logger)
 
 	recorder := httptest.NewRecorder()
 	request := httptest.NewRequest(http.MethodGet, "/v1/battles/1", nil)

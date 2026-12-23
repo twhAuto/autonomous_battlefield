@@ -8,8 +8,8 @@ import (
 	"time"
 
 	"github.com/redis/go-redis/v9"
-	"github.com/twh09/autonomous_battlefield/backend/internal/battle/service"
-	"github.com/twh09/autonomous_battlefield/backend/internal/observability/metrics"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/battle/service"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/observability/metrics"
 )
 
 // keyPrefix versions cached entries. Bump it whenever service.BattleRun's JSON shape
@@ -42,6 +42,7 @@ func New(url string, ttl, timeout time.Duration) (*Cache, error) {
 	options.PoolTimeout = timeout
 	options.ContextTimeoutEnabled = true
 	options.MaxRetries = -1
+	metrics.InitResultCacheSeries()
 	return &Cache{client: redis.NewClient(options), ttl: ttl, timeout: timeout}, nil
 }
 
