@@ -3,13 +3,12 @@
 package capability
 
 import (
-	"crypto/hmac"
-	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
-	"strings"
 	"time"
+
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/signedtoken"
 )
 
 type capabilityClaims struct {
@@ -27,29 +26,17 @@ func Mint(secret, requestID string, expiresAt time.Time) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	encoded := base64.RawURLEncoding.EncodeToString(payload)
-	mac := hmac.New(sha256.New, []byte(secret))
-	_, _ = mac.Write([]byte(encoded))
-	return encoded + "." + base64.RawURLEncoding.EncodeToString(mac.Sum(nil)), nil
+	return signedtoken.Sign(secret, base64.RawURLEncoding.EncodeToString(payload)), nil
 }
 
 // Verify checks the signature and expiry and returns the authorized
 // request ID; callers must still check the request's current state.
 func Verify(secret, token string, now time.Time) (string, error) {
-	parts := strings.Split(token, ".")
-	if len(parts) != 2 {
+	encoded, ok := signedtoken.Verify(secret, token)
+	if !ok {
 		return "", errors.New("invalid capability token")
 	}
-	signature, err := base64.RawURLEncoding.DecodeString(parts[1])
-	if err != nil {
-		return "", errors.New("invalid capability token")
-	}
-	mac := hmac.New(sha256.New, []byte(secret))
-	_, _ = mac.Write([]byte(parts[0]))
-	if !hmac.Equal(signature, mac.Sum(nil)) {
-		return "", errors.New("invalid capability token")
-	}
-	payload, err := base64.RawURLEncoding.DecodeString(parts[0])
+	payload, err := base64.RawURLEncoding.DecodeString(encoded)
 	if err != nil {
 		return "", errors.New("invalid capability token")
 	}

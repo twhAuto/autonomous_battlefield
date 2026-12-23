@@ -38,6 +38,7 @@ autonomous_battlefield/
 │   │   ├── members/            # Player membership and reconciliation
 │   │   ├── generation/         # Faction background generation jobs and quotas
 │   │   ├── apierror/           # Stable JSON error envelope and codes for /v1
+│   │   ├── signedtoken/        # HMAC signing for capability tokens and local session cookies
 │   │   ├── observability/      # logging, metrics, tracing, requestid, redact (leaf packages)
 │   │   └── ...                 # app, authn, config, httpapi, postgres
 │   ├── test/                   # Cross-package tests and fixtures; no runtime code
