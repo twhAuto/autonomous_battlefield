@@ -43,6 +43,36 @@ func TestNewAPIComposesHTTPApplication(t *testing.T) {
 	}
 }
 
+// A pod must not receive traffic before it can verify Access tokens.
+func TestCloudflareAPIIsUnreadyUntilSigningKeysLoad(t *testing.T) {
+	keyRequested := make(chan struct{}, 1)
+	issuer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		keyRequested <- struct{}{}
+		w.WriteHeader(http.StatusServiceUnavailable)
+	}))
+	defer issuer.Close()
+	application := New(appDatabase{}, &catalog.Catalog{}, 10_000, Options{Auth: authn.Config{Mode: authn.ModeCloudflare, Issuer: issuer.URL}})
+	lifecycle := httpapi.NewLifecycleHandler(nil)
+	lifecycle.Activate(application.HTTPHandler(), appDatabase{}, application.Ready)
+
+	ctx, cancel := context.WithCancel(t.Context())
+	prepared := make(chan struct{})
+	go func() { application.PrepareAuthentication(ctx); close(prepared) }()
+	<-keyRequested
+	for path, want := range map[string]int{"/readyz": http.StatusServiceUnavailable, "/startupz": http.StatusOK, "/livez": http.StatusOK} {
+		response := httptest.NewRecorder()
+		lifecycle.ServeHTTP(response, httptest.NewRequest(http.MethodGet, path, nil))
+		if response.Code != want {
+			t.Errorf("%s = %d, want %d", path, response.Code, want)
+		}
+	}
+	cancel()
+	<-prepared
+	if !New(appDatabase{}, &catalog.Catalog{}, 10_000, Options{}).Ready() {
+		t.Error("an API without Cloudflare Access waits for signing keys")
+	}
+}
+
 func TestNewAPIWithAuthenticationProtectsApplicationRoutes(t *testing.T) {
 	application := New(appDatabase{}, &catalog.Catalog{}, 10_000, Options{Auth: authn.Config{
 		Enabled: true, Username: "admin", Password: "a-long-test-password",

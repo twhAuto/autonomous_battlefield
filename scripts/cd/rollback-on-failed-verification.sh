@@ -28,4 +28,7 @@ if [[ ! "${backend_ref}" =~ ${digest_ref} || ! "${frontend_ref}" =~ ${digest_ref
   exit 0
 fi
 
+# The rollback replaces the API pods and their logs, so record the reasons first.
+"${project_dir}/scripts/cd/report-auth-failures.sh" || true
+
 exec "${project_dir}/scripts/cd/rollback.sh" "${backend_ref}" "${frontend_ref}"

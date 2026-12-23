@@ -81,6 +81,19 @@ func (m *Manager) Enabled() bool {
 	return m.config.Enabled
 }
 
+// Ready reports whether requests can be authenticated. Only Cloudflare mode waits, for
+// its first signing keys; once loaded, a later failed refresh does not make it unready.
+func (m *Manager) Ready() bool {
+	return m.config.Mode != ModeCloudflare || m.cloudflare.keysLoaded.Load()
+}
+
+// Prepare loads what Ready waits for, retrying until it succeeds or ctx ends.
+func (m *Manager) Prepare(ctx context.Context) {
+	if m.config.Mode == ModeCloudflare {
+		m.cloudflare.loadKeys(ctx)
+	}
+}
+
 func (m *Manager) Authenticate(request *http.Request) (Actor, bool) {
 	if m.config.Mode == ModeCloudflare {
 		return m.cloudflare.Authenticate(request)

@@ -427,7 +427,9 @@ backend and frontend digests. If an application apply or rollout fails,
 If an application-related deployment later fails smoke testing,
 `scripts/cd/rollback-on-failed-verification.sh` calls `scripts/cd/rollback.sh` to
 restore those two exact digests, but only when the recovery record approves that
-image pair. An absent or mismatched record requires operator recovery.
+image pair. An absent or mismatched record requires operator recovery. Both paths first
+print each API pod's recent [`auth_failure` reasons](access.md#diagnose-an-origin-401)
+to the build log, because the rollback replaces those pods and their logs.
 
 Rollback does not rerun migrations or change observability, and it is skipped for
 infrastructure-, migration-, observability- or gateway-only changes. Database
