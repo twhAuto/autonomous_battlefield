@@ -9,10 +9,12 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/authn"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/faction"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/game"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/pagination"
 )
 
 func TestCreateFaction(t *testing.T) {
@@ -138,20 +140,54 @@ func TestDoctrineValidationAndUpdate(t *testing.T) {
 	}
 }
 
-func TestListFactions(t *testing.T) {
-	want := []faction.Faction{
-		{ID: "7f22e693-bacd-46bb-b942-64fa613cd388", Name: "Northwind", Doctrine: "Hold the line."},
-		{ID: "4db8d152-1e04-4d10-8824-859c6ed72878", Name: "Verdant Accord"},
-	}
-	repo := &fakeFactionRepository{factions: want}
+func TestListFactionsPages(t *testing.T) {
+	created := time.Date(2026, 12, 23, 4, 25, 53, 246001000, time.UTC)
+	northwind := faction.Faction{ID: "7f22e693-bacd-46bb-b942-64fa613cd388", Name: "Northwind", Doctrine: "Hold the line."}
+	verdant := faction.Faction{ID: "4db8d152-1e04-4d10-8824-859c6ed72878", Name: "Verdant Accord"}
+	repo := &fakeFactionRepository{factions: []ListedFaction{{Faction: northwind, CreatedAt: created}, {Faction: verdant, CreatedAt: created.Add(time.Second)}}}
 	service := NewService(repo, fakeRulesets{})
 
-	got, err := service.ListFactions(authn.WithActor(context.Background(), authn.Actor{ID: "test-admin", Role: authn.Admin}))
-	if err != nil {
-		t.Fatalf("ListFactions() returned an error: %v", err)
+	first, err := service.ListFactions(context.Background(), ListInput{Limit: 1})
+	if err != nil || !reflect.DeepEqual(first.Factions, []faction.Faction{northwind}) || first.NextCursor == nil {
+		t.Fatalf("first page = %+v, %v", first, err)
 	}
-	if !reflect.DeepEqual(got, want) {
-		t.Fatalf("ListFactions() = %#v, want %#v", got, want)
+	if repo.listQuery.Limit != 2 || repo.listQuery.After != nil {
+		t.Fatalf("first query = %+v, want one extra row and no cursor", repo.listQuery)
+	}
+
+	repo.factions = repo.factions[1:]
+	last, err := service.ListFactions(context.Background(), ListInput{Limit: 1, Cursor: *first.NextCursor})
+	if err != nil || !reflect.DeepEqual(last.Factions, []faction.Faction{verdant}) || last.NextCursor != nil {
+		t.Fatalf("last page = %+v, %v", last, err)
+	}
+	if after := repo.listQuery.After; after == nil || after.ID != northwind.ID || !after.CreatedAt.Equal(created) {
+		t.Fatalf("second query starts after %+v, want the first page's last faction", after)
+	}
+
+	repo.factions = nil
+	if empty, err := service.ListFactions(context.Background(), ListInput{Limit: 100}); err != nil || empty.Factions == nil || len(empty.Factions) != 0 || empty.NextCursor != nil {
+		t.Fatalf("empty list = %+v, %v", empty, err)
+	}
+	repo.listErr = errors.New("offline")
+	if _, err := service.ListFactions(context.Background(), ListInput{Limit: 1}); !errors.Is(err, repo.listErr) {
+		t.Fatalf("repository error = %v", err)
+	}
+}
+
+func TestListFactionsRejectsInvalidRequests(t *testing.T) {
+	service := NewService(&fakeFactionRepository{}, fakeRulesets{})
+	for name, input := range map[string]ListInput{
+		"no limit":                  {},
+		"negative limit":            {Limit: -1},
+		"limit too large":           {Limit: maxPageSize + 1},
+		"invalid cursor":            {Limit: 1, Cursor: "!"},
+		"cursor not from this list": {Limit: 1, Cursor: pagination.Cursor{CreatedAt: time.Unix(1, 0), ID: "castle-siege"}.Encode()},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if _, err := service.ListFactions(context.Background(), input); !errors.Is(err, ErrInvalidList) {
+				t.Fatalf("error = %v, want ErrInvalidList", err)
+			}
+		})
 	}
 }
 
@@ -223,7 +259,9 @@ type fakeFactionRepository struct {
 	storedFaction  *faction.Faction
 	createErr      error
 	getErr         error
-	factions       []faction.Faction
+	factions       []ListedFaction
+	listQuery      ListQuery
+	listErr        error
 	deletedID      string
 	deleteErr      error
 }
@@ -236,8 +274,9 @@ func (r *fakeFactionRepository) GetFaction(context.Context, string) (*faction.Fa
 	return r.storedFaction, r.getErr
 }
 
-func (r *fakeFactionRepository) ListFactions(context.Context) ([]faction.Faction, error) {
-	return r.factions, nil
+func (r *fakeFactionRepository) ListFactions(_ context.Context, query ListQuery) ([]ListedFaction, error) {
+	r.listQuery = query
+	return r.factions, r.listErr
 }
 
 func (r *fakeFactionRepository) CreateFaction(_ context.Context, stored faction.Faction, ownerLimit int) error {

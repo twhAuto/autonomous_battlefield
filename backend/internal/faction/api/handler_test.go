@@ -82,8 +82,32 @@ func TestListFactionsReturnsEmptyArray(t *testing.T) {
 
 	router.ServeHTTP(response, request)
 
-	if body := response.Body.String(); body != "{\"factions\":[]}" {
+	if body := response.Body.String(); body != `{"factions":[],"nextCursor":null}` {
 		t.Fatalf("body = %q, want an empty JSON array", body)
+	}
+}
+
+func TestListFactionsPassesThePageRequest(t *testing.T) {
+	next := "next-page"
+	service := &fakeFactionService{nextCursor: &next}
+	router := newFactionTestRouter(service)
+	for query, want := range map[string]factionservice.ListInput{
+		"":                       {Limit: defaultPageSize},
+		"?limit=100&cursor=here": {Limit: 100, Cursor: "here"},
+		"?limit=many":            {},
+	} {
+		response := httptest.NewRecorder()
+		router.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/v1/factions"+query, nil))
+		if response.Code != http.StatusOK || service.listInput != want || !strings.Contains(response.Body.String(), `"nextCursor":"next-page"`) {
+			t.Fatalf("%q: status %d, input %+v, body %s", query, response.Code, service.listInput, response.Body)
+		}
+	}
+
+	service.listErr = factionservice.ErrInvalidList
+	response := httptest.NewRecorder()
+	router.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/v1/factions?limit=101", nil))
+	if response.Code != http.StatusBadRequest {
+		t.Fatalf("status = %d, want %d", response.Code, http.StatusBadRequest)
 	}
 }
 
@@ -182,6 +206,8 @@ type fakeFactionService struct {
 	updateErr      error
 	factions       []faction.Faction
 	rulesets       []game.Ruleset
+	nextCursor     *string
+	listInput      factionservice.ListInput
 	listErr        error
 	deletedID      string
 	deleteErr      error
@@ -198,8 +224,9 @@ func (s *fakeFactionService) UpdateFaction(_ context.Context, input factionservi
 	return s.updateErr
 }
 
-func (s *fakeFactionService) ListFactions(context.Context) ([]faction.Faction, error) {
-	return s.factions, s.listErr
+func (s *fakeFactionService) ListFactions(_ context.Context, input factionservice.ListInput) (factionservice.Page, error) {
+	s.listInput = input
+	return factionservice.Page{Factions: s.factions, NextCursor: s.nextCursor}, s.listErr
 }
 
 func (s *fakeFactionService) CreateFaction(_ context.Context, input factionservice.ProfileInput) error {

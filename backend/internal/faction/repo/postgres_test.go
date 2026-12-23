@@ -47,13 +47,13 @@ func TestListFactions(t *testing.T) {
 	}, index: -1}}
 	repo := NewPostgres(db)
 
-	factions, err := repo.ListFactions(context.Background())
+	factions, err := repo.ListFactions(context.Background(), factionservice.ListQuery{Limit: 3})
 	if err != nil {
 		t.Fatalf("ListFactions() returned an error: %v", err)
 	}
-	want := []faction.Faction{
-		{ID: "7f22e693-bacd-46bb-b942-64fa613cd388", Name: "Northwind"},
-		{ID: "4db8d152-1e04-4d10-8824-859c6ed72878", Name: "Verdant Accord"},
+	want := []factionservice.ListedFaction{
+		{Faction: faction.Faction{ID: "7f22e693-bacd-46bb-b942-64fa613cd388", Name: "Northwind"}},
+		{Faction: faction.Faction{ID: "4db8d152-1e04-4d10-8824-859c6ed72878", Name: "Verdant Accord"}},
 	}
 	if !reflect.DeepEqual(factions, want) {
 		t.Fatalf("ListFactions() = %#v, want %#v", factions, want)

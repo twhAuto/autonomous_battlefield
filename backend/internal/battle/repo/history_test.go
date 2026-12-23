@@ -10,6 +10,7 @@ import (
 	"time"
 
 	battleservice "github.com/twhAuto/autonomous_battlefield/backend/internal/battle/service"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/pagination"
 )
 
 func historyRow(participants, outcome []byte) battleRow {
@@ -102,6 +103,6 @@ func TestListRulesVersions(t *testing.T) {
 	}
 }
 
-func historyCursor() *battleservice.BattleHistoryCursor {
-	return &battleservice.BattleHistoryCursor{CreatedAt: time.Now(), ID: "00000000-0000-0000-0000-000000000002"}
+func historyCursor() *pagination.Cursor {
+	return &pagination.Cursor{CreatedAt: time.Now(), ID: "00000000-0000-0000-0000-000000000002"}
 }

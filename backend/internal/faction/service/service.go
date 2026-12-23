@@ -13,12 +13,14 @@ import (
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/authn"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/faction"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/game"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/pagination"
 )
 
 var (
 	ErrFactionNotFound      = errors.New("faction not found")
 	ErrFactionAlreadyExists = errors.New("faction already exists")
 	ErrInvalidFaction       = errors.New("invalid faction")
+	ErrInvalidList          = errors.New("invalid faction list request")
 	// ErrFactionLimitReached refuses a Player's create while they own any faction.
 	ErrFactionLimitReached = errors.New("faction limit reached")
 )
@@ -39,8 +41,23 @@ type ProfileInput struct {
 	Name       string
 }
 
+// maxPageSize bounds one page of the faction list.
+const maxPageSize = 100
+
+// ListInput selects a page of factions; an empty Cursor starts from the oldest.
+type ListInput struct {
+	Cursor string
+	Limit  int
+}
+
+// Page is one page of factions in creation order. NextCursor is nil on the last page.
+type Page struct {
+	Factions   []faction.Faction
+	NextCursor *string
+}
+
 type Service interface {
-	ListFactions(ctx context.Context) ([]faction.Faction, error)
+	ListFactions(ctx context.Context, input ListInput) (Page, error)
 	ListRulesets() []game.Ruleset
 	CreateFaction(ctx context.Context, input ProfileInput) error
 	UpdateFaction(ctx context.Context, input ProfileInput) error
@@ -60,8 +77,36 @@ func NewService(repository Repository, catalog RulesetCatalog) Service {
 	return &service{repository: repository, catalog: catalog}
 }
 
-func (s *service) ListFactions(ctx context.Context) ([]faction.Faction, error) {
-	return s.repository.ListFactions(ctx)
+// ListFactions fetches one extra faction to decide whether to return a next-page cursor
+// without a separate count query.
+func (s *service) ListFactions(ctx context.Context, input ListInput) (Page, error) {
+	if input.Limit < 1 || input.Limit > maxPageSize {
+		return Page{}, ErrInvalidList
+	}
+	query := ListQuery{Limit: input.Limit + 1}
+	if input.Cursor != "" {
+		cursor, err := pagination.Decode(input.Cursor)
+		if err != nil || !uuidPattern.MatchString(cursor.ID) {
+			return Page{}, ErrInvalidList
+		}
+		query.After = &cursor
+	}
+	listed, err := s.repository.ListFactions(ctx, query)
+	if err != nil {
+		return Page{}, err
+	}
+	var page Page
+	if len(listed) > input.Limit {
+		listed = listed[:input.Limit]
+		last := listed[len(listed)-1]
+		cursor := pagination.Cursor{CreatedAt: last.CreatedAt, ID: last.ID}.Encode()
+		page.NextCursor = &cursor
+	}
+	page.Factions = make([]faction.Faction, len(listed))
+	for i, item := range listed {
+		page.Factions[i] = item.Faction
+	}
+	return page, nil
 }
 
 func (s *service) ListRulesets() []game.Ruleset {

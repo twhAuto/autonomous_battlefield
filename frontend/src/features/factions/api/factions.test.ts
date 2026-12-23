@@ -15,10 +15,26 @@ describe('faction API', () => {
   })
 
   it('lists factions', async () => {
-    vi.mocked(fetch).mockResolvedValue(jsonResponse({ factions: [faction] }))
+    vi.mocked(fetch).mockResolvedValue(jsonResponse({ factions: [faction], nextCursor: null }))
 
     await expect(listFactions()).resolves.toEqual([faction])
-    expect(fetch).toHaveBeenCalledWith('/v1/factions', { signal: undefined, headers: { 'X-Requested-With': 'XMLHttpRequest' } })
+    expect(fetch).toHaveBeenCalledExactlyOnceWith('/v1/factions?limit=100', { signal: undefined, headers: { 'X-Requested-With': 'XMLHttpRequest' } })
+  })
+
+  it('follows every page in order and fails as a whole', async () => {
+    const second = { ...faction, id: '4db8d152-1e04-4d10-8824-859c6ed72878', name: 'Verdant Accord' }
+    vi.mocked(fetch)
+      .mockResolvedValueOnce(jsonResponse({ factions: [faction], nextCursor: 'a-b_c' }))
+      .mockResolvedValueOnce(jsonResponse({ factions: [second], nextCursor: null }))
+    const { signal } = new AbortController()
+    await expect(listFactions(signal)).resolves.toEqual([faction, second])
+    expect(fetch).toHaveBeenCalledTimes(2)
+    expect(fetch).toHaveBeenLastCalledWith('/v1/factions?limit=100&cursor=a-b_c', expect.objectContaining({ signal }))
+
+    vi.mocked(fetch)
+      .mockResolvedValueOnce(jsonResponse({ factions: [faction], nextCursor: 'a-b_c' }))
+      .mockResolvedValueOnce(new Response(null, { status: 503 }))
+    await expect(listFactions()).rejects.toMatchObject({ status: 503 })
   })
 
   it('discovers faction rulesets', async () => {

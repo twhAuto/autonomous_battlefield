@@ -60,18 +60,26 @@ export class FactionApiError extends Error {
 
 const factionFetch = createApiClient(FactionApiError)
 
+// Follows every page, so callers can list and pick from all factions.
 export async function listFactions(signal?: AbortSignal): Promise<Faction[]> {
-  const response = await factionFetch(`/v1/factions`, { signal })
+  const factions: Faction[] = []
+  let cursor: string | null = null
+  do {
+    const query: string = new URLSearchParams({ limit: '100', ...(cursor && { cursor }) }).toString()
+    const response = await factionFetch(`/v1/factions?${query}`, { signal })
 
-  if (!response.ok) {
-    throw new FactionApiError(
-      'The faction registry could not be loaded. Please try again in a moment.',
-      response.status,
-    )
-  }
+    if (!response.ok) {
+      throw new FactionApiError(
+        'The faction registry could not be loaded. Please try again in a moment.',
+        response.status,
+      )
+    }
 
-  const body = (await response.json()) as { factions: Faction[] }
-  return body.factions
+    const page = (await response.json()) as { factions: Faction[]; nextCursor: string | null }
+    factions.push(...page.factions)
+    cursor = page.nextCursor
+  } while (cursor)
+  return factions
 }
 
 export async function createFaction(

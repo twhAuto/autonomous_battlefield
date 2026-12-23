@@ -204,18 +204,31 @@ paths:
       tags: [Factions]
       operationId: listFactions
       summary: List factions in stable creation order
+      description: |
+        Ordered by creation time ascending, then ID ascending. Factions created while
+        a client pages appear on a later page.
+      parameters:
+        - name: limit
+          in: query
+          schema: {type: integer, minimum: 1, maximum: 100, default: 25}
+        - name: cursor
+          in: query
+          description: Opaque `nextCursor` from a previous page.
+          schema: {type: string}
       responses:
         '200':
-          description: All factions.
+          description: One page of factions.
           content:
             application/json:
               schema:
                 type: object
-                required: [factions]
+                required: [factions, nextCursor]
                 properties:
                   factions:
                     type: array
                     items: {$ref: '#/components/schemas/Faction'}
+                  nextCursor: {type: [string, 'null'], description: '`null` on the last page.'}
+        '400': {$ref: '#/components/responses/InvalidRequest'}
         '401': {$ref: '#/components/responses/AuthenticationRequired'}
         '403': {$ref: '#/components/responses/PermissionDenied'}
         '500': {$ref: '#/components/responses/Internal'}

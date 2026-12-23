@@ -262,14 +262,14 @@ describe('App', () => {
 
     expect(await screen.findByRole('heading', { name: 'Northwind' })).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Verdant Accord' })).toBeInTheDocument()
-    expect(fetch).toHaveBeenCalledWith('/v1/factions', expect.objectContaining({ signal: expect.any(AbortSignal) }))
+    expect(fetch).toHaveBeenCalledWith('/v1/factions?limit=100', expect.objectContaining({ signal: expect.any(AbortSignal) }))
   })
 
   it('deletes a faction from the registry after confirmation', async () => {
     const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true)
     let deleted = false
     vi.mocked(fetch).mockImplementation(async (input, init) => {
-      if (String(input) === '/v1/factions' && !init?.method) {
+      if (String(input) === '/v1/factions?limit=100' && !init?.method) {
         return new Response(JSON.stringify({ factions: deleted ? [] : [{ id: firstId, name: 'Northwind', doctrine: 'Defend' }] }), { status: 200 })
       }
       if (String(input) === `/v1/factions/${firstId}` && init?.method === 'DELETE') {
@@ -313,7 +313,7 @@ describe('App', () => {
     vi.mocked(crypto.randomUUID).mockReset().mockReturnValue(battleId)
     vi.mocked(fetch).mockImplementation(async (input, init) => {
       const url = String(input)
-      if (url === '/v1/factions') {
+      if (url === '/v1/factions?limit=100') {
         return new Response(JSON.stringify({ factions: [
           { id: firstId, name: 'Northwind', rulesetId: 'castle-siege-v1', blueprint: { units: [{ type: 'vanguard', count: 1 }], upgradeIds: null, recruitmentPriority: ['vanguard'] } },
           { id: secondId, name: 'Verdant Accord', rulesetId: 'castle-siege-v1', blueprint: { units: [{ type: 'vanguard', count: 1 }], upgradeIds: null, recruitmentPriority: ['vanguard'] } },
@@ -390,7 +390,7 @@ describe('App', () => {
   it('shows battle tick validation before deployment', async () => {
     vi.mocked(fetch).mockImplementation(async (input) => {
       const url = String(input)
-      if (url === '/v1/factions') {
+      if (url === '/v1/factions?limit=100') {
         return new Response(JSON.stringify({ factions: [
           { id: firstId, name: 'Northwind', rulesetId: 'castle-siege-v1' },
           { id: secondId, name: 'Verdant Accord', rulesetId: 'castle-siege-v1' },
@@ -418,7 +418,7 @@ describe('App', () => {
     vi.mocked(crypto.randomUUID).mockReset().mockReturnValue(battleId)
     vi.mocked(fetch).mockImplementation(async (input, init) => {
       const url = String(input)
-      if (url === '/v1/factions') {
+      if (url === '/v1/factions?limit=100') {
         return new Response(JSON.stringify({ factions: [
           { id: firstId, name: 'Northwind', rulesetId: 'castle-siege-v1' },
           { id: secondId, name: 'Verdant Accord', rulesetId: 'castle-siege-v1' },
@@ -733,7 +733,7 @@ describe('App', () => {
 
   it('explains when too few factions are available for a battle', async () => {
     vi.mocked(fetch).mockImplementation(async (input) => {
-      if (String(input) === '/v1/factions') {
+      if (String(input) === '/v1/factions?limit=100') {
         return new Response(JSON.stringify({ factions: [{ id: firstId, name: 'Northwind' }] }), { status: 200 })
       }
       return new Response(JSON.stringify({ scenarios: [{ id: 'skirmish-v1' }] }), { status: 200 })
@@ -747,7 +747,7 @@ describe('App', () => {
 
   it('explains when no battle scenarios are available', async () => {
     vi.mocked(fetch).mockImplementation(async (input) => {
-      if (String(input) === '/v1/factions') {
+      if (String(input) === '/v1/factions?limit=100') {
         return new Response(JSON.stringify({ factions: [
           { id: firstId, name: 'Northwind' },
           { id: secondId, name: 'Verdant Accord' },
@@ -815,7 +815,7 @@ describe('battle history navigation', () => {
     vi.mocked(fetch).mockImplementation(async (input) => {
       const path = String(input)
       if (path.startsWith('/v1/battles?')) return new Response(JSON.stringify({ battles: [], nextCursor: null }))
-      if (path === '/v1/factions') return new Response(JSON.stringify({ factions: [] }))
+      if (path === '/v1/factions?limit=100') return new Response(JSON.stringify({ factions: [] }))
       if (path === '/v1/scenarios') return new Response(JSON.stringify({ scenarios: [] }))
       return new Response(JSON.stringify({ profiles: [] }))
     })

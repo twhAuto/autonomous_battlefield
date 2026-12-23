@@ -161,6 +161,11 @@ and `/metrics` are outside the OpenAPI contract.
 
 ## Factions
 
+`GET /v1/factions` lists every owner's factions, oldest first, one page at a time:
+`limit` sets the page size and `cursor` takes the previous page's `nextCursor`, which
+is `null` on the last page. An invalid limit or cursor returns `400`. The web app
+reads every page before it lists factions or offers them for selection.
+
 The client chooses the faction `id`, so creation is safe to retry: the same `id`,
 caller and trimmed content returns `201` again without another write, while a
 different caller or content returns `409 already_exists`.

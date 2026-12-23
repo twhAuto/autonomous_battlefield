@@ -29,7 +29,7 @@ function serve(factionCount = 9, create: () => Response = () => reply(201, { id:
     const url = String(input)
     if (init?.method === 'POST') return create()
     if (url.endsWith('/v1/leagues/source-1')) return source()
-    if (url.endsWith('/v1/factions')) return reply(200, { factions: factions(factionCount) })
+    if (url.endsWith('/v1/factions?limit=100')) return reply(200, { factions: factions(factionCount) })
     if (url.endsWith('/v1/scenarios')) return reply(200, { scenarios })
     if (url.endsWith('/v1/model-profiles')) return reply(200, { profiles })
     if (url.endsWith('/v1/leagues')) return scheduling ? reply(200, { leagues: [], scheduling }) : reply(500, {})

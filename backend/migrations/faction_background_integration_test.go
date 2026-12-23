@@ -15,6 +15,7 @@ import (
 	"github.com/jackc/pgx/v5/stdlib"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/faction"
 	factionrepo "github.com/twhAuto/autonomous_battlefield/backend/internal/faction/repo"
+	factionservice "github.com/twhAuto/autonomous_battlefield/backend/internal/faction/service"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/postgres"
 )
 
@@ -111,7 +112,7 @@ func checkCurrentRepositoryReadsLegacyFaction(t *testing.T, config *pgx.ConnConf
 	if err = repo.UpdateFaction(ctx, *legacy); err != nil {
 		t.Fatal(err)
 	}
-	listed, err := repo.ListFactions(ctx)
+	listed, err := repo.ListFactions(ctx, factionservice.ListQuery{Limit: 10})
 	if err != nil || len(listed) != 1 || listed[0].Background != "Written later" {
 		t.Fatal(listed, err)
 	}

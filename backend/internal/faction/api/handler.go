@@ -8,6 +8,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"strconv"
 
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/apierror"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/authn"
@@ -63,6 +64,9 @@ func (h *Handler) labelled(r *http.Request, factions []faction.Faction) []factio
 	return result
 }
 
+// defaultPageSize applies when a list request names no limit.
+const defaultPageSize = 25
+
 const (
 	permissionDeniedMessage = "permission denied"
 	factionNotFoundMessage  = "faction not found"
@@ -78,15 +82,26 @@ func (h *Handler) RegisterRoutes(mux *http.ServeMux) {
 }
 
 func (h *Handler) ListFactions(w http.ResponseWriter, r *http.Request) {
-	factions, err := h.factionService.ListFactions(r.Context())
+	query := r.URL.Query()
+	limit := defaultPageSize
+	if query.Has("limit") {
+		// Any text that is not a number is as invalid as a limit out of range.
+		limit, _ = strconv.Atoi(query.Get("limit"))
+	}
+	page, err := h.factionService.ListFactions(r.Context(), factionservice.ListInput{Cursor: query.Get("cursor"), Limit: limit})
+	if errors.Is(err, factionservice.ErrInvalidList) {
+		apierror.Write(w, r, http.StatusBadRequest, "invalid faction list query")
+		return
+	}
 	if err != nil {
 		slog.ErrorContext(r.Context(), "faction_list_failed", "request_id", httpapi.RequestID(r.Context()), "error", err)
 		apierror.Write(w, r, http.StatusInternalServerError, "could not list factions")
 		return
 	}
 	response := struct {
-		Factions any `json:"factions"`
-	}{Factions: h.labelled(r, factions)}
+		Factions   []factionResponse `json:"factions"`
+		NextCursor *string           `json:"nextCursor"`
+	}{Factions: h.labelled(r, page.Factions), NextCursor: page.NextCursor}
 
 	if err := httpapi.WriteJSON(w, http.StatusOK, response); err != nil {
 		return
