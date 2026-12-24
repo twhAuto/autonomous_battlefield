@@ -209,12 +209,21 @@ seconds (`frontend/src/test/setup.ts`). That gives DOM tests headroom while othe
 builds share the agent; every assertion and the 80% coverage gates still apply.
 
 Both frontend stages install the lockfile-matched Chromium with
-`npx playwright install chromium` and run `npm run test:e2e` after coverage and
+`npx playwright install chromium` and run the browser suite after coverage and
 build. The suite starts a Vite server on port 4173, intercepts every API route with
 deterministic fixtures, and covers desktop and mobile Chromium with one worker in
 CI; it needs no shared database or live AI. Each stage then asserts
 `test -s playwright-report/index.html`, so a run without a report fails in the
 stage.
+
+The stages start the suite with
+[`run-e2e.sh`](../../scripts/test/run-e2e.sh), which uses bubblewrap to give it a
+network of its own with only a loopback interface. Containers that start or stop on
+the agent change the host's network interfaces, and Chromium would otherwise drop
+its open requests with `ERR_NETWORK_CHANGED`, even those to `127.0.0.1`. A browser
+test therefore cannot reach the internet or a service on the host. To see the
+failure and the isolation side by side, run
+`../scripts/test/rehearse-e2e-network.sh` from `frontend/`.
 
 An always-run post step archives `frontend/test-results/**/*`, including failure
 screenshots and traces, and allows an empty archive because those paths depend on

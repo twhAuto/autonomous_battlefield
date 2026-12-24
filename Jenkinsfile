@@ -11,7 +11,7 @@ def frontendChecks() {
         sh 'npm test -- --coverage'
         sh 'npm run build'
         sh 'npx playwright install chromium'
-        // Executors share the host: serve Playwright on a free port, retrying only a lost port race.
+        // Executors share the host: give Playwright its own network, away from container changes.
         sh '../scripts/test/run-e2e.sh'
         // Browser-test evidence must survive the run; an empty archive would hide it.
         sh 'test -s playwright-report/index.html'
