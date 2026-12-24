@@ -55,30 +55,19 @@ export function useBattleEventStream(id: string, battleAttempt?: number, battleS
       try {
         const page = await listBattleEvents(id, { attempt, after, limit: eventPageSize, latest }, controller.signal)
         if (controller.signal.aborted) return
-        const previous = snapshot.current
-        const nextCursor = page.events.at(-1)?.sequence ?? after
-        const cursor = reset ? nextCursor : Math.max(previous.cursor, nextCursor)
-        const hasMore = !latest && page.events.length === eventPageSize
+        const next = withPage(snapshot.current, page.events, { after, reset, latest })
         failures = 0
-        publish({
-          scope,
-          events: mergeEvents(previous.events, page.events, reset),
-          cursor,
-          hasMore,
-          state: 'idle',
-          message: '',
-          loaded: true,
-        })
+        publish(next)
         // Finish draining the current attempt even if it just became terminal.
-        if (currentAttempt && (active || hasMore)) {
-          timer = setTimeout(() => void load(cursor, false), hasMore ? 0 : eventPollIntervalMs)
+        if (currentAttempt && (active || next.hasMore)) {
+          timer = setTimeout(() => void load(next.cursor, false), next.hasMore ? 0 : eventPollIntervalMs)
         }
       } catch (error) {
         if (controller.signal.aborted) return
         publish({
           ...snapshot.current,
           state: 'error',
-          message: error instanceof BattleApiError ? error.message : 'Battle events could not be loaded.',
+          message: loadError(error),
         })
         retryLater()
       } finally {
@@ -117,6 +106,28 @@ export function useBattleEventStream(id: string, battleAttempt?: number, battleS
     eventState: current.state,
     eventMessage: current.message,
     loadEventPage,
+  }
+}
+
+function loadError(error: unknown) {
+  return error instanceof BattleApiError ? error.message : 'Battle events could not be loaded.'
+}
+
+/** Adds a loaded page to its stream; a reset replaces the events and cursor. */
+function withPage(
+  stream: EventStream,
+  events: BattleEvent[],
+  { after, reset, latest }: { after: number; reset: boolean; latest: boolean },
+): EventStream {
+  const cursor = events.at(-1)?.sequence ?? after
+  return {
+    scope: stream.scope,
+    events: mergeEvents(stream.events, events, reset),
+    cursor: reset ? cursor : Math.max(stream.cursor, cursor),
+    hasMore: !latest && events.length === eventPageSize,
+    state: 'idle',
+    message: '',
+    loaded: true,
   }
 }
 

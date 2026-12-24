@@ -209,24 +209,7 @@ function DecisionCard({
           <DecisionDetail label="Resolved" value={decision.resolvedAt || 'Not resolved'} />
           <DecisionDetail label="Fallback" value={decision.fallbackSource || 'None'} />
           <DecisionDetail label="Error" value={decision.errorCategory || 'None'} />
-          <DecisionDetail
-            label="Input total"
-            value={reportedTokens(decision.usage.inputTokens, decision.usage.tokensReported)}
-          />
-          <DecisionDetail label="Uncached input" value={uncachedInputTokens(decision.usage)} />
-          <DecisionDetail label="Cached input" value={String(decision.usage.cachedInputTokens ?? '—')} />
-          <DecisionDetail
-            label="Output total"
-            value={reportedTokens(decision.usage.outputTokens, decision.usage.tokensReported)}
-          />
-          <DecisionDetail label="Reasoning output" value={String(decision.usage.reasoningOutputTokens ?? '—')} />
-          <DecisionDetail label="Cost basis" value={costBasisLabel(decision.usage.scope)} />
-          <DecisionDetail label="Aggregation" value={usageScopeLabel(decision.usage.scope)} />
-          <DecisionDetail label="Model calls" value={String(decision.usage.modelCalls ?? '—')} />
-          <DecisionDetail label="CLI invocations" value={String(decision.usage.cliInvocations ?? '—')} />
-          {!decision.usage.scope && (
-            <DecisionDetail label="Requests (legacy)" value={String(decision.usage.requests ?? '—')} />
-          )}
+          <DecisionUsage usage={decision.usage} />
           {decision.traceUrl && (
             <DecisionDetail
               label="Trace"
@@ -249,6 +232,23 @@ function DecisionCard({
         )}
       </details>
     </li>
+  )
+}
+
+function DecisionUsage({ usage }: Readonly<{ usage: DecisionHistory['usage'] }>) {
+  return (
+    <>
+      <DecisionDetail label="Input total" value={reportedTokens(usage.inputTokens, usage.tokensReported)} />
+      <DecisionDetail label="Uncached input" value={uncachedInputTokens(usage)} />
+      <DecisionDetail label="Cached input" value={String(usage.cachedInputTokens ?? '—')} />
+      <DecisionDetail label="Output total" value={reportedTokens(usage.outputTokens, usage.tokensReported)} />
+      <DecisionDetail label="Reasoning output" value={String(usage.reasoningOutputTokens ?? '—')} />
+      <DecisionDetail label="Cost basis" value={costBasisLabel(usage.scope)} />
+      <DecisionDetail label="Aggregation" value={usageScopeLabel(usage.scope)} />
+      <DecisionDetail label="Model calls" value={String(usage.modelCalls ?? '—')} />
+      <DecisionDetail label="CLI invocations" value={String(usage.cliInvocations ?? '—')} />
+      {!usage.scope && <DecisionDetail label="Requests (legacy)" value={String(usage.requests ?? '—')} />}
+    </>
   )
 }
 
