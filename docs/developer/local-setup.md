@@ -16,9 +16,9 @@ explicitly.
 For a fresh checkout, create the dev cluster and its registration:
 
 ```bash
-./scripts/cd/create-kind-cluster.sh
-./scripts/cd/prepare-dev-secrets.sh
-./scripts/cd/deploy-local.sh
+./scripts/dev/create-kind-cluster.sh
+./scripts/dev/prepare-dev-secrets.sh
+./scripts/dev/deploy-local.sh
 ```
 
 The cluster helper also resumes stopped nodes and prepares the gateway. It refuses
@@ -28,7 +28,7 @@ a running, prepared Kind cluster but no registration, register it once with
 Registration never overwrites an existing profile or kubeconfig.
 
 Open `http://battlefield.localhost:8888`. Edit the root `.env`, then rerun
-`./scripts/cd/deploy-local.sh`. For a missing `.env`, preparation recovers existing
+`./scripts/dev/deploy-local.sh`. For a missing `.env`, preparation recovers existing
 Kubernetes credentials or generates initial dev secrets. It never invents a
 database password for existing PVCs with missing credentials. To run, inspect or
 diagnose each deployment stage yourself, follow the
@@ -37,7 +37,7 @@ diagnose each deployment stage yourself, follow the
 ### Application settings
 
 Edit the Git-ignored root `.env` using [`.env.example`](../../.env.example), then
-rerun `./scripts/cd/deploy-local.sh`. The [configuration model](../architecture/configuration.md)
+rerun `./scripts/dev/deploy-local.sh`. The [configuration model](../architecture/configuration.md)
 explains the literal file format, source selection, Secret rendering and restart rules,
 including the distinction between deployment and standalone processes.
 

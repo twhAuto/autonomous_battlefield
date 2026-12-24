@@ -158,11 +158,11 @@ Image source labels come from Git `origin`, normalizing HTTPS and common SSH URL
 Credential-bearing or unsupported URLs are rejected without printing them.
 Publishing requires a source URL; local builds without an origin omit the label.
 
-`test-image-metadata.sh` runs the real build, publish and policy-rendering scripts
-with stub Docker and Kubernetes commands, covering repository overrides, preserved
+With stub commands, `test-image-metadata.sh` runs the real build and publish scripts and
+`test-kyverno-policy.py` the policy rendering, covering repository overrides, preserved
 images, source metadata and invalid input. `test-docker-context.sh` builds
 synthetic scratch contexts to check that each component excludes local environment
-files while keeping source and examples. PR and `main` builds run both.
+files while keeping source and examples. PR and `main` builds run all three.
 
 ### Go lint
 

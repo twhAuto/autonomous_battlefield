@@ -107,7 +107,7 @@ receives; cache and managed-Player settings are API-only. Deployment identity an
 tunnel settings never enter application Secrets. Rendering uses temporary files
 that are removed on exit.
 
-After changing `.env`, rerun `./scripts/cd/deploy-local.sh` in dev, or run the
+After changing `.env`, rerun `./scripts/dev/deploy-local.sh` in dev, or run the
 `main` pipeline with `APPLY_CONFIGURATION=true` in production. Both reapply
 infrastructure and application configuration and restart application pods even
 when images are unchanged. Backend YAML and environment settings are

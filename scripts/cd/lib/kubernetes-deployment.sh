@@ -126,7 +126,7 @@ cluster_deploy_validate_inputs() {
 cluster_deploy_validate_cluster() {
   if [[ "${CLUSTER_DRIVER:-kind}" == kind ]] && ! kind get clusters | grep -Fxq "${cluster_name}"; then
     echo "kind cluster not found: ${cluster_name}" >&2
-    echo "Create it with ./scripts/cd/create-kind-cluster.sh" >&2
+    echo "Create it with ./scripts/dev/create-kind-cluster.sh" >&2
     return 1
   fi
 
@@ -136,7 +136,7 @@ cluster_deploy_validate_cluster() {
       >/dev/null 2>&1; then
     echo "Envoy Gateway and the Gateway API are not installed in ${cluster_name}." >&2
     if [[ "${CLUSTER_DRIVER:-kind}" == kind ]]; then
-      echo "Install them with ./scripts/cd/create-kind-cluster.sh" >&2
+      echo "Install them with ./scripts/dev/create-kind-cluster.sh" >&2
     else
       echo "Verify the registered platform before application delivery." >&2
     fi

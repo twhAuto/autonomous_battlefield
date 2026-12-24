@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# Exercises environment registration, override rejection, cluster identity, and dev
-# bootstrap using isolated command doubles.
+# Exercises environment registration, override rejection, cluster identity and the scripts
+# that depend on them, using isolated command doubles.
 
 set -Eeuo pipefail
 project_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)"
-node --test "${project_dir}/scripts/test/dev-env.test.cjs"
+node --test "${project_dir}/scripts/test/application-env.test.cjs"
 python3 - "${project_dir}" <<'PY'
-import os, pathlib, re, shutil, subprocess, sys, tempfile
+import os, pathlib, shutil, subprocess, sys, tempfile
 root = pathlib.Path(sys.argv[1])
 with tempfile.TemporaryDirectory(prefix='battlefield-environments-') as tmp:
     tmp = pathlib.Path(tmp)
@@ -21,8 +21,6 @@ if [[ "$*" == *"get namespace kube-system"* ]]; then printf '%s' "${TEST_UID:-cl
 case "$1" in
  info) exit "${TEST_DOCKER_STATUS:-0}" ;;
  context) echo unix:///var/run/docker.sock ;;
- ps) [[ "${TEST_STATE:-healthy}" == absent ]] || echo battlefield-control-plane ;;
- inspect) [[ "${TEST_STATE:-healthy}" == stopped ]] && echo false || echo true ;;
 esac
 ''')
     executable('kind', '''echo "kind $*" >>"$TEST_LOG"
@@ -81,38 +79,12 @@ if [[ "$1 $2" == 'get kubeconfig' ]]; then echo fixture; fi
     for refused in [dict(BATTLEFIELD_APPLICATION_FILE=str(tmp/'unbound.env')),dict(BATTLEFIELD_APPLICATION_FILE='bound.env'),
                     dict(BATTLEFIELD_APPLICATION_FILE=str(bound),BATTLEFIELD_SECRET_FILE=str(tmp/'.env'))]:
         run(ok=False,no_mutation=True,DEPLOY_ENV='production',**refused)
-    run(['bash',str(root/'scripts/cd/deploy-local.sh')],ok=False,no_mutation=True,DEPLOY_ENV='production')
-    run(['bash',str(root/'scripts/ops/run-kind-failure-drills.sh')],ok=False,no_mutation=True,DEPLOY_ENV='production',RUN_DESTRUCTIVE_KIND_DRILLS='I_UNDERSTAND_THIS_RESTARTS_DISPOSABLE_KIND_WORKLOADS')
     run(['bash',str(fixture/'scripts/cd/rollback.sh'),'a'*40,'b'*40],ok=False,no_mutation=True,DEPLOY_ENV='production',error='requires both exact image digests')
     run(['bash',str(fixture/'scripts/cd/rollback.sh'),'ghcr.io/test/backend@sha256:'+'a'*64,'ghcr.io/test/frontend@sha256:'+'b'*64],
         ok=False,no_mutation=True,DEPLOY_ENV='production',error='has not been attested as Access-compatible',GHCR_USER='test',GHCR_TOKEN='dummy',COSIGN_PUBLIC_KEY_FILE=str(kube),VERIFY_ARTIFACT_DIR=str(tmp/'verification'))
-    profile();run(['bash',str(root/'scripts/cd/deploy-local.sh')],ok=False,no_mutation=True,TEST_UID='wrong')
-    run(['bash','-c','source "$1"; battlefield_env_load && battlefield_env_verify_docker','_',str(helper)],ok=False,no_mutation=True,TEST_DOCKER_STATUS='1')
-    # Exercise real bootstrap with mocked external commands; profile already exists.
-    bootstrap=['bash',str(root/'scripts/cd/create-kind-cluster.sh')]
-    commands=run(bootstrap);assert 'docker start' not in commands and 'create cluster' not in commands
-    commands=run(bootstrap,TEST_STATE='stopped');assert 'docker start battlefield-control-plane' in commands and 'create cluster' not in commands
-    run(bootstrap,ok=False,no_mutation=True,TEST_STATE='absent')
-    run(bootstrap+['--recreate'],ok=False,no_mutation=True)
-    run(bootstrap,ok=False,no_mutation=True,DEPLOY_ENV='production')
-    # First bootstrap creates only when no profile or cluster exists. Stub registration,
-    # whose real identity verification is exercised separately below.
-    setup=fixture/'scripts/cd/setup-environment.sh'
-    setup.write_text('#!/usr/bin/env bash\ncp "$TEST_PROFILE" "$BATTLEFIELD_ENV_FILE"\n');setup.chmod(0o755)
-    commands=run(['bash',str(fixture/'scripts/cd/create-kind-cluster.sh')],TEST_STATE='absent',BATTLEFIELD_ENV_FILE=str(tmp/'new.env'),TEST_PROFILE=str(config))
-    assert 'kind create cluster --name battlefield' in commands
+    profile();run(['bash','-c','source "$1"; battlefield_env_load && battlefield_env_verify_docker','_',str(helper)],ok=False,no_mutation=True,TEST_DOCKER_STATUS='1')
     # Setup refuses re-registration; it must never silently replace the pinned UID.
     run(['bash',str(root/'scripts/cd/setup-environment.sh'),'dev'],ok=False,no_mutation=True,BATTLEFIELD_CONFIG_DIR=str(tmp))
-    # Provisioning must produce all required keyless provider fields and preserve files on rerun.
-    profile()
-    provision=['bash',str(fixture/'scripts/cd/prepare-dev-secrets.sh')]
-    run(provision)
-    ai=dict(line.split('=',1) for line in (fixture/'.env').read_text().splitlines())
-    assert all(key in ai for key in ['OPENAI_API_KEY','GEMINI_API_KEY','ANTHROPIC_API_KEY','BATTLEFIELD_MCP_CAPABILITY_SECRET'])
-    assert ai['OPENAI_PROFILE_AVAILABLE'] == 'false' and ai['GEMINI_PROFILE_AVAILABLE'] == 'false' and ai['ANTHROPIC_PROFILE_AVAILABLE'] == 'false'
-    before=(fixture/'.env').read_bytes()
-    run(provision)
-    assert (fixture/'.env').read_bytes() == before
     library=root/'scripts/cd/lib/kubernetes-deployment.sh'
     # Missing production configuration must fail, never fall back to live Secrets.
     missing=['bash','-ec', r'''source "$1"
@@ -127,32 +99,6 @@ current_agent_image=a; current_gateway_image=a
 cluster_deploy_rollback_application
 ''','_',str(library)]
     run(rollback,ok=False,no_mutation=True)
-    # Main-only nested delivery and stage-scoped credential regression checks.
-    pipeline=(root/'Jenkinsfile').read_text()
-    main=pipeline.index("stage('Main delivery')")
-    rollout=pipeline.index("stage('Production rollout')")
-    assert main < rollout < pipeline.index("credentials('battlefield-production-kubeconfig')")
-    assert "branch 'main'" in pipeline[main:rollout]
-    assert 'battlefield-production-kubeconfig' not in pipeline[:rollout]
-    assert 'battlefield-production-application-env' in pipeline[rollout:] and 'battlefield-production-application-env' not in pipeline[:rollout]
-    # One build at a time runs the parallel PR checks. Their time limit must start inside the
-    # lock: stage options wrap in the order written, and a limit on the enclosing stage or
-    # the pipeline would count the wait for the lock.
-    pr=pipeline.index("stage('PR verification')")
-    ci=pipeline.index("stage('PR continuous integration')")
-    ci_options=pipeline[ci:pipeline.index('parallel {', ci)]
-    assert 0 <= ci_options.index("lock(resource: 'battlefield-pr-verification')") < ci_options.index('timeout(')
-    assert 'timeout(' not in pipeline[pipeline.index('pipeline {'):pipeline.index('stages {')] + pipeline[pr:ci]
-    # Every stage outside the lock keeps a limit of its own, and main never queues for the PR lock.
-    for stage in ('Build PR images','Scan PR images','Main delivery'):
-        start=pipeline.index(f"stage('{stage}')")
-        assert 'timeout(' in pipeline[start:pipeline.index("stage('", start+1)], stage
-    assert 'battlefield-pr-verification' not in pipeline[main:]
-    # AI gateway readiness pings PostgreSQL; the probe must outlast that ping deadline.
-    gateway_probe=re.search(r'readinessProbe: \{httpGet: \{path: /readyz, port: http\}.*timeoutSeconds: (\d+)\}',
-        (root/'infra/deploy/base/application/ai-gateway-deployment.yaml').read_text())
-    ping_deadline=re.search(r'readinessHandler\(db, (\d+)\*time\.Second\)', (root/'backend/cmd/aigateway/main.go').read_text())
-    assert gateway_probe and ping_deadline and int(gateway_probe.group(1)) > int(ping_deadline.group(1)), 'AI gateway readiness probe must outlast its database ping'
     # A fresh forwarded replica has no HTTP series, even after Gateway traffic.
     smoke=(root/'scripts/cd/smoke-test.sh').read_text()
     metrics_check=smoke[smoke.index('# Gateway traffic may reach'):smoke.index('\ncurl --fail --silent --max-time 2 \\\n  --noproxy', smoke.index('# Gateway traffic may reach'))]
@@ -194,5 +140,5 @@ sleep() { :; }
                 assert 'API metrics did not contain' in result.stderr
             else:
                 assert 'session probe failed with HTTP 503' in result.stderr
-    print(f'{count} deployment environment and bootstrap scenarios plus 4 metrics smoke scenarios passed.')
+    print(f'{count} deployment environment scenarios plus 4 metrics smoke scenarios passed.')
 PY

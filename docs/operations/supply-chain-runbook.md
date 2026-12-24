@@ -87,7 +87,7 @@ Nothing updates the digests automatically. Refresh them when
 `scripts/ci/scan-published-images.sh` reports a fixable vulnerability in a base
 image, when moving to a new tag, and at least monthly:
 
-1. Run `scripts/ops/check-base-image-pins.py` on a machine with Docker Buildx and
+1. Run `scripts/dev/check-base-image-pins.py` on a machine with Docker Buildx and
    registry access. It resolves each recorded tag's multi-platform index digest
    (`docker buildx imagetools inspect name:tag`) and prints `CURRENT` or `STALE`
    for every Dockerfile, tool and manifest pin without editing files. It exits 1 if

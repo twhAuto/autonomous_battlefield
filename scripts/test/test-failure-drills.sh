@@ -30,7 +30,7 @@ esac
     executable(bins/'docker', 'exit 0\n')
     executable(bins/'kind', 'echo fixture\n')
     project = tmp/'project'
-    for part in ['scripts/ops', 'scripts/lib', 'backend/settings']:
+    for part in ['scripts/dev', 'scripts/lib', 'backend/settings']:
         shutil.copytree(root/part, project/part)
     executable(project/'scripts/cd/smoke-test.sh', 'echo smoke >>"$TEST_LOG"\n')
     kube = tmp/'kubeconfig'; kube.touch()
@@ -47,7 +47,7 @@ esac
     def run(ok, **env):
         shutil.rmtree(state, ignore_errors=True); state.mkdir(); log.write_text('')
         shutil.rmtree(tmp/'report', ignore_errors=True)
-        result = subprocess.run(['bash', str(project/'scripts/ops/run-kind-failure-drills.sh')],
+        result = subprocess.run(['bash', str(project/'scripts/dev/run-kind-failure-drills.sh')],
                                 cwd=tmp, env=clean | env, capture_output=True, text=True)
         assert (result.returncode == 0) == ok, (env, result.stdout, result.stderr)
         return log.read_text(), result.stderr

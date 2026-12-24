@@ -11,7 +11,7 @@ export DEPLOY_ENV=dev
 battlefield_env_preflight
 battlefield_env_verify_docker
 [[ -f "${BATTLEFIELD_SECRET_FILE}" && -f "${BATTLEFIELD_AUTH_SECRET_FILE}" ]] || {
-  echo 'Project .env is missing; run ./scripts/cd/prepare-dev-secrets.sh first.' >&2
+  echo 'Project .env is missing; run ./scripts/dev/prepare-dev-secrets.sh first.' >&2
   exit 1
 }
 cluster_name="${KIND_CLUSTER_NAME:-battlefield}"
