@@ -127,15 +127,18 @@ function instance(model: GLTF, type: string, building: boolean, animations: Retu
   const base = new Quaternion()
   let reacting = false
   let current: AnimationAction | undefined
+  function poseBuilding(plane: Plane, pose: BuildingPose | undefined) {
+    plane.constant = root.position.y + (pose?.ceiling ?? 100)
+    root.rotation.x = pose?.tilt ?? 0
+    for (const flag of flags) flag.weights[flag.index] = pose?.flutter ?? 0
+    for (const material of masonry) material.color.setScalar(1 - 0.57 * (pose?.soot ?? 0))
+  }
   return {
     root,
     sample(motion: Motion | BuildingPose | undefined, phase: number, color: string, reaction = 0) {
       for (const panel of cloth) panel.color.set(color)
       if (ceiling && typeof motion !== 'string') {
-        ceiling.constant = root.position.y + (motion?.ceiling ?? 100)
-        root.rotation.x = motion?.tilt ?? 0
-        for (const flag of flags) flag.weights[flag.index] = motion?.flutter ?? 0
-        for (const material of masonry) material.color.setScalar(1 - 0.57 * (motion?.soot ?? 0))
+        poseBuilding(ceiling, motion)
         return
       }
       if (typeof motion !== 'string' || !mixer) return

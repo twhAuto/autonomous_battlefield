@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""External Jenkins/SonarQube maintenance; public registration, encrypted inputs."""
+"""External Jenkins maintenance; public registration, encrypted inputs."""
 import json
 import hashlib
 import os
@@ -54,17 +54,15 @@ print(json.dumps({'agent_unit_sha256':hashlib.sha256(unit.read_bytes()).hexdiges
     manifest_path = destination.parent / 'ci-files.json'
     token_path = Path(os.environ.get('XDG_CONFIG_HOME', Path.home() / '.config')) / 'jenkins/token'
     if args.ci_install:
-        sources = {'ci_admin_password': 'ci-admin-password', 'ci_sonar_admin_password': 'ci-sonar-admin-password',
-                   'ci_database_password': 'ci-database-password', 'ci_credentials': 'ci-credentials.json'}
+        sources = {'ci_admin_password': 'ci-admin-password', 'ci_credentials': 'ci-credentials.json'}
         manifest = {name: {'source': 'controller', 'path': str(destination.parent / filename)} for name, filename in sources.items()}
     else:
         manifest = {'ci_jenkins_api_token': {'source': 'controller', 'path': str(token_path)}}
     server.publish_registration(destination, config, manifest_path, manifest)
     if args.ci_install:
-        for name in ('ci_admin_password', 'ci_sonar_admin_password', 'ci_database_password'):
-            target = Path(manifest[name]['path'])
-            if not target.exists():
-                server.write_new(target, ('aA1!' + secrets.token_urlsafe(36) + '\n').encode())
+        target = Path(manifest['ci_admin_password']['path'])
+        if not target.exists():
+            server.write_new(target, ('aA1!' + secrets.token_urlsafe(36) + '\n').encode())
     print('Registered CI identity and input manifest. No server services or credentials changed.')
     print('Input manifest: ' + str(manifest_path))
 

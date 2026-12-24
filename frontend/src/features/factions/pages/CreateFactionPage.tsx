@@ -174,16 +174,7 @@ function FactionEditor({ id }: Readonly<{ id?: string }>) {
           </div>
           <h2 id="creation-heading">Faction identity</h2>
           {limit === 'checking' && <p>Checking your factions…</p>}
-          {limit === 'reached' && (
-            <div className="faction-limit" role="note">
-              <p>{factionLimitMessage}</p>
-              {status !== 'success' && (
-                <Link className="text-link" to="/factions">
-                  View faction registry →
-                </Link>
-              )}
-            </div>
-          )}
+          {limit === 'reached' && <FactionLimitNote linked={status !== 'success'} />}
           {limit === 'open' &&
             (loading ? (
               <p>Loading faction…</p>
@@ -342,5 +333,19 @@ function FactionEditor({ id }: Readonly<{ id?: string }>) {
         </ResponsivePreview>
       </section>
     </>
+  )
+}
+
+/** Explains why the form is hidden. A saved faction's own message already links to the registry. */
+function FactionLimitNote({ linked }: Readonly<{ linked: boolean }>) {
+  return (
+    <div className="faction-limit" role="note">
+      <p>{factionLimitMessage}</p>
+      {linked && (
+        <Link className="text-link" to="/factions">
+          View faction registry →
+        </Link>
+      )}
+    </div>
   )
 }

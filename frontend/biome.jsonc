@@ -15,7 +15,8 @@
       },
       "complexity": {
         // Used where accessibility and reduced-motion rules must win over feature styles.
-        "noImportantStyles": "off"
+        "noImportantStyles": "off",
+        "noExcessiveCognitiveComplexity": { "level": "error", "options": { "maxAllowedComplexity": 25 } }
       },
       "correctness": {
         // An extra dependency is how a refresh counter reruns an effect. Missing ones are reported.
@@ -38,6 +39,11 @@
     }
   },
   "overrides": [
-    { "includes": ["**/*.test.ts", "**/*.test.tsx", "e2e/**"], "linter": { "domains": { "test": "recommended" } } }
+    { "includes": ["**/*.test.ts", "**/*.test.tsx", "e2e/**"], "linter": { "domains": { "test": "recommended" } } },
+    {
+      // Asset scripts place model parts in long sequences that read better in one function.
+      "includes": ["scripts/**"],
+      "linter": { "rules": { "complexity": { "noExcessiveCognitiveComplexity": "off" } } }
+    }
   ]
 }

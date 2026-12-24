@@ -76,6 +76,14 @@ it('switches foliage on the same tree instances and disposes high-detail texture
   releases.forEach(dispose => expect(dispose).toHaveBeenCalledOnce())
 })
 
+/** The map edges that a point lies clearly beyond. */
+function edgesPassed(terrain: ReturnType<typeof terrainFor>, x: number, z: number) {
+  const edges: string[] = []
+  if (Math.abs(x - terrain.cx) > terrain.halfWidth + 2) edges.push(x < terrain.cx ? 'west' : 'east')
+  if (Math.abs(z - terrain.cz) > terrain.halfDepth + 2) edges.push(z < terrain.cz ? 'north' : 'south')
+  return edges
+}
+
 it('continues dense terrain and grass past every map edge before thinning out', () => {
   const scene = new Scene()
   const terrain = terrainFor(map)
@@ -111,8 +119,7 @@ it('continues dense terrain and grass past every map edge before thinning out', 
     const x = a[i * 16 + 12],
       z = a[i * 16 + 14]
     expect(terrain.edge(x, z)).toBeLessThan(9)
-    if (Math.abs(x - terrain.cx) > terrain.halfWidth + 2) edges.add(x < terrain.cx ? 'west' : 'east')
-    if (Math.abs(z - terrain.cz) > terrain.halfDepth + 2) edges.add(z < terrain.cz ? 'north' : 'south')
+    for (const edge of edgesPassed(terrain, x, z)) edges.add(edge)
   }
   expect(edges.size).toBe(4)
   land.dispose()

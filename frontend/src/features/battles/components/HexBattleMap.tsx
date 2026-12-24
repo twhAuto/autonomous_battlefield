@@ -71,12 +71,7 @@ export function HexBattleMap({
     factionNames.size > 0 ? [...factionNames.keys()] : (state.factions ?? []).map(faction => faction.factionId)
   const colors = factionColors(roster)
   const owners = territories(map, state)
-  const tints = new Map<string, HexPosition[]>()
-  const contested: HexPosition[] = []
-  for (const { position, factionIds } of owners.values()) {
-    if (contestedTerritory && factionIds.length > 1) contested.push(position)
-    else for (const factionId of factionIds) tints.set(factionId, [...(tints.get(factionId) ?? []), position])
-  }
+  const { tints, contested } = territoryFills(owners, contestedTerritory)
   const width = root3 * size * (map.width + 0.5) + 48
   const height = size * (1.5 * (map.height - 1) + 2) + 48
 
@@ -914,6 +909,17 @@ function territories(map: BattleMap, state: BattleState) {
     }),
   )
   return owners
+}
+
+// The hexes to tint for each faction, and those marked as contested when the ruleset closes them.
+function territoryFills(owners: ReturnType<typeof territories>, contestedTerritory: boolean) {
+  const tints = new Map<string, HexPosition[]>()
+  const contested: HexPosition[] = []
+  for (const { position, factionIds } of owners.values()) {
+    if (contestedTerritory && factionIds.length > 1) contested.push(position)
+    else for (const factionId of factionIds) tints.set(factionId, [...(tints.get(factionId) ?? []), position])
+  }
+  return { tints, contested }
 }
 
 function territoryLabel(

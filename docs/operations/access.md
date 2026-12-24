@@ -40,7 +40,7 @@ these properties:
   gateway or ingress routes and router port forwards to the origin, and block
   inbound direct access on **both IPv4 and IPv6**, including forwarded container
   ports. SSH stays restricted to the operator's private management network. The AI
-  gateway, databases, Kubernetes, Jenkins, SonarQube and monitoring stay private.
+  gateway, databases, Kubernetes, Jenkins and monitoring stay private.
 
 Every tunnel ingress rule requires Access token validation for its hostname's
 application: the game's two rules, and the two for the optional

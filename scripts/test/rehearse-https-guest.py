@@ -62,7 +62,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
   unavailable=self.server.server_port==8888 and self.headers.get('Host')=='battlefield.localhost' and Path('/tmp/retired-kind').exists()
   self.send_response(503 if unavailable else 200);self.end_headers();self.wfile.write(self.headers.get('Host','').encode())
  def log_message(self,*args):pass
-for port in (8888,9000,9999,30080):
+for port in (8888,9999,30080):
  server=http.server.ThreadingHTTPServer(('0.0.0.0' if port==30080 else '127.0.0.1',port),Handler)
  threading.Thread(target=server.serve_forever,daemon=True).start()
 while True:time.sleep(60)

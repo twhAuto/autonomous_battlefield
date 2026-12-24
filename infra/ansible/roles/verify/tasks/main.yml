@@ -56,4 +56,4 @@
   ansible.builtin.debug:
     msg: >-
       Host foundation checks passed. This does not verify backups/restoration,
-      Jenkins/SonarQube configuration, the future K3s guest, or CLI isolation.
+      Jenkins configuration, the future K3s guest, or CLI isolation.

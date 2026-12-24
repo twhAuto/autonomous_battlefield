@@ -26,12 +26,12 @@ and source packages; they are not private host registration values.
 
 ## Selected layout and capacity
 
-Preserve the existing layout: Ubuntu hosts native Jenkins, its operator build
-agent and Docker SonarQube/PostgreSQL. Terraform manages the separate K3s VM;
-the isolated subscription CLI worker stays in its existing separate VM. Kind
-continues to support workstation development. The old server Kind cluster and
-its volumes remain a retained migration recovery source with writers/connectors
-paused; removal requires a separate decision.
+Preserve the existing layout: Ubuntu hosts native Jenkins and its operator build
+agent. Terraform manages the separate K3s VM; the isolated subscription CLI worker
+stays in its existing separate VM. Kind continues to support workstation
+development. The old server Kind cluster and its volumes remain a retained migration
+recovery source with writers/connectors paused; removal requires a separate
+decision.
 
 K3s directly on the host would avoid one guest OS, but would combine its runtime,
 network and storage lifecycle with CI. The selected VM already hosts production,
@@ -64,8 +64,8 @@ registered, mounted and verified; its presence alone provides no backup protecti
 | CLI | `192.168.234.0/24`, `bf-agent0`, guest `.2`; **no NAT, no libvirt DNS**, with the existing NIC filter and host nftables boundary. |
 | CLI host services | Squid `.234.1:3128`; dedicated Caddy `.234.1:18084` routes the AI gateway through host loopback `28084`. Provider login homes stay in the CLI guest. |
 | Other networks | Check Docker, libvirt, LAN and VPN routes for overlap with the selected guest subnets on every replacement host. |
-| CI access | Host SSH 22, native Jenkins 8080, Sonar loopback 9000. External automation uses a strict SSH tunnel to a loopback Jenkins URL. |
-| Local HTTPS | General `caddy.service` on 80/443, separate from the CLI proxy. `/etc/caddy/Caddyfile` owns the application, Grafana, Kibana and Sonar aliases with internal TLS. Use the [local HTTPS workflow](local-https-platform.md) to capture and verify routes and retained CA material. Route correction requires reviewed migration; a merge does not change live routes. |
+| CI access | Host SSH 22, native Jenkins 8080. External automation uses a strict SSH tunnel to a loopback Jenkins URL. |
+| Local HTTPS | General `caddy.service` on 80/443, separate from the CLI proxy. `/etc/caddy/Caddyfile` owns the application, Grafana and Kibana aliases with internal TLS. Use the [local HTTPS workflow](local-https-platform.md) to capture and verify routes and retained CA material. Route correction requires reviewed migration; a merge does not change live routes. |
 | Public application | Locally managed tunnel, proxied application CNAME and self-hosted Access application. Use the matching production profile and [Cloudflare workflow](cloudflare-platform.md) to verify ownership, audience, issuer and policy identities. Account App Launcher is outside this ownership. |
 
 Verify workload readiness and bound storage claims through the owning runbooks.
@@ -82,9 +82,8 @@ matching recovery material exists before relying on it.
 | Component | Persistent state / configuration | Credential and recovery boundary |
 | --- | --- | --- |
 | Host foundation | Private `~/.config/autonomous-battlefield/server/inventory.json`; `/etc/battlefield-bootstrap/`; `/var/lib/battlefield-platform/` | Encrypted inputs and separate Vault passphrase; imported files under root-only `/etc/battlefield-bootstrap/inputs/`. Machine ID and mount UUID must match. |
-| Jenkins controller | Complete `/var/lib/jenkins`, including jobs/build history/users/plugins; `/etc/battlefield-ci`; `/var/lib/battlefield-ci` | Preserve `secrets/` (including `master.key` and `hudson.util.Secret`), global/folder credential stores and the matching home together. XML alone is not recoverable. GitHub App, GHCR, Sonar, signing, production config/kubeconfig, Access and platform inputs are Jenkins credentials; maintenance captures their identities privately. |
+| Jenkins controller | Complete `/var/lib/jenkins`, including jobs/build history/users/plugins; `/etc/battlefield-ci`; `/var/lib/battlefield-ci` | Preserve `secrets/` (including `master.key` and `hudson.util.Secret`), global/folder credential stores and the matching home together. XML alone is not recoverable. GitHub App, GHCR, signing, production config/kubeconfig, Access and platform inputs are Jenkins credentials; maintenance captures their identities privately. |
 | Jenkins agent | `~/jenkins-agent`; `~/.config/systemd/user/jenkins-agent.service`; pinned tools under `/opt/battlefield-ci/tools` | Agent enrollment and service inputs belong to the CI role. Workspace/cache deletion is not a substitute for controller recovery. Preserve the adopted private umask. |
-| SonarQube | `/etc/battlefield-ci/sonar-compose.yaml`; Docker root `/var/lib/docker`; named `sonarqube_sonarqube_data`, `_extensions`, `_logs` volumes | Sonar PostgreSQL is `sonarqube_sonarqube_database`, independent of application PostgreSQL. Preserve database password and Jenkins/Sonar integration token; maintenance creates a database dump. |
 | K3s Terraform | `~/.local/state/battlefield/k3s/terraform.tfstate`, generated inventory, admin key, known-hosts and encrypted `recovery/` bundles | Canonical state is outside Jenkins workspaces and outside the guest, **but on the host SSD**. The key is snapshotted separately from Terraform state; recover them together. |
 | K3s disks / datastore | `/srv/battlefield-data/libvirt/images`; guest `/srv/battlefield/{k3s,kubelet,node,platform,storage}` | K3s uses its retained SQLite datastore. Certificates, token and node registration are retained with the data disk; guest OS replacement must not create a second cluster over missing storage. |
 | Application PostgreSQL | `data-battlefield-postgres-0`, 10 GiB request on `battlefield-retained`; guest local-path directory beneath `/srv/battlefield/storage` | Runtime credentials in Kubernetes and private production `.env`; the newest three `age`-encrypted migration dumps in `~/.local/state/battlefield/backups`, readable only with the workstation backup identity. Do not recreate the database password during rebuild. |
@@ -94,7 +93,7 @@ matching recovery material exists before relying on it.
 | CLI VM | `/var/lib/libvirt/images/battlefield-agent/{root.qcow2,seed.iso}`; private `server/cli.json`, `cli.files/`, optional `cli.guest/` and `cli-inputs.vault` on the controller used for capture | Guest `/var/lib/battlefield-worker` contains provider login homes; worker control secret is separate from app/signing/Kubernetes credentials. `~/.ssh/battlefield-vm-admin` is the host's admin key. Rebuild can require interactive provider sign-in; ordinary adoption must preserve homes. |
 | Local TLS / trust | `/etc/caddy/Caddyfile`, service user `caddy`, home `/var/lib/caddy`; public roots under `/usr/local/share/ca-certificates/` | The [HTTPS capture](local-https-platform.md#prerequisites-and-capture) verifies and encrypts the matching root certificate/private key beneath `/var/lib/caddy/.local/share/caddy/pki/authorities/local/`. Foundation `ca_files` contains public trust inputs only. Installed public roots alone cannot recreate the issuing CA. |
 | Optional Langfuse | Optional endpoint/API-key inputs and separately managed persistent services; see [Langfuse operations](langfuse.md) | No local Langfuse database/storage allocation is assumed by this contract. Audit configured inputs and persistent services before enabling it. |
-| Operator recovery inputs | Workstation `~/.config/autonomous-battlefield/server/` inventories/manifests/Vaults and the `backup-identity.txt` age key for [migration dumps](jenkins.md#production-delivery); `~/.config/jenkins/token`; `~/.config/sonarqube/token`; dedicated workstation SSH key | Keep outside Git. Current private copies are not a scheduled backup policy. A fresh host still requires available source credentials or newly issued external credentials. |
+| Operator recovery inputs | Workstation `~/.config/autonomous-battlefield/server/` inventories/manifests/Vaults and the `backup-identity.txt` age key for [migration dumps](jenkins.md#production-delivery); `~/.config/jenkins/token`; dedicated workstation SSH key | Keep outside Git. Current private copies are not a scheduled backup policy. A fresh host still requires available source credentials or newly issued external credentials. |
 
 The 10/20 GiB PVC requests are **not filesystem quotas**. PostgreSQL,
 Elasticsearch, container images and K3s state share the retained data filesystem.
@@ -129,8 +128,8 @@ best-effort recovery with **no promised RTO or scheduled-backup RPO**:
   format a nonempty disk or force a new ownership marker to make it pass.
 - Lost Terraform control files with intact host/resources: restore a matching
   encrypted bundle through [VM state recovery](k3s-vm.md#state-recovery-and-the-second-disk).
-- CI maintenance: keep the mandatory private controller archive and Sonar dump
-  under `/srv/battlefield-data/maintenance/`; use the external
+- CI maintenance: keep the mandatory private controller archive under
+  `/srv/battlefield-data/maintenance/`; use the external
   [CI maintenance/recovery workflow](ci-bootstrap.md).
 - Loss of the physical SSD or server: restoration is **not guaranteed**. Local
   snapshots, migration dumps and maintenance archives share that failure domain.
@@ -158,7 +157,7 @@ unrecognized state. Existing runbooks own the exact commands:
    existing external credentials, public CA inputs and a separately retained Vault
    passphrase. Inspect/approve filesystem UUIDs; the automation does not choose or
    format an arbitrary physical partition. Restored CI needs the complete matching
-   controller home and Sonar data, not just credential files.
+   controller home, not just credential files.
 3. **Host:** run foundation plan/apply/verify from WSL, or locally on the host.
    Supported tools are bootstrapped; no Jenkins installation is needed to run it.
 4. **CI:** run external [CI registration and reviewed maintenance](ci-bootstrap.md).
@@ -198,8 +197,8 @@ separate and retain their evidence privately:
   without changing audience, issuer, service identities or unrelated resources.
   External account/domain ownership and available secrets remain prerequisites.
 - **Local HTTPS:** verify protected CA capture and reviewed route migration or
-  restoration, including TLS trust and healthy destinations. Preserve SonarQube
-  and the separate CLI proxy.
+  restoration, including TLS trust and healthy destinations. Preserve the
+  separate CLI proxy.
 - **Complete reconstruction:** require clean-install, repeat-apply and reboot
   evidence for the required workflows plus verified application delivery and
   restored data/credentials. Worker release updates, monitoring lifecycle and

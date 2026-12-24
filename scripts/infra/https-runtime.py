@@ -27,8 +27,7 @@ STATE = Path('/var/lib/battlefield-https')
 TRUST = Path('/usr/local/share/ca-certificates/battlefield-local-https.crt')
 REQUIRED = {'battlefield.home.arpa': ('127.0.0.1:8888', 'battlefield.localhost'),
             'grafana.home.arpa': ('127.0.0.1:8888', 'grafana.localhost'),
-            'kibana.home.arpa': ('127.0.0.1:8888', 'kibana.localhost'),
-            'sonarqube.home.arpa': ('127.0.0.1:9000', None)}
+            'kibana.home.arpa': ('127.0.0.1:8888', 'kibana.localhost')}
 
 
 def require(condition, message):

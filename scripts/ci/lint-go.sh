@@ -9,8 +9,7 @@ backend_dir="${project_dir}/backend"
 # Pinned here rather than in tool-versions.env, whose changes redeploy every component.
 golangci_lint_version="v2.16.0"
 gocognit_version="v1.3.0"
-# SonarQube's go:S3776 fails the quality gate above this cognitive complexity; gocognit
-# scores functions, test files included, the same way.
+# gocognit scores every function, test files included.
 maximum_cognitive_complexity=15
 
 for command in go gofmt; do
@@ -57,7 +56,7 @@ complex_functions="$(
     -over "${maximum_cognitive_complexity}" .
 )" || complexity_status=$?
 if [[ -n "${complex_functions}" ]]; then
-  echo "These functions exceed cognitive complexity ${maximum_cognitive_complexity} (SonarQube go:S3776); split them:" >&2
+  echo "These functions exceed cognitive complexity ${maximum_cognitive_complexity}; split them:" >&2
   echo "${complex_functions}" >&2
   exit 1
 fi

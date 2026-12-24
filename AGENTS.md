@@ -11,10 +11,11 @@
   user requests it.
 - Run the applicable checks before opening a PR, including
   `./scripts/ci/lint-go.sh` for backend changes (gofmt, vet, static analysis, line
-  length and SonarQube's cognitive-complexity limit) and
-  `./scripts/test/test-deployment.sh` for deployment changes. Jenkins verifies PRs
-  on the shared `battlefield-production` agent by design. Skipped or queued stages
-  are not verification.
+  length and cognitive complexity) and `./scripts/test/test-deployment.sh` for
+  deployment changes. Jenkins verifies PRs on the shared `battlefield-production`
+  agent by design. Skipped or queued stages are not verification.
+- Fix lint findings in the code. Do not suppress a rule or raise a limit without
+  explicit user approval.
 
 ## Project tracking
 
@@ -32,7 +33,7 @@ the PR title and the PR Motivation. Never invent an ID; only the user can waive 
 requirement for a specific change.
 
 Workflow skills live in `.agents/skills/` (linked from `.claude/skills/`). Use the
-matching skill for ticket linking, PRs, CI/SonarQube triage, releases and recovery,
+matching skill for ticket linking, PRs, CI triage, releases and recovery,
 documentation edits, and backlog tickets.
 
 ## Documentation maintenance
@@ -113,14 +114,6 @@ and do not claim the gate passed. See
 [coverage gate details](docs/developer/ci.md#coverage-gate-details) for aggregate
 versus per-package figures and harness limits. Documentation- or
 infrastructure-only changes use the checks appropriate to those files.
-
-## SonarQube
-
-Use the triage-ci skill and its
-[SonarQube workflow](.agents/skills/triage-ci/sonarqube.md) for findings and gates.
-Never print or commit the token, suppress rules or weaken the profile without
-explicit approval, or upload unmerged code to the production
-`autonomous-battlefield` project. Passing local tests does not verify the gate.
 
 ## Cross-review between Codex and Claude
 
