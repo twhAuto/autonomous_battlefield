@@ -74,7 +74,7 @@ export function EventConsole({
         </label>
       </div>
       <label className="panel-filter" htmlFor="event-preset">
-        Event group
+        Event group{' '}
         <select
           id="event-preset"
           value={preset}
@@ -90,7 +90,7 @@ export function EventConsole({
         </select>
       </label>
       <label className="panel-filter" htmlFor="event-type">
-        Event type
+        Event type{' '}
         <select
           id="event-type"
           value={eventType}

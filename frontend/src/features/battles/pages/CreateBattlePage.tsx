@@ -453,9 +453,7 @@ export function CreateBattlePage() {
               <div className="battle-preview__combatants">
                 <Combatant faction={firstFaction} slot="01" />
                 <div className="battle-preview__axis">
-                  <span />
-                  VERSUS
-                  <span />
+                  <span /> VERSUS <span />
                 </div>
                 <Combatant faction={secondFaction} slot="02" />
               </div>

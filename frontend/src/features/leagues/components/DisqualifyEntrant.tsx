@@ -52,7 +52,7 @@ export function DisqualifyEntrant({
   return (
     <form id={id} className="league-disqualify" aria-label="Disqualify an entrant" onSubmit={submit}>
       <label>
-        Entrant
+        Entrant{' '}
         <select
           value={chosen === null ? '' : String(chosen)}
           required
@@ -76,7 +76,7 @@ export function DisqualifyEntrant({
         </select>
       </label>
       <label>
-        Reason (optional)
+        Reason (optional){' '}
         <input
           type="text"
           value={reason}

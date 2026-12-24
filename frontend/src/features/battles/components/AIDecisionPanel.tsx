@@ -83,7 +83,7 @@ export function AIDecisionPanel({
       </div>
       {!embedded && (
         <label className="panel-filter" htmlFor="decision-player">
-          Player
+          Player{' '}
           <select
             id="decision-player"
             value={faction}
