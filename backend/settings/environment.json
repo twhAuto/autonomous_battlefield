@@ -1,5 +1,5 @@
 {
-  "description": "Every environment variable the application reads. Entries in settings come from an environment file and are grouped by the Kubernetes Secret that holds them. Each workload sets the entries in workload in its own manifest.",
+  "description": "Every environment variable the application reads. Entries in settings come from an environment file and are grouped by the Kubernetes Secret that holds them. Each workload sets the entries in workload in its own manifest. The names in ignored may remain in an environment file and are dropped.",
   "settings": [
     {"name": "POSTGRES_DB", "group": "database", "required": true},
     {"name": "POSTGRES_USER", "group": "database", "required": true},
@@ -24,13 +24,10 @@
     {"name": "BATTLEFIELD_MCP_CAPABILITY_SECRET", "group": "ai", "secret": true, "required": true, "minBytes": 32},
     {"name": "BATTLEFIELD_CLI_ISOLATION_VERIFIED", "group": "ai", "type": "boolean", "default": "false"},
     {"name": "OPENAI_API_KEY", "group": "ai", "secret": true, "default": "", "requiredWhen": "OPENAI_PROFILE_AVAILABLE"},
-    {"name": "OPENAI_MODEL", "group": "ai", "default": "", "retired": true, "note": "Read only by rollback targets; the default model comes from the catalog"},
     {"name": "OPENAI_PROFILE_AVAILABLE", "group": "ai", "type": "boolean", "default": "false"},
     {"name": "GEMINI_API_KEY", "group": "ai", "secret": true, "default": "", "requiredWhen": "GEMINI_PROFILE_AVAILABLE"},
-    {"name": "GEMINI_MODEL", "group": "ai", "default": "", "retired": true, "note": "Read only by rollback targets; the default model comes from the catalog"},
     {"name": "GEMINI_PROFILE_AVAILABLE", "group": "ai", "type": "boolean", "default": "false"},
     {"name": "ANTHROPIC_API_KEY", "group": "ai", "secret": true, "default": "", "requiredWhen": "ANTHROPIC_PROFILE_AVAILABLE"},
-    {"name": "ANTHROPIC_MODEL", "group": "ai", "default": "", "retired": true, "note": "Read only by rollback targets; the default model comes from the catalog"},
     {"name": "ANTHROPIC_PROFILE_AVAILABLE", "group": "ai", "type": "boolean", "default": "false"},
     {"name": "CODEX_CLI_PROFILE_AVAILABLE", "group": "ai", "type": "boolean", "default": "false"},
     {"name": "GEMINI_CLI_PROFILE_AVAILABLE", "group": "ai", "type": "boolean", "default": "false"},
@@ -52,5 +49,6 @@
     {"name": "BATTLEFIELD_ENVIRONMENT", "note": "Environment name on traces"},
     {"name": "ENGINE_WORKER_ID", "note": "Pod name"},
     {"name": "API_UPSTREAM", "note": "API address for the frontend image"}
-  ]
+  ],
+  "ignored": ["OPENAI_MODEL", "GEMINI_MODEL", "ANTHROPIC_MODEL"]
 }

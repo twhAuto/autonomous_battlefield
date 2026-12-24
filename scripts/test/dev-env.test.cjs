@@ -32,6 +32,14 @@ test('migration preserves literal credentials and extraction isolates Secrets', 
       main(['extract',target,output,group]);
       assert.equal(fs.statSync(output).mode & 0o777,0o600);
     }
+    // An ignored name may stay in the file and reaches no Secret.
+    fs.appendFileSync(target,'ANTHROPIC_MODEL=ignored\n');
+    main(['validate',target]);
+    for (const name of ['database','auth','ai']) {
+      const output=path.join(dir,name+'-ignored');
+      main(['extract',target,output,name]);
+      assert.equal(read(output).has('ANTHROPIC_MODEL'),false);
+    }
     fs.writeFileSync(ai, 'POSTGRES_PASSWORD=different\n');
     assert.throws(()=>main(['merge',path.join(dir,'conflict'),database,ai]), /Conflicting/);
     assert.equal(fs.existsSync(path.join(dir,'conflict')),false);
@@ -82,11 +90,8 @@ test('shared schema enforces production authentication and separates deployment 
   assert.throws(()=>validate(values,'production'),/ANTHROPIC_API_KEY requires/);
   values.set('ANTHROPIC_API_KEY','key');
   validate(values,'production');
-  // Env files written before the model defaults moved to the catalog still validate.
-  values.set('ANTHROPIC_MODEL','retired');
-  validate(values,'production');
   assert.equal(group('ANTHROPIC_PROFILE_AVAILABLE'),'ai');
-  for (const key of ['ANTHROPIC_PROFILE_AVAILABLE','ANTHROPIC_API_KEY','ANTHROPIC_MODEL']) values.delete(key);
+  for (const key of ['ANTHROPIC_PROFILE_AVAILABLE','ANTHROPIC_API_KEY']) values.delete(key);
   values.set('BATTLEFIELD_ACCESS_ROLES','{"admin":["owner@example.com"],"tester":["qa@example.com"]}');
   validate(values,'production');
   for (const role of ['root','developer']) {

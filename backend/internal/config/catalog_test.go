@@ -81,17 +81,6 @@ func shippedProfiles(t *testing.T, path string) []ai.ModelProfile {
 	return models.Profiles
 }
 
-// A rollback restores images alone, so the cluster settings keep naming the variables that
-// older images read their default API model from. scripts/test/test-deployed-settings.py
-// checks that the workloads still set them. Remove both with modelEnvironmentVariable.
-func TestClusterKeepsModelVariablesForRollbackTargets(t *testing.T) {
-	for _, p := range shippedProfiles(t, renderedSettings(t, "cluster")) {
-		if p.Runtime == "api" && p.LegacyModelEnvironmentVariable == "" {
-			t.Errorf("a rollback target would have no default model for %q", p.ID)
-		}
-	}
-}
-
 // The cluster's API validates a selection that a local process or the CLI worker runs, so
 // each shipped configuration must give a profile the same catalog entry.
 func TestShippedConfigurationsShareCatalogEntries(t *testing.T) {

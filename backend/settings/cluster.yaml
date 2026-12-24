@@ -38,12 +38,3 @@ ai:
   mcpUrl: http://battlefield-mcp:8084/mcp
   capabilitySecretEnvironmentVariable: BATTLEFIELD_MCP_CAPABILITY_SECRET
   allowedOrigins: []
-  # modelEnvironmentVariable is retired: current binaries ignore it and use the catalog
-  # default. Older rollback targets still read their default model through it.
-  profiles:
-    openai-api-balanced:
-      modelEnvironmentVariable: OPENAI_MODEL
-    gemini-api-balanced:
-      modelEnvironmentVariable: GEMINI_MODEL
-    claude-api-balanced:
-      modelEnvironmentVariable: ANTHROPIC_MODEL
