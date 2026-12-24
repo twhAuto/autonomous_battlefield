@@ -1,0 +1,17 @@
+# Assembles Tempo's workload, service, and supporting resources for the
+# observability base.
+
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  - deployment.yaml
+  - service.yaml
+
+configMapGenerator:
+  - name: battlefield-tempo-config
+    files:
+      - tempo.yaml
+
+generatorOptions:
+  disableNameSuffixHash: true

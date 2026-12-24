@@ -1,5 +1,5 @@
-# Assembles the namespace and shared application configuration required before migrations
-# and workloads.
+# Assembles the namespace, the shared application configuration, PostgreSQL and the Secrets
+# built from staged environment files. Each overlay sets the database storage.
 
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
@@ -9,3 +9,22 @@ namespace: battlefield
 resources:
   - namespace.yaml
   - configmap.yaml
+  - postgres-service.yaml
+  - postgres-statefulset.yaml
+
+secretGenerator:
+  - name: battlefield-database
+    envs:
+      - secret.env
+  - name: battlefield-ai
+    envs:
+      - ai-secret.env
+  - name: battlefield-runtime
+    envs:
+      - runtime.env
+  - name: battlefield-cache
+    envs:
+      - cache.env
+
+generatorOptions:
+  disableNameSuffixHash: true

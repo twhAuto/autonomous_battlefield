@@ -1,9 +1,7 @@
-# Reuses the base migration job for the local application namespace.
+# Kind database migration job: the shared base, unchanged.
 
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
-
-namespace: battlefield
 
 resources:
   - ../../../base/migration

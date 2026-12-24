@@ -40,7 +40,7 @@ cleanup() {
 
 trap cleanup EXIT INT TERM
 
-for command in base64 curl kubectl node; do
+for command in base64 curl kubectl node python3; do
   if ! command -v "${command}" >/dev/null 2>&1; then
     echo "Required command not found: ${command}" >&2
     exit 1
@@ -256,7 +256,7 @@ fi
 wait_for_url "API readiness" "http://127.0.0.1:${api_port}/readyz"
 prepare_application_session
 if [[ "${DEPLOY_ENV}" != production ]]; then
-  wait_for_url "Gateway API application route" "${TARGET_URL}/v1/scenarios" "" "${application_cookie_file}"
+  wait_for_url "Gateway API application route" "${TARGET_URL}/v1/admin/model-access" "" "${application_cookie_file}"
 fi
 wait_for_url "API metrics" "http://127.0.0.1:${api_port}/metrics"
 if [[ "${SMOKE_TEST_OBSERVABILITY}" != 1 ]]; then
@@ -335,40 +335,20 @@ curl --fail --silent --max-time 2 \
   --noproxy '*' \
   --resolve "${grafana_host}:${gateway_port}:127.0.0.1" \
   --get \
-  --data-urlencode 'query=Autonomous Battlefield Overview' \
+  --data-urlencode 'type=dash-db' \
   --output "${runtime_dir}/grafana-search.json" \
   "http://${grafana_host}:${gateway_port}/api/search"
-if ! grep -q '"uid":"battlefield-overview"' \
-  "${runtime_dir}/grafana-search.json"; then
-  echo "Grafana did not provision the Autonomous Battlefield dashboard." >&2
-  exit 1
-fi
-
-curl --fail --silent --max-time 2 \
-  --noproxy '*' \
-  --resolve "${grafana_host}:${gateway_port}:127.0.0.1" \
-  --get \
-  --data-urlencode 'query=Kubernetes Workloads' \
-  --output "${runtime_dir}/grafana-kubernetes-search.json" \
-  "http://${grafana_host}:${gateway_port}/api/search"
-if ! grep -q '"uid":"battlefield-kubernetes"' \
-  "${runtime_dir}/grafana-kubernetes-search.json"; then
-  echo "Grafana did not provision the Kubernetes Workloads dashboard." >&2
-  exit 1
-fi
-
-curl --fail --silent --max-time 2 \
-  --noproxy '*' \
-  --resolve "${grafana_host}:${gateway_port}:127.0.0.1" \
-  --get \
-  --data-urlencode 'query=Battle Traces' \
-  --output "${runtime_dir}/grafana-traces-search.json" \
-  "http://${grafana_host}:${gateway_port}/api/search"
-if ! grep -q '"uid":"battle-traces"' \
-  "${runtime_dir}/grafana-traces-search.json"; then
-  echo "Grafana did not provision the Battle Traces dashboard." >&2
-  exit 1
-fi
+# Every dashboard file, whoever owns it, must be provisioned.
+python3 - "${runtime_dir}/grafana-search.json" "${project_dir}/infra/deploy/base" <<'PY'
+import json, sys
+from pathlib import Path
+uids = {item['uid'] for item in json.loads(Path(sys.argv[1]).read_text())}
+dashboards = [json.loads(path.read_text()) for path in sorted(Path(sys.argv[2]).glob('**/*.json'))]
+missing = [dashboard['title'] for dashboard in dashboards if dashboard['uid'] not in uids]
+if missing:
+    sys.exit('Grafana did not provision these dashboards: ' + ', '.join(missing))
+print(f'Grafana dashboards ({len(dashboards)}): OK')
+PY
 
 curl --fail --silent --max-time 2 \
   --noproxy '*' \

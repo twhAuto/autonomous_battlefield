@@ -4,8 +4,9 @@ OrdinalFrontier exposes Prometheus metrics from the API and engine and ships one
 metrics, tracing, and logging stack. Prometheus and Grafana provide metrics;
 Fluent Bit, Elasticsearch, and Kibana provide centralized logs; the OpenTelemetry
 Collector and Tempo provide traces. Development Kind and production K3s deploy the
-same manifests (`infra/deploy/overlays/local/observability`, which the K3s overlay
-reuses); [environments](#environments) lists the differences. The dashboard and
+same manifests (`infra/deploy/base/observability`, with the application's own alerts
+and dashboards from `infra/deploy/base/application-monitoring`);
+[environments](#environments) lists the differences. The dashboard and
 objectives in this guide are internal operating targets. They are not a
 customer-facing service-level agreement.
 
@@ -97,7 +98,7 @@ to `dev` along with `BATTLEFIELD_ENV`. A process started without it, such as a l
 
 See [`internal/observability/tracing/tracing.go`](../../backend/internal/observability/tracing/tracing.go)
 for environment configuration and instrumentation, and the
-[collector configuration](../../infra/deploy/overlays/local/observability/otel-collector/config.yaml)
+[collector configuration](../../infra/deploy/base/observability/otel-collector/config.yaml)
 for the in-cluster path. Prompts, credentials, capabilities, full observations,
 and raw provider responses are excluded from span attributes. Tempo keeps traces
 for 24 hours on disposable storage; it is not an audit archive.
@@ -194,7 +195,7 @@ uniformly distributed over time.
 
 ## Alerts
 
-Prometheus loads `alerts.yml` from the local observability overlay:
+Prometheus loads the application's [`alerts.yml`](../../infra/deploy/base/application-monitoring/alerts.yml):
 
 | Alert | Fires when | Severity |
 | --- | --- | --- |

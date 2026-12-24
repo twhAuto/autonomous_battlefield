@@ -1,0 +1,18 @@
+# Adds the application's alert rules and dashboards to the monitoring stack. An overlay
+# includes this component beside the observability base, which owns both ConfigMaps.
+
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+
+configMapGenerator:
+  - name: battlefield-prometheus-config
+    namespace: battlefield
+    behavior: merge
+    files:
+      - alerts.yml
+  - name: battlefield-grafana-dashboards
+    namespace: battlefield
+    behavior: merge
+    files:
+      - battlefield-overview.json
+      - battle-traces.json

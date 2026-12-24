@@ -44,7 +44,7 @@ if ! grep -Fq 'cluster_deploy_report_workload_failure' \
   echo "Observability rollout failures must emit workload diagnostics." >&2
   exit 1
 fi
-elasticsearch_deployment="${project_dir}/infra/deploy/overlays/local/observability/elasticsearch/deployment.yaml"
+elasticsearch_deployment="${project_dir}/infra/deploy/base/observability/elasticsearch/deployment.yaml"
 if ! grep -Fq 'name: prepare-elasticsearch-config' "${elasticsearch_deployment}"; then
   echo "Elasticsearch must prepare a writable configuration directory." >&2
   exit 1
@@ -53,8 +53,8 @@ if grep -Fq 'subPath: elasticsearch.yml' "${elasticsearch_deployment}"; then
   echo "Elasticsearch configuration must not leave its keystore directory read-only." >&2
   exit 1
 fi
-prometheus_config="${project_dir}/infra/deploy/overlays/local/observability/prometheus/prometheus.yml"
-prometheus_rbac="${project_dir}/infra/deploy/overlays/local/observability/prometheus/rbac.yaml"
+prometheus_config="${project_dir}/infra/deploy/base/observability/prometheus/prometheus.yml"
+prometheus_rbac="${project_dir}/infra/deploy/base/observability/prometheus/rbac.yaml"
 if ! grep -Fq 'job_name: kubernetes-cadvisor' "${prometheus_config}" \
   || ! grep -Fq 'metrics_path: /metrics/cadvisor' "${prometheus_config}" \
   || ! grep -Fq 'role: node' "${prometheus_config}"; then
@@ -68,6 +68,10 @@ fi
 if grep -Fq 'nodes/proxy' "${prometheus_rbac}" \
   || grep -Fq '/api/v1/nodes/' "${prometheus_config}"; then
   echo "Prometheus must scrape the kubelet directly instead of receiving broad node proxy access." >&2
+  exit 1
+fi
+if grep -rnE '\.\./\.\./(local|k3s)(/|$)' "${project_dir}/infra/deploy/overlays"; then
+  echo "An environment's overlay must build on the base, not on another environment." >&2
   exit 1
 fi
 
@@ -179,12 +183,18 @@ for selection in application migration gateway observability infrastructure all;
       echo 'Setup Job must not start before observability readiness.' >&2
       exit 1
     fi
-    [[ -f "${runtime_dir}/infra/deploy/overlays/local/observability/kibana/setup-job.yaml" ]]
+    [[ -f "${runtime_dir}/infra/deploy/base/observability/kibana/setup-job.yaml" ]]
     kubectl kustomize "${runtime_dir}/infra/deploy/overlays/local/logging-collector" >"${test_dir}/logging.yaml"
   else
     [[ ! -e "${runtime_dir}/infra/deploy/overlays/local/logging-collector" ]]
   fi
-  [[ ! -e "${runtime_dir}/infra/deploy/overlays/local/infrastructure/auth-secret.env" ]]
+  # Only the inputs that the selected Secrets need are staged.
+  staged_inputs="$(find "${runtime_dir}/infra" -name '*.env' -printf '%f\n' | sort | xargs)"
+  if deployment_component_selected infrastructure; then
+    [[ "${staged_inputs}" == 'ai-secret.env cache.env runtime.env secret.env' ]]
+  else
+    [[ -z "${staged_inputs}" ]]
+  fi
   [[ ! -d "${runtime_dir}/infra/deploy/environments" ]]
   rm -rf -- "${runtime_dir}"
   runtime_dir=""
@@ -242,11 +252,11 @@ for langfuse_enabled in 0 1; do
   LANGFUSE_ENABLED="${langfuse_enabled}"
   deployment_components_select observability deployment
   cluster_deploy_prepare_overlays >"${test_dir}/staging.log"
-  expected_collector="${project_dir}/infra/deploy/overlays/local/observability/otel-collector/config.yaml"
+  expected_collector="${project_dir}/infra/deploy/base/observability/otel-collector/config.yaml"
   if [[ "${langfuse_enabled}" == 1 ]]; then
     expected_collector="${project_dir}/infra/deploy/langfuse/collector-config.yaml"
   fi
-  cmp "${expected_collector}" "${runtime_dir}/infra/deploy/overlays/local/observability/otel-collector/config.yaml"
+  cmp "${expected_collector}" "${runtime_dir}/infra/deploy/base/observability/otel-collector/config.yaml"
   kubectl kustomize "${runtime_dir}/infra/deploy/overlays/local/observability" >"${test_dir}/langfuse-${langfuse_enabled}.yaml"
   rm -rf -- "${runtime_dir}"
   runtime_dir=""
@@ -259,6 +269,7 @@ logging_namespace=battlefield-logging
 rollout_timeout=30s
 observability_rollout_timeout=90s
 runtime_dir="${test_dir}"
+rollout_overlays="${test_dir}/overlays"
 cluster_deploy_kube() {
   printf '%s\n' "$*" >>"${test_dir}/kube-calls"
   if [[ "$1 $2" == 'get job' ]]; then

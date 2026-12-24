@@ -20,12 +20,11 @@ for file ownership, [local setup](local-setup.md) for dev commands, and
 
 ## Deployment code
 
-[`infra/deploy/base`](../../infra/deploy/base) contains portable Kustomize resources.
-[`infra/deploy/overlays/local`](../../infra/deploy/overlays/local) adds PostgreSQL, Gateway API,
-observability and logging resources with Kind defaults. The
-[`K3s overlays`](../../infra/deploy/overlays/k3s) reuse those resources and patch the
-retained storage class and volume sizes. Delivery scripts handle gateway access
-and telemetry differences; see [K3s delivery](../operations/k3s-delivery.md#deliver-and-verify).
+[`infra/deploy/base`](../../infra/deploy/base) contains the Kustomize resources that both
+environments share. The [Kind](../../infra/deploy/overlays/local) and
+[K3s](../../infra/deploy/overlays/k3s) overlays each build on it and hold only what
+differs; see [Overlays](../operations/deployment.md#overlays). Delivery scripts handle
+gateway access and telemetry differences; see [K3s delivery](../operations/k3s-delivery.md#deliver-and-verify).
 
 The key application manifests are:
 

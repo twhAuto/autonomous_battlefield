@@ -59,7 +59,7 @@ LIBEXEC = '/usr/local/libexec/battlefield'
 RECEIPT_SECONDS = 1800
 MANAGED_SETTINGS = ROOT / 'infra/deploy/agent-vm/managed-settings.json'
 GUEST_CONFIG = '/etc/battlefield-agent/config.yaml'
-MODEL = re.compile(r'[A-Za-z0-9][A-Za-z0-9._:-]{0,79}')
+CATALOG_NAME = re.compile(r'[A-Za-z0-9][A-Za-z0-9._:-]{0,79}')
 WORKER_BINARY = '/usr/local/bin/battlefield-agent'
 STAGING = '/var/lib/battlefield-cli-upgrade/'
 STAGED_BINARY = STAGING + 'battlefield-agent'
@@ -123,59 +123,21 @@ def with_worker_secret(environment, secret):
 
 
 def managed_settings(path=MANAGED_SETTINGS):
-    """Reviewed worker settings: concurrency and catalog references or inline choices.
+    """Reviewed worker settings: concurrency and the catalog entry of each profile.
 
     agentConcurrency null means the setting must be absent: the adopted worker binary
     predates it and rejects a config that contains it. Set 1-4 once the worker supports it.
     """
     settings = json.loads(Path(path).read_text())
-    concurrency = settings.get('agentConcurrency')
-    if 'agentConcurrency' not in settings or not (concurrency is None or (type(concurrency) is int and 1 <= concurrency <= 4)):
+    if set(settings) != {'agentConcurrency', 'catalogProfiles'}:
+        raise ValueError('Managed CLI worker settings need exactly agentConcurrency and catalogProfiles')
+    concurrency, references = settings['agentConcurrency'], settings['catalogProfiles']
+    if not (concurrency is None or (type(concurrency) is int and 1 <= concurrency <= 4)):
         raise ValueError('Managed CLI worker settings need agentConcurrency null or 1-4')
-    if 'catalogProfiles' in settings:
-        if set(settings) != {'agentConcurrency', 'catalogProfiles'} or not valid_model_names(settings['catalogProfiles']):
-            raise ValueError('Managed catalogProfiles must map profile IDs to catalog names without inline models')
-        return settings
-    models = settings.get('models')
-    if set(settings) - {'agentConcurrency', 'models', 'modelOptions'} or not valid_model_names(models):
-        raise ValueError('Managed CLI worker settings need profile models')
-    options = settings.get('modelOptions', {})
-    if not isinstance(options, dict) or set(options) - set(models):
-        raise ValueError('Managed modelOptions must name managed model profiles')
-    for profile_options in options.values():
-        if not isinstance(profile_options, list) or not profile_options:
-            raise ValueError('Managed modelOptions must contain model choices')
-        seen = set()
-        for option in profile_options:
-            seen |= managed_option_identifiers(option, seen)
+    if (not isinstance(references, dict) or not references
+            or not all(isinstance(name, str) and CATALOG_NAME.fullmatch(name) for pair in references.items() for name in pair)):
+        raise ValueError('Managed catalogProfiles must map profile IDs to catalog names')
     return settings
-
-
-def valid_model_names(models):
-    return (isinstance(models, dict) and bool(models)
-            and all(isinstance(k, str) and isinstance(v, str) and MODEL.fullmatch(k) and MODEL.fullmatch(v)
-                    for k, v in models.items()))
-
-
-def managed_option_identifiers(option, seen):
-    """Validate one managed model option and return its ID and aliases.
-
-    No other option of the profile may use them. Aliases name the option for selections
-    saved before it replaced them.
-    """
-    if not isinstance(option, dict) or not {'id'} <= set(option) <= {'id', 'aliases', 'reasoningEfforts', 'defaultReasoningEffort'}:
-        raise ValueError('Invalid managed model option fields')
-    model, efforts, aliases = option['id'], option.get('reasoningEfforts', []), option.get('aliases', [])
-    if (not isinstance(model, str) or not MODEL.fullmatch(model) or model in seen
-            or not isinstance(efforts, list)
-            or not all(isinstance(effort, str) and effort in {'none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra'} for effort in efforts)
-            or len(set(efforts)) != len(efforts)
-            or ('defaultReasoningEffort' in option and option['defaultReasoningEffort'] not in efforts)):
-        raise ValueError('Invalid managed model option or reasoning effort')
-    if (not isinstance(aliases, list) or not all(isinstance(alias, str) and MODEL.fullmatch(alias) for alias in aliases)
-            or len(set(aliases)) != len(aliases) or (seen | {model}) & set(aliases)):
-        raise ValueError('Invalid managed model option aliases')
-    return {model, *aliases}
 
 
 def desired_config(current, settings):
@@ -185,23 +147,17 @@ def desired_config(current, settings):
     ai = config['ai']
     original = copy.deepcopy(ai)
     profiles = {profile['id']: profile for profile in ai['profiles']}
-    refs = settings.get('catalogProfiles', {})
-    models = settings.get('models', {})
-    if (set(refs) | set(models)) - set(profiles):
+    if set(settings['catalogProfiles']) - set(profiles):
         raise ValueError('Managed settings name a profile the worker configuration does not have')
     if settings['agentConcurrency'] is None:
         ai.pop('agentConcurrency', None)
     else:
         ai['agentConcurrency'] = settings['agentConcurrency']
-    for name, ref in refs.items():
-        profiles[name].pop('model', None)
-        profiles[name].pop('modelOptions', None)
-        profiles[name]['catalogProfile'] = ref
-    for name, model in models.items():
-        profiles[name].pop('catalogProfile', None)
-        profiles[name]['model'] = model
-    for name, value in settings.get('modelOptions', {}).items():
-        profiles[name]['modelOptions'] = value
+    for name, reference in settings['catalogProfiles'].items():
+        # The worker rejects a profile that has both a reference and its own choices.
+        for choice in ('model', 'modelOptions'):
+            profiles[name].pop(choice, None)
+        profiles[name]['catalogProfile'] = reference
     if ai == original:
         return current
     return yaml.safe_dump(config, sort_keys=False, default_flow_style=False)
@@ -782,7 +738,6 @@ class Worker:
         registered = self.config['guest']['artifacts']['battlefield-agent']['sha256']
         release = self.release_info['sha256'] if self.release_info else None
         current = binary == release
-        settings = managed_settings()
         return {
             'release_known': release is not None,
             'binary_registered': binary == registered,
@@ -792,8 +747,7 @@ class Worker:
             'drain_supported': isinstance(status, dict),
             'draining': isinstance(status, dict) and status.get('draining') is True,
             # Older workers reject new fields; install them only with the release binary.
-            'config_needs_upgrade': not current and (settings['agentConcurrency'] is not None
-                                                     or bool(settings.get('modelOptions') or settings.get('catalogProfiles'))),
+            'config_needs_upgrade': not current,
         }
 
     def release(self):
@@ -930,7 +884,7 @@ class Worker:
 
     @staticmethod
     def problems(checks):
-        """Everything that keeps CLI battles from running, in operator terms."""
+        """Everything that keeps the CLI worker from serving, in operator terms."""
         found = [f'host unit {u} is {s}' for u, s in checks['host_units'].items() if s != 'active']
         if checks['domain'] != 'running':
             found.append(f'CLI VM is {checks["domain"]}')

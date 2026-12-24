@@ -1,13 +1,16 @@
-# Reuses base application workloads and removes ingress routing for the separate local
-# Gateway API overlay.
+# Kind application: the base without its Ingress, because traffic uses the Gateway API
+# routes.
 
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
-
-namespace: battlefield
 
 resources:
   - ../../../base/application
 
 patches:
-  - path: delete-ingress.yaml
+  - patch: |-
+      $patch: delete
+      apiVersion: networking.k8s.io/v1
+      kind: Ingress
+      metadata:
+        name: battlefield

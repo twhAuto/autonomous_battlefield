@@ -49,12 +49,12 @@ def verify(private, origin, credentials, issuer):
         raise ValueError('use an operator-only localhost port forward')
     origin = https_origin(origin)
     client = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
-    check(client, private, '/v1/scenarios', (401,))
-    check(client, private, '/v1/scenarios', (401,), {'Cf-Access-Authenticated-User-Email': 'forged@example.com'})
-    check(client, private, '/v1/scenarios', (401,), {'Cf-Access-Jwt-Assertion': 'forged.payload.signature'})
+    check(client, private, '/v1/profile', (401,))
+    check(client, private, '/v1/profile', (401,), {'Cf-Access-Authenticated-User-Email': 'forged@example.com'})
+    check(client, private, '/v1/profile', (401,), {'Cf-Access-Jwt-Assertion': 'forged.payload.signature'})
     # Even a claimed service identity without a signed assertion grants no access.
-    check(client, private, '/v1/scenarios', (401,), {'CF-Access-Client-Id': credentials['client_id']})
-    check(client, origin, '/v1/scenarios', (302, 401, 403))
+    check(client, private, '/v1/profile', (401,), {'CF-Access-Client-Id': credentials['client_id']})
+    check(client, origin, '/v1/profile', (302, 401, 403))
     headers = {'CF-Access-Client-Id': credentials['client_id'], 'CF-Access-Client-Secret': credentials['client_secret']}
     session = json.loads(check(client, origin, '/v1/auth/session', (200,), headers))
     actor = session.get('actor', {})
@@ -63,9 +63,8 @@ def verify(private, origin, credentials, issuer):
             or any(session.get('capabilities', {}).values())):
         raise ValueError('Public session must be the enrolled CI identity with no user/admin capabilities')
     check(client, origin, '/livez', (200,), headers)
-    json.loads(check(client, origin, '/v1/scenarios', (200,), headers))
     check(client, origin, '/v1/admin/model-access', (403,), headers)
-    check(client, origin, '/v1/battles', (403,), headers)
+    check(client, origin, '/v1/profile', (403,), headers)
     check(client, origin, '/v1/auth/logout', (403,), headers, b'')
     check(client, origin, '/v1/auth/logout', (403,), {**headers, 'Origin': 'https://attacker.invalid'}, b'')
     check(client, origin, '/v1/auth/logout', (403,), {**headers, 'Origin': origin}, b'')
