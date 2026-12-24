@@ -78,7 +78,13 @@ func TestDecisionServiceValidatesAndSubmits(t *testing.T) {
 	if err != nil || contextValue.RequestID != "request" {
 		t.Fatalf("GetContext() = %#v, %v", contextValue, err)
 	}
-	submission := ai.PlanSubmission{RequestID: "request", IdempotencyKey: "once", ExpectedVersion: 1, TargetTick: 10, Plan: controller.PlanProposal{Name: "advance", ActionWeights: map[string]int64{"attack": 1200}, SpendOrder: []string{"recruitment"}, RecruitmentPriorities: []string{"vanguard"}}}
+	submission := ai.PlanSubmission{
+		RequestID:       "request",
+		IdempotencyKey:  "once",
+		ExpectedVersion: 1,
+		TargetTick:      10,
+		Plan:            controller.PlanProposal{Name: "advance", ActionWeights: map[string]int64{"attack": 1200}, SpendOrder: []string{"recruitment"}, RecruitmentPriorities: []string{"vanguard"}},
+	}
 	result, err := service.SubmitPlan(context.Background(), submission)
 	if err != nil || !result.Accepted || repository.submitted.IdempotencyKey != "once" {
 		t.Fatalf("SubmitPlan() = %#v, %v", result, err)
@@ -87,7 +93,12 @@ func TestDecisionServiceValidatesAndSubmits(t *testing.T) {
 
 func TestDecisionValidationRejectsAuthorityAndSchemaViolations(t *testing.T) {
 	record := validRecord()
-	bad := ai.PlanSubmission{RequestID: "request", ExpectedVersion: 2, TargetTick: 11, Plan: controller.PlanProposal{Name: "", RecruitmentPriorities: []string{"dragon"}, ConstructionPriorities: []controller.Coordinate{{X: 99, Y: 99}}}}
+	bad := ai.PlanSubmission{
+		RequestID:       "request",
+		ExpectedVersion: 2,
+		TargetTick:      11,
+		Plan:            controller.PlanProposal{Name: "", RecruitmentPriorities: []string{"dragon"}, ConstructionPriorities: []controller.Coordinate{{X: 99, Y: 99}}},
+	}
 	issues := ValidateSubmission(record, bad)
 	if len(issues) < 5 {
 		t.Fatalf("issues = %#v", issues)
@@ -120,7 +131,17 @@ func TestDecisionServicePropagatesRepositoryFailure(t *testing.T) {
 }
 
 func validRecord() ai.DecisionRecord {
-	return ai.DecisionRecord{ID: "request", Version: 1, TargetTick: 10, Observation: ai.DecisionContext{RequestID: "request", TargetTick: 10, ExpectedVersion: 1, Legal: ai.LegalChoices{ActionKinds: []string{"attack", "defend"}, Units: []game.UnitType{{ID: "vanguard"}}, EconomySites: []controller.Coordinate{{X: 2, Y: 2}}}}}
+	return ai.DecisionRecord{
+		ID:         "request",
+		Version:    1,
+		TargetTick: 10,
+		Observation: ai.DecisionContext{
+			RequestID:       "request",
+			TargetTick:      10,
+			ExpectedVersion: 1,
+			Legal:           ai.LegalChoices{ActionKinds: []string{"attack", "defend"}, Units: []game.UnitType{{ID: "vanguard"}}, EconomySites: []controller.Coordinate{{X: 2, Y: 2}}},
+		},
+	}
 }
 
 type boundedCLIRepository struct {
@@ -142,7 +163,13 @@ func testModelRejectsPlaceholderAndStopsGuessing(t *testing.T, runtime string) {
 	record := validRecord()
 	record.Runtime = runtime
 	record.Status = "running"
-	submission := ai.PlanSubmission{RequestID: "request", IdempotencyKey: "once", ExpectedVersion: record.Version, TargetTick: record.TargetTick, Plan: controller.PlanProposal{Name: "Strategy", Rationale: "Test target tick."}}
+	submission := ai.PlanSubmission{
+		RequestID:       "request",
+		IdempotencyKey:  "once",
+		ExpectedVersion: record.Version,
+		TargetTick:      record.TargetTick,
+		Plan:            controller.PlanProposal{Name: "Strategy", Rationale: "Test target tick."},
+	}
 	issues := ValidateSubmission(record, submission)
 	if len(issues) != 1 || issues[0].Code != "empty_decision" {
 		t.Fatalf("placeholder accepted: %+v", issues)

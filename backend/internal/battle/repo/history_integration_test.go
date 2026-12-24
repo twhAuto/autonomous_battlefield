@@ -84,7 +84,10 @@ func seedHistory(t *testing.T, tx pgx.Tx, repo *Postgres, scenario battle.Scenar
 
 func createHistoryBattle(t *testing.T, repo *Postgres, scenario battle.Scenario, id string) {
 	t.Helper()
-	if err := repo.CreateBattle(context.Background(), battleservice.CreateBattleParams{ID: id, ScenarioID: scenario.ID, ScenarioDigest: "digest", ScenarioSnapshot: scenario, RequestedTicks: 25}); err != nil {
+	if err := repo.CreateBattle(
+		context.Background(),
+		battleservice.CreateBattleParams{ID: id, ScenarioID: scenario.ID, ScenarioDigest: "digest", ScenarioSnapshot: scenario, RequestedTicks: 25},
+	); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -180,7 +183,11 @@ func TestBattleHistoryMigrationUpAndDown(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	defer admin.ExecContext(context.Background(), "DROP SCHEMA "+schema+" CASCADE")
+	defer func() {
+		if _, err := admin.ExecContext(context.Background(), "DROP SCHEMA "+schema+" CASCADE"); err != nil {
+			t.Error("drop schema:", err)
+		}
+	}()
 	config.RuntimeParams["search_path"] = schema
 	db := stdlib.OpenDB(*config)
 	defer db.Close()
@@ -196,7 +203,11 @@ func TestBattleHistoryMigrationUpAndDown(t *testing.T) {
 	}
 	id := randomUUID(t)
 	{
-		_, err := db.ExecContext(ctx, `INSERT INTO battle_runs(id,scenario_id,scenario_digest,scenario_snapshot,requested_ticks,initial_state,current_state) VALUES($1,'old','digest','{"factions":[]}',25,'{}','{}')`, id)
+		_, err := db.ExecContext(
+			ctx,
+			`INSERT INTO battle_runs(id,scenario_id,scenario_digest,scenario_snapshot,requested_ticks,initial_state,current_state) VALUES($1,'old','digest','{"factions":[]}',25,'{}','{}')`,
+			id,
+		)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -315,7 +326,8 @@ func TestBattleHistoryRulesVersionStaysIndexConditionInGenericPlans(t *testing.T
 	}
 	rows.Close()
 	text := plan.String()
-	if !strings.Contains(text, "battle_runs_rules_version_history_idx") || !strings.Contains(text, "rules_version = $5") || !strings.Contains(text, "ROW(created_at, id) <") || strings.Contains(text, "Filter: (rules_version") {
+	if !strings.Contains(text, "battle_runs_rules_version_history_idx") || !strings.Contains(text, "rules_version = $5") || !strings.Contains(text, "ROW(created_at, id) <") ||
+		strings.Contains(text, "Filter: (rules_version") {
 		t.Fatalf("rules version or cursor is not an index condition in the generic plan:\n%s", text)
 	}
 }

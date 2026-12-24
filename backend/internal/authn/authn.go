@@ -74,7 +74,18 @@ func NewManager(config Config) *Manager {
 	if config.Mode == ModeCloudflare {
 		config.Enabled = true
 	}
-	return &Manager{config: config, now: time.Now, cloudflare: &Cloudflare{Issuer: config.Issuer, Audience: config.Audience, GuestAudience: config.GuestAudience, Roles: config.Roles, CIClientID: config.CIClientID, ResolveMember: config.ResolveMember}}
+	return &Manager{
+		config: config,
+		now:    time.Now,
+		cloudflare: &Cloudflare{
+			Issuer:        config.Issuer,
+			Audience:      config.Audience,
+			GuestAudience: config.GuestAudience,
+			Roles:         config.Roles,
+			CIClientID:    config.CIClientID,
+			ResolveMember: config.ResolveMember,
+		},
+	}
 }
 
 func (m *Manager) Enabled() bool {
@@ -240,8 +251,15 @@ func (r *Routes) session(response http.ResponseWriter, request *http.Request) {
 		return
 	}
 	_ = json.NewEncoder(response).Encode(map[string]any{
-		"enabled": r.manager.Enabled(), "authenticated": true, "actor": described, "mode": r.manager.config.Mode,
-		"capabilities": map[string]bool{"inspect": actor.CanInspect(), "admin": actor.Role == Admin, "members": actor.Role == Admin && r.manager.config.Mode == ModeCloudflare && r.manager.config.ResolveMember != nil},
+		"enabled":       r.manager.Enabled(),
+		"authenticated": true,
+		"actor":         described,
+		"mode":          r.manager.config.Mode,
+		"capabilities": map[string]bool{
+			"inspect": actor.CanInspect(),
+			"admin":   actor.Role == Admin,
+			"members": actor.Role == Admin && r.manager.config.Mode == ModeCloudflare && r.manager.config.ResolveMember != nil,
+		},
 	})
 }
 

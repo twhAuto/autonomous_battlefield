@@ -50,14 +50,40 @@ func buildingIDs(m *Match) []string {
 // of the two factions take turns, and units that cannot act get no turn.
 func TestAlternatingTurnsOrderBySeatNotFactionID(t *testing.T) {
 	odd := turnOrderMatch(true, 1)
-	if got, want := unitIDs(odd, odd.unitTurnOrder()), []string{"zulu:striker:001", "zulu:vanguard:001", "alpha:vanguard:001", "zulu:vanguard:002", "alpha:vanguard:002", "alpha:vanguard:003"}; !slices.Equal(got, want) {
+	if got, want := unitIDs(
+		odd,
+		odd.unitTurnOrder(),
+	), []string{
+		"zulu:striker:001",
+		"zulu:vanguard:001",
+		"alpha:vanguard:001",
+		"zulu:vanguard:002",
+		"alpha:vanguard:002",
+		"alpha:vanguard:003",
+	}; !slices.Equal(
+		got,
+		want,
+	) {
 		t.Fatalf("odd tick units = %v, want %v", got, want)
 	}
 	if got, want := buildingIDs(odd), []string{"zulu:tower:001", "alpha:barracks:002", "alpha:tower:001"}; !slices.Equal(got, want) {
 		t.Fatalf("odd tick buildings = %v, want %v", got, want)
 	}
 	even := turnOrderMatch(true, 2)
-	if got, want := unitIDs(even, even.unitTurnOrder()), []string{"zulu:striker:001", "alpha:vanguard:001", "zulu:vanguard:001", "alpha:vanguard:002", "zulu:vanguard:002", "alpha:vanguard:003"}; !slices.Equal(got, want) {
+	if got, want := unitIDs(
+		even,
+		even.unitTurnOrder(),
+	), []string{
+		"zulu:striker:001",
+		"alpha:vanguard:001",
+		"zulu:vanguard:001",
+		"alpha:vanguard:002",
+		"zulu:vanguard:002",
+		"alpha:vanguard:003",
+	}; !slices.Equal(
+		got,
+		want,
+	) {
 		t.Fatalf("even tick units = %v, want %v", got, want)
 	}
 	if got, want := even.factionOrder(), []string{"alpha", "zulu"}; !slices.Equal(got, want) {
@@ -69,7 +95,22 @@ func TestAlternatingTurnsOrderBySeatNotFactionID(t *testing.T) {
 // first acts first on ties, and the economy runs in seat order.
 func TestLegacyTurnsOrderByID(t *testing.T) {
 	m := turnOrderMatch(false, 2)
-	if got, want := unitIDs(m, m.unitTurnOrder()), []string{"zulu:striker:001", "alpha:vanguard:001", "alpha:vanguard:002", "alpha:vanguard:003", "alpha:vanguard:004", "zulu:vanguard:001", "zulu:vanguard:002", "zulu:vanguard:003"}; !slices.Equal(got, want) {
+	if got, want := unitIDs(
+		m,
+		m.unitTurnOrder(),
+	), []string{
+		"zulu:striker:001",
+		"alpha:vanguard:001",
+		"alpha:vanguard:002",
+		"alpha:vanguard:003",
+		"alpha:vanguard:004",
+		"zulu:vanguard:001",
+		"zulu:vanguard:002",
+		"zulu:vanguard:003",
+	}; !slices.Equal(
+		got,
+		want,
+	) {
 		t.Fatalf("units = %v, want %v", got, want)
 	}
 	if got, want := buildingIDs(m), []string{"alpha:barracks:002", "alpha:tower:001", "zulu:tower:001"}; !slices.Equal(got, want) {

@@ -117,7 +117,11 @@ type submitPlanInput struct {
 func (s *Server) mcpServer() *mcp.Server {
 	server := mcp.NewServer(&mcp.Implementation{Name: "autonomous-battlefield-decisions", Version: ai.ToolSchema}, nil)
 	server.AddReceivingMiddleware(s.logToolInputFailures)
-	mcp.AddTool(server, &mcp.Tool{Name: "get_unit_details", Description: "Read frozen base stats and guidance for 1–4 distinct legal or visible unit types. Optional; current observations include active modifications."}, s.getUnitDetails)
+	mcp.AddTool(
+		server,
+		&mcp.Tool{Name: "get_unit_details", Description: "Read frozen base stats and guidance for 1–4 distinct legal or visible unit types. Optional; current observations include active modifications."},
+		s.getUnitDetails,
+	)
 	mcp.AddTool(server, &mcp.Tool{Name: "get_decision_context", Description: "Read the bounded faction-visible context authorized for this decision request."}, s.getDecisionContext)
 	mcp.AddTool(server, &mcp.Tool{Name: "submit_strategy_plan", Description: "Validate and atomically submit the strategy and production plan for this decision request."}, s.submitStrategyPlan)
 	return server
@@ -140,7 +144,20 @@ func (s *Server) getDecisionContext(ctx context.Context, _ *mcp.CallToolRequest,
 	if err != nil {
 		s.logger.WarnContext(ctx, "decision_context_failed", "request_id", input.RequestID, "error", err)
 	} else {
-		s.logger.InfoContext(ctx, "decision_context_served", "request_id", input.RequestID, "battle_id", value.BattleID, "faction_id", value.FactionID, "target_tick", value.TargetTick, "observation_version", value.ObservationVersion)
+		s.logger.InfoContext(
+			ctx,
+			"decision_context_served",
+			"request_id",
+			input.RequestID,
+			"battle_id",
+			value.BattleID,
+			"faction_id",
+			value.FactionID,
+			"target_tick",
+			value.TargetTick,
+			"observation_version",
+			value.ObservationVersion,
+		)
 	}
 	if err != nil {
 		return nil, getContextOutput{}, err
@@ -162,16 +179,42 @@ func (s *Server) submitStrategyPlan(ctx context.Context, _ *mcp.CallToolRequest,
 		s.logger.WarnContext(ctx, "decision_submission_denied", "request_id", input.RequestID, "target_tick", input.TargetTick)
 		return nil, ai.SubmissionResult{}, err
 	}
-	plan := controller.PlanProposal{ProductionOrders: input.ProductionOrders, ConstructionOrders: input.ConstructionOrders, UpgradeOrders: input.UpgradeOrders, RecruitmentOrders: input.RecruitmentOrders, Name: input.Name, Rationale: input.Rationale, ActionWeights: input.ActionWeights, TargetBonuses: input.TargetBonuses,
-		ReserveGold: input.ReserveGold, SpendOrder: input.SpendOrder, ConstructionPriorities: input.ConstructionPriorities,
-		RecruitmentPriorities: input.RecruitmentPriorities}
+	plan := controller.PlanProposal{
+		ProductionOrders:       input.ProductionOrders,
+		ConstructionOrders:     input.ConstructionOrders,
+		UpgradeOrders:          input.UpgradeOrders,
+		RecruitmentOrders:      input.RecruitmentOrders,
+		Name:                   input.Name,
+		Rationale:              input.Rationale,
+		ActionWeights:          input.ActionWeights,
+		TargetBonuses:          input.TargetBonuses,
+		ReserveGold:            input.ReserveGold,
+		SpendOrder:             input.SpendOrder,
+		ConstructionPriorities: input.ConstructionPriorities,
+		RecruitmentPriorities:  input.RecruitmentPriorities,
+	}
 	result, err := s.decisions.SubmitPlan(ctx, ai.PlanSubmission{RequestID: input.RequestID, IdempotencyKey: input.IdempotencyKey,
 		ExpectedVersion: input.ExpectedVersion, TargetTick: input.TargetTick, Plan: plan})
 	if err != nil {
 		s.logger.WarnContext(ctx, "decision_submission_failed", "request_id", input.RequestID, "target_tick", input.TargetTick, "error", err)
 	} else {
 		for _, issue := range result.Errors {
-			s.logger.WarnContext(ctx, "decision_validation_rejected", "request_id", input.RequestID, "target_tick", input.TargetTick, "expected_version", input.ExpectedVersion, "field", issue.Field, "code", issue.Code, "message", validationLogMessage(issue.Message))
+			s.logger.WarnContext(
+				ctx,
+				"decision_validation_rejected",
+				"request_id",
+				input.RequestID,
+				"target_tick",
+				input.TargetTick,
+				"expected_version",
+				input.ExpectedVersion,
+				"field",
+				issue.Field,
+				"code",
+				issue.Code,
+				"message",
+				validationLogMessage(issue.Message),
+			)
 		}
 		level := slog.LevelWarn
 		if result.Accepted {

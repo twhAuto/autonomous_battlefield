@@ -86,7 +86,19 @@ func TestSupportUnitsRecordHealthRestored(t *testing.T) {
 	if events := m.runHealer(&m.state.Units[0]); len(events) != 1 {
 		t.Fatalf("healer events = %+v", events)
 	}
-	engineer := Unit{ID: "engineer", FactionID: "faction-a", Type: "engineer", Class: "support", Position: Position{X: 2, Y: 6}, Health: 30, MaxHealth: 30, RepairAmount: 5, RepairCost: 2, RepairCharges: 1, Movement: 1}
+	engineer := Unit{
+		ID:            "engineer",
+		FactionID:     "faction-a",
+		Type:          "engineer",
+		Class:         "support",
+		Position:      Position{X: 2, Y: 6},
+		Health:        30,
+		MaxHealth:     30,
+		RepairAmount:  5,
+		RepairCost:    2,
+		RepairCharges: 1,
+		Movement:      1,
+	}
 	m.state.Units = []Unit{engineer}
 	m.state.Buildings = append(m.state.Buildings, Building{ID: "barracks", FactionID: "faction-a", Type: BuildingBarracks, Position: Position{X: 3, Y: 6}, Health: 50, MaxHealth: 100})
 	if events := m.runEngineer(&m.state.Units[0]); len(events) != 1 || events[0].Type != "unit_repaired" {
@@ -149,7 +161,15 @@ func sumTypes(faction FactionStats) typeTotals {
 func requireTypeTotals(t *testing.T, final Transition) {
 	t.Helper()
 	for _, faction := range final.Result.Factions {
-		want := typeTotals{started: faction.UnitsStarted, recruited: faction.UnitsRecruited, lost: faction.UnitsLost, kills: enemyUnitsLost(*final.Result, faction.FactionID), constructed: faction.BuildingsConstructed, dealt: faction.DamageDealt, taken: faction.DamageTaken}
+		want := typeTotals{
+			started:     faction.UnitsStarted,
+			recruited:   faction.UnitsRecruited,
+			lost:        faction.UnitsLost,
+			kills:       enemyUnitsLost(*final.Result, faction.FactionID),
+			constructed: faction.BuildingsConstructed,
+			dealt:       faction.DamageDealt,
+			taken:       faction.DamageTaken,
+		}
 		if got := sumTypes(faction); got != want {
 			t.Errorf("%s per-type sums %+v, faction totals %+v", faction.FactionID, got, want)
 		}

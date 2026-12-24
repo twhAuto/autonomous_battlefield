@@ -48,11 +48,20 @@ func ValidateRuleset(ruleset Ruleset) error {
 }
 
 func validRulesetMetadata(ruleset Ruleset) bool {
-	return strings.TrimSpace(ruleset.ID) != "" && strings.TrimSpace(ruleset.Version) != "" && ruleset.DesignBudget >= 0 && ruleset.StartingGold >= 0 && ruleset.MaximumUnitCount >= 0 && ruleset.MaximumUnitCount <= MaximumUnitCountLimit
+	return strings.TrimSpace(ruleset.ID) != "" && strings.TrimSpace(ruleset.Version) != "" && ruleset.DesignBudget >= 0 && ruleset.StartingGold >= 0 && ruleset.MaximumUnitCount >= 0 &&
+		ruleset.MaximumUnitCount <= MaximumUnitCountLimit
 }
 
 func validUnitType(unit UnitType) bool {
-	return (unit.AttackMode == "" || unit.AttackMode == "tracking" || unit.AttackMode == "position") && validUnitCapabilities(unit) && strings.TrimSpace(unit.ID) != "" && unit.Cost > 0 && unit.Health > 0 && unit.Attack >= 0 && unit.Defense >= 0 && unit.Speed >= 0 && unit.Movement > 0 && unit.Range > 0 && unit.Vision >= 0 && unit.TrainingTicks <= 1000
+	return (unit.AttackMode == "" || unit.AttackMode == "tracking" || unit.AttackMode == "position") && validUnitCapabilities(unit) && strings.TrimSpace(unit.ID) != "" && unit.Cost > 0 &&
+		unit.Health > 0 &&
+		unit.Attack >= 0 &&
+		unit.Defense >= 0 &&
+		unit.Speed >= 0 &&
+		unit.Movement > 0 &&
+		unit.Range > 0 &&
+		unit.Vision >= 0 &&
+		unit.TrainingTicks <= 1000
 }
 
 func validUpgrade(upgrade Upgrade) bool {
@@ -63,7 +72,21 @@ func validBuildingRules(rules BuildingRules) bool {
 	if !ValidBuildingAttack(rules.CastleAttack, rules.CastleRange) {
 		return false
 	}
-	return rules.MaximumBuildingCount >= 0 && rules.MaximumBuildingCount <= MaximumBuildingCountLimit && rules.CastleHealth > 0 && rules.CastleDefense >= 0 && rules.CastleVision >= 0 && rules.CastleBuildRange >= 0 && rules.CastleBuildRange <= 10 && rules.CastleIncome >= 0 && rules.EconomyCost > 0 && rules.EconomyHealth > 0 && rules.EconomyDefense >= 0 && rules.EconomyVision >= 0 && rules.EconomyBuildRange >= 0 && rules.EconomyBuildRange <= 10 && rules.EconomyIncome >= 0 && rules.MaximumEconomyCount >= 0 && rules.MaximumEconomyCount <= MaximumBuildingCountLimit && rules.GoldMineReserve >= 0 && rules.GoldMineReserve <= MaximumGoldMineReserve
+	return rules.MaximumBuildingCount >= 0 && rules.MaximumBuildingCount <= MaximumBuildingCountLimit && rules.CastleHealth > 0 && rules.CastleDefense >= 0 && rules.CastleVision >= 0 &&
+		rules.CastleBuildRange >= 0 &&
+		rules.CastleBuildRange <= 10 &&
+		rules.CastleIncome >= 0 &&
+		rules.EconomyCost > 0 &&
+		rules.EconomyHealth > 0 &&
+		rules.EconomyDefense >= 0 &&
+		rules.EconomyVision >= 0 &&
+		rules.EconomyBuildRange >= 0 &&
+		rules.EconomyBuildRange <= 10 &&
+		rules.EconomyIncome >= 0 &&
+		rules.MaximumEconomyCount >= 0 &&
+		rules.MaximumEconomyCount <= MaximumBuildingCountLimit &&
+		rules.GoldMineReserve >= 0 &&
+		rules.GoldMineReserve <= MaximumGoldMineReserve
 }
 
 // ValidBuildingAttack allows a passive building or a complete ranged attack.
@@ -209,7 +232,11 @@ func validUnitCapabilities(u UnitType) bool {
 	validClass := func(c string) bool {
 		return c == "" || c == "infantry" || c == "mobile" || c == "siege" || c == "support"
 	}
-	return validClass(u.Class) && validClass(u.BonusAgainstClass) && validClass(u.PreferredTargetClass) && validSpecialist(u) && u.MinimumRange >= 0 && u.MinimumRange <= u.Range && u.HealAmount >= 0 && u.BuildingDamageBonus >= 0 && u.ClassDamageBonus >= 0 && (u.ClassDamageBonus == 0 || u.BonusAgainstClass != "") && (u.HealAmount == 0 || u.Attack == 0 && u.Class == "support" && u.Range == 1 && u.MinimumRange == 0 && !u.BuildingPriority && u.BuildingDamageBonus == 0 && u.ClassDamageBonus == 0)
+	return validClass(u.Class) && validClass(u.BonusAgainstClass) && validClass(u.PreferredTargetClass) && validSpecialist(u) && u.MinimumRange >= 0 && u.MinimumRange <= u.Range && u.HealAmount >= 0 &&
+		u.BuildingDamageBonus >= 0 &&
+		u.ClassDamageBonus >= 0 &&
+		(u.ClassDamageBonus == 0 || u.BonusAgainstClass != "") &&
+		(u.HealAmount == 0 || u.Attack == 0 && u.Class == "support" && u.Range == 1 && u.MinimumRange == 0 && !u.BuildingPriority && u.BuildingDamageBonus == 0 && u.ClassDamageBonus == 0)
 }
 
 // ValidStructure accepts the additional constructible building capabilities.

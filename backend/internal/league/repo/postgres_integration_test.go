@@ -91,8 +91,13 @@ func insertBattle(t *testing.T, db *pgxpool.Pool, id string, factionIDs ...strin
 		factions = append(factions, map[string]string{"id": factionID})
 	}
 	snapshot, _ := json.Marshal(map[string]any{"factions": factions, "rulesVersion": "13"})
-	if _, err := db.Exec(context.Background(), `INSERT INTO battle_runs(id,scenario_id,scenario_digest,scenario_snapshot,requested_ticks,owner_id,initial_state,current_state,admission_exempt,decision_budget_exempt)
-		VALUES($1,'frontier-siege','d',$2,500,'admin','{}','{}',true,true)`, id, snapshot); err != nil {
+	if _, err := db.Exec(
+		context.Background(),
+		`INSERT INTO battle_runs(id,scenario_id,scenario_digest,scenario_snapshot,requested_ticks,owner_id,initial_state,current_state,admission_exempt,decision_budget_exempt)
+		VALUES($1,'frontier-siege','d',$2,500,'admin','{}','{}',true,true)`,
+		id,
+		snapshot,
+	); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -143,8 +148,17 @@ func TestSchedulerStoreAgainstPostgres(t *testing.T) {
 	battleID := league.FixtureBattleID(l.BattleSalt, l.Fixtures[0].ID, 1)
 	schedule(t, repo, startFirstFixture(t, db, l, battleID))
 	home, away := l.Entrants[l.Fixtures[0].Home].FactionID, l.Entrants[l.Fixtures[0].Away].FactionID
-	if _, err := db.Exec(ctx, `UPDATE battle_runs SET status='completed', completed_at=now(), current_tick=90, result=$2 WHERE id=$1`, battleID,
-		fmt.Sprintf(`{"winnerFactionId":%q,"reason":"castle_destroyed","ticksRun":90,"factions":[{"factionId":%q,"castleHealth":120,"damageDealt":400},{"factionId":%q,"castleHealth":0,"damageDealt":150}]}`, home, home, away)); err != nil {
+	if _, err := db.Exec(
+		ctx,
+		`UPDATE battle_runs SET status='completed', completed_at=now(), current_tick=90, result=$2 WHERE id=$1`,
+		battleID,
+		fmt.Sprintf(
+			`{"winnerFactionId":%q,"reason":"castle_destroyed","ticksRun":90,"factions":[{"factionId":%q,"castleHealth":120,"damageDealt":400},{"factionId":%q,"castleHealth":0,"damageDealt":150}]}`,
+			home,
+			home,
+			away,
+		),
+	); err != nil {
 		t.Fatal(err)
 	}
 	got, err := repo.GetLeague(ctx, l.ID)
@@ -152,8 +166,10 @@ func TestSchedulerStoreAgainstPostgres(t *testing.T) {
 		t.Fatal(err)
 	}
 	outcome := got.Fixtures[0].Battle
-	if got.Fixtures[0].Status != league.FixtureRunning || outcome == nil || outcome.Status != "completed" || outcome.CurrentTick != 90 || outcome.RequestedTicks != 500 || *outcome.WinnerFactionID != home ||
-		outcome.Reason != "castle_destroyed" || outcome.Factions[home].CastleHealth != 120 || outcome.Factions[away].DamageDealt != 150 {
+	if got.Fixtures[0].Status != league.FixtureRunning || outcome == nil || outcome.Status != "completed" ||
+		outcome.CurrentTick != 90 || outcome.RequestedTicks != 500 || *outcome.WinnerFactionID != home ||
+		outcome.Reason != "castle_destroyed" || outcome.Factions[home].CastleHealth != 120 ||
+		outcome.Factions[away].DamageDealt != 150 {
 		t.Fatalf("fixture outcome = %+v", outcome)
 	}
 	semifinals := []league.Fixture{{ID: uuid(t), Sequence: 4, Stage: league.StageSemifinal, Round: 1, Tie: 1, Home: 0, Away: 3, ScenarioID: "frontier-siege", Status: league.FixturePending}}
@@ -291,7 +307,8 @@ func TestCancelLeagueAgainstPostgres(t *testing.T) {
 	}
 	requireStranded(t, repo, leagueservice.StrandedBattle{LeagueID: l.ID, BattleID: battleID, OwnerID: "admin"})
 	got, err := repo.GetLeague(ctx, l.ID)
-	if err != nil || got.Status != league.StatusCancelled || got.Fixtures[0].Status != league.FixtureCancelled || got.Fixtures[1].Status != league.FixtureCompleted || got.Fixtures[2].Status != league.FixtureCancelled {
+	if err != nil || got.Status != league.StatusCancelled || got.Fixtures[0].Status != league.FixtureCancelled || got.Fixtures[1].Status != league.FixtureCompleted ||
+		got.Fixtures[2].Status != league.FixtureCancelled {
 		t.Fatalf("cancelled league = %+v, %v", got, err)
 	}
 	if cancelled, running, err := repo.CancelLeague(ctx, l.ID); err != nil || cancelled || len(running) != 1 {
@@ -436,7 +453,8 @@ func TestBattleReadShowsItsLeague(t *testing.T) {
 		t.Fatalf("league battle = %+v, %v", run, err)
 	}
 	f := l.Fixtures[3]
-	if got := run.League; got.ID != l.ID || got.Name != l.Name || got.FixtureID != f.ID || got.Stage != league.StageGroup || *got.Group != league.GroupLetter(*f.Group) || got.Round != f.Round || got.Tie != f.Tie {
+	if got := run.League; got.ID != l.ID || got.Name != l.Name || got.FixtureID != f.ID || got.Stage != league.StageGroup || *got.Group != league.GroupLetter(*f.Group) || got.Round != f.Round ||
+		got.Tie != f.Tie {
 		t.Fatalf("battle league = %+v", got)
 	}
 	if run, err := battles.GetBattle(ctx, outside); err != nil || run.League != nil {

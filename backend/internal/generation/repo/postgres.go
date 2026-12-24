@@ -38,7 +38,22 @@ const columns = `id,actor_id,input,profile_id,model_label,prompt_version,status,
 func scan(row interface{ Scan(...any) error }) (generation.Job, error) {
 	var j generation.Job
 	var raw []byte
-	err := row.Scan(&j.ID, &j.ActorID, &raw, &j.ProfileID, &j.ModelLabel, &j.PromptVersion, &j.Status, &j.Background, &j.ErrorCategory, &j.CreatedAt, &j.StartedAt, &j.FinishedAt, &j.ExpiresAt, &j.ExecutionSeconds)
+	err := row.Scan(
+		&j.ID,
+		&j.ActorID,
+		&raw,
+		&j.ProfileID,
+		&j.ModelLabel,
+		&j.PromptVersion,
+		&j.Status,
+		&j.Background,
+		&j.ErrorCategory,
+		&j.CreatedAt,
+		&j.StartedAt,
+		&j.FinishedAt,
+		&j.ExpiresAt,
+		&j.ExecutionSeconds,
+	)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return j, generation.ErrNotFound
 	}
@@ -63,7 +78,13 @@ func (p *Postgres) begin(ctx context.Context, actor string) (pgx.Tx, error) {
 	return tx, nil
 }
 func expire(ctx context.Context, db postgres.DBTX, actor string) error {
-	_, err := db.Exec(ctx, `UPDATE faction_background_generations SET status=CASE WHEN status='queued' THEN 'expired' ELSE 'failed' END,error_category=CASE WHEN status='queued' THEN 'queue_timeout' ELSE 'timeout' END,finished_at=now() WHERE ($1='' OR actor_id=$1) AND status IN ('queued','running') AND expires_at<=now()`, actor)
+	_, err := db.Exec(
+		ctx,
+		`UPDATE faction_background_generations SET status=CASE WHEN status='queued' THEN 'expired' ELSE 'failed' END,
+			error_category=CASE WHEN status='queued' THEN 'queue_timeout' ELSE 'timeout' END,finished_at=now()
+			WHERE ($1='' OR actor_id=$1) AND status IN ('queued','running') AND expires_at<=now()`,
+		actor,
+	)
 	return err
 }
 func quota(ctx context.Context, tx postgres.DBTX, actor string, c generation.Config) (generation.Options, error) {
@@ -146,7 +167,25 @@ func (p *Postgres) Admit(ctx context.Context, actor, key string, input generatio
 	if err != nil {
 		return generation.Job{}, o, err
 	}
-	j, err := scan(tx.QueryRow(ctx, `INSERT INTO faction_background_generations(id,actor_id,idempotency_key,input_hash,input,profile_id,model_label,prompt_version,status,expires_at,execution_seconds,runtime) VALUES($1,$2,$3,$4,$5,$6,$7,$8,'queued',now()+$9::interval,$10,$11) RETURNING `+columns, id, actor, key, hash, raw, model.ProfileID, model.ModelLabel, prompts.GenerationVersion, c.QueueTimeout.String(), max(1, int(c.ExecutionTimeout.Seconds())), model.Runtime))
+	j, err := scan(
+		tx.QueryRow(
+			ctx,
+			`INSERT INTO faction_background_generations(id,actor_id,idempotency_key,input_hash,input,profile_id,model_label,prompt_version,
+				status,expires_at,execution_seconds,runtime)
+				VALUES($1,$2,$3,$4,$5,$6,$7,$8,'queued',now()+$9::interval,$10,$11) RETURNING `+columns,
+			id,
+			actor,
+			key,
+			hash,
+			raw,
+			model.ProfileID,
+			model.ModelLabel,
+			prompts.GenerationVersion,
+			c.QueueTimeout.String(),
+			max(1, int(c.ExecutionTimeout.Seconds())),
+			model.Runtime,
+		),
+	)
 	if err != nil {
 		return j, o, admissionError(err)
 	}
@@ -210,7 +249,16 @@ func (p *Postgres) Claim(ctx context.Context, worker string, profiles []string) 
 	if err := expire(ctx, p.db, ""); err != nil {
 		return generation.Job{}, err
 	}
-	return scan(p.db.QueryRow(ctx, `UPDATE faction_background_generations SET status='running',started_at=now(),expires_at=now()+execution_seconds*interval '1 second',worker_id=$1 WHERE id=(SELECT id FROM faction_background_generations WHERE status='queued' AND expires_at>now() AND profile_id=ANY($2) ORDER BY created_at FOR UPDATE SKIP LOCKED LIMIT 1) RETURNING `+columns, worker, profiles))
+	return scan(
+		p.db.QueryRow(
+			ctx,
+			`UPDATE faction_background_generations SET status='running',started_at=now(),expires_at=now()+execution_seconds*interval '1 second',worker_id=$1
+				WHERE id=(SELECT id FROM faction_background_generations WHERE status='queued' AND expires_at>now() AND profile_id=ANY($2)
+				ORDER BY created_at FOR UPDATE SKIP LOCKED LIMIT 1) RETURNING `+columns,
+			worker,
+			profiles,
+		),
+	)
 }
 func (p *Postgres) Submit(ctx context.Context, id, background string) (bool, error) {
 	if !uuidPattern.MatchString(id) {
@@ -218,13 +266,27 @@ func (p *Postgres) Submit(ctx context.Context, id, background string) (bool, err
 	}
 	background = strings.TrimSpace(background)
 	if background == "" || utf8.RuneCountInString(background) > faction.MaxBackgroundLength {
-		_, err := p.db.Exec(ctx, `UPDATE faction_background_generations SET submissions=submissions+1,status=CASE WHEN submissions>=2 THEN 'failed' ELSE status END,error_category=CASE WHEN submissions>=2 THEN 'invalid_output' ELSE error_category END,finished_at=CASE WHEN submissions>=2 THEN now() ELSE finished_at END WHERE id=$1 AND status='running' AND expires_at>now()`, id)
+		_, err := p.db.Exec(
+			ctx,
+			`UPDATE faction_background_generations SET submissions=submissions+1,
+				status=CASE WHEN submissions>=2 THEN 'failed' ELSE status END,
+				error_category=CASE WHEN submissions>=2 THEN 'invalid_output' ELSE error_category END,
+				finished_at=CASE WHEN submissions>=2 THEN now() ELSE finished_at END
+				WHERE id=$1 AND status='running' AND expires_at>now()`,
+			id,
+		)
 		if err != nil {
 			return false, err
 		}
 		return false, generation.ErrInvalid
 	}
-	tag, err := p.db.Exec(ctx, `UPDATE faction_background_generations SET status='succeeded',background=$2,finished_at=COALESCE(finished_at,now()) WHERE id=$1 AND ((status='running' AND expires_at>now()) OR (status='succeeded' AND background=$2))`, id, background)
+	tag, err := p.db.Exec(
+		ctx,
+		`UPDATE faction_background_generations SET status='succeeded',background=$2,finished_at=COALESCE(finished_at,now())
+			WHERE id=$1 AND ((status='running' AND expires_at>now()) OR (status='succeeded' AND background=$2))`,
+		id,
+		background,
+	)
 	return tag.RowsAffected() == 1, err
 }
 func (p *Postgres) Finish(ctx context.Context, id, category string, usage ai.Usage, metadata map[string]any) (bool, error) {
@@ -236,7 +298,19 @@ func (p *Postgres) Finish(ctx context.Context, id, category string, usage ai.Usa
 	if category == "" {
 		category = "no_submission"
 	}
-	tag, err := p.db.Exec(ctx, `UPDATE faction_background_generations SET usage=$2,metadata=$3,model_label=COALESCE(NULLIF($3::jsonb->>'modelIdentifier',''),model_label),status=CASE WHEN status='running' THEN 'failed' ELSE status END,error_category=CASE WHEN status='running' THEN $4 ELSE error_category END,finished_at=COALESCE(finished_at,now()) WHERE id=$1 AND status IN ('running','succeeded','failed')`, id, raw, meta, category)
+	tag, err := p.db.Exec(
+		ctx,
+		`UPDATE faction_background_generations SET usage=$2,metadata=$3,
+			model_label=COALESCE(NULLIF($3::jsonb->>'modelIdentifier',''),model_label),
+			status=CASE WHEN status='running' THEN 'failed' ELSE status END,
+			error_category=CASE WHEN status='running' THEN $4 ELSE error_category END,
+			finished_at=COALESCE(finished_at,now())
+			WHERE id=$1 AND status IN ('running','succeeded','failed')`,
+		id,
+		raw,
+		meta,
+		category,
+	)
 	return tag.RowsAffected() == 1, err
 }
 

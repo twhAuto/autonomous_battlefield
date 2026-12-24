@@ -94,7 +94,18 @@ func checkOpeningDecisionIsAcceptedOnce(t *testing.T, ctx context.Context, repo 
 	job := createAndClaimBattle(t, ctx, repo, battleID)
 	orders := []controller.RecruitmentOrder{}
 	plan := controller.PlanProposal{Name: "save", RecruitmentOrders: &orders}
-	params := ai.CreateDecisionParams{ID: randomUUID(t), BattleID: battleID, Attempt: job.Lease.Attempt, FactionID: factionID, TargetTick: 0, ControllerType: ai.ControllerScripted, Observation: ai.DecisionContext{Opening: true, Doctrine: "Scout"}, ObservationHash: "opening", PromptVersion: prompts.Version, ToolSchemaVersion: ai.ToolSchema}
+	params := ai.CreateDecisionParams{
+		ID:                randomUUID(t),
+		BattleID:          battleID,
+		Attempt:           job.Lease.Attempt,
+		FactionID:         factionID,
+		TargetTick:        0,
+		ControllerType:    ai.ControllerScripted,
+		Observation:       ai.DecisionContext{Opening: true, Doctrine: "Scout"},
+		ObservationHash:   "opening",
+		PromptVersion:     prompts.Version,
+		ToolSchemaVersion: ai.ToolSchema,
+	}
 	record, err := repo.CreateOrReuseDecision(ctx, params)
 	if err != nil {
 		t.Fatal(err)

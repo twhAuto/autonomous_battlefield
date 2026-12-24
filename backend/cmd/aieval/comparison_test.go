@@ -46,7 +46,22 @@ func TestComparisonContextDeliveryAndEffort(t *testing.T) {
 func TestFreeComparisonCommand(t *testing.T) {
 	root := filepath.Join("..", "..", "evals")
 	output := filepath.Join(t.TempDir(), "comparison.json")
-	err := run([]string{"-mode", "compare", "-cases", filepath.Join(root, "comparison-cases"), "-comparison-config", filepath.Join(root, "comparison.yaml"), "-pricing", filepath.Join(root, "pricing.yaml"), "-repetitions", "2", "-json", output})
+	err := run(
+		[]string{
+			"-mode",
+			"compare",
+			"-cases",
+			filepath.Join(root, "comparison-cases"),
+			"-comparison-config",
+			filepath.Join(root, "comparison.yaml"),
+			"-pricing",
+			filepath.Join(root, "pricing.yaml"),
+			"-repetitions",
+			"2",
+			"-json",
+			output,
+		},
+	)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -106,7 +121,22 @@ func TestComparisonLiveGatesAndFactories(t *testing.T) {
 
 func TestComparisonKnowledgeAblation(t *testing.T) {
 	output := filepath.Join(t.TempDir(), "comparison.json")
-	if err := run([]string{"-mode", "compare", "-cases", "../../evals/comparison-cases", "-comparison-config", "../../evals/comparison.yaml", "-pricing", "../../evals/pricing.yaml", "-repetitions", "1", "-json", output}); err != nil {
+	if err := run(
+		[]string{
+			"-mode",
+			"compare",
+			"-cases",
+			"../../evals/comparison-cases",
+			"-comparison-config",
+			"../../evals/comparison.yaml",
+			"-pricing",
+			"../../evals/pricing.yaml",
+			"-repetitions",
+			"1",
+			"-json",
+			output,
+		},
+	); err != nil {
 		t.Fatal(err)
 	}
 	data, err := os.ReadFile(output)

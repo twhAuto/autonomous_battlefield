@@ -31,7 +31,21 @@ func soldier(id, faction string, p Position) Unit {
 }
 
 func healer(p Position) Unit {
-	return Unit{ID: "herbalist", FactionID: "faction-a", Type: "herbalist", Class: "support", Position: p, Health: 25, MaxHealth: 25, Defense: 1, HealAmount: 3, Speed: 3, Movement: 1, Range: 1, Vision: 3}
+	return Unit{
+		ID:         "herbalist",
+		FactionID:  "faction-a",
+		Type:       "herbalist",
+		Class:      "support",
+		Position:   p,
+		Health:     25,
+		MaxHealth:  25,
+		Defense:    1,
+		HealAmount: 3,
+		Speed:      3,
+		Movement:   1,
+		Range:      1,
+		Vision:     3,
+	}
 }
 
 func TestHealingPrioritiesExclusionsAndCap(t *testing.T) {

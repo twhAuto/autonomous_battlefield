@@ -154,7 +154,15 @@ func (r *Postgres) DeleteFaction(ctx context.Context, id string) error {
 }
 
 func (r *Postgres) UpdateFaction(ctx context.Context, stored faction.Faction) error {
-	tag, err := r.db.Exec(ctx, `UPDATE factions SET name=$2, doctrine=$3, background=$4, emblem=COALESCE(NULLIF($5, ''), emblem) WHERE id=$1`, stored.ID, stored.Name, stored.Doctrine, stored.Background, stored.Emblem)
+	tag, err := r.db.Exec(
+		ctx,
+		`UPDATE factions SET name=$2, doctrine=$3, background=$4, emblem=COALESCE(NULLIF($5, ''), emblem) WHERE id=$1`,
+		stored.ID,
+		stored.Name,
+		stored.Doctrine,
+		stored.Background,
+		stored.Emblem,
+	)
 	if err != nil {
 		return fmt.Errorf("update faction: %w", err)
 	}

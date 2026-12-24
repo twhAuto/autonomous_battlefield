@@ -10,7 +10,16 @@ import (
 )
 
 func TestContinuousFrozenValidation(t *testing.T) {
-	record := ai.DecisionRecord{FactionID: "a", Runtime: "cli", Observation: ai.DecisionContext{ContinuousProduction: true, Opening: true, Legal: ai.LegalChoices{ActionKinds: []string{"attack"}, RecruitmentSources: []string{"a:castle"}}, View: game.View{State: game.State{Buildings: []game.Building{{ID: "a:castle", FactionID: "a", Health: 100, Trains: []string{"vanguard"}}}}}}}
+	record := ai.DecisionRecord{
+		FactionID: "a",
+		Runtime:   "cli",
+		Observation: ai.DecisionContext{
+			ContinuousProduction: true,
+			Opening:              true,
+			Legal:                ai.LegalChoices{ActionKinds: []string{"attack"}, RecruitmentSources: []string{"a:castle"}},
+			View:                 game.View{State: game.State{Buildings: []game.Building{{ID: "a:castle", FactionID: "a", Health: 100, Trains: []string{"vanguard"}}}}},
+		},
+	}
 	for _, tc := range []struct {
 		name, building, unit string
 		enabled, valid       bool
@@ -29,7 +38,9 @@ func TestContinuousFrozenValidation(t *testing.T) {
 }
 
 func TestContinuousRejectsLegacyPurchasesAndRequiresOpeningChoice(t *testing.T) {
-	record := ai.DecisionRecord{Observation: ai.DecisionContext{ContinuousProduction: true, Opening: true, Legal: ai.LegalChoices{ActionKinds: []string{"attack"}, Units: []game.UnitType{{ID: "vanguard"}}}}}
+	record := ai.DecisionRecord{
+		Observation: ai.DecisionContext{ContinuousProduction: true, Opening: true, Legal: ai.LegalChoices{ActionKinds: []string{"attack"}, Units: []game.UnitType{{ID: "vanguard"}}}},
+	}
 	orders := []controller.RecruitmentOrder{{UnitType: "vanguard", Count: 1}}
 	submission := ai.PlanSubmission{IdempotencyKey: "once", Plan: controller.PlanProposal{Name: "old", RecruitmentOrders: &orders}}
 	if len(ValidateSubmission(record, submission)) < 2 {
@@ -47,7 +58,12 @@ func TestContinuousRejectsLegacyPurchasesAndRequiresOpeningChoice(t *testing.T) 
 }
 
 func TestLockedUnitProductionRequiresUnlock(t *testing.T) {
-	legal := ai.LegalChoices{ActionKinds: []string{"attack"}, RecruitmentSources: []string{"a:workshop"}, Units: []game.UnitType{{ID: "cannon", RequiresUpgradeID: "gunpowder"}}, Upgrades: []game.Upgrade{{ID: "gunpowder", Cost: 1000}}}
+	legal := ai.LegalChoices{
+		ActionKinds:        []string{"attack"},
+		RecruitmentSources: []string{"a:workshop"},
+		Units:              []game.UnitType{{ID: "cannon", RequiresUpgradeID: "gunpowder"}},
+		Upgrades:           []game.Upgrade{{ID: "gunpowder", Cost: 1000}},
+	}
 	view := game.View{State: game.State{Buildings: []game.Building{{ID: "a:workshop", FactionID: "a", Health: 100, Trains: []string{"cannon"}}}}}
 	record := ai.DecisionRecord{FactionID: "a", Runtime: "cli", Observation: ai.DecisionContext{ContinuousProduction: true, Legal: legal, View: view}}
 	orders := []controller.ProductionOrder{{BuildingID: "a:workshop", UnitType: "cannon", Enabled: true}}

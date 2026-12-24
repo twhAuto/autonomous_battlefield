@@ -275,7 +275,6 @@ type memoryRepo struct {
 	createErr error
 	storeErr  error
 	listQuery ListQuery
-	completed map[string]int
 }
 
 func copyLeague(l *league.League) *league.League {

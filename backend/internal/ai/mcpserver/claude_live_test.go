@@ -23,7 +23,21 @@ func TestClaudeLiveDecision(t *testing.T) {
 	if err := cliisolation.CheckClaudeAuth(ctx); err != nil {
 		t.Fatal(err)
 	}
-	record := ai.DecisionRecord{ID: "synthetic-claude-decision", Version: 1, TargetTick: 73, Status: "running", Runtime: "cli", Observation: ai.DecisionContext{SchemaVersion: ai.ContextSchema, RequestID: "synthetic-claude-decision", TargetTick: 73, ExpectedVersion: 1, Economy: ai.EconomyContext{Gold: 150}, Legal: ai.LegalChoices{ActionKinds: []string{"attack", "defend"}}}}
+	record := ai.DecisionRecord{
+		ID:         "synthetic-claude-decision",
+		Version:    1,
+		TargetTick: 73,
+		Status:     "running",
+		Runtime:    "cli",
+		Observation: ai.DecisionContext{
+			SchemaVersion:   ai.ContextSchema,
+			RequestID:       "synthetic-claude-decision",
+			TargetTick:      73,
+			ExpectedVersion: 1,
+			Economy:         ai.EconomyContext{Gold: 150},
+			Legal:           ai.LegalChoices{ActionKinds: []string{"attack", "defend"}},
+		},
+	}
 	repository := &fakeRepository{record: record}
 	server := httptest.NewServer(New(repository, "synthetic-secret", nil).Handler())
 	defer server.Close()

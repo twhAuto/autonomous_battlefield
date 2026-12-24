@@ -52,7 +52,11 @@ func testStore(t *testing.T) *Store {
 		t.Fatal(err)
 	}
 	t.Cleanup(db.Close)
-	s := &Store{DB: db, Roles: map[string]authn.Role{"owner@example.com": authn.Admin, "tester@example.com": authn.Tester, "seed@example.com": authn.Player}, Writer: groupFunc(func(context.Context, []string) error { return nil })}
+	s := &Store{
+		DB:     db,
+		Roles:  map[string]authn.Role{"owner@example.com": authn.Admin, "tester@example.com": authn.Tester, "seed@example.com": authn.Player},
+		Writer: groupFunc(func(context.Context, []string) error { return nil }),
+	}
 	if err = s.Initialize(ctx); err != nil {
 		t.Fatal(err)
 	}
@@ -346,7 +350,14 @@ func TestPrivilegePromotionCannotRestoreOldInvitation(t *testing.T) {
 }
 
 func TestRejectNonConventionalEmailDomains(t *testing.T) {
-	for _, email := range []string{"user@[10.0.0.1]", "user@-bad.example", "user@bad-.example", "user@bad..example", "user@" + strings.Repeat("a", 64) + ".com", strings.Repeat("a", 65) + "@example.com"} {
+	for _, email := range []string{
+		"user@[10.0.0.1]",
+		"user@-bad.example",
+		"user@bad-.example",
+		"user@bad..example",
+		"user@" + strings.Repeat("a", 64) + ".com",
+		strings.Repeat("a", 65) + "@example.com",
+	} {
 		if _, err := normalize(email); !errors.Is(err, ErrInvalid) {
 			t.Fatal("unsupported email accepted", email)
 		}

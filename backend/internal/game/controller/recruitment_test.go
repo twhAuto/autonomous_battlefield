@@ -9,7 +9,14 @@ import (
 )
 
 func TestRecruitmentOrderValidationAndClone(t *testing.T) {
-	for _, orders := range [][]RecruitmentOrder{{{UnitType: "ranger", Count: 0}}, {{UnitType: "ranger", Count: -1}}, {{UnitType: "ranger", Count: 7}}, {{UnitType: "", Count: 1}}, {{UnitType: "ranger", Count: 4}, {UnitType: "vanguard", Count: 3}}, make([]RecruitmentOrder, 7)} {
+	for _, orders := range [][]RecruitmentOrder{
+		{{UnitType: "ranger", Count: 0}},
+		{{UnitType: "ranger", Count: -1}},
+		{{UnitType: "ranger", Count: 7}},
+		{{UnitType: "", Count: 1}},
+		{{UnitType: "ranger", Count: 4}, {UnitType: "vanguard", Count: 3}},
+		make([]RecruitmentOrder, 7),
+	} {
 		if ValidatePlanProposal(PlanProposal{Name: "buy", RecruitmentOrders: &orders}, []string{"attack"}) == nil {
 			t.Fatalf("invalid orders accepted: %v", orders)
 		}

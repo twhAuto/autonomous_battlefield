@@ -95,7 +95,21 @@ func (m *Match) runEngineer(unit *Unit) []Event {
 			// Reuse the support-action marker; event type distinguishes repair from treatment.
 			unit.HealTargetID = target.id
 			unit.HealTargetPosition = clonePosition(&target.position)
-			return []Event{m.event("unit_repaired", map[string]any{"factionId": unit.FactionID, "engineerId": unit.ID, "targetId": target.id, "amount": amount, "cost": unit.RepairCost, "balance": state.Gold, "remainingHealth": *target.health, "repairCharges": unit.RepairCharges})}
+			return []Event{
+				m.event(
+					"unit_repaired",
+					map[string]any{
+						"factionId":       unit.FactionID,
+						"engineerId":      unit.ID,
+						"targetId":        target.id,
+						"amount":          amount,
+						"cost":            unit.RepairCost,
+						"balance":         state.Gold,
+						"remainingHealth": *target.health,
+						"repairCharges":   unit.RepairCharges,
+					},
+				),
+			}
 		}
 		if path, ok := m.routeTo(*unit, m.positionsInRange(target.position, 1, 1)); ok {
 			return m.moveAlong(unit, path)

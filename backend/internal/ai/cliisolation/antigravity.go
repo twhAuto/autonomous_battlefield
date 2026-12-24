@@ -53,8 +53,18 @@ func PrepareAntigravity(home, mcpURL, capability string, toolNames ...string) ([
 	}
 	// Only transport variables required for the local keyring and network proxy
 	// survive. In particular, no provider keys, CLI overrides, or agent secrets do.
-	environment := inheritEnvironment([]string{"PATH", "DBUS_SESSION_BUS_ADDRESS", "XDG_RUNTIME_DIR", "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "http_proxy", "https_proxy", "no_proxy", "SSL_CERT_FILE", "SSL_CERT_DIR"})
-	environment = append(environment, "HOME="+home, "XDG_CONFIG_HOME="+filepath.Join(home, ".config"), "XDG_CACHE_HOME="+filepath.Join(home, ".cache"), "XDG_DATA_HOME="+filepath.Join(home, ".local", "share"), "TMPDIR="+home, "AGY_CLI_DISABLE_AUTO_UPDATE=1")
+	environment := inheritEnvironment(
+		[]string{"PATH", "DBUS_SESSION_BUS_ADDRESS", "XDG_RUNTIME_DIR", "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "http_proxy", "https_proxy", "no_proxy", "SSL_CERT_FILE", "SSL_CERT_DIR"},
+	)
+	environment = append(
+		environment,
+		"HOME="+home,
+		"XDG_CONFIG_HOME="+filepath.Join(home, ".config"),
+		"XDG_CACHE_HOME="+filepath.Join(home, ".cache"),
+		"XDG_DATA_HOME="+filepath.Join(home, ".local", "share"),
+		"TMPDIR="+home,
+		"AGY_CLI_DISABLE_AUTO_UPDATE=1",
+	)
 	return environment, nil
 }
 
@@ -76,7 +86,7 @@ func copyAntigravityLogin(home string) error {
 		return fmt.Errorf("inspect Antigravity login: %w", err)
 	}
 	if !info.Mode().IsRegular() || info.Size() > 65536 {
-		return fmt.Errorf("Antigravity login must be a regular token file under 64 KiB")
+		return fmt.Errorf("the Antigravity login must be a regular token file under 64 KiB")
 	}
 	token, err := os.ReadFile(source)
 	if err != nil {
@@ -113,7 +123,7 @@ func CheckAntigravityAuth(ctx context.Context) error {
 	command.Dir = temporary
 	// Do not inherit stdin or expose account details in availability errors.
 	if err := command.Run(); err != nil {
-		return fmt.Errorf("Antigravity login unavailable: run agy interactively on this host, then retry")
+		return fmt.Errorf("login unavailable for Antigravity: run agy interactively on this host, then retry")
 	}
 	return nil
 }

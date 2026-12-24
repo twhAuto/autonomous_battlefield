@@ -66,7 +66,14 @@ func (w *Worker) resolveDecisionWindow(ctx context.Context, lease queue.Lease, s
 	return plans, nil
 }
 
-func (w *Worker) prepareDecisionWindow(ctx context.Context, lease queue.Lease, simulation *game.Match, targetTick uint64, baselines map[string]controller.PlanProposal, service *decision.Service) error {
+func (w *Worker) prepareDecisionWindow(
+	ctx context.Context,
+	lease queue.Lease,
+	simulation *game.Match,
+	targetTick uint64,
+	baselines map[string]controller.PlanProposal,
+	service *decision.Service,
+) error {
 	for _, factionID := range simulation.FactionIDs() {
 		if err := w.prepareDecision(ctx, lease, simulation, factionID, targetTick, baselines, service); err != nil {
 			return err
@@ -75,7 +82,15 @@ func (w *Worker) prepareDecisionWindow(ctx context.Context, lease queue.Lease, s
 	return nil
 }
 
-func (w *Worker) prepareDecision(ctx context.Context, lease queue.Lease, simulation *game.Match, factionID string, targetTick uint64, baselines map[string]controller.PlanProposal, service *decision.Service) error {
+func (w *Worker) prepareDecision(
+	ctx context.Context,
+	lease queue.Lease,
+	simulation *game.Match,
+	factionID string,
+	targetTick uint64,
+	baselines map[string]controller.PlanProposal,
+	service *decision.Service,
+) error {
 	snapshot, err := simulation.DecisionSnapshot(factionID)
 	if err != nil {
 		return err
@@ -115,12 +130,44 @@ func (w *Worker) prepareDecision(ctx context.Context, lease queue.Lease, simulat
 }
 
 func newDecisionContext(lease queue.Lease, factionID string, targetTick uint64, snapshot game.DecisionSnapshot) ai.DecisionContext {
-	return ai.DecisionContext{ContinuousProduction: snapshot.ContinuousProduction, Doctrine: snapshot.Doctrine, FactionName: snapshot.FactionName, Background: snapshot.Background, Opening: snapshot.Opening, OwnedUpgradeIDs: snapshot.OwnedUpgradeIDs, SchemaVersion: ai.ContextSchema, RequestID: decisionID(lease.BattleID, lease.Attempt, factionID, targetTick), BattleID: lease.BattleID,
-		FactionID: factionID, TargetTick: targetTick, ExpectedVersion: 1, ObservationVersion: snapshot.Version,
-		View: snapshot.View, Economy: ai.EconomyContext{MaximumBuildings: snapshot.MaximumBuildings, CurrentBuildings: snapshot.CurrentBuildings, MaximumUnits: snapshot.MaximumUnits, CurrentUnits: snapshot.CurrentUnits, Gold: snapshot.Gold, ProjectedIncome: snapshot.ProjectedIncome,
-			EconomyBuildingCost: snapshot.EconomyCost, EconomyBuildingIncome: snapshot.EconomyIncome,
-			CurrentEconomyBuildings: snapshot.EconomyCount, MaximumEconomyBuildings: snapshot.MaximumEconomy},
-		Legal: ai.LegalChoices{Buildings: snapshot.LegalBuildings, RecruitmentSources: snapshot.RecruitmentSources, Upgrades: snapshot.LegalUpgrades, ActionKinds: []string{game.ActionAttack, game.ActionDefend}, Units: snapshot.LegalUnits, EconomySites: snapshot.LegalSites, GoldMineSites: snapshot.LegalGoldMineSites}, ActivePlan: snapshot.ActivePlan}
+	return ai.DecisionContext{
+		ContinuousProduction: snapshot.ContinuousProduction,
+		Doctrine:             snapshot.Doctrine,
+		FactionName:          snapshot.FactionName,
+		Background:           snapshot.Background,
+		Opening:              snapshot.Opening,
+		OwnedUpgradeIDs:      snapshot.OwnedUpgradeIDs,
+		SchemaVersion:        ai.ContextSchema,
+		RequestID:            decisionID(lease.BattleID, lease.Attempt, factionID, targetTick),
+		BattleID:             lease.BattleID,
+		FactionID:            factionID,
+		TargetTick:           targetTick,
+		ExpectedVersion:      1,
+		ObservationVersion:   snapshot.Version,
+		View:                 snapshot.View,
+		Economy: ai.EconomyContext{
+			MaximumBuildings:        snapshot.MaximumBuildings,
+			CurrentBuildings:        snapshot.CurrentBuildings,
+			MaximumUnits:            snapshot.MaximumUnits,
+			CurrentUnits:            snapshot.CurrentUnits,
+			Gold:                    snapshot.Gold,
+			ProjectedIncome:         snapshot.ProjectedIncome,
+			EconomyBuildingCost:     snapshot.EconomyCost,
+			EconomyBuildingIncome:   snapshot.EconomyIncome,
+			CurrentEconomyBuildings: snapshot.EconomyCount,
+			MaximumEconomyBuildings: snapshot.MaximumEconomy,
+		},
+		Legal: ai.LegalChoices{
+			Buildings:          snapshot.LegalBuildings,
+			RecruitmentSources: snapshot.RecruitmentSources,
+			Upgrades:           snapshot.LegalUpgrades,
+			ActionKinds:        []string{game.ActionAttack, game.ActionDefend},
+			Units:              snapshot.LegalUnits,
+			EconomySites:       snapshot.LegalSites,
+			GoldMineSites:      snapshot.LegalGoldMineSites,
+		},
+		ActivePlan: snapshot.ActivePlan,
+	}
 }
 
 func (w *Worker) logPreparedDecision(ctx context.Context, lease queue.Lease, targetTick uint64, factionID string, setup game.FactionSetup, record ai.DecisionRecord) {
@@ -172,7 +219,14 @@ func (w *Worker) waitForWindowDecisions(ctx context.Context, lease queue.Lease, 
 	}
 }
 
-func (w *Worker) resolveDecisionPlans(ctx context.Context, lease queue.Lease, simulation *game.Match, targetTick uint64, baselines map[string]controller.PlanProposal, records []ai.DecisionRecord) (map[string]controller.PlanProposal, int, int, error) {
+func (w *Worker) resolveDecisionPlans(
+	ctx context.Context,
+	lease queue.Lease,
+	simulation *game.Match,
+	targetTick uint64,
+	baselines map[string]controller.PlanProposal,
+	records []ai.DecisionRecord,
+) (map[string]controller.PlanProposal, int, int, error) {
 	plans := make(map[string]controller.PlanProposal, len(records))
 	acceptedCount, fallbackCount := 0, 0
 	for _, record := range records {
@@ -191,7 +245,13 @@ func (w *Worker) resolveDecisionPlans(ctx context.Context, lease queue.Lease, si
 	return plans, acceptedCount, fallbackCount, nil
 }
 
-func (w *Worker) resolveDecisionRecord(ctx context.Context, simulation *game.Match, targetTick uint64, baselines map[string]controller.PlanProposal, record ai.DecisionRecord) (ai.DecisionRecord, error) {
+func (w *Worker) resolveDecisionRecord(
+	ctx context.Context,
+	simulation *game.Match,
+	targetTick uint64,
+	baselines map[string]controller.PlanProposal,
+	record ai.DecisionRecord,
+) (ai.DecisionRecord, error) {
 	if record.Status == "failed" && record.ErrorCategory == "battle_stopped" {
 		return record, queue.ErrLeaseLost
 	}
@@ -253,11 +313,29 @@ func (w *Worker) logResolvedDecision(ctx context.Context, lease queue.Lease, rec
 	if record.Status == "fallback" || record.Status == "failed" {
 		level = slog.LevelWarn
 	}
-	w.logger.LogAttrs(ctx, level, "decision_resolved", slog.String("battle_id", lease.BattleID), slog.Int("attempt", lease.Attempt),
-		slog.String("request_id", record.ID), slog.String("faction_id", record.FactionID), slog.Uint64("target_tick", record.TargetTick),
-		slog.String("controller_type", record.ControllerType), slog.String("profile_id", record.ProfileID), slog.String("provider", record.Provider),
-		slog.String("runtime", record.Runtime), slog.String("model", record.ModelIdentifier), slog.String("reasoning_effort", record.ReasoningEffort), slog.String("decision_status", record.Status), slog.String("fallback_source", record.FallbackSource),
-		slog.String("error_category", record.ErrorCategory), slog.Int64("duration_ms", decisionDurationMilliseconds(record)))
+	w.logger.LogAttrs(
+		ctx,
+		level,
+		"decision_resolved",
+		slog.String("battle_id", lease.BattleID),
+		slog.Int("attempt", lease.Attempt),
+		slog.String("request_id", record.ID),
+		slog.String("faction_id", record.FactionID),
+		slog.Uint64("target_tick", record.TargetTick),
+		slog.String("controller_type", record.ControllerType),
+		slog.String("profile_id", record.ProfileID),
+		slog.String("provider", record.Provider),
+		slog.String(
+			"runtime",
+			record.Runtime,
+		),
+		slog.String("model", record.ModelIdentifier),
+		slog.String("reasoning_effort", record.ReasoningEffort),
+		slog.String("decision_status", record.Status),
+		slog.String("fallback_source", record.FallbackSource),
+		slog.String("error_category", record.ErrorCategory),
+		slog.Int64("duration_ms", decisionDurationMilliseconds(record)),
+	)
 }
 
 func decisionDurationMilliseconds(record ai.DecisionRecord) int64 {

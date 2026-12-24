@@ -71,29 +71,63 @@ func exec(t *testing.T, db *pgxpool.Pool, sql string, args ...any) {
 func seed(t *testing.T, db *pgxpool.Pool) {
 	t.Helper()
 	snapshot := func(rules string) string {
-		return fmt.Sprintf(`{"rulesVersion":%q,"factions":[{"id":%q,"name":"Amber","controller":{"type":"model","profileId":"claude","modelIdentifier":"sonnet","reasoningEffort":"low"}},{"id":%q,"name":"Basalt","controller":{"type":"scripted"}}]}`, rules, factionA, factionB)
+		return fmt.Sprintf(
+			`{"rulesVersion":%q,"factions":[{"id":%q,"name":"Amber","controller":{"type":"model","profileId":"claude","modelIdentifier":"sonnet",`+
+				`"reasoningEffort":"low"}},{"id":%q,"name":"Basalt","controller":{"type":"scripted"}}]}`,
+			rules,
+			factionA,
+			factionB,
+		)
 	}
-	result := fmt.Sprintf(`{"winnerFactionId":%q,"reason":"castle_destroyed","ticksRun":120,"factions":[{"factionId":%q,"castleHealth":80,"unitTypes":[{"unitType":"knight","recruited":3}]},{"factionId":%q}]}`, factionA, factionA, factionB)
+	result := fmt.Sprintf(
+		`{"winnerFactionId":%q,"reason":"castle_destroyed","ticksRun":120,"factions":[{"factionId":%q,"castleHealth":80,"unitTypes":[{"unitType":"knight","recruited":3}]},{"factionId":%q}]}`,
+		factionA,
+		factionA,
+		factionB,
+	)
 	insert := `INSERT INTO battle_runs(id,scenario_id,scenario_digest,scenario_snapshot,requested_ticks,owner_id,initial_state,current_state,admission_exempt,status,attempt,result,completed_at)
 		VALUES($1,'frontier-siege','d',$2,500,'admin','{}','{}',true,$3,$4,$5,$6)`
 	now := time.Now()
 	exec(t, db, insert, recentBattle, snapshot("9"), "completed", 2, result, now)
 	exec(t, db, insert, olderBattle, snapshot("8"), "completed", 1, result, now.Add(-240*time.Hour))
 	exec(t, db, insert, runningOne, snapshot("9"), "running", 1, nil, nil)
-	decision := `INSERT INTO battle_decisions(id,battle_id,attempt,faction_id,target_tick,status,controller_type,prompt_version,tool_schema_version,observation,observation_hash,usage,provider_metadata,created_at,resolved_at)
+	decision := `INSERT INTO battle_decisions(id,battle_id,attempt,faction_id,target_tick,status,controller_type,prompt_version,tool_schema_version,
+			observation,observation_hash,usage,provider_metadata,created_at,resolved_at)
 		VALUES($1,$2,$3,$4,$5,$6,'model','v','v','{}','h',$7,$8,$9,$10)`
 	created := now.Add(-time.Hour)
-	exec(t, db, decision, "00000000-0000-4000-8000-00000000d001", recentBattle, 2, factionA, 10, "accepted", `{"inputTokens":100,"cachedInputTokens":40,"outputTokens":10}`, `{"validationFailures":1}`, created, created.Add(2*time.Second))
+	exec(
+		t,
+		db,
+		decision,
+		"00000000-0000-4000-8000-00000000d001",
+		recentBattle,
+		2,
+		factionA,
+		10,
+		"accepted",
+		`{"inputTokens":100,"cachedInputTokens":40,"outputTokens":10}`,
+		`{"validationFailures":1}`,
+		created,
+		created.Add(2*time.Second),
+	)
 	exec(t, db, decision, "00000000-0000-4000-8000-00000000d002", recentBattle, 2, factionA, 20, "fallback", `{}`, `{}`, created, created.Add(4*time.Second))
 	exec(t, db, decision, "00000000-0000-4000-8000-00000000d003", recentBattle, 1, factionA, 10, "fallback", `{"inputTokens":999}`, `{}`, created, created)
 	// A retry reuses earlier plans as accepted: a reused fallback keeps its source and
 	// still counts as a fallback; a reused model plan is marked retry_reuse and does not.
-	reused := `INSERT INTO battle_decisions(id,battle_id,attempt,faction_id,target_tick,status,controller_type,prompt_version,tool_schema_version,observation,observation_hash,resolved_plan,fallback_source,created_at,resolved_at)
+	reused := `INSERT INTO battle_decisions(id,battle_id,attempt,faction_id,target_tick,status,controller_type,prompt_version,tool_schema_version,
+			observation,observation_hash,resolved_plan,fallback_source,created_at,resolved_at)
 		VALUES($1,$2,2,$3,$4,'accepted','model','v','v','{}','h','{}',$5,$6,$6)`
 	exec(t, db, reused, "00000000-0000-4000-8000-00000000d004", recentBattle, factionA, 30, "scripted_fallback", created)
 	exec(t, db, reused, "00000000-0000-4000-8000-00000000d005", recentBattle, factionA, 40, "retry_reuse", created)
 	exec(t, db, `INSERT INTO leagues(id,owner_id,name,request_digest,battle_salt,scenario_ids,requested_ticks,group_count) VALUES($1,'admin','Cup','d',repeat('a',32),'{frontier-siege}',500,2)`, leagueID)
-	exec(t, db, `INSERT INTO league_entrants(league_id,entrant_index,group_index,faction_id,faction_name,controller) VALUES($1,0,0,$2,'Amber','{}'),($1,1,0,$3,'Basalt','{}')`, leagueID, factionA, factionB)
+	exec(
+		t,
+		db,
+		`INSERT INTO league_entrants(league_id,entrant_index,group_index,faction_id,faction_name,controller) VALUES($1,0,0,$2,'Amber','{}'),($1,1,0,$3,'Basalt','{}')`,
+		leagueID,
+		factionA,
+		factionB,
+	)
 	exec(t, db, `INSERT INTO league_fixtures(id,league_id,sequence,stage,group_index,round,tie,home_entrant,away_entrant,scenario_id,status,attempts,battle_id)
 		VALUES('00000000-0000-4000-8000-00000000f001',$1,0,'group',0,1,1,0,1,'frontier-siege','completed',1,$2)`, leagueID, recentBattle)
 }
@@ -145,7 +179,8 @@ func TestCompletedBattleDecodingAgainstPostgres(t *testing.T) {
 	}
 	b := battles[0]
 	home, away := b.Sides[0], b.Sides[1]
-	if b.RulesVersion != "9" || b.Reason != "castle_destroyed" || b.TicksRun != 120 || *b.WinnerFactionID != factionA || home.FactionName != "Amber" || home.Controller.ModelIdentifier != "sonnet" || away.Controller.Type != "scripted" {
+	if b.RulesVersion != "9" || b.Reason != "castle_destroyed" || b.TicksRun != 120 || *b.WinnerFactionID != factionA || home.FactionName != "Amber" || home.Controller.ModelIdentifier != "sonnet" ||
+		away.Controller.Type != "scripted" {
 		t.Fatalf("battle = %+v", b)
 	}
 	if home.Stats == nil || home.Stats.CastleHealth != 80 || len(home.Stats.UnitTypes) != 1 || away.Stats == nil {
@@ -154,7 +189,8 @@ func TestCompletedBattleDecodingAgainstPostgres(t *testing.T) {
 	// Totals come from attempt 2 only; the attempt-1 decision is ignored. The fallback and
 	// the reused fallback count; the reused model plan does not.
 	d := home.Decisions
-	if d.Model != 4 || d.Fallbacks != 2 || d.InvalidPlans != 1 || d.Resolved != 4 || d.InputTokens != 100 || d.CachedInputTokens != 40 || d.OutputTokens != 10 || d.LatencyMS < 5999 || d.LatencyMS > 6001 {
+	if d.Model != 4 || d.Fallbacks != 2 || d.InvalidPlans != 1 || d.Resolved != 4 || d.InputTokens != 100 || d.CachedInputTokens != 40 || d.OutputTokens != 10 || d.LatencyMS < 5999 ||
+		d.LatencyMS > 6001 {
 		t.Fatalf("decisions = %+v", d)
 	}
 	if away.Decisions != (analytics.Decisions{}) {
@@ -175,7 +211,8 @@ func TestEloResultsAgainstPostgres(t *testing.T) {
 	}
 	all := analyticsservice.Filter{}
 	rows := read(all, "")
-	if len(rows) != 2 || rows[0].ID != olderBattle || rows[0].Fallback || !rows[1].Fallback || rows[0].Score != 1 || rows[0].Controllers[0].ReasoningEffort != "low" || rows[0].Controllers[1].Type != "scripted" {
+	if len(rows) != 2 || rows[0].ID != olderBattle || rows[0].Fallback || !rows[1].Fallback || rows[0].Score != 1 || rows[0].Controllers[0].ReasoningEffort != "low" ||
+		rows[0].Controllers[1].Type != "scripted" {
 		t.Fatalf("history %+v", rows)
 	}
 	if got := read(analyticsservice.Filter{MatchBattleRules: true}, recentBattle); len(got) != 1 || got[0].RulesVersion != "9" {

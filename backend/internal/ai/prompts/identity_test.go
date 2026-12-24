@@ -79,7 +79,11 @@ func TestObservationHashIncludesIdentity(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, changed := range []ai.DecisionContext{{FactionName: "B", Doctrine: original.Doctrine, Background: original.Background}, {FactionName: original.FactionName, Doctrine: "Attack", Background: original.Background}, {FactionName: original.FactionName, Doctrine: original.Doctrine, Background: "New roots"}} {
+	for _, changed := range []ai.DecisionContext{
+		{FactionName: "B", Doctrine: original.Doctrine, Background: original.Background},
+		{FactionName: original.FactionName, Doctrine: "Attack", Background: original.Background},
+		{FactionName: original.FactionName, Doctrine: original.Doctrine, Background: "New roots"},
+	} {
 		hash, err := decision.ObservationHash(changed)
 		if err != nil || hash == first {
 			t.Fatal("identity excluded from provenance", hash, err)

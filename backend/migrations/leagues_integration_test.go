@@ -25,8 +25,10 @@ func insertModelDecision(t *testing.T, db *pgxpool.Pool, battleID string) (strin
 	t.Helper()
 	id := randomUUID(t)
 	var status, category string
-	err := db.QueryRow(context.Background(), `INSERT INTO battle_decisions(id,battle_id,attempt,faction_id,target_tick,status,controller_type,profile_id,runtime,prompt_version,tool_schema_version,observation,observation_hash)
-		VALUES($1,$2,1,$3,1,'pending','model','profile','api','v','v','{}','hash') RETURNING status,error_category`, id, battleID, randomUUID(t)).Scan(&status, &category)
+	err := db.QueryRow(context.Background(), `INSERT INTO battle_decisions(id,battle_id,attempt,faction_id,target_tick,status,controller_type,profile_id,runtime,
+			prompt_version,tool_schema_version,observation,observation_hash)
+		VALUES($1,$2,1,$3,1,'pending','model','profile','api','v','v','{}','hash') RETURNING status,error_category`, id, battleID, randomUUID(t)).
+		Scan(&status, &category)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -89,7 +91,11 @@ func TestLeagueDowngradeRefusesRunningLeagues(t *testing.T) {
 		t.Fatal(err)
 	}
 	league := randomUUID(t)
-	if _, err = db.ExecContext(ctx, `INSERT INTO leagues(id,owner_id,name,request_digest,battle_salt,scenario_ids,requested_ticks,group_count) VALUES($1,'admin','Cup','d',repeat('a',32),'{frontier-siege}',500,2)`, league); err != nil {
+	if _, err = db.ExecContext(
+		ctx,
+		`INSERT INTO leagues(id,owner_id,name,request_digest,battle_salt,scenario_ids,requested_ticks,group_count) VALUES($1,'admin','Cup','d',repeat('a',32),'{frontier-siege}',500,2)`,
+		league,
+	); err != nil {
 		t.Fatal(err)
 	}
 	if _, err = provider.Down(ctx); err == nil {

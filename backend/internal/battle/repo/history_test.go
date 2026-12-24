@@ -15,7 +15,24 @@ import (
 
 func historyRow(participants, outcome []byte) battleRow {
 	return func(destinations ...any) error {
-		return assignBattleValues(destinations, []any{"00000000-0000-0000-0000-000000000001", "scenario", "13", participants, "completed", false, uint64(25), uint64(10), time.Date(2026, 9, 7, 0, 0, 0, 0, time.UTC), (*time.Time)(nil), (*time.Time)(nil), outcome, "owner"})
+		return assignBattleValues(
+			destinations,
+			[]any{
+				"00000000-0000-0000-0000-000000000001",
+				"scenario",
+				"13",
+				participants,
+				"completed",
+				false,
+				uint64(25),
+				uint64(10),
+				time.Date(2026, 9, 7, 0, 0, 0, 0, time.UTC),
+				(*time.Time)(nil),
+				(*time.Time)(nil),
+				outcome,
+				"owner",
+			},
+		)
 	}
 }
 
@@ -24,7 +41,10 @@ func TestListBattleSummaries(t *testing.T) {
 		name string
 		db   *battleDB
 	}{
-		{"summary", &battleDB{rows: &battleRows{scans: []battleRow{historyRow([]byte(`[{"id":"f1","name":"Original","controller":{"type":"scripted"}}]`), []byte(`{"winnerFactionId":"f1","reason":"castle_destroyed"}`))}}}},
+		{"summary", &battleDB{rows: &battleRows{scans: []battleRow{historyRow(
+			[]byte(`[{"id":"f1","name":"Original","controller":{"type":"scripted"}}]`),
+			[]byte(`{"winnerFactionId":"f1","reason":"castle_destroyed"}`),
+		)}}}},
 		{"no outcome", &battleDB{rows: &battleRows{scans: []battleRow{historyRow([]byte("[]"), nil)}}}},
 		{"empty", &battleDB{rows: &battleRows{}}},
 	} {
@@ -79,7 +99,10 @@ func TestListBattleSummariesUsesTheVersionStatementOnlyForAVersion(t *testing.T)
 		t.Fatalf("unfiltered sql=%q args=%v err=%v", db.querySQL, db.queryArgs, err)
 	}
 	db.rows = &battleRows{}
-	if _, err := NewPostgres(db).ListBattles(context.Background(), battleservice.BattleHistoryQuery{RulesVersion: "13", Limit: 26}); err != nil || db.querySQL != listBattlesByVersionSQL || len(db.queryArgs) != 5 || db.queryArgs[4] != "13" {
+	if _, err := NewPostgres(
+		db,
+	).ListBattles(context.Background(), battleservice.BattleHistoryQuery{RulesVersion: "13", Limit: 26}); err != nil || db.querySQL != listBattlesByVersionSQL || len(db.queryArgs) != 5 ||
+		db.queryArgs[4] != "13" {
 		t.Fatalf("version sql=%q args=%v err=%v", db.querySQL, db.queryArgs, err)
 	}
 }

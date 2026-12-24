@@ -43,7 +43,19 @@ type buildingDefinition struct {
 }
 
 func (b buildingDefinition) buildingType() game.BuildingType {
-	return game.BuildingType{Trains: append([]string(nil), b.Trains...), BuildRange: b.BuildRange, ID: b.ID, Kind: b.Kind, Health: b.Health, Defense: b.Defense, Vision: b.Vision, Income: b.Income, Cost: b.Cost, Attack: b.Attack, Range: b.Range}
+	return game.BuildingType{
+		Trains:     append([]string(nil), b.Trains...),
+		BuildRange: b.BuildRange,
+		ID:         b.ID,
+		Kind:       b.Kind,
+		Health:     b.Health,
+		Defense:    b.Defense,
+		Vision:     b.Vision,
+		Income:     b.Income,
+		Cost:       b.Cost,
+		Attack:     b.Attack,
+		Range:      b.Range,
+	}
 }
 
 type contentLibrary struct {
@@ -61,7 +73,15 @@ func resolveLibrary(fsys fs.FS, source rulesetFile) (game.Ruleset, error) {
 		return r, nil
 	}
 	ref := source.Library
-	if !reflect.DeepEqual(r.Buildings, game.BuildingRules{MaximumEconomyCount: r.Buildings.MaximumEconomyCount, MaximumBuildingCount: r.Buildings.MaximumBuildingCount, GoldMineReserve: r.Buildings.GoldMineReserve, ContestedTerritory: r.Buildings.ContestedTerritory}) {
+	if !reflect.DeepEqual(
+		r.Buildings,
+		game.BuildingRules{
+			MaximumEconomyCount:  r.Buildings.MaximumEconomyCount,
+			MaximumBuildingCount: r.Buildings.MaximumBuildingCount,
+			GoldMineReserve:      r.Buildings.GoldMineReserve,
+			ContestedTerritory:   r.Buildings.ContestedTerritory,
+		},
+	) {
 		return r, fmt.Errorf("library rulesets configure only building limits, the gold mine reserve and contested territory; building stats belong in the library")
 	}
 	if !safeContentName(ref.ID) || !safeContentName(ref.Version) {
@@ -98,7 +118,8 @@ func safeContentName(value string) bool {
 		return false
 	}
 	for _, c := range value {
-		if !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '-' || c == '_') {
+		allowed := c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '-' || c == '_'
+		if !allowed {
 			return false
 		}
 	}
@@ -106,7 +127,27 @@ func safeContentName(value string) bool {
 }
 func validateLibrary(l contentLibrary) error {
 	// Use engine validation for every entry, including entries not selected by a ruleset.
-	r := game.Ruleset{ID: l.ID, Version: l.Version, DesignBudget: 1, Units: l.Units, Upgrades: l.Upgrades, Knowledge: l.Knowledge, Buildings: game.BuildingRules{CastleHealth: 1, CastleDefense: 1, CastleVision: 1, CastleIncome: 1, EconomyCost: 1, EconomyHealth: 1, EconomyDefense: 1, EconomyVision: 1, EconomyIncome: 1, MaximumEconomyCount: 2}, Combat: game.CombatRules{MinimumDamage: 1}}
+	r := game.Ruleset{
+		ID:           l.ID,
+		Version:      l.Version,
+		DesignBudget: 1,
+		Units:        l.Units,
+		Upgrades:     l.Upgrades,
+		Knowledge:    l.Knowledge,
+		Buildings: game.BuildingRules{
+			CastleHealth:        1,
+			CastleDefense:       1,
+			CastleVision:        1,
+			CastleIncome:        1,
+			EconomyCost:         1,
+			EconomyHealth:       1,
+			EconomyDefense:      1,
+			EconomyVision:       1,
+			EconomyIncome:       1,
+			MaximumEconomyCount: 2,
+		},
+		Combat: game.CombatRules{MinimumDamage: 1},
+	}
 	if err := game.ValidateRuleset(r); err != nil {
 		return err
 	}
@@ -150,7 +191,28 @@ func applyLibraryBuildings(r game.Ruleset, library contentLibrary, ref *libraryS
 		return r, fmt.Errorf("library economy must reference an economy building")
 	}
 	// Rulesets own limits, the gold mine reserve and contested territory; library definitions own building stats.
-	r.Buildings = game.BuildingRules{CastleTrains: append([]string(nil), castle.Trains...), CastleAttack: castle.Attack, CastleRange: castle.Range, CastleBuildRange: castle.BuildRange, EconomyBuildRange: economy.BuildRange, CastleTypeID: castle.ID, EconomyTypeID: economy.ID, CastleHealth: castle.Health, CastleDefense: castle.Defense, CastleVision: castle.Vision, CastleIncome: castle.Income, EconomyCost: economy.Cost, EconomyHealth: economy.Health, EconomyDefense: economy.Defense, EconomyVision: economy.Vision, EconomyIncome: economy.Income, MaximumEconomyCount: r.Buildings.MaximumEconomyCount, MaximumBuildingCount: r.Buildings.MaximumBuildingCount, GoldMineReserve: r.Buildings.GoldMineReserve, ContestedTerritory: r.Buildings.ContestedTerritory}
+	r.Buildings = game.BuildingRules{
+		CastleTrains:         append([]string(nil), castle.Trains...),
+		CastleAttack:         castle.Attack,
+		CastleRange:          castle.Range,
+		CastleBuildRange:     castle.BuildRange,
+		EconomyBuildRange:    economy.BuildRange,
+		CastleTypeID:         castle.ID,
+		EconomyTypeID:        economy.ID,
+		CastleHealth:         castle.Health,
+		CastleDefense:        castle.Defense,
+		CastleVision:         castle.Vision,
+		CastleIncome:         castle.Income,
+		EconomyCost:          economy.Cost,
+		EconomyHealth:        economy.Health,
+		EconomyDefense:       economy.Defense,
+		EconomyVision:        economy.Vision,
+		EconomyIncome:        economy.Income,
+		MaximumEconomyCount:  r.Buildings.MaximumEconomyCount,
+		MaximumBuildingCount: r.Buildings.MaximumBuildingCount,
+		GoldMineReserve:      r.Buildings.GoldMineReserve,
+		ContestedTerritory:   r.Buildings.ContestedTerritory,
+	}
 	for _, b := range library.Buildings {
 		if b.Kind != "castle" && b.Kind != "economy" {
 			r.Structures = append(r.Structures, b.buildingType())

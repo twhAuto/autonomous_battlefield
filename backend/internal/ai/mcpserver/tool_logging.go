@@ -106,7 +106,19 @@ func submissionInputShape(payload json.RawMessage) ([]string, bool) {
 	var arguments map[string]json.RawMessage
 	_ = json.Unmarshal(payload, &arguments)
 	var missing []string
-	for _, field := range []string{"requestId", "idempotencyKey", "expectedVersion", "targetTick", "name", "rationale", "actionWeights", "reserveGold", "spendOrder", "constructionPriorities", "recruitmentPriorities"} {
+	for _, field := range []string{
+		"requestId",
+		"idempotencyKey",
+		"expectedVersion",
+		"targetTick",
+		"name",
+		"rationale",
+		"actionWeights",
+		"reserveGold",
+		"spendOrder",
+		"constructionPriorities",
+		"recruitmentPriorities",
+	} {
 		if _, exists := arguments[field]; !exists {
 			missing = append(missing, field)
 		}

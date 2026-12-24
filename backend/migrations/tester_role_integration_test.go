@@ -29,20 +29,27 @@ func TestTesterRoleMigration(t *testing.T) {
 	if _, err = provider.DownTo(ctx, 25); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = db.ExecContext(ctx, `UPDATE model_access_policy SET policy='{"providers":{"openai":true},"profiles":{"cli":{"enabled":true,"allowedRoles":["admin","developer"]},"api":{"enabled":false,"allowedRoles":[]},"old":{"enabled":true,"allowedRoles":null}}}' WHERE id`); err != nil {
+	if _, err = db.ExecContext(
+		ctx,
+		`UPDATE model_access_policy SET policy='{"providers":{"openai":true},"profiles":{"cli":{"enabled":true,"allowedRoles":["admin","developer"]},
+			"api":{"enabled":false,"allowedRoles":[]},"old":{"enabled":true,"allowedRoles":null}}}' WHERE id`,
+	); err != nil {
 		t.Fatal(err)
 	}
 	if _, err = provider.Up(ctx); err != nil {
 		t.Fatal(err)
 	}
-	want := `{"profiles": {"api": {"enabled": false, "allowedRoles": []}, "cli": {"enabled": true, "allowedRoles": ["admin", "tester"]}, "old": {"enabled": true, "allowedRoles": null}}, "providers": {"openai": true}}`
+	want := `{"profiles": {"api": {"enabled": false, "allowedRoles": []}, "cli": {"enabled": true, "allowedRoles": ["admin", "tester"]}, ` +
+		`"old": {"enabled": true, "allowedRoles": null}}, "providers": {"openai": true}}`
 	if roles, version := policyRoles(t, db); roles != want || version != 1 {
 		t.Fatalf("migrated policy = %s version %d", roles, version)
 	}
 	if _, err = provider.DownTo(ctx, 25); err != nil {
 		t.Fatal(err)
 	}
-	if roles, version := policyRoles(t, db); roles != `{"profiles": {"api": {"enabled": false, "allowedRoles": []}, "cli": {"enabled": true, "allowedRoles": ["admin", "developer"]}, "old": {"enabled": true, "allowedRoles": null}}, "providers": {"openai": true}}` || version != 2 {
+	want = `{"profiles": {"api": {"enabled": false, "allowedRoles": []}, "cli": {"enabled": true, "allowedRoles": ["admin", "developer"]}, ` +
+		`"old": {"enabled": true, "allowedRoles": null}}, "providers": {"openai": true}}`
+	if roles, version := policyRoles(t, db); roles != want || version != 2 {
 		t.Fatalf("rolled-back policy = %s version %d", roles, version)
 	}
 }

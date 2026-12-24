@@ -112,7 +112,19 @@ func startServer(shutdownSignal context.Context, configuration config.APIConfig)
 	if memberStore != nil {
 		configuration.Auth.ResolveMember = memberStore.ActiveRole
 	}
-	application := app.New(db, catalog, configuration.API.MaxTicks, app.Options{Auth: configuration.Auth, Cache: cache, Generation: &configuration.Generation, Profiles: profiles, Members: membersRepository(memberStore), EngineConcurrency: configuration.API.EngineConcurrency})
+	application := app.New(
+		db,
+		catalog,
+		configuration.API.MaxTicks,
+		app.Options{
+			Auth:              configuration.Auth,
+			Cache:             cache,
+			Generation:        &configuration.Generation,
+			Profiles:          profiles,
+			Members:           membersRepository(memberStore),
+			EngineConcurrency: configuration.API.EngineConcurrency,
+		},
+	)
 	// Startup does not wait for Cloudflare: a pod without signing keys stays unready,
 	// and restarting it would not help.
 	lifecycle.Activate(application.HTTPHandler(), db, application.Ready)

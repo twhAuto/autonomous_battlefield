@@ -63,7 +63,19 @@ func TestArmorPiercingOnlyAffectsUnitDefense(t *testing.T) {
 func TestEngineerRepairsWithCostCapAndInterruptions(t *testing.T) {
 	m := doctrineMatch(t)
 	a, b := m.FactionIDs()[0], m.FactionIDs()[1]
-	engineer := Unit{ID: "engineer", Type: "engineer", FactionID: a, Class: "support", Health: 28, MaxHealth: 28, Position: Position{X: 3, Y: 4}, Movement: 1, RepairAmount: 4, RepairCost: 2, RepairCharges: 2}
+	engineer := Unit{
+		ID:            "engineer",
+		Type:          "engineer",
+		FactionID:     a,
+		Class:         "support",
+		Health:        28,
+		MaxHealth:     28,
+		Position:      Position{X: 3, Y: 4},
+		Movement:      1,
+		RepairAmount:  4,
+		RepairCost:    2,
+		RepairCharges: 2,
+	}
 	siege := Unit{ID: "ram", FactionID: a, Class: "siege", Health: 38, MaxHealth: 40, Position: Position{X: 4, Y: 4}}
 	m.state.Units = []Unit{engineer, siege}
 	m.factionState(a).Gold = 10
@@ -148,7 +160,10 @@ func TestSpecializationChoicesAndFutureUnits(t *testing.T) {
 func TestHealerReachTreatsTwoHexesAway(t *testing.T) {
 	m := doctrineMatch(t)
 	a := m.FactionIDs()[0]
-	m.state.Units = []Unit{{ID: "herbalist", FactionID: a, Class: "support", Health: 25, MaxHealth: 25, HealAmount: 3, HealRange: 2, Position: Position{X: 3, Y: 4}}, {ID: "soldier", FactionID: a, Health: 20, MaxHealth: 40, Position: Position{X: 5, Y: 4}}}
+	m.state.Units = []Unit{
+		{ID: "herbalist", FactionID: a, Class: "support", Health: 25, MaxHealth: 25, HealAmount: 3, HealRange: 2, Position: Position{X: 3, Y: 4}},
+		{ID: "soldier", FactionID: a, Health: 20, MaxHealth: 40, Position: Position{X: 5, Y: 4}},
+	}
 	events := m.runHealer(&m.state.Units[0])
 	if len(events) != 1 || events[0].Type != "unit_healed" || m.state.Units[1].Health != 23 {
 		t.Fatal("reach specialization did not heal at range 2")
@@ -160,7 +175,16 @@ func TestSpecialistDefinitionValidation(t *testing.T) {
 	if !validSpecialist(engineer) {
 		t.Fatal("valid engineer rejected")
 	}
-	for _, mutate := range []func(*UnitType){func(u *UnitType) { u.RepairCost = 0 }, func(u *UnitType) { u.RepairCharges = 0 }, func(u *UnitType) { u.Attack = 1 }, func(u *UnitType) { u.HealAmount = 3 }, func(u *UnitType) { u.Class = "infantry" }, func(u *UnitType) { u.BuildingPriority = true }, func(u *UnitType) { u.HealRange = 2 }, func(u *UnitType) { u.ArmorPiercing = -1 }} {
+	for _, mutate := range []func(*UnitType){
+		func(u *UnitType) { u.RepairCost = 0 },
+		func(u *UnitType) { u.RepairCharges = 0 },
+		func(u *UnitType) { u.Attack = 1 },
+		func(u *UnitType) { u.HealAmount = 3 },
+		func(u *UnitType) { u.Class = "infantry" },
+		func(u *UnitType) { u.BuildingPriority = true },
+		func(u *UnitType) { u.HealRange = 2 },
+		func(u *UnitType) { u.ArmorPiercing = -1 },
+	} {
 		u := engineer
 		mutate(&u)
 		if validSpecialist(u) {

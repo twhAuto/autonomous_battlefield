@@ -143,7 +143,14 @@ func TestCreateFactionErrors(t *testing.T) {
 		{name: "trailing JSON", body: `{}` + `{}`, wantStatus: http.StatusBadRequest, wantCode: apierror.CodeInvalidRequest},
 		{name: "invalid faction", body: `{}`, serviceErr: factionservice.ErrInvalidFaction, wantStatus: http.StatusBadRequest, wantCode: apierror.CodeInvalidRequest},
 		{name: "duplicate faction", body: `{}`, serviceErr: factionservice.ErrFactionAlreadyExists, wantStatus: http.StatusConflict, wantCode: apierror.CodeAlreadyExists},
-		{name: "faction limit", body: `{}`, serviceErr: factionservice.ErrFactionLimitReached, wantStatus: http.StatusConflict, wantCode: apierror.CodeConflict, wantMessage: "players can own only one faction at a time"},
+		{
+			name:        "faction limit",
+			body:        `{}`,
+			serviceErr:  factionservice.ErrFactionLimitReached,
+			wantStatus:  http.StatusConflict,
+			wantCode:    apierror.CodeConflict,
+			wantMessage: "players can own only one faction at a time",
+		},
 		{name: "repository failure", body: `{}`, serviceErr: errors.New("database unavailable"), wantStatus: http.StatusInternalServerError, wantCode: apierror.CodeInternal},
 	}
 

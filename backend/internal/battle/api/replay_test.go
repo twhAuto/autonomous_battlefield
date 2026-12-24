@@ -110,7 +110,11 @@ func TestSpectatorRoute(t *testing.T) {
 		}
 		if response.Code == http.StatusOK {
 			var body battleservice.SpectatorFrames
-			if err := json.Unmarshal(response.Body.Bytes(), &body); err != nil || body.BattleID != replayRouteBattleID || battles.spectatorAttempt != 2 || battles.replayTick != 9 || len(body.States) != 1 || body.States[0].Tick != 9 || response.Header().Get("Cache-Control") != "no-store" {
+			if err := json.Unmarshal(
+				response.Body.Bytes(),
+				&body,
+			); err != nil || body.BattleID != replayRouteBattleID || battles.spectatorAttempt != 2 || battles.replayTick != 9 || len(body.States) != 1 || body.States[0].Tick != 9 ||
+				response.Header().Get("Cache-Control") != "no-store" {
 				t.Fatalf("spectator response: %s", response.Body)
 			}
 		}

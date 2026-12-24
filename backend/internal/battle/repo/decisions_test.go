@@ -28,7 +28,42 @@ func decisionTestRow(status string, plan *controller.PlanProposal) battleRow {
 	metadata := []byte(`{"safe":true}`)
 	now := time.Now()
 	return func(destinations ...any) error {
-		return assignBattleValues(destinations, []any{"11111111-1111-1111-1111-111111111111", "22222222-2222-2222-2222-222222222222", 1, "33333333-3333-3333-3333-333333333333", uint64(10), int64(1), status, "model", "profile", "openai", "api", "model", "prompt-v1", ai.ToolSchema, observation, "hash", planJSON, "", "", usage, metadata, "", "00-test-trace", "test-state", now, (*time.Time)(nil), &now, "", (*time.Time)(nil), (*time.Time)(nil), (*time.Time)(nil)})
+		return assignBattleValues(
+			destinations,
+			[]any{
+				"11111111-1111-1111-1111-111111111111",
+				"22222222-2222-2222-2222-222222222222",
+				1,
+				"33333333-3333-3333-3333-333333333333",
+				uint64(10),
+				int64(1),
+				status,
+				"model",
+				"profile",
+				"openai",
+				"api",
+				"model",
+				"prompt-v1",
+				ai.ToolSchema,
+				observation,
+				"hash",
+				planJSON,
+				"",
+				"",
+				usage,
+				metadata,
+				"",
+				"00-test-trace",
+				"test-state",
+				now,
+				(*time.Time)(nil),
+				&now,
+				"",
+				(*time.Time)(nil),
+				(*time.Time)(nil),
+				(*time.Time)(nil),
+			},
+		)
 	}
 }
 
@@ -132,7 +167,18 @@ func TestSubmitDecisionPlanSuccessIdempotencyAndConflict(t *testing.T) {
 }
 
 func TestCreateDecisionAndRetryReuse(t *testing.T) {
-	params := ai.CreateDecisionParams{ID: "11111111-1111-1111-1111-111111111111", BattleID: "22222222-2222-2222-2222-222222222222", Attempt: 1, FactionID: "33333333-3333-3333-3333-333333333333", TargetTick: 10, ControllerType: "model", PromptVersion: "v1", ToolSchemaVersion: ai.ToolSchema, Observation: ai.DecisionContext{RequestID: "id"}, ObservationHash: "hash"}
+	params := ai.CreateDecisionParams{
+		ID:                "11111111-1111-1111-1111-111111111111",
+		BattleID:          "22222222-2222-2222-2222-222222222222",
+		Attempt:           1,
+		FactionID:         "33333333-3333-3333-3333-333333333333",
+		TargetTick:        10,
+		ControllerType:    "model",
+		PromptVersion:     "v1",
+		ToolSchemaVersion: ai.ToolSchema,
+		Observation:       ai.DecisionContext{RequestID: "id"},
+		ObservationHash:   "hash",
+	}
 	db := &battleDB{rowQueue: []pgx.Row{battleRow(func(...any) error { return pgx.ErrNoRows }), decisionTestRow("pending", nil)}}
 	record, err := NewPostgres(db).CreateOrReuseDecision(context.Background(), params)
 	if err != nil || record.Status != "pending" {

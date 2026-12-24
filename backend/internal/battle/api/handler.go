@@ -161,7 +161,19 @@ type playerDecision struct {
 func playerDecisions(decisions []battleservice.DecisionHistory) []playerDecision {
 	result := make([]playerDecision, 0, len(decisions))
 	for _, d := range decisions {
-		result = append(result, playerDecision{RequestID: d.RequestID, FactionID: d.FactionID, TargetTick: d.TargetTick, Status: d.Status, ControllerType: d.ControllerType, ResolvedPlan: d.ResolvedPlan, CreatedAt: d.CreatedAt, ResolvedAt: d.ResolvedAt})
+		result = append(
+			result,
+			playerDecision{
+				RequestID:      d.RequestID,
+				FactionID:      d.FactionID,
+				TargetTick:     d.TargetTick,
+				Status:         d.Status,
+				ControllerType: d.ControllerType,
+				ResolvedPlan:   d.ResolvedPlan,
+				CreatedAt:      d.CreatedAt,
+				ResolvedAt:     d.ResolvedAt,
+			},
+		)
 	}
 	return result
 }
@@ -217,7 +229,15 @@ func (h *Handler) CreateBattle(w http.ResponseWriter, r *http.Request) {
 	}
 	participants := make([]battleservice.ParticipantInput, len(request.Participants))
 	for index, participant := range request.Participants {
-		participants[index] = battleservice.ParticipantInput{FactionID: participant.FactionID, Controller: game.ControllerConfig{Type: participant.Controller.Type, ProfileID: participant.Controller.ProfileID, ModelIdentifier: participant.Controller.ModelIdentifier, ReasoningEffort: participant.Controller.ReasoningEffort}}
+		participants[index] = battleservice.ParticipantInput{
+			FactionID: participant.FactionID,
+			Controller: game.ControllerConfig{
+				Type:            participant.Controller.Type,
+				ProfileID:       participant.Controller.ProfileID,
+				ModelIdentifier: participant.Controller.ModelIdentifier,
+				ReasoningEffort: participant.Controller.ReasoningEffort,
+			},
+		}
 	}
 	run, err := h.battles.CreateBattle(r.Context(), battleservice.CreateBattleInput{
 		ID: request.ID, ScenarioID: request.ScenarioID, Participants: participants,
@@ -225,9 +245,17 @@ func (h *Handler) CreateBattle(w http.ResponseWriter, r *http.Request) {
 		DecisionIntervalTicks: request.DecisionIntervalTicks,
 	})
 	if writeError(w, r, err, []errorCase{
-		forbiddenError, limitedError, invalidError("invalid battle"),
+		forbiddenError,
+		limitedError,
+		invalidError("invalid battle"),
 		errorFor(http.StatusNotFound, "battle dependency not found", battleservice.ErrBattleFactionMissing, battleservice.ErrScenarioNotFound),
-		errorFor(http.StatusUnprocessableEntity, "invalid battle configuration or unavailable controller", battleservice.ErrIncompatibleFaction, game.ErrInvalidBlueprint, battleservice.ErrModelProfileUnavailable),
+		errorFor(
+			http.StatusUnprocessableEntity,
+			"invalid battle configuration or unavailable controller",
+			battleservice.ErrIncompatibleFaction,
+			game.ErrInvalidBlueprint,
+			battleservice.ErrModelProfileUnavailable,
+		),
 		{errs: []error{battleservice.ErrBattleAlreadyExists}, status: http.StatusConflict, code: apierror.CodeAlreadyExists, message: "battle already exists"},
 	}, failure{"battle_enqueue_failed", "could not create battle", []any{"battle_id", request.ID}}) {
 		return
@@ -480,7 +508,21 @@ func battleResponseFor(r *http.Request, run *battleservice.BattleRun, ownerName 
 	for _, f := range run.ScenarioSnapshot.Factions {
 		participants = append(participants, map[string]any{"id": f.ID, "name": f.Name, "background": f.Background, "doctrine": f.Doctrine, "controller": f.Controller})
 	}
-	response := map[string]any{"id": run.ID, "ownerId": run.OwnerID, "scenarioId": run.ScenarioID, "requestedTicks": run.RequestedTicks, "currentTick": run.CurrentTick, "production": productionFor(run), "status": run.Status, "paused": run.Paused, "attempt": run.Attempt, "participants": participants, "result": run.Result, "map": run.ScenarioSnapshot.Map, "state": run.CurrentState}
+	response := map[string]any{
+		"id":             run.ID,
+		"ownerId":        run.OwnerID,
+		"scenarioId":     run.ScenarioID,
+		"requestedTicks": run.RequestedTicks,
+		"currentTick":    run.CurrentTick,
+		"production":     productionFor(run),
+		"status":         run.Status,
+		"paused":         run.Paused,
+		"attempt":        run.Attempt,
+		"participants":   participants,
+		"result":         run.Result,
+		"map":            run.ScenarioSnapshot.Map,
+		"state":          run.CurrentState,
+	}
 	if duration := run.ScenarioSnapshot.TickDuration.Milliseconds(); duration > 0 {
 		response["tickDurationMs"] = duration
 	}

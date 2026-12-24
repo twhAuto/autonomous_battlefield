@@ -41,7 +41,8 @@ func fetchSessionContext(ctx context.Context, client DecisionToolSession, sessio
 			ExpectedVersion int64  `json:"expectedVersion"`
 		} `json:"context"`
 	}
-	if json.Unmarshal(payload, &result) != nil || result.Context.RequestID != session.RequestID || (session.JobType != "faction_background" && ((result.Context.TargetTick == 0 && !result.Context.Opening) || result.Context.ExpectedVersion < 1)) {
+	if json.Unmarshal(payload, &result) != nil || result.Context.RequestID != session.RequestID ||
+		(session.JobType != "faction_background" && ((result.Context.TargetTick == 0 && !result.Context.Opening) || result.Context.ExpectedVersion < 1)) {
 		return nil, fmt.Errorf("invalid decision context metadata")
 	}
 	return agentview.SessionContextPayload(session, payload), nil

@@ -45,7 +45,7 @@ func (e *Executor) policyEnabled(ctx context.Context) bool {
 	if err != nil {
 		return false
 	}
-	response.Body.Close()
+	defer response.Body.Close()
 	return response.StatusCode == http.StatusNoContent
 }
 

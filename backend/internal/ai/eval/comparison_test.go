@@ -43,7 +43,21 @@ func (r sampleRunner) Run(ctx context.Context, s ai.DecisionSession) (ai.Decisio
 	if r.reject {
 		weight = -1
 	}
-	payload, _ := json.Marshal(map[string]any{"requestId": "sample", "idempotencyKey": "once", "expectedVersion": 1, "targetTick": 20, "name": r.rename, "rationale": "Visible facts support this choice.", "actionWeights": map[string]int64{"attack": weight}, "reserveGold": 0, "spendOrder": []string{}, "constructionPriorities": []any{}, "recruitmentPriorities": []string{}})
+	payload, _ := json.Marshal(
+		map[string]any{
+			"requestId":              "sample",
+			"idempotencyKey":         "once",
+			"expectedVersion":        1,
+			"targetTick":             20,
+			"name":                   r.rename,
+			"rationale":              "Visible facts support this choice.",
+			"actionWeights":          map[string]int64{"attack": weight},
+			"reserveGold":            0,
+			"spendOrder":             []string{},
+			"constructionPriorities": []any{},
+			"recruitmentPriorities":  []string{},
+		},
+	)
 	var accepted bool
 	for i := 0; i < 3; i++ {
 		_, accepted, err = client.Call(ctx, ai.ToolCall{Name: "submit_strategy_plan", Arguments: payload})
@@ -57,7 +71,13 @@ func (r sampleRunner) Run(ctx context.Context, s ai.DecisionSession) (ai.Decisio
 	return ai.DecisionResult{Accepted: accepted}, nil
 }
 func comparisonCase() Case {
-	return Case{ID: "sample", RequestID: "sample", Category: "normal", RulesVersion: "v1", ContextJSON: `{"context":{"requestId":"sample","targetTick":20,"expectedVersion":1,"legal":{"actionKinds":["attack"]},"memory":[{"targetTick":10,"status":"accepted"}]}}`}
+	return Case{
+		ID:           "sample",
+		RequestID:    "sample",
+		Category:     "normal",
+		RulesVersion: "v1",
+		ContextJSON:  `{"context":{"requestId":"sample","targetTick":20,"expectedVersion":1,"legal":{"actionKinds":["attack"]},"memory":[{"targetTick":10,"status":"accepted"}]}}`,
+	}
 }
 func TestCompareUsesValidatorAndRejectsFalseCLISuccess(t *testing.T) {
 	variants := []ComparisonVariant{

@@ -98,7 +98,14 @@ func runUpgradeBalanceProbe(t *testing.T, s game.Scenario, track string, mirror 
 	}
 	plan := func(units []controller.RecruitmentOrder, upgrades []string) controller.PlanProposal {
 		empty := []controller.ConstructionOrder{}
-		return controller.PlanProposal{Name: "probe", RecruitmentOrders: &units, ConstructionOrders: &empty, UpgradeOrders: upgrades, SpendOrder: []string{"upgrades", "recruitment"}, ActionWeights: map[string]int64{"attack": 1000, "defend": 1}}
+		return controller.PlanProposal{
+			Name:               "probe",
+			RecruitmentOrders:  &units,
+			ConstructionOrders: &empty,
+			UpgradeOrders:      upgrades,
+			SpendOrder:         []string{"upgrades", "recruitment"},
+			ActionWeights:      map[string]int64{"attack": 1000, "defend": 1},
+		}
 	}
 	a, b := plan(upgraded, []string{track}), plan(army, nil)
 	if mirror {

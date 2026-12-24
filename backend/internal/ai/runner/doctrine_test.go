@@ -23,7 +23,10 @@ func (p *doctrineProvider) NextTurn(ctx context.Context, request ai.ModelTurnReq
 	return p.turnProvider.NextTurn(ctx, request)
 }
 func TestDoctrineReachesAPIRunner(t *testing.T) {
-	result, err := (APIRunner{Provider: &doctrineProvider{t: t}, Connector: fakeConnector{&fakeToolSession{}}}).Run(context.Background(), ai.DecisionSession{RequestID: "request", Doctrine: "Protect income", Profile: ai.ModelProfile{MaxSteps: 3}})
+	result, err := (APIRunner{Provider: &doctrineProvider{t: t}, Connector: fakeConnector{&fakeToolSession{}}}).Run(
+		context.Background(),
+		ai.DecisionSession{RequestID: "request", Doctrine: "Protect income", Profile: ai.ModelProfile{MaxSteps: 3}},
+	)
 	if err != nil || !result.Accepted {
 		t.Fatalf("%+v %v", result, err)
 	}
@@ -50,7 +53,8 @@ type identityProvider struct {
 }
 
 func (p *identityProvider) NextTurn(ctx context.Context, request ai.ModelTurnRequest) (ai.ModelTurnResult, error) {
-	if !strings.Contains(request.Messages[0].Content, `"name":"Northwind"`) || !strings.Contains(request.Messages[0].Content, `"background":"Old roots"`) || !strings.Contains(request.Messages[0].Content, `"doctrine":"Protect income"`) {
+	if !strings.Contains(request.Messages[0].Content, `"name":"Northwind"`) || !strings.Contains(request.Messages[0].Content, `"background":"Old roots"`) ||
+		!strings.Contains(request.Messages[0].Content, `"doctrine":"Protect income"`) {
 		p.t.Fatal("API identity missing")
 	}
 	return p.turnProvider.NextTurn(ctx, request)

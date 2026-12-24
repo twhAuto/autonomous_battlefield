@@ -7,6 +7,7 @@ set -Eeuo pipefail
 project_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)"
 backend_dir="${project_dir}/backend"
 # Pinned here rather than in tool-versions.env, whose changes redeploy every component.
+golangci_lint_version="v2.16.0"
 gocognit_version="v1.3.0"
 # SonarQube's go:S3776 fails the quality gate above this cognitive complexity; gocognit
 # scores functions, test files included, the same way.
@@ -41,6 +42,13 @@ echo "Go formatting: OK"
   GOCACHE="${lint_cache}" go vet ./...
 )
 echo "Go vet: OK"
+# backend/.golangci.yml selects the analysers and sets the line-length limit.
+(
+  cd "${backend_dir}"
+  GOCACHE="${lint_cache}" go run "github.com/golangci/golangci-lint/v2/cmd/golangci-lint@${golangci_lint_version}" \
+    run --show-stats=false ./...
+)
+echo "Go static analysis and line length: OK"
 
 complexity_status=0
 complex_functions="$(

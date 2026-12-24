@@ -16,11 +16,25 @@ import (
 )
 
 func memoryRecord(tick uint64) ai.DecisionRecord {
-	return ai.DecisionRecord{BattleID: "battle", Attempt: 2, FactionID: "blue", TargetTick: tick, Status: "accepted", ResolvedPlan: &controller.PlanProposal{Name: "reserve", ReserveGold: 100}, Observation: ai.DecisionContext{Economy: ai.EconomyContext{Gold: int64(tick)}, View: game.View{State: game.State{Tick: tick - 1, Units: []game.Unit{{FactionID: "blue"}, {FactionID: "red"}}}}}}
+	return ai.DecisionRecord{
+		BattleID:     "battle",
+		Attempt:      2,
+		FactionID:    "blue",
+		TargetTick:   tick,
+		Status:       "accepted",
+		ResolvedPlan: &controller.PlanProposal{Name: "reserve", ReserveGold: 100},
+		Observation:  ai.DecisionContext{Economy: ai.EconomyContext{Gold: int64(tick)}, View: game.View{State: game.State{Tick: tick - 1, Units: []game.Unit{{FactionID: "blue"}, {FactionID: "red"}}}}},
+	}
 }
 func TestFactionMemoryScopeChronologyAndBounds(t *testing.T) {
 	records := []ai.DecisionRecord{memoryRecord(10), memoryRecord(20), memoryRecord(30), memoryRecord(40)}
-	for _, change := range []func(*ai.DecisionRecord){func(r *ai.DecisionRecord) { r.BattleID = "other" }, func(r *ai.DecisionRecord) { r.Attempt = 1 }, func(r *ai.DecisionRecord) { r.FactionID = "red" }, func(r *ai.DecisionRecord) { r.Status = "running" }, func(r *ai.DecisionRecord) { r.ResolvedPlan = nil }} {
+	for _, change := range []func(*ai.DecisionRecord){
+		func(r *ai.DecisionRecord) { r.BattleID = "other" },
+		func(r *ai.DecisionRecord) { r.Attempt = 1 },
+		func(r *ai.DecisionRecord) { r.FactionID = "red" },
+		func(r *ai.DecisionRecord) { r.Status = "running" },
+		func(r *ai.DecisionRecord) { r.ResolvedPlan = nil },
+	} {
 		bad := memoryRecord(45)
 		change(&bad)
 		records = append(records, bad)
@@ -28,7 +42,8 @@ func TestFactionMemoryScopeChronologyAndBounds(t *testing.T) {
 	records = append(records, memoryRecord(50), memoryRecord(60))
 	records[2].Status = "fallback"
 	got := BuildFactionMemory(records, nil, "battle", 2, "blue", 50)
-	if len(got) != 3 || got[0].TargetTick != 20 || got[2].TargetTick != 40 || got[1].Status != "fallback" || got[0].ObservationTick != 19 || got[0].Economy.Gold != 20 || got[0].OwnUnits != 1 || got[0].VisibleEnemyUnits != 1 {
+	if len(got) != 3 || got[0].TargetTick != 20 || got[2].TargetTick != 40 || got[1].Status != "fallback" || got[0].ObservationTick != 19 || got[0].Economy.Gold != 20 || got[0].OwnUnits != 1 ||
+		got[0].VisibleEnemyUnits != 1 {
 		t.Fatalf("memory=%+v", got)
 	}
 	oversized := memoryRecord(45)
@@ -72,7 +87,14 @@ func TestFactionMemoryReportsPlanOutcomesPerWindow(t *testing.T) {
 		{Tick: 30, Type: "unit_recruited", FactionID: "blue"},
 	}
 	got := BuildFactionMemory([]ai.DecisionRecord{memoryRecord(10), memoryRecord(20)}, events, "battle", 2, "blue", 30)
-	first := ai.PlanOutcome{ThroughTick: 19, UnitsTrained: 1, UnitsLost: 1, EnemyUnitsDestroyed: 1, EnemyBuildingsDestroyed: 1, Skipped: []ai.SkippedOrders{{Kind: "construction", Reason: "maximum_reached", Count: 2}}}
+	first := ai.PlanOutcome{
+		ThroughTick:             19,
+		UnitsTrained:            1,
+		UnitsLost:               1,
+		EnemyUnitsDestroyed:     1,
+		EnemyBuildingsDestroyed: 1,
+		Skipped:                 []ai.SkippedOrders{{Kind: "construction", Reason: "maximum_reached", Count: 2}},
+	}
 	second := ai.PlanOutcome{ThroughTick: 29, BuildingsConstructed: 1, BuildingsLost: 1}
 	if len(got) != 2 || !reflect.DeepEqual(*got[0].Outcome, first) || !reflect.DeepEqual(*got[1].Outcome, second) {
 		t.Fatalf("outcomes = %+v / %+v", got[0].Outcome, got[1].Outcome)

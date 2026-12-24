@@ -9,7 +9,8 @@ func TestCodexUsageEvents(t *testing.T) {
 	result, err := codexResult([]byte(`diagnostic
 {"type":"item.completed","item":{"type":"reasoning","text":"private-marker"}}
 {"type":"turn.completed","usage":{"input_tokens":30,"cached_input_tokens":20,"output_tokens":10,"reasoning_output_tokens":4}}`))
-	if err != nil || !result.Accepted || !result.Usage.TokensReported || result.Usage.InputTokens != 30 || result.Usage.OutputTokens != 10 || *result.Usage.CachedInputTokens != 20 || *result.Usage.ReasoningOutputTokens != 4 {
+	if err != nil || !result.Accepted || !result.Usage.TokensReported || result.Usage.InputTokens != 30 || result.Usage.OutputTokens != 10 || *result.Usage.CachedInputTokens != 20 ||
+		*result.Usage.ReasoningOutputTokens != 4 {
 		t.Fatal(result, err)
 	}
 	if result.Usage.ModelCalls != nil || result.Usage.CLIInvocations != 1 || result.Usage.Scope != "cli_session" || len(result.ProviderData) != 0 {
@@ -32,7 +33,12 @@ func TestCodexUsageEvents(t *testing.T) {
 
 func TestCodexFailureMessagesAreClassified(t *testing.T) {
 	for _, tc := range []struct{ output, category, detail string }{
-		{"{\"type\":\"error\",\"message\":\"exceeded retry limit, last status: 429 Too Many Requests\"}\n{\"type\":\"turn.failed\",\"error\":{\"message\":\"exceeded retry limit, last status: 429 Too Many Requests\"}}", ErrorCategoryProviderRateLimited, "429 Too Many Requests"},
+		{
+			"{\"type\":\"error\",\"message\":\"exceeded retry limit, last status: 429 Too Many Requests\"}\n" +
+				"{\"type\":\"turn.failed\",\"error\":{\"message\":\"exceeded retry limit, last status: 429 Too Many Requests\"}}",
+			ErrorCategoryProviderRateLimited,
+			"429 Too Many Requests",
+		},
 		{`{"type":"error","message":"You've hit your usage limit."}`, ErrorCategoryProviderRateLimited, "usage limit"},
 		{`{"type":"turn.failed","error":{"message":"stream disconnected before completion"}}`, "cli", "Codex failed: stream disconnected before completion"},
 		{`{"type":"turn.failed"}`, "cli", "no successful terminal turn"},
@@ -46,7 +52,8 @@ func TestCodexFailureMessagesAreClassified(t *testing.T) {
 
 func TestCLIFailureDetailIsBoundedAndRedacted(t *testing.T) {
 	detail := CLIFailureDetail("first line\n  Authorization: bearer abc.def\t" + strings.Repeat("x", 400))
-	if strings.Contains(detail, "abc.def") || strings.ContainsAny(detail, "\n\t") || !strings.HasPrefix(detail, "first line Authorization: Bearer [redacted] ") || len([]rune(detail)) != cliFailureDetailRunes+1 {
+	if strings.Contains(detail, "abc.def") || strings.ContainsAny(detail, "\n\t") || !strings.HasPrefix(detail, "first line Authorization: Bearer [redacted] ") ||
+		len([]rune(detail)) != cliFailureDetailRunes+1 {
 		t.Fatalf("detail=%q", detail)
 	}
 }

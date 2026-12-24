@@ -36,7 +36,26 @@ func TestProductionOrdersThroughMCP(t *testing.T) {
 		if enabled {
 			order["unitType"] = "vanguard"
 		}
-		result, err := session.CallTool(context.Background(), &mcp.CallToolParams{Name: "submit_strategy_plan", Arguments: map[string]any{"requestId": "repeat", "idempotencyKey": "once", "expectedVersion": 0, "targetTick": 0, "name": "repeat", "rationale": "Configure the castle.", "actionWeights": map[string]int{}, "reserveGold": 0, "spendOrder": []string{}, "constructionPriorities": []any{}, "recruitmentPriorities": []string{}, "productionOrders": []any{order}}})
+		result, err := session.CallTool(
+			context.Background(),
+			&mcp.CallToolParams{
+				Name: "submit_strategy_plan",
+				Arguments: map[string]any{
+					"requestId":              "repeat",
+					"idempotencyKey":         "once",
+					"expectedVersion":        0,
+					"targetTick":             0,
+					"name":                   "repeat",
+					"rationale":              "Configure the castle.",
+					"actionWeights":          map[string]int{},
+					"reserveGold":            0,
+					"spendOrder":             []string{},
+					"constructionPriorities": []any{},
+					"recruitmentPriorities":  []string{},
+					"productionOrders":       []any{order},
+				},
+			},
+		)
 		if err != nil || result.IsError {
 			t.Fatal(result, err)
 		}

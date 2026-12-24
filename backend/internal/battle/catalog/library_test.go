@@ -35,7 +35,8 @@ func TestEveryMapUsesSharedContent(t *testing.T) {
 		}
 		checkSharedDecisionContent(t, s)
 		summary := c.Summaries()[i]
-		if !reflect.DeepEqual(summary.AllowedUnits, unitIDs(baseline)) || !reflect.DeepEqual(summary.AllowedUpgrades, upgradeIDs(baseline)) || !reflect.DeepEqual(summary.AllowedBuildings, buildingIDs(baseline)) {
+		if !reflect.DeepEqual(summary.AllowedUnits, unitIDs(baseline)) || !reflect.DeepEqual(summary.AllowedUpgrades, upgradeIDs(baseline)) ||
+			!reflect.DeepEqual(summary.AllowedBuildings, buildingIDs(baseline)) {
 			t.Fatal("summary differs from shared catalog")
 		}
 		checkSnapshotIsSelfContained(t, s)

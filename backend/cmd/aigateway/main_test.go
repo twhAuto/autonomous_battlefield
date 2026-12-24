@@ -17,7 +17,10 @@ import (
 )
 
 func TestRunRejectsInvalidDatabaseConnection(t *testing.T) {
-	configuration := config.AIGatewayConfig{Database: config.Database{URL: "://bad", ConnectTimeout: time.Millisecond, MaxConnections: 1}, Gateway: config.Gateway{CapabilitySecret: "secret", Address: ":8084"}}
+	configuration := config.AIGatewayConfig{
+		Database: config.Database{URL: "://bad", ConnectTimeout: time.Millisecond, MaxConnections: 1},
+		Gateway:  config.Gateway{CapabilitySecret: "secret", Address: ":8084"},
+	}
 	if err := run(context.Background(), configuration); err == nil {
 		t.Fatal("invalid database accepted")
 	}

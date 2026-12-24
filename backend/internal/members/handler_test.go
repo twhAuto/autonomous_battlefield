@@ -54,7 +54,12 @@ func request(h *Handler, method, path, body string, role authn.Role, origin, pre
 type memberRoute struct{ method, path, body string }
 
 func memberRoutes() []memberRoute {
-	return []memberRoute{{"GET", "/v1/admin/members", ""}, {"POST", "/v1/admin/members", `{"email":"friend@example.com"}`}, {"DELETE", "/v1/admin/members/id", ""}, {"POST", "/v1/admin/members/retry", ""}}
+	return []memberRoute{
+		{"GET", "/v1/admin/members", ""},
+		{"POST", "/v1/admin/members", `{"email":"friend@example.com"}`},
+		{"DELETE", "/v1/admin/members/id", ""},
+		{"POST", "/v1/admin/members/retry", ""},
+	}
 }
 
 func TestMemberRoutesRequireAdmin(t *testing.T) {
@@ -132,7 +137,16 @@ func TestMemberGrantPassesTheRole(t *testing.T) {
 		}
 	}
 	for _, role := range []string{"admin", "ci", "Tester"} {
-		if w := request(h, "POST", "/v1/admin/members", `{"email":"friend@example.com","role":"`+role+`"}`, authn.Admin, "https://game.example", ""); w.Code != 400 || !strings.Contains(w.Body.String(), ErrInvalidRole.Error()) {
+		if w := request(
+			h,
+			"POST",
+			"/v1/admin/members",
+			`{"email":"friend@example.com","role":"`+role+`"}`,
+			authn.Admin,
+			"https://game.example",
+			"",
+		); w.Code != 400 ||
+			!strings.Contains(w.Body.String(), ErrInvalidRole.Error()) {
 			t.Fatal(role, w.Code, w.Body.String())
 		}
 	}

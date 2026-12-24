@@ -16,7 +16,20 @@ import (
 )
 
 func providerRequest() ai.ModelTurnRequest {
-	return ai.ModelTurnRequest{SystemPrompt: "system", Messages: []ai.Message{{Role: "user", Content: "decide"}}, Tools: []ai.ToolDefinition{{Name: "get_decision_context", Description: "context", InputSchema: []byte(`{"type":"object","additionalProperties":false,"required":["requestId"],"properties":{"requestId":{"type":"string"},"guidanceOffset":{"type":"integer"}},"x-extension":"preserved"}`)}}, MaxTokens: 100}
+	return ai.ModelTurnRequest{
+		SystemPrompt: "system",
+		Messages:     []ai.Message{{Role: "user", Content: "decide"}},
+		Tools: []ai.ToolDefinition{
+			{
+				Name:        "get_decision_context",
+				Description: "context",
+				InputSchema: []byte(
+					`{"type":"object","additionalProperties":false,"required":["requestId"],"properties":{"requestId":{"type":"string"},"guidanceOffset":{"type":"integer"}},"x-extension":"preserved"}`,
+				),
+			},
+		},
+		MaxTokens: 100,
+	}
 }
 
 type roundTripFunc func(*http.Request) (*http.Response, error)
@@ -32,34 +45,39 @@ func clientWith(status int, body string, check func(*http.Request)) *http.Client
 }
 
 func TestOpenAIParsesToolCallsAndUsage(t *testing.T) {
-	client := clientWith(http.StatusOK, `{"model":"gpt-6-luna-2026-10-01","output":[{"type":"function_call","call_id":"call-1","name":"get_decision_context","arguments":"{\"requestId\":\"r\"}"}],"usage":{"input_tokens":12,"output_tokens":4}}`, func(request *http.Request) {
-		var body struct {
-			Instructions string           `json:"instructions"`
-			Input        []map[string]any `json:"input"`
-			Tools        []struct {
-				Strict     *bool          `json:"strict"`
-				Parameters map[string]any `json:"parameters"`
-			} `json:"tools"`
-		}
-		{
-			err := json.NewDecoder(request.Body).Decode(&body)
-			if err != nil || body.Instructions != "system" || len(body.Input) != 1 || body.Input[0]["role"] != "user" || body.Input[0]["content"] != "decide" {
-				t.Fatalf("instructions=%q input=%v err=%v", body.Instructions, body.Input, err)
+	client := clientWith(
+		http.StatusOK,
+		`{"model":"gpt-6-luna-2026-10-01","output":[{"type":"function_call","call_id":"call-1","name":"get_decision_context",`+
+			`"arguments":"{\"requestId\":\"r\"}"}],"usage":{"input_tokens":12,"output_tokens":4}}`,
+		func(request *http.Request) {
+			var body struct {
+				Instructions string           `json:"instructions"`
+				Input        []map[string]any `json:"input"`
+				Tools        []struct {
+					Strict     *bool          `json:"strict"`
+					Parameters map[string]any `json:"parameters"`
+				} `json:"tools"`
 			}
-		}
-		if request.Header.Get("Authorization") != "Bearer key" {
-			t.Error("missing authorization")
-		}
-		if len(body.Tools) != 1 {
-			t.Fatalf("tools=%+v", body.Tools)
-		}
-		if body.Tools[0].Strict != nil {
-			t.Fatal("MCP schema must not be advertised as strict")
-		}
-		if body.Tools[0].Parameters["x-extension"] != "preserved" {
-			t.Fatalf("parameters=%+v", body.Tools[0].Parameters)
-		}
-	})
+			{
+				err := json.NewDecoder(request.Body).Decode(&body)
+				if err != nil || body.Instructions != "system" || len(body.Input) != 1 || body.Input[0]["role"] != "user" || body.Input[0]["content"] != "decide" {
+					t.Fatalf("instructions=%q input=%v err=%v", body.Instructions, body.Input, err)
+				}
+			}
+			if request.Header.Get("Authorization") != "Bearer key" {
+				t.Error("missing authorization")
+			}
+			if len(body.Tools) != 1 {
+				t.Fatalf("tools=%+v", body.Tools)
+			}
+			if body.Tools[0].Strict != nil {
+				t.Fatal("MCP schema must not be advertised as strict")
+			}
+			if body.Tools[0].Parameters["x-extension"] != "preserved" {
+				t.Fatalf("parameters=%+v", body.Tools[0].Parameters)
+			}
+		},
+	)
 	result, err := (&OpenAI{APIKey: "key", Model: "model", Client: client}).NextTurn(context.Background(), providerRequest())
 	if err != nil || len(result.ToolCalls) != 1 || result.ToolCalls[0].ID != "call-1" || result.Usage.InputTokens != 12 || result.Model != "gpt-6-luna-2026-10-01" {
 		t.Fatalf("result=%#v err=%v", result, err)
@@ -84,9 +102,14 @@ func TestProvidersRecognizeRefusals(t *testing.T) {
 }
 
 func TestGeminiParsesToolCallsAndErrors(t *testing.T) {
-	client := clientWith(http.StatusOK, `{"modelVersion":"gemini-3.8-flash-001","candidates":[{"content":{"parts":[{"text":"working"},{"functionCall":{"name":"submit_strategy_plan","args":{"requestId":"r"}}}]}}],"usageMetadata":{"promptTokenCount":8,"candidatesTokenCount":3}}`, func(request *http.Request) {
-		checkGeminiRequest(t, request)
-	})
+	client := clientWith(
+		http.StatusOK,
+		`{"modelVersion":"gemini-3.8-flash-001","candidates":[{"content":{"parts":[{"text":"working"},{"functionCall":{"name":"submit_strategy_plan",`+
+			`"args":{"requestId":"r"}}}]}}],"usageMetadata":{"promptTokenCount":8,"candidatesTokenCount":3}}`,
+		func(request *http.Request) {
+			checkGeminiRequest(t, request)
+		},
+	)
 	result, err := (&Gemini{APIKey: "key", Model: "model", Client: client}).NextTurn(context.Background(), providerRequest())
 	if err != nil || result.Text != "working" || len(result.ToolCalls) != 1 || result.Usage.OutputTokens != 3 || result.Model != "gemini-3.8-flash-001" {
 		t.Fatalf("result=%#v err=%v", result, err)
@@ -139,7 +162,8 @@ func checkGeminiRequest(t *testing.T, request *http.Request) {
 	if err := json.NewDecoder(request.Body).Decode(&body); err != nil {
 		t.Fatal(err)
 	}
-	if len(body.SystemInstruction.Parts) != 1 || body.SystemInstruction.Parts[0].Text != "system" || len(body.Contents) != 1 || len(body.Contents[0].Parts) != 1 || body.Contents[0].Parts[0].Text != "decide" {
+	if len(body.SystemInstruction.Parts) != 1 || body.SystemInstruction.Parts[0].Text != "system" || len(body.Contents) != 1 || len(body.Contents[0].Parts) != 1 ||
+		body.Contents[0].Parts[0].Text != "decide" {
 		t.Fatalf("unexpected request: %+v", body)
 	}
 	if len(body.Tools) != 1 || len(body.Tools[0].FunctionDeclarations) != 1 {
@@ -338,8 +362,10 @@ func TestGeminiSendsNativeTurnsAndEchoesSignatures(t *testing.T) {
 	})
 	_, _ = (&Gemini{Client: client}).NextTurn(context.Background(), conversationRequest())
 	want := `[{"parts":[{"text":"decide"}],"role":"user"},` +
-		`{"parts":[{"text":"checking"},{"functionCall":{"args":{"requestId":"r"},"name":"get_decision_context"},"thoughtSignature":"sig-a"},{"functionCall":{"args":{"requestId":"r","unitIds":["ranger"]},"name":"get_unit_details"}}],"role":"model"},` +
-		`{"parts":[{"functionResponse":{"name":"get_decision_context","response":{"context":{"requestId":"r"}}}},{"functionResponse":{"name":"get_unit_details","response":{"result":"not an object"}}}],"role":"user"}]`
+		`{"parts":[{"text":"checking"},{"functionCall":{"args":{"requestId":"r"},"name":"get_decision_context"},"thoughtSignature":"sig-a"},` +
+		`{"functionCall":{"args":{"requestId":"r","unitIds":["ranger"]},"name":"get_unit_details"}}],"role":"model"},` +
+		`{"parts":[{"functionResponse":{"name":"get_decision_context","response":{"context":{"requestId":"r"}}}},` +
+		`{"functionResponse":{"name":"get_unit_details","response":{"result":"not an object"}}}],"role":"user"}]`
 	if string(contents) != want {
 		t.Fatalf("contents=%s\nwant     %s", contents, want)
 	}

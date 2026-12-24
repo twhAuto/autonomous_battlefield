@@ -53,11 +53,23 @@ func TestReadableMessagesPreserveEventsAndFields(t *testing.T) {
 		attrs []any
 		want  []string
 	}{
-		{"database_connect_retry", []any{"attempt", 3, "retry_in", time.Second, "error", errors.New("connection refused")}, []string{"Database connection failed; retrying", "attempt: 3", "retry in: 1s", "error: connection refused"}},
+		{
+			"database_connect_retry",
+			[]any{"attempt", 3, "retry_in", time.Second, "error", errors.New("connection refused")},
+			[]string{"Database connection failed; retrying", "attempt: 3", "retry in: 1s", "error: connection refused"},
+		},
 		{"battle_claimed", []any{"battle_id", "castle-42", "attempt", 1}, []string{"Battle claimed; starting simulation", "battle: castle-42", "worker: engine-1", "attempt: 1"}},
-		{"battle_progress", []any{"battle_id", "castle-42", "current_tick", 120, "requested_ticks", 600, "elapsed_ms", 94000}, []string{"Battle simulation progressing", "tick: 120", "requested ticks: 600", "elapsed (ms): 94000"}},
+		{
+			"battle_progress",
+			[]any{"battle_id", "castle-42", "current_tick", 120, "requested_ticks", 600, "elapsed_ms", 94000},
+			[]string{"Battle simulation progressing", "tick: 120", "requested ticks: 600", "elapsed (ms): 94000"},
+		},
 		{"decision_window_waiting", []any{"target_tick", 120, "pending_count", 2}, []string{"Waiting for faction decisions", "pending factions: 2", "target tick: 120"}},
-		{"decision_resolved", []any{"faction_id", "blue", "decision_status", "fallback", "error_category", "timeout", "fallback_source", "previous_plan"}, []string{"faction: blue", "decision status: fallback", "cause: timeout", "fallback: previous_plan"}},
+		{
+			"decision_resolved",
+			[]any{"faction_id", "blue", "decision_status", "fallback", "error_category", "timeout", "fallback_source", "previous_plan"},
+			[]string{"faction: blue", "decision status: fallback", "cause: timeout", "fallback: previous_plan"},
+		},
 		{"battle_completed", []any{"ticks_run", 600, "winner_faction_id", nil}, []string{"Battle completed", "ticks completed: 600"}},
 		{"new_operational_event", []any{"reason", "", "prompt", "PRIVATE-PROMPT", "observation", "PRIVATE-OBSERVATION"}, []string{"New operational event"}},
 	}
@@ -161,7 +173,12 @@ func TestHandlerRedactsErrorValuesUnderAnyKey(t *testing.T) {
 	if strings.Contains(got, "10.0.0.5") {
 		t.Fatalf("log leaked the address: %s", got)
 	}
-	for _, want := range []string{`"error":"ping: dial tcp: connect: connection refused"`, `"cause":"dial tcp: connect: connection refused"`, `"inner":"dial tcp: connect: connection refused"`, `"plain":"kept"`} {
+	for _, want := range []string{
+		`"error":"ping: dial tcp: connect: connection refused"`,
+		`"cause":"dial tcp: connect: connection refused"`,
+		`"inner":"dial tcp: connect: connection refused"`,
+		`"plain":"kept"`,
+	} {
 		if !strings.Contains(got, want) {
 			t.Fatalf("log %s lacks %s", got, want)
 		}

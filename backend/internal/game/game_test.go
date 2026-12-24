@@ -314,15 +314,73 @@ func assertStateInvariants(t *testing.T, state State) {
 
 func testScenario() Scenario {
 	plan := controller.PlanProposal{Name: "attack", ActionWeights: map[string]int64{ActionAttack: 1500, ActionDefend: 500}}
-	return Scenario{ID: "castle-siege-v1", RulesVersion: "1", RulesetID: "castle-siege-v1", DecisionIntervalTicks: 10, Map: testMap(), Ruleset: testRuleset(), Factions: []FactionSetup{{ID: "faction-a", Name: "A", Blueprint: defaultBlueprint(), FallbackPlan: plan, ScriptedPlans: []controller.PlanProposal{plan}}, {ID: "faction-b", Name: "B", Blueprint: defaultBlueprint(), FallbackPlan: plan, ScriptedPlans: []controller.PlanProposal{plan}}}}
+	return Scenario{
+		ID:                    "castle-siege-v1",
+		RulesVersion:          "1",
+		RulesetID:             "castle-siege-v1",
+		DecisionIntervalTicks: 10,
+		Map:                   testMap(),
+		Ruleset:               testRuleset(),
+		Factions: []FactionSetup{
+			{ID: "faction-a", Name: "A", Blueprint: defaultBlueprint(), FallbackPlan: plan, ScriptedPlans: []controller.PlanProposal{plan}},
+			{ID: "faction-b", Name: "B", Blueprint: defaultBlueprint(), FallbackPlan: plan, ScriptedPlans: []controller.PlanProposal{plan}},
+		},
+	}
 }
 
 func defaultBlueprint() Blueprint {
-	return Blueprint{Units: []UnitSelection{{Type: "vanguard", Count: 1}, {Type: "striker", Count: 1}, {Type: "ranger", Count: 1}}, UpgradeIDs: []string{"arsenal"}, RecruitmentPriority: []string{"vanguard", "striker", "ranger"}}
+	return Blueprint{
+		Units:               []UnitSelection{{Type: "vanguard", Count: 1}, {Type: "striker", Count: 1}, {Type: "ranger", Count: 1}},
+		UpgradeIDs:          []string{"arsenal"},
+		RecruitmentPriority: []string{"vanguard", "striker", "ranger"},
+	}
 }
 func testMap() Map {
-	return Map{Kind: "authored", Width: 15, Height: 11, Rows: []string{"...............", ".......#.......", "..b....#....b..", "...............", ".......#.......", "...............", ".......#.......", "...............", "..b....#....b..", ".......#.......", "..............."}, CastleSpawns: [2]Position{{X: 1, Y: 5}, {X: 13, Y: 5}}, EconomySites: [2][]Position{{{X: 2, Y: 2}, {X: 2, Y: 8}}, {{X: 12, Y: 2}, {X: 12, Y: 8}}}}
+	return Map{
+		Kind:   "authored",
+		Width:  15,
+		Height: 11,
+		Rows: []string{
+			"...............",
+			".......#.......",
+			"..b....#....b..",
+			"...............",
+			".......#.......",
+			"...............",
+			".......#.......",
+			"...............",
+			"..b....#....b..",
+			".......#.......",
+			"...............",
+		},
+		CastleSpawns: [2]Position{{X: 1, Y: 5}, {X: 13, Y: 5}},
+		EconomySites: [2][]Position{{{X: 2, Y: 2}, {X: 2, Y: 8}}, {{X: 12, Y: 2}, {X: 12, Y: 8}}},
+	}
 }
 func testRuleset() Ruleset {
-	return Ruleset{ID: "castle-siege-v1", Version: "1", DesignBudget: 120, StartingGold: 60, Units: []UnitType{{ID: "vanguard", Cost: 35, Health: 70, Attack: 9, Defense: 7, Speed: 4, Movement: 1, Range: 1, Vision: 2}, {ID: "striker", Cost: 25, Health: 42, Attack: 14, Defense: 3, Speed: 8, Movement: 2, Range: 1, Vision: 3}, {ID: "ranger", Cost: 30, Health: 30, Attack: 11, Defense: 2, Speed: 6, Movement: 1, Range: 3, Vision: 4}}, Upgrades: []Upgrade{{ID: "arsenal", Cost: 20, AttackBonus: 2}, {ID: "plating", Cost: 20, DefenseBonus: 2}, {ID: "industry", Cost: 20, EconomyIncomeBonus: 2}}, Buildings: BuildingRules{CastleHealth: 300, CastleDefense: 8, CastleVision: 4, CastleIncome: 10, EconomyCost: 50, EconomyHealth: 60, EconomyDefense: 2, EconomyVision: 2, EconomyIncome: 10, MaximumEconomyCount: 2}, Combat: CombatRules{MinimumDamage: 1, DefendAttackPercent: 80, DefendDamageTakenPercent: 70, LootPercent: 50}}
+	return Ruleset{
+		ID:           "castle-siege-v1",
+		Version:      "1",
+		DesignBudget: 120,
+		StartingGold: 60,
+		Units: []UnitType{
+			{ID: "vanguard", Cost: 35, Health: 70, Attack: 9, Defense: 7, Speed: 4, Movement: 1, Range: 1, Vision: 2},
+			{ID: "striker", Cost: 25, Health: 42, Attack: 14, Defense: 3, Speed: 8, Movement: 2, Range: 1, Vision: 3},
+			{ID: "ranger", Cost: 30, Health: 30, Attack: 11, Defense: 2, Speed: 6, Movement: 1, Range: 3, Vision: 4},
+		},
+		Upgrades: []Upgrade{{ID: "arsenal", Cost: 20, AttackBonus: 2}, {ID: "plating", Cost: 20, DefenseBonus: 2}, {ID: "industry", Cost: 20, EconomyIncomeBonus: 2}},
+		Buildings: BuildingRules{
+			CastleHealth:        300,
+			CastleDefense:       8,
+			CastleVision:        4,
+			CastleIncome:        10,
+			EconomyCost:         50,
+			EconomyHealth:       60,
+			EconomyDefense:      2,
+			EconomyVision:       2,
+			EconomyIncome:       10,
+			MaximumEconomyCount: 2,
+		},
+		Combat: CombatRules{MinimumDamage: 1, DefendAttackPercent: 80, DefendDamageTakenPercent: 70, LootPercent: 50},
+	}
 }

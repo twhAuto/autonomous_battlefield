@@ -75,7 +75,12 @@ func TestSaveValidatesBeforePersistenceAndPreservesActor(t *testing.T) {
 
 func TestPlayerCLIAccessGrantAndRevocation(t *testing.T) {
 	t.Setenv("TEST_CLI_AVAILABLE", "true")
-	base := profile.NewCatalog("cluster", []ai.ModelProfile{{ID: "cli", DisplayName: "CLI", Provider: "codex-cli", Runtime: "cli", Scope: "local", Enabled: true, AvailabilityEnvironmentVariable: "TEST_CLI_AVAILABLE", SupportedVersionPrefix: "1."}})
+	base := profile.NewCatalog(
+		"cluster",
+		[]ai.ModelProfile{
+			{ID: "cli", DisplayName: "CLI", Provider: "codex-cli", Runtime: "cli", Scope: "local", Enabled: true, AvailabilityEnvironmentVariable: "TEST_CLI_AVAILABLE", SupportedVersionPrefix: "1."},
+		},
+	)
 	repo := &policyRepository{}
 	service := &Service{Repository: repo, Profiles: base}
 	profiles := base.WithAccessPolicy(service.ReadPolicy)

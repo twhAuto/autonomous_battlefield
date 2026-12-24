@@ -91,7 +91,7 @@ func (s *Server) AgentHandler(repository AgentRepository) http.Handler {
 		}
 		enabled, err := repository.AgentEnabled(r.Context())
 		if err != nil || !enabled {
-			http.Error(w, "AI disabled", 503)
+			http.Error(w, "AI disabled", http.StatusServiceUnavailable)
 			return
 		}
 		w.WriteHeader(204)
@@ -137,21 +137,33 @@ func (s *Server) handleAgentClaim(repository ai.DecisionRepository) http.Handler
 
 func (s *Server) writeDecisionClaim(w http.ResponseWriter, r *http.Request, workerID string, record ai.DecisionRecord) {
 	if record.LeaseExpiresAt == nil {
-		http.Error(w, "missing execution deadline", 503)
+		http.Error(w, "missing execution deadline", http.StatusServiceUnavailable)
 		return
 	}
 	token, err := capability.Mint(s.secret, record.ID, *record.LeaseExpiresAt)
 	if err != nil {
-		http.Error(w, "capability unavailable", 503)
+		http.Error(w, "capability unavailable", http.StatusServiceUnavailable)
 		return
 	}
 	s.logDecisionClaim(r.Context(), workerID, record)
 	_ = json.NewEncoder(w).Encode(map[string]any{
-		"capabilityToken": token, "executionDeadline": record.LeaseExpiresAt,
-		"requestId": record.ID, "profileId": record.ProfileID, "modelIdentifier": record.ModelIdentifier, "reasoningEffort": record.ReasoningEffort, "doctrine": record.Observation.Doctrine, "factionName": record.Observation.FactionName, "background": record.Observation.Background,
-		"traceparent": record.Traceparent, "tracestate": record.Tracestate,
-		"createdAt": record.CreatedAt, "claimedAt": record.ClaimedAt,
-		"battleId": record.BattleID, "factionId": record.FactionID, "attempt": record.Attempt, "targetTick": record.TargetTick,
+		"capabilityToken":   token,
+		"executionDeadline": record.LeaseExpiresAt,
+		"requestId":         record.ID,
+		"profileId":         record.ProfileID,
+		"modelIdentifier":   record.ModelIdentifier,
+		"reasoningEffort":   record.ReasoningEffort,
+		"doctrine":          record.Observation.Doctrine,
+		"factionName":       record.Observation.FactionName,
+		"background":        record.Observation.Background,
+		"traceparent":       record.Traceparent,
+		"tracestate":        record.Tracestate,
+		"createdAt":         record.CreatedAt,
+		"claimedAt":         record.ClaimedAt,
+		"battleId":          record.BattleID,
+		"factionId":         record.FactionID,
+		"attempt":           record.Attempt,
+		"targetTick":        record.TargetTick,
 	})
 }
 
@@ -356,7 +368,14 @@ func (s *Server) claimGeneration(w http.ResponseWriter, r *http.Request, request
 		http.Error(w, "generation claim failed", 500)
 		return true
 	}
-	_ = json.NewEncoder(w).Encode(map[string]any{"executionDeadline": job.ExpiresAt, "capabilityToken": s.mint(generationLeasePrefix+job.ID, time.Until(job.ExpiresAt)), "jobType": generation.JobType, "requestId": job.ID, "profileId": job.ProfileID, "executionTimeoutSeconds": job.ExecutionSeconds})
+	_ = json.NewEncoder(w).Encode(map[string]any{
+		"executionDeadline":       job.ExpiresAt,
+		"capabilityToken":         s.mint(generationLeasePrefix+job.ID, time.Until(job.ExpiresAt)),
+		"jobType":                 generation.JobType,
+		"requestId":               job.ID,
+		"profileId":               job.ProfileID,
+		"executionTimeoutSeconds": job.ExecutionSeconds,
+	})
 	return true
 }
 func (s *Server) finishGeneration(w http.ResponseWriter, r *http.Request) {
@@ -364,7 +383,7 @@ func (s *Server) finishGeneration(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if s.generations == nil {
-		http.Error(w, "generation unavailable", 503)
+		http.Error(w, "generation unavailable", http.StatusServiceUnavailable)
 		return
 	}
 	var body struct {
@@ -383,7 +402,7 @@ func (s *Server) finishGeneration(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !ok {
-		http.Error(w, "generation closed", 409)
+		http.Error(w, "generation closed", http.StatusConflict)
 		return
 	}
 	w.WriteHeader(204)

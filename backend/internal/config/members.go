@@ -35,7 +35,8 @@ func parseMembersConfig(auth authn.Config) (Members, error) {
 		return Members{}, nil
 	}
 	members := Members{Enabled: true, AccountID: os.Getenv(envMembersAccountID), GroupID: os.Getenv(envMembersGroupID), Token: os.Getenv(envMembersAPIToken)}
-	if auth.Mode != authn.ModeCloudflare || !cloudflareAccountID.MatchString(members.AccountID) || !accessGroupID.MatchString(members.GroupID) || strings.TrimSpace(members.Token) == "" || strings.ContainsAny(members.Token, "\r\n") {
+	if auth.Mode != authn.ModeCloudflare || !cloudflareAccountID.MatchString(members.AccountID) || !accessGroupID.MatchString(members.GroupID) || strings.TrimSpace(members.Token) == "" ||
+		strings.ContainsAny(members.Token, "\r\n") {
 		return Members{}, fmt.Errorf("managed Players require Cloudflare authentication, account ID, group UUID and API token")
 	}
 	return members, nil

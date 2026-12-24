@@ -46,12 +46,36 @@ func (m *Match) DecisionSnapshot(factionID string) (DecisionSnapshot, error) {
 	if m.scenario.SnapshotVersion >= DoctrineSnapshotVersion {
 		upgrades = append(upgrades, m.scenario.Ruleset.Upgrades...)
 	}
-	return DecisionSnapshot{ContinuousProduction: m.scenario.Ruleset.ContinuousProduction, LegalBuildings: ConstructibleBuildings(m.scenario.Ruleset), LegalGoldMineSites: mineSites, RecruitmentSources: m.recruitmentSources(factionID), MaximumBuildings: maximumBuildings, CurrentBuildings: currentBuildings, MaximumUnits: m.scenario.Ruleset.MaximumUnitCount, CurrentUnits: m.UnitCount(factionID), Doctrine: runtime.setup.Doctrine, FactionName: runtime.setup.Name, Background: runtime.setup.Background, Opening: m.OpeningDue(), LegalUpgrades: upgrades, OwnedUpgradeIDs: append([]string{}, m.factionState(factionID).OwnedUpgradeIDs...), BattleID: m.id, FactionID: factionID, TargetTick: m.DecisionTargetTick(), Version: m.state.Tick,
-		View: view, Gold: m.factionState(factionID).Gold, ProjectedIncome: projectedIncome,
-		EconomyCost: m.scenario.Ruleset.Buildings.EconomyCost, EconomyIncome: m.scenario.Ruleset.Buildings.EconomyIncome + runtime.economyBonus,
-		EconomyCount: m.economyCount(factionID), MaximumEconomy: m.scenario.Ruleset.Buildings.MaximumEconomyCount,
-		LegalUnits: append([]UnitType(nil), m.scenario.Ruleset.Units...), LegalSites: legalSites,
-		ActivePlan: controller.ClonePlanProposal(runtime.activePlan)}, nil
+	return DecisionSnapshot{
+		ContinuousProduction: m.scenario.Ruleset.ContinuousProduction,
+		LegalBuildings:       ConstructibleBuildings(m.scenario.Ruleset),
+		LegalGoldMineSites:   mineSites,
+		RecruitmentSources:   m.recruitmentSources(factionID),
+		MaximumBuildings:     maximumBuildings,
+		CurrentBuildings:     currentBuildings,
+		MaximumUnits:         m.scenario.Ruleset.MaximumUnitCount,
+		CurrentUnits:         m.UnitCount(factionID),
+		Doctrine:             runtime.setup.Doctrine,
+		FactionName:          runtime.setup.Name,
+		Background:           runtime.setup.Background,
+		Opening:              m.OpeningDue(),
+		LegalUpgrades:        upgrades,
+		OwnedUpgradeIDs:      append([]string{}, m.factionState(factionID).OwnedUpgradeIDs...),
+		BattleID:             m.id,
+		FactionID:            factionID,
+		TargetTick:           m.DecisionTargetTick(),
+		Version:              m.state.Tick,
+		View:                 view,
+		Gold:                 m.factionState(factionID).Gold,
+		ProjectedIncome:      projectedIncome,
+		EconomyCost:          m.scenario.Ruleset.Buildings.EconomyCost,
+		EconomyIncome:        m.scenario.Ruleset.Buildings.EconomyIncome + runtime.economyBonus,
+		EconomyCount:         m.economyCount(factionID),
+		MaximumEconomy:       m.scenario.Ruleset.Buildings.MaximumEconomyCount,
+		LegalUnits:           append([]UnitType(nil), m.scenario.Ruleset.Units...),
+		LegalSites:           legalSites,
+		ActivePlan:           controller.ClonePlanProposal(runtime.activePlan),
+	}, nil
 }
 
 // ScriptedPlans resolves deterministic plans without exposing authoritative

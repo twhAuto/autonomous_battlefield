@@ -95,11 +95,12 @@ func (r CLIRunner) Run(ctx context.Context, session ai.DecisionSession) (result 
 	}
 	span.SetAttributes(attribute.Int("battlefield.prompt.bytes", len(invocation.prompt)))
 	output, err := executor.Run(ctx, cliisolation.Binary(r.Provider), invocation.args, invocation.environment, workspace)
-	if r.Provider == cliisolation.ProviderAntigravity {
+	switch r.Provider {
+	case cliisolation.ProviderAntigravity:
 		result, runErr = antigravityResult(output)
-	} else if r.Provider == cliisolation.ProviderClaude {
+	case cliisolation.ProviderClaude:
 		result, runErr = claudeResult(output)
-	} else {
+	default:
 		result, runErr = codexResult(output)
 	}
 	if err != nil {
@@ -128,12 +129,54 @@ func (r CLIRunner) prepareInvocation(ctx context.Context, session ai.DecisionSes
 	var args, environment []string
 	switch r.Provider {
 	case cliisolation.ProviderCodex:
-		args = []string{"exec", "--json", "--skip-git-repo-check", "--ephemeral", "--sandbox", "read-only", "--ignore-user-config", "-C", workspace,
-			disableFlag, "shell_tool", disableFlag, "browser_use", disableFlag, "in_app_browser", disableFlag, "computer_use", disableFlag, "apps", disableFlag, "image_generation", disableFlag, "multi_agent", disableFlag, "skill_search", disableFlag, "skill_mcp_dependency_install", disableFlag, "plugins", disableFlag, "hooks", disableFlag, "goals", disableFlag, "standalone_web_search",
-			"-c", `approval_policy="never"`, "-c", `mcp_servers.battlefield.url="` + session.MCPURL + `"`,
-			"-c", `mcp_servers.battlefield.env_http_headers={Authorization="BATTLEFIELD_MCP_AUTHORIZATION"}`,
-			"-c", `mcp_servers.battlefield.enabled_tools=["` + strings.Join(prompts.SessionToolNames(session), `","`) + `"]`,
-			"-c", `mcp_servers.battlefield.default_tools_approval_mode="approve"`, prompt}
+		args = []string{
+			"exec",
+			"--json",
+			"--skip-git-repo-check",
+			"--ephemeral",
+			"--sandbox",
+			"read-only",
+			"--ignore-user-config",
+			"-C",
+			workspace,
+			disableFlag,
+			"shell_tool",
+			disableFlag,
+			"browser_use",
+			disableFlag,
+			"in_app_browser",
+			disableFlag,
+			"computer_use",
+			disableFlag,
+			"apps",
+			disableFlag,
+			"image_generation",
+			disableFlag,
+			"multi_agent",
+			disableFlag,
+			"skill_search",
+			disableFlag,
+			"skill_mcp_dependency_install",
+			disableFlag,
+			"plugins",
+			disableFlag,
+			"hooks",
+			disableFlag,
+			"goals",
+			disableFlag,
+			"standalone_web_search",
+			"-c",
+			`approval_policy="never"`,
+			"-c",
+			`mcp_servers.battlefield.url="` + session.MCPURL + `"`,
+			"-c",
+			`mcp_servers.battlefield.env_http_headers={Authorization="BATTLEFIELD_MCP_AUTHORIZATION"}`,
+			"-c",
+			`mcp_servers.battlefield.enabled_tools=["` + strings.Join(prompts.SessionToolNames(session), `","`) + `"]`,
+			"-c",
+			`mcp_servers.battlefield.default_tools_approval_mode="approve"`,
+			prompt,
+		}
 		args = withModel(args, r.Model)
 		if r.ReasoningEffort != "" {
 			args = append([]string{"-c", `model_reasoning_effort="` + r.ReasoningEffort + `"`}, args...)
@@ -229,15 +272,15 @@ func antigravityResult(output []byte) (ai.DecisionResult, error) {
 				usage.TokensReported = true
 			}
 			if len(envelope.DeniedActions) > 0 {
-				return ai.DecisionResult{ErrorCategory: "cli_permission", Usage: usage}, fmt.Errorf("Antigravity denied a required tool action")
+				return ai.DecisionResult{ErrorCategory: "cli_permission", Usage: usage}, fmt.Errorf("required tool action denied by Antigravity")
 			}
 			if envelope.Status != "SUCCESS" {
-				return ai.DecisionResult{ErrorCategory: "cli", Usage: usage}, fmt.Errorf("Antigravity returned %s", envelope.Status)
+				return ai.DecisionResult{ErrorCategory: "cli", Usage: usage}, fmt.Errorf("status %s from Antigravity", envelope.Status)
 			}
 			return ai.DecisionResult{Accepted: true, Usage: usage}, nil
 		}
 	}
-	return ai.DecisionResult{ErrorCategory: "cli", Usage: ai.Usage{Scope: "cli_session", CLIInvocations: 1, Requests: 1}}, fmt.Errorf("Antigravity returned no terminal result")
+	return ai.DecisionResult{ErrorCategory: "cli", Usage: ai.Usage{Scope: "cli_session", CLIInvocations: 1, Requests: 1}}, fmt.Errorf("no terminal result from Antigravity")
 }
 
 func replaceEnvironment(values []string, key, value string) []string {

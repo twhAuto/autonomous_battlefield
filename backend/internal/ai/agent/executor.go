@@ -352,7 +352,10 @@ func (e *Executor) runJob(parent context.Context, job job) {
 		e.reportJobFailure(parent, logger, started, job.RequestID, "provider_unavailable", "provider_unavailable", ai.DecisionResult{})
 		return
 	}
-	result, err := decisionRunner.Run(ctx, ai.DecisionSession{Doctrine: job.Doctrine, FactionName: job.FactionName, Background: job.Background, RequestID: job.RequestID, CapabilityToken: token, MCPURL: e.MCPURL, Profile: profile})
+	result, err := decisionRunner.Run(
+		ctx,
+		ai.DecisionSession{Doctrine: job.Doctrine, FactionName: job.FactionName, Background: job.Background, RequestID: job.RequestID, CapabilityToken: token, MCPURL: e.MCPURL, Profile: profile},
+	)
 	if result.ProviderData == nil {
 		result.ProviderData = map[string]any{}
 	}
@@ -412,7 +415,22 @@ func (e *Executor) finishJob(parent, runContext context.Context, run jobRun, res
 		}
 		return
 	}
-	run.logger.InfoContext(parent, "decision_runner_completed", "provider", run.profile.Provider, "runtime", run.profile.Runtime, "duration_ms", time.Since(run.started).Milliseconds(), "input_tokens", result.Usage.InputTokens, "output_tokens", result.Usage.OutputTokens, "provider_requests", result.Usage.Requests)
+	run.logger.InfoContext(
+		parent,
+		"decision_runner_completed",
+		"provider",
+		run.profile.Provider,
+		"runtime",
+		run.profile.Runtime,
+		"duration_ms",
+		time.Since(run.started).Milliseconds(),
+		"input_tokens",
+		result.Usage.InputTokens,
+		"output_tokens",
+		result.Usage.OutputTokens,
+		"provider_requests",
+		result.Usage.Requests,
+	)
 }
 
 func (e *Executor) reportJobFailure(ctx context.Context, logger *slog.Logger, started time.Time, requestID, category, outcome string, result ai.DecisionResult) {

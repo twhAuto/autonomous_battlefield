@@ -60,7 +60,14 @@ func (h *Handler) CreateLeague(w http.ResponseWriter, r *http.Request) {
 		apierror.Write(w, r, http.StatusBadRequest, "invalid request body")
 		return
 	}
-	input := leagueservice.CreateInput{ID: request.ID, Name: request.Name, ScenarioIDs: request.ScenarioIDs, TickCount: request.TickCount, TickDuration: request.TickDuration, DecisionIntervalTicks: request.DecisionIntervalTicks}
+	input := leagueservice.CreateInput{
+		ID:                    request.ID,
+		Name:                  request.Name,
+		ScenarioIDs:           request.ScenarioIDs,
+		TickCount:             request.TickCount,
+		TickDuration:          request.TickDuration,
+		DecisionIntervalTicks: request.DecisionIntervalTicks,
+	}
 	for _, entrant := range request.Entrants {
 		group, ok := groupIndex(entrant.Group)
 		if !ok {
@@ -68,7 +75,14 @@ func (h *Handler) CreateLeague(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		c := entrant.Controller
-		input.Entrants = append(input.Entrants, leagueservice.EntrantInput{FactionID: entrant.FactionID, Group: group, Controller: game.ControllerConfig{Type: c.Type, ProfileID: c.ProfileID, ModelIdentifier: c.ModelIdentifier, ReasoningEffort: c.ReasoningEffort}})
+		input.Entrants = append(
+			input.Entrants,
+			leagueservice.EntrantInput{
+				FactionID:  entrant.FactionID,
+				Group:      group,
+				Controller: game.ControllerConfig{Type: c.Type, ProfileID: c.ProfileID, ModelIdentifier: c.ModelIdentifier, ReasoningEffort: c.ReasoningEffort},
+			},
+		)
 	}
 	created, err := h.leagues.CreateLeague(r.Context(), input)
 	if writeError(w, r, err, "league_create_failed", "could not create league", "league_id", request.ID) {
@@ -157,7 +171,11 @@ var errorCases = []errorCase{
 	{errs: []error{leagueservice.ErrLeagueNotFound}, status: http.StatusNotFound, message: "league not found"},
 	{errs: []error{league.ErrEntrantNotFound}, status: http.StatusNotFound, message: "entrant not found"},
 	{errs: []error{battleservice.ErrBattleFactionMissing, battleservice.ErrScenarioNotFound}, status: http.StatusNotFound, message: "league dependency not found"},
-	{errs: []error{battleservice.ErrIncompatibleFaction, game.ErrInvalidBlueprint, battleservice.ErrModelProfileUnavailable}, status: http.StatusUnprocessableEntity, message: "invalid league configuration or unavailable controller"},
+	{
+		errs:    []error{battleservice.ErrIncompatibleFaction, game.ErrInvalidBlueprint, battleservice.ErrModelProfileUnavailable},
+		status:  http.StatusUnprocessableEntity,
+		message: "invalid league configuration or unavailable controller",
+	},
 	{errs: []error{leagueservice.ErrLeagueAlreadyExists}, status: http.StatusConflict, code: apierror.CodeAlreadyExists, message: "league already exists"},
 	{errs: []error{leagueservice.ErrLeagueNotActive}, status: http.StatusConflict, message: "league is not active"},
 	{errs: []error{league.ErrEntrantEliminated}, status: http.StatusConflict, message: "entrant has no match left to play"},

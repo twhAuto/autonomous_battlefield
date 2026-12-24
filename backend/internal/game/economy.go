@@ -90,7 +90,10 @@ func (m *Match) runConstruction(factionID string, plan controller.PlanProposal) 
 			events = append(events, m.event("production_skipped", map[string]any{"factionId": factionID, "kind": "construction", "position": site, "reason": reason}))
 			continue
 		}
-		events = append(events, m.event("building_constructed", map[string]any{"factionId": factionID, "buildingId": building.ID, "buildingType": building.Type, "position": building.Position, "cost": building.Cost}))
+		events = append(
+			events,
+			m.event("building_constructed", map[string]any{"factionId": factionID, "buildingId": building.ID, "buildingType": building.Type, "position": building.Position, "cost": building.Cost}),
+		)
 	}
 	return events
 }
@@ -104,7 +107,19 @@ func (m *Match) buildEconomyBuildingAt(factionID string, site Position, reserve 
 	if reason != "" {
 		return Building{}, reason
 	}
-	building := Building{BuildRange: effectiveBuildRange(rules.EconomyBuildRange), ID: fmt.Sprintf("%s:economy:%03d", factionID, state.BuildingsBuilt), FactionID: factionID, Type: BuildingEconomy, Position: site, Health: rules.EconomyHealth, MaxHealth: rules.EconomyHealth, Defense: rules.EconomyDefense, Vision: rules.EconomyVision, Cost: rules.EconomyCost, Income: rules.EconomyIncome + m.factions[factionID].economyBonus}
+	building := Building{
+		BuildRange: effectiveBuildRange(rules.EconomyBuildRange),
+		ID:         fmt.Sprintf("%s:economy:%03d", factionID, state.BuildingsBuilt),
+		FactionID:  factionID,
+		Type:       BuildingEconomy,
+		Position:   site,
+		Health:     rules.EconomyHealth,
+		MaxHealth:  rules.EconomyHealth,
+		Defense:    rules.EconomyDefense,
+		Vision:     rules.EconomyVision,
+		Cost:       rules.EconomyCost,
+		Income:     rules.EconomyIncome + m.factions[factionID].economyBonus,
+	}
 	if m.scenario.Map.TerrainAt(site) == TerrainGold {
 		building.Income += GoldDepositIncomeBonus
 	}

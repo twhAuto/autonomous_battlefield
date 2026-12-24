@@ -73,7 +73,12 @@ func seedLegacyFaction(t *testing.T, db *sql.DB, id string) string {
 	if _, err := db.ExecContext(ctx, `INSERT INTO factions(id,name,doctrine,ruleset_id,blueprint) VALUES($1,'Legacy','Scout','old','{"units":[]}')`, id); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.ExecContext(ctx, `INSERT INTO battle_runs(id,scenario_id,scenario_digest,scenario_snapshot,requested_ticks,initial_state,current_state) VALUES($1,'old','digest','{"factions":[{"name":"Legacy","doctrine":"Scout"}],"ruleset":{"designBudget":120}}',10,'{}','{}')`, id); err != nil {
+	if _, err := db.ExecContext(
+		ctx,
+		`INSERT INTO battle_runs(id,scenario_id,scenario_digest,scenario_snapshot,requested_ticks,initial_state,current_state)
+			VALUES($1,'old','digest','{"factions":[{"name":"Legacy","doctrine":"Scout"}],"ruleset":{"designBudget":120}}',10,'{}','{}')`,
+		id,
+	); err != nil {
 		t.Fatal(err)
 	}
 	return battleSnapshot(t, db, id)

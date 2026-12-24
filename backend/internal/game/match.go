@@ -137,7 +137,9 @@ func (m *Match) startEvents() []Event {
 		return nil
 	}
 	m.started = true
-	return []Event{m.event("battle_started", map[string]any{"battleId": m.id, "scenarioId": m.scenario.ID, "rulesVersion": m.scenario.RulesVersion, "rulesetId": m.scenario.RulesetID, "maximumTicks": m.maxTicks})}
+	return []Event{
+		m.event("battle_started", map[string]any{"battleId": m.id, "scenarioId": m.scenario.ID, "rulesVersion": m.scenario.RulesVersion, "rulesetId": m.scenario.RulesetID, "maximumTicks": m.maxTicks}),
+	}
 }
 
 func (m *Match) buildResult(winner *string, reason string) *Result {
@@ -154,8 +156,29 @@ func (m *Match) buildResult(winner *string, reason string) *Result {
 		if castle := m.castle(id); castle != nil {
 			castleHealth = max(int64(0), castle.Health)
 		}
-		result.Factions = append(result.Factions, FactionStats{FactionID: id, CastleHealth: castleHealth, UnitsStarted: state.UnitsStarted, UnitsRecruited: state.UnitsRecruited, UnitsLost: state.UnitsLost, UnitsRemaining: remaining, DamageDealt: runtime.damageDealt, DamageTaken: runtime.damageTaken, AttackTicks: runtime.attackTicks, DefendTicks: runtime.defendTicks, GoldEarned: state.GoldEarned, GoldSpent: state.GoldSpent, GoldLooted: state.GoldLooted, BuildingsConstructed: state.BuildingsBuilt, BuildingsDestroyed: state.BuildingsDestroyed,
-			UnitTypes: runtime.stats.unitList(), BuildingTypes: runtime.stats.buildingList(), Upgrades: runtime.stats.upgradeList()})
+		result.Factions = append(
+			result.Factions,
+			FactionStats{
+				FactionID:            id,
+				CastleHealth:         castleHealth,
+				UnitsStarted:         state.UnitsStarted,
+				UnitsRecruited:       state.UnitsRecruited,
+				UnitsLost:            state.UnitsLost,
+				UnitsRemaining:       remaining,
+				DamageDealt:          runtime.damageDealt,
+				DamageTaken:          runtime.damageTaken,
+				AttackTicks:          runtime.attackTicks,
+				DefendTicks:          runtime.defendTicks,
+				GoldEarned:           state.GoldEarned,
+				GoldSpent:            state.GoldSpent,
+				GoldLooted:           state.GoldLooted,
+				BuildingsConstructed: state.BuildingsBuilt,
+				BuildingsDestroyed:   state.BuildingsDestroyed,
+				UnitTypes:            runtime.stats.unitList(),
+				BuildingTypes:        runtime.stats.buildingList(),
+				Upgrades:             runtime.stats.upgradeList(),
+			},
+		)
 	}
 	return result
 }
@@ -195,15 +218,6 @@ func (m *Match) factionState(id string) *FactionState {
 func (m *Match) castle(id string) *Building {
 	for index := range m.state.Buildings {
 		if m.state.Buildings[index].FactionID == id && m.state.Buildings[index].Type == BuildingCastle {
-			return &m.state.Buildings[index]
-		}
-	}
-	return nil
-}
-
-func (m *Match) buildingAt(position Position) *Building {
-	for index := range m.state.Buildings {
-		if m.state.Buildings[index].Health > 0 && m.state.Buildings[index].Position == position {
 			return &m.state.Buildings[index]
 		}
 	}
