@@ -92,14 +92,15 @@ folder it is in.
 | Game | The battlefield itself, with its images, Kubernetes files and settings |
 | Dev tools | How it is built and checked: local environment, tests, AI evaluation, review tools |
 
-The game may use the platform, and never the reverse. Infra deploys what the game
-publishes, and the game and its tools should not need infra files. This keeps infra ready
-to move to its own repository.
+The game may use the platform, but the platform should not use the game. Infra deploys
+what the game publishes, and the game and its tools should not need infra files. This
+keeps infra ready to move to its own repository.
 
 [`file-layers.txt`](../../scripts/test/file-layers.txt) gives each file its layer. It also
 lists the links across the infra boundary: the ones that stay, and the ones still to be
 removed. [`test-file-layers.py`](../../scripts/test/test-file-layers.py) runs with the
-deployment checks and fails when:
+deployment checks. It checks the infra boundary only, not the one between platform and
+game. It fails when:
 
 - a file has no layer: add a pattern for it;
 - a file names a path across the infra boundary and the link is not listed: move the code

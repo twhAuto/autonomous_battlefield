@@ -81,7 +81,7 @@ game       scripts/ci/publish-images.sh
 game       scripts/ci/scan-*.sh
 game       scripts/ci/verify-frontend-image.py
 game       scripts/ci/with-ghcr-auth.sh
-game       scripts/lib/application-env.cjs
+game       scripts/lib/application-rules.cjs
 game       scripts/lib/image-metadata.sh
 game       scripts/ops/ai-policy.sh
 dev-tools  scripts/cd/create-kind-cluster.sh
@@ -125,15 +125,13 @@ dev-tools  scripts/test/test-cli-agent.py
 
 # Links between infra and the other layers: "link <from> <to>", where <to> may be a pattern.
 #
-# These stay. Infra deploys the game from its Kubernetes files, settings and CLI versions.
+# These stay. Infra deploys the game from its Kubernetes files, settings list and CLI versions.
 link  scripts/cd/lib/kubernetes-deployment.sh  infra/deploy/base/application
 link  scripts/cd/lib/kubernetes-deployment.sh  infra/deploy/base/migration/job.yaml
 link  scripts/infra/cli-worker.py              infra/deploy/agent-vm/cli-releases.json
 link  scripts/infra/cli-worker.py              infra/deploy/agent-vm/managed-settings.json
-link  scripts/cd/deploy.sh                     scripts/lib/application-env.cjs
-link  scripts/cd/lib/kubernetes-deployment.sh  scripts/lib/application-env.cjs
-link  scripts/cd/setup-environment.sh          scripts/lib/application-env.cjs
-link  scripts/infra/https.py                   scripts/lib/application-env.cjs
+link  scripts/lib/application-env.cjs          backend/settings/environment.json
+link  scripts/lib/application-env.cjs          scripts/lib/application-rules.cjs
 
 # These end before infra moves to its own repository. Do not add to them: move the code to
 # the side that needs it, or pass the value in.
@@ -160,7 +158,9 @@ link  scripts/cd/create-kind-cluster.sh                                     scri
 link  scripts/cd/create-kind-cluster.sh                                     scripts/lib/deployment-environment.sh
 link  scripts/cd/deploy-local.sh                                            scripts/cd/deploy.sh
 link  scripts/cd/deploy-local.sh                                            scripts/cd/smoke-test.sh
+link  scripts/cd/deploy-local.sh                                            scripts/lib/application-env.cjs
 link  scripts/cd/deploy-local.sh                                            scripts/lib/deployment-environment.sh
+link  scripts/cd/prepare-dev-secrets.sh                                     scripts/lib/application-env.cjs
 link  scripts/cd/prepare-dev-secrets.sh                                     scripts/lib/deployment-environment.sh
 link  scripts/ci/build-images.sh                                            scripts/cd/deploy.sh
 link  scripts/ci/build-images.sh                                            scripts/lib/deployment-components.sh
@@ -175,6 +175,8 @@ link  scripts/ops/run-kind-failure-drills.sh                                scri
 link  scripts/perf/run-k6.sh                                                scripts/lib/access_service.py
 link  scripts/perf/run-k6.sh                                                scripts/lib/deployment-environment.sh
 link  scripts/security/zap-baseline.sh                                      scripts/lib/deployment-environment.sh
+link  scripts/test/dev-env.test.cjs                                         scripts/lib/application-env.cjs
+link  scripts/test/test-cli-agent.py                                        scripts/lib/application-env.cjs
 link  scripts/test/test-image-metadata.sh                                   scripts/cd/apply-kyverno-policy.sh
 link  scripts/test/test-image-metadata.sh                                   scripts/lib/deployment-environment.sh
 link  scripts/test/test-runtime-assurance.sh                                scripts/lib/access_service.py
@@ -216,6 +218,7 @@ link  scripts/test/test-cli-worker.py                           infra/deploy/age
 link  scripts/test/test-cli-worker.py                           infra/deploy/base/infrastructure/configmap.yaml
 link  scripts/test/test-cli-worker.py                           scripts/test/test-cli-agent.py
 link  scripts/test/test-deployment-environment.sh               backend/cmd/aigateway/main.go
+link  scripts/test/test-deployment-environment.sh               backend/settings
 link  scripts/test/test-deployment-environment.sh               infra/deploy/base/application/ai-gateway-deployment.yaml
 link  scripts/test/test-deployment-environment.sh               scripts/cd/create-kind-cluster.sh
 link  scripts/test/test-deployment-environment.sh               scripts/cd/deploy-local.sh
@@ -223,6 +226,7 @@ link  scripts/test/test-deployment-environment.sh               scripts/cd/prepa
 link  scripts/test/test-deployment-environment.sh               scripts/ops/run-kind-failure-drills.sh
 link  scripts/test/test-deployment-environment.sh               scripts/test/dev-env.test.cjs
 link  scripts/test/test-deployment.sh                           scripts/test/test-container-ports.py
+link  scripts/test/test-deployment.sh                           scripts/test/test-deployed-settings.py
 link  scripts/test/test-kind-deployment.sh                      infra/deploy/overlays/local/application
 link  scripts/test/test-kind-deployment.sh                      scripts/ci/attest-and-sign-images.sh
 link  scripts/test/test-production-hardening.py                 scripts/ops/export-kind-kubelet-ca.sh
