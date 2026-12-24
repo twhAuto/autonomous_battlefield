@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
+    "lint": "biome lint --error-on-warnings .",
     "test": "vitest run",
     "test:e2e": "playwright test",
     "test:watch": "vitest"
@@ -19,6 +20,7 @@
     "three": "0.180.0"
   },
   "devDependencies": {
+    "@biomejs/biome": "2.6.11",
     "@playwright/test": "^1.63.0",
     "@testing-library/jest-dom": "7.0.1",
     "@testing-library/react": "16.3.2",
