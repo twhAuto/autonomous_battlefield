@@ -5,12 +5,11 @@ package service
 
 import (
 	"context"
-	"encoding/base64"
-	"encoding/json"
 	"slices"
 	"time"
 
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/game"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/pagination"
 )
 
 type BattleParticipantSummary struct {
@@ -52,14 +51,10 @@ type BattleHistoryInput struct {
 	Cursor       string
 	Limit        int
 }
-type BattleHistoryCursor struct {
-	CreatedAt time.Time `json:"createdAt"`
-	ID        string    `json:"id"`
-}
 type BattleHistoryQuery struct {
 	Status       string
 	RulesVersion string
-	Before       *BattleHistoryCursor
+	Before       *pagination.Cursor
 	Limit        int
 }
 
@@ -84,12 +79,8 @@ func (s *battleService) ListBattles(ctx context.Context, input BattleHistoryInpu
 	}
 	query := BattleHistoryQuery{Status: input.Status, RulesVersion: input.RulesVersion, Limit: input.Limit + 1}
 	if input.Cursor != "" {
-		data, err := base64.RawURLEncoding.DecodeString(input.Cursor)
-		if err != nil || len(data) > 256 {
-			return page, ErrInvalidBattle
-		}
-		var cursor BattleHistoryCursor
-		if json.Unmarshal(data, &cursor) != nil || cursor.CreatedAt.IsZero() || !battleUUIDPattern.MatchString(cursor.ID) {
+		cursor, err := pagination.Decode(input.Cursor)
+		if err != nil || !battleUUIDPattern.MatchString(cursor.ID) {
 			return page, ErrInvalidBattle
 		}
 		query.Before = &cursor
@@ -100,8 +91,7 @@ func (s *battleService) ListBattles(ctx context.Context, input BattleHistoryInpu
 	}
 	if len(battles) > input.Limit {
 		last := battles[input.Limit-1]
-		data, _ := json.Marshal(BattleHistoryCursor{CreatedAt: last.CreatedAt, ID: last.ID})
-		cursor := base64.RawURLEncoding.EncodeToString(data)
+		cursor := pagination.Cursor{CreatedAt: last.CreatedAt, ID: last.ID}.Encode()
 		page.NextCursor = &cursor
 		battles = battles[:input.Limit]
 	}

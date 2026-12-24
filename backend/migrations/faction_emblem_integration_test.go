@@ -9,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/faction"
 	factionrepo "github.com/twhAuto/autonomous_battlefield/backend/internal/faction/repo"
+	factionservice "github.com/twhAuto/autonomous_battlefield/backend/internal/faction/service"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/postgres"
 )
 
@@ -75,7 +76,7 @@ func checkEmblemPersistence(t *testing.T, repo *factionrepo.Postgres, id string)
 	if err := repo.CreateFaction(ctx, next, 0); err != nil {
 		t.Fatal(err)
 	}
-	listed, err := repo.ListFactions(ctx)
+	listed, err := repo.ListFactions(ctx, factionservice.ListQuery{Limit: 10})
 	if err != nil || len(listed) != 2 || listed[0].Emblem != "wolf" || listed[1].Emblem != "moon" {
 		t.Fatalf("list: %#v %v", listed, err)
 	}

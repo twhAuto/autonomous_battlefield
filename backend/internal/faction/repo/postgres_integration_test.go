@@ -1,5 +1,5 @@
-// Exercises the Player faction limit against PostgreSQL: retries, deletion, owners who
-// already hold several factions, and concurrent creates by one owner.
+// Exercises faction list paging and the Player faction limit against PostgreSQL: retries,
+// deletion, owners who already hold several factions, and concurrent creates by one owner.
 
 package repo
 
@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"slices"
 	"testing"
 	"time"
 
@@ -18,6 +19,57 @@ import (
 	factionservice "github.com/twhAuto/autonomous_battlefield/backend/internal/faction/service"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/postgres"
 )
+
+// The test database is shared, so the walk checks this owner's rows among all others.
+func TestListFactionsWalksEveryPageAgainstPostgres(t *testing.T) {
+	ctx, db := integrationDatabase(t)
+	owner := "player-" + randomUUID(t)
+	t.Cleanup(func() { _, _ = db.Exec(context.Background(), `DELETE FROM factions WHERE owner_id = $1`, owner) })
+	repo := NewPostgres(db)
+	// Equal creation times across page boundaries leave the order to the ID.
+	early, late := time.Date(2001, 1, 1, 0, 0, 0, 123456000, time.UTC), time.Date(2001, 1, 2, 0, 0, 0, 0, time.UTC)
+	var tied []string
+	for range 4 {
+		f := stored(t, owner, "Tied")
+		tied = append(tied, f.ID)
+		createdAt(t, db, repo, f, early)
+	}
+	slices.Sort(tied)
+	newest := stored(t, owner, "Newest")
+	createdAt(t, db, repo, newest, late)
+	want := append(tied, newest.ID)
+
+	profiles := factionservice.NewService(repo, nil)
+	var got []string
+	for cursor := ""; ; {
+		page, err := profiles.ListFactions(ctx, factionservice.ListInput{Limit: 3, Cursor: cursor})
+		if err != nil || len(page.Factions) > 3 {
+			t.Fatalf("page of %d factions: %v", len(page.Factions), err)
+		}
+		for _, f := range page.Factions {
+			if f.OwnerID == owner {
+				got = append(got, f.ID)
+			}
+		}
+		if page.NextCursor == nil {
+			break
+		}
+		cursor = *page.NextCursor
+	}
+	if !slices.Equal(got, want) {
+		t.Fatalf("walk returned %v, want %v", got, want)
+	}
+}
+
+func createdAt(t *testing.T, db *pgxpool.Pool, repo *Postgres, f faction.Faction, at time.Time) {
+	t.Helper()
+	if err := repo.CreateFaction(context.Background(), f, 0); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(context.Background(), `UPDATE factions SET created_at = $2 WHERE id = $1`, f.ID, at); err != nil {
+		t.Fatal(err)
+	}
+}
 
 func TestPlayerFactionLimitAgainstPostgres(t *testing.T) {
 	ctx, db := integrationDatabase(t)

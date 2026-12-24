@@ -70,6 +70,7 @@ introduce a new boundary.
 | [`observability/redact`](../../backend/internal/observability/redact) | ✓ | ✓ | ✓ | ✓ | ✓ |
 | [`observability/requestid`](../../backend/internal/observability/requestid) | ✓ | ✓ | ✓ | ✓ |  |
 | [`observability/tracing`](../../backend/internal/observability/tracing) | ✓ | ✓ | ✓ | ✓ | ✓ |
+| [`pagination`](../../backend/internal/pagination) | ✓ | ✓ | ✓ |  |  |
 | [`people`](../../backend/internal/people) | ✓ |  |  |  |  |
 | [`postgres`](../../backend/internal/postgres) | ✓ | ✓ | ✓ |  |  |
 | [`signedtoken`](../../backend/internal/signedtoken) | ✓ | ✓ | ✓ | ✓ | ✓ |
