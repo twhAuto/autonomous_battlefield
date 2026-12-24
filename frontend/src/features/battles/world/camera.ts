@@ -7,8 +7,9 @@ const { clamp, degToRad } = MathUtils
 
 export function battlefieldCamera(canvas: HTMLCanvasElement, terrain: Terrain, requestPaint: () => void) {
   const { cx, cz, halfWidth, halfDepth, height } = terrain
-  const { fieldOfView, overview, ground, minDistance, maxDistanceFactor, rotateSpeed, damping, panStep } = cameraSettings
-  const camera = new PerspectiveCamera(fieldOfView, 1, .08, 1000)
+  const { fieldOfView, overview, ground, minDistance, maxDistanceFactor, rotateSpeed, damping, panStep } =
+    cameraSettings
+  const camera = new PerspectiveCamera(fieldOfView, 1, 0.08, 1000)
   const controls = new OrbitControls(camera, canvas)
   controls.mouseButtons.LEFT = MOUSE.PAN
   controls.mouseButtons.RIGHT = MOUSE.ROTATE
@@ -29,7 +30,9 @@ export function battlefieldCamera(canvas: HTMLCanvasElement, terrain: Terrain, r
     dirty = true
     requestPaint()
   }
-  function manual() { fitted = false }
+  function manual() {
+    fitted = false
+  }
   controls.addEventListener('change', invalidate)
   controls.addEventListener('start', manual)
   canvas.addEventListener('keydown', manual)
@@ -62,11 +65,13 @@ export function battlefieldCamera(canvas: HTMLCanvasElement, terrain: Terrain, r
     fitted = !close
     controls.maxPolarAngle = degToRad(90 - (close ? ground : overview).minElevation)
     if (!close) controls.target.set(cx, height(cx, cz) + cameraSettings.focusHeight, cz)
-    camera.position.setFromSphericalCoords(
-      close ? ground.distance : fitDistance,
-      degToRad(90 - (close ? ground : overview).elevation),
-      close ? controls.getAzimuthalAngle() : degToRad(overview.bearing),
-    ).add(controls.target)
+    camera.position
+      .setFromSphericalCoords(
+        close ? ground.distance : fitDistance,
+        degToRad(90 - (close ? ground : overview).elevation),
+        close ? controls.getAzimuthalAngle() : degToRad(overview.bearing),
+      )
+      .add(controls.target)
     controls.update()
     controls.enableDamping = damp
     dirty = true
@@ -80,7 +85,7 @@ export function battlefieldCamera(canvas: HTMLCanvasElement, terrain: Terrain, r
     const horizontal = halfWidth * Math.abs(Math.cos(bearing)) + halfDepth * Math.abs(Math.sin(bearing))
     const depth = halfDepth * Math.abs(Math.cos(bearing)) + halfWidth * Math.abs(Math.sin(bearing))
     const span = Math.max(horizontal / camera.aspect, depth * Math.sin(tilt) + 2)
-    fitDistance = depth * Math.cos(tilt) + span * 1.055 / Math.tan(degToRad(fieldOfView / 2)) + 1.5
+    fitDistance = depth * Math.cos(tilt) + (span * 1.055) / Math.tan(degToRad(fieldOfView / 2)) + 1.5
     controls.maxDistance = Math.max(ground.distance, fitDistance * maxDistanceFactor)
     camera.far = controls.maxDistance + 400
     camera.updateProjectionMatrix()
@@ -90,7 +95,10 @@ export function battlefieldCamera(canvas: HTMLCanvasElement, terrain: Terrain, r
   }
 
   return {
-    camera, controls, update, resize,
+    camera,
+    controls,
+    update,
+    resize,
     fit: () => position(false),
     ground: () => position(true),
     zoom(factor: number) {

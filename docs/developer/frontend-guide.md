@@ -449,9 +449,11 @@ shared rules require desktop/mobile browser checks as well as component tests.
 
 ## Verification
 
-`npm run lint` runs Biome over the application, its tests, the browser suite and the
-asset scripts, and fails on warnings too. [`biome.jsonc`](../../frontend/biome.jsonc)
-gives the reason for each rule it turns off. To keep code that a rule reports, put a
+`npm run format` formats the application, its tests, the browser suite and the asset
+scripts with Biome, and `npm run format:check` fails on a file it would change.
+`npm run lint` runs Biome's lint rules over the same files, and fails on warnings too.
+[`biome.jsonc`](../../frontend/biome.jsonc) holds the format settings and gives the
+reason for each rule it turns off. To keep code that a rule reports, put a
 `biome-ignore` comment with the reason directly above it. `useExhaustiveDependencies`
 reports missing effect dependencies but accepts extra ones, because refresh counters
 rerun effects that way.

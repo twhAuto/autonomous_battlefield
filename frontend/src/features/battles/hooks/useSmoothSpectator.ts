@@ -64,8 +64,8 @@ function useFrameQueue(battle: BattleRun | null, playback: Playback, interval: n
   const latest = battle?.state
   const running = battle?.status === 'running'
   const eligible = mode !== 'live' && id && attempt && latest && battle.status !== 'queued'
-  const current = eligible && queue?.id === id && queue.attempt === attempt && queue.shown.tick <= latest.tick
-    ? queue : null
+  const current =
+    eligible && queue?.id === id && queue.attempt === attempt && queue.shown.tick <= latest.tick ? queue : null
   const opening = !!eligible && mode === 'opening' && !current && latest.tick > start
 
   useEffect(() => {
@@ -85,36 +85,49 @@ function useFrameQueue(battle: BattleRun | null, playback: Playback, interval: n
   useEffect(() => {
     if (!id || !attempt || needed === null) return
     if (single) {
-      setQueue(q => append(q,[single]))
+      setQueue(q => append(q, [single]))
       return
     }
     const controller = new AbortController()
-    void getSpectatorFrames(id, attempt, needed, controller.signal).then(batch => {
-      if (controller.signal.aborted) return
-      if (batch.battleId !== id || batch.attempt !== attempt || !batch.states.length ||
-        batch.states.some((s,i) => s.battleId !== id || s.tick !== needed+i)) {
-        throw new Error('Unexpected spectator frames')
-      }
-      if (opening) {
-        const [shown, ...pending] = batch.states
-        setQueue({ id, attempt, shown, pending })
-      } else {
-        setQueue(q => append(q, batch.states))
-      }
-    }).catch(() => {
-      if (controller.signal.aborted) return
-      fail()
-    })
+    void getSpectatorFrames(id, attempt, needed, controller.signal)
+      .then(batch => {
+        if (controller.signal.aborted) return
+        if (
+          batch.battleId !== id ||
+          batch.attempt !== attempt ||
+          !batch.states.length ||
+          batch.states.some((s, i) => s.battleId !== id || s.tick !== needed + i)
+        ) {
+          throw new Error('Unexpected spectator frames')
+        }
+        if (opening) {
+          const [shown, ...pending] = batch.states
+          setQueue({ id, attempt, shown, pending })
+        } else {
+          setQueue(q => append(q, batch.states))
+        }
+      })
+      .catch(() => {
+        if (controller.signal.aborted) return
+        fail()
+      })
     return () => controller.abort()
   }, [id, attempt, needed, single, opening])
 
-  const ready = !!(current?.pending.length && latest && current.pending[0].tick <= latest.tick && !battle?.paused && !paused)
+  const ready = !!(
+    current?.pending.length &&
+    latest &&
+    current.pending[0].tick <= latest.tick &&
+    !battle?.paused &&
+    !paused
+  )
   const advance = useEffectEvent(() => {
     if (!ready || !current) return
     // Preserve any prefetched frames, but never step twice before the viewer
     // has rendered the preceding tick.
-    setQueue(q => q?.shown === current.shown && q.pending.length
-      ? { ...q, shown: q.pending[0], pending: q.pending.slice(1) } : q)
+    setQueue(q =>
+      q?.shown === current.shown && q.pending.length ? { ...q, shown: q.pending[0], pending: q.pending.slice(1) } : q,
+    )
   })
   // Keep a steady clock across frames so rendering time does not get added
   // to each selected interval. Pause it while waiting for the next state.
@@ -130,8 +143,12 @@ function useFrameQueue(battle: BattleRun | null, playback: Playback, interval: n
 function displayedBattle(battle: BattleRun | null, current: Timeline | null) {
   if (!battle || !current || current.shown.tick >= battle.state.tick) return battle
   return {
-    ...battle, currentTick: current.shown.tick, state: current.shown, result: null,
-    status: 'running' as const, production: undefined,
+    ...battle,
+    currentTick: current.shown.tick,
+    state: current.shown,
+    result: null,
+    status: 'running' as const,
+    production: undefined,
   }
 }
 
@@ -145,7 +162,8 @@ export function useSmoothSpectator(battle: BattleRun | null, preference?: Specta
   }
   const { mode, paused, speed } = playback
   const [failed, setFailed] = useState(false)
-  const interval = (battle?.spectatorTickMs ?? battle?.tickDurationMs ?? preference?.interval ?? viewingInterval()) / speed
+  const interval =
+    (battle?.spectatorTickMs ?? battle?.tickDurationMs ?? preference?.interval ?? viewingInterval()) / speed
   const { current, opening, ready } = useFrameQueue(battle, playback, interval, () => {
     setFailed(true)
     setPlayback(previous => ({ ...previous, mode: 'live', paused: false }))
@@ -167,9 +185,16 @@ export function useSmoothSpectator(battle: BattleRun | null, preference?: Specta
   }, [positionKey, attempt, opening, battle?.status, active, tick, paused, speed, mode, running])
   const duration = paused ? 0 : interval
   return {
-    displayed, behind, interval, failed, opening,
+    displayed,
+    behind,
+    interval,
+    failed,
+    opening,
     frameInterval: current ? duration : undefined,
-    active, paused, speed, draining: behind && !running,
+    active,
+    paused,
+    speed,
+    draining: behind && !running,
     exitLabel: running ? 'Go live' : 'Skip to results',
     revision: current ? -current.attempt : (attempt ?? 0),
     buffering: behind && !ready && !battle?.paused && !paused,

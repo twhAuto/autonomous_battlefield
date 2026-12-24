@@ -5,26 +5,74 @@ import { beforeEach, expect, it, vi } from 'vitest'
 import { CreateLeaguePage } from './CreateLeaguePage'
 
 const leagueID = '9d7a1d2c-6c43-4cf8-9a6e-0c5a1f3b2e10'
-const factions = (count: number) => Array.from({ length: count }, (_, index) => ({ id: `faction-${index}`, name: `Faction ${index}`, doctrine: '' }))
+const factions = (count: number) =>
+  Array.from({ length: count }, (_, index) => ({ id: `faction-${index}`, name: `Faction ${index}`, doctrine: '' }))
 const scenarios = [
-  { id: 'frontier-siege', rulesVersion: '9', tickDuration: '1s', decisionIntervalTicks: 10, rulesetId: 'r', maximumTicks: 800, mapWidth: 30, mapHeight: 20 },
-  { id: 'castle-siege', rulesVersion: '9', tickDuration: '1s', decisionIntervalTicks: 10, rulesetId: 'r', maximumTicks: 600, mapWidth: 20, mapHeight: 14 },
+  {
+    id: 'frontier-siege',
+    rulesVersion: '9',
+    tickDuration: '1s',
+    decisionIntervalTicks: 10,
+    rulesetId: 'r',
+    maximumTicks: 800,
+    mapWidth: 30,
+    mapHeight: 20,
+  },
+  {
+    id: 'castle-siege',
+    rulesVersion: '9',
+    tickDuration: '1s',
+    decisionIntervalTicks: 10,
+    rulesetId: 'r',
+    maximumTicks: 600,
+    mapWidth: 20,
+    mapHeight: 14,
+  },
 ]
-const profiles = [{ id: 'claude', displayName: 'Claude', modelLabel: 'sonnet', runtime: 'cli', available: true, modelOptions: [{ id: 'sonnet', reasoningEfforts: ['low', 'high'] }] }]
+const profiles = [
+  {
+    id: 'claude',
+    displayName: 'Claude',
+    modelLabel: 'sonnet',
+    runtime: 'cli',
+    available: true,
+    modelOptions: [{ id: 'sonnet', reasoningEfforts: ['low', 'high'] }],
+  },
+]
 const reply = (status: number, body: unknown) => new Response(JSON.stringify(body), { status })
-const model = (effort: string) => ({ type: 'model', profileId: 'claude', provider: 'anthropic', runtime: 'cli', modelIdentifier: 'sonnet', reasoningEffort: effort })
+const model = (effort: string) => ({
+  type: 'model',
+  profileId: 'claude',
+  provider: 'anthropic',
+  runtime: 'cli',
+  modelIdentifier: 'sonnet',
+  reasoningEffort: effort,
+})
 // Groups AABBAABB, Claude at high effort on the even entrants, and every setting off its default.
 function sourceLeague(change: Record<string, unknown> = {}) {
   return {
-    id: 'source-1', name: 'Spring cup', status: 'completed', groupCount: 2,
+    id: 'source-1',
+    name: 'Spring cup',
+    status: 'completed',
+    groupCount: 2,
     settings: { scenarioIds: ['castle-siege'], tickCount: 400, tickDuration: '2s', decisionIntervalTicks: 20 },
-    entrants: Array.from({ length: 8 }, (_, index) => ({ index, group: index % 4 < 2 ? 'A' : 'B', factionId: `faction-${8 - index}`, factionName: `Faction ${8 - index}`,
-      controller: index % 2 ? { type: 'scripted' } : model('high') })).reverse(),
+    entrants: Array.from({ length: 8 }, (_, index) => ({
+      index,
+      group: index % 4 < 2 ? 'A' : 'B',
+      factionId: `faction-${8 - index}`,
+      factionName: `Faction ${8 - index}`,
+      controller: index % 2 ? { type: 'scripted' } : model('high'),
+    })).reverse(),
     ...change,
   }
 }
 
-function serve(factionCount = 9, create: () => Response = () => reply(201, { id: leagueID }), scheduling: unknown = { battleSlots: 4, cliSlots: 4 }, source: () => Response = () => reply(200, sourceLeague())) {
+function serve(
+  factionCount = 9,
+  create: () => Response = () => reply(201, { id: leagueID }),
+  scheduling: unknown = { battleSlots: 4, cliSlots: 4 },
+  source: () => Response = () => reply(200, sourceLeague()),
+) {
   vi.mocked(fetch).mockImplementation(async (input, init) => {
     const url = String(input)
     if (init?.method === 'POST') return create()
@@ -38,10 +86,14 @@ function serve(factionCount = 9, create: () => Response = () => reply(201, { id:
 }
 
 function show(path = '/leagues/new') {
-  return render(<MemoryRouter initialEntries={[path]}><Routes>
-    <Route path="/leagues/new" element={<CreateLeaguePage />} />
-    <Route path="/leagues/:id" element={<h1>League page</h1>} />
-  </Routes></MemoryRouter>)
+  return render(
+    <MemoryRouter initialEntries={[path]}>
+      <Routes>
+        <Route path="/leagues/new" element={<CreateLeaguePage />} />
+        <Route path="/leagues/:id" element={<h1>League page</h1>} />
+      </Routes>
+    </MemoryRouter>,
+  )
 }
 
 beforeEach(() => {
@@ -70,7 +122,11 @@ it('starts a league with every entrant and the chosen settings', async () => {
   expect(body).toMatchObject({ id: leagueID, name: 'Autumn cup', scenarioIds: ['frontier-siege'], tickCount: 500 })
   expect(body.entrants).toHaveLength(8)
   expect(body.entrants.map((entrant: { group: string }) => entrant.group).join('')).toBe('ABABABAB')
-  expect(body.entrants[1]).toEqual({ factionId: 'faction-1', group: 'B', controller: { type: 'model', profileId: 'claude', modelIdentifier: 'sonnet', reasoningEffort: 'low' } })
+  expect(body.entrants[1]).toEqual({
+    factionId: 'faction-1',
+    group: 'B',
+    controller: { type: 'model', profileId: 'claude', modelIdentifier: 'sonnet', reasoningEffort: 'low' },
+  })
   expect(body.entrants[0].controller).toEqual({ type: 'scripted' })
 })
 
@@ -156,9 +212,20 @@ it('starts a new league from a copy of another league', async () => {
   expect(await screen.findByRole('heading', { name: 'League page' })).toBeInTheDocument()
   const body = JSON.parse(String(vi.mocked(fetch).mock.calls.find(([, init]) => init?.method === 'POST')?.[1]?.body))
   expect(body).toEqual({
-    id: leagueID, name: 'Spring cup', scenarioIds: ['castle-siege'], tickCount: 400, tickDuration: '2s', decisionIntervalTicks: 20,
-    entrants: Array.from({ length: 8 }, (_, index) => ({ factionId: index === 7 ? 'faction-0' : `faction-${8 - index}`, group: index % 4 < 2 ? 'A' : 'B',
-      controller: index % 2 ? { type: 'scripted' } : { type: 'model', profileId: 'claude', modelIdentifier: 'sonnet', reasoningEffort: 'high' } })),
+    id: leagueID,
+    name: 'Spring cup',
+    scenarioIds: ['castle-siege'],
+    tickCount: 400,
+    tickDuration: '2s',
+    decisionIntervalTicks: 20,
+    entrants: Array.from({ length: 8 }, (_, index) => ({
+      factionId: index === 7 ? 'faction-0' : `faction-${8 - index}`,
+      group: index % 4 < 2 ? 'A' : 'B',
+      controller:
+        index % 2
+          ? { type: 'scripted' }
+          : { type: 'model', profileId: 'claude', modelIdentifier: 'sonnet', reasoningEffort: 'high' },
+    })),
   })
 })
 
@@ -169,20 +236,40 @@ it('keeps copied factions, maps, models and efforts that no longer exist blockin
     4: { controller: model('max') },
   }
   const entrants = sourceLeague().entrants.map(entrant => ({ ...entrant, ...stale[entrant.index] }))
-  serve(9, undefined, undefined, () => reply(200, sourceLeague({ entrants, settings: { scenarioIds: ['castle-siege', 'retired-map'], tickCount: 400, tickDuration: '750ms' } })))
+  serve(9, undefined, undefined, () =>
+    reply(
+      200,
+      sourceLeague({
+        entrants,
+        settings: { scenarioIds: ['castle-siege', 'retired-map'], tickCount: 400, tickDuration: '750ms' },
+      }),
+    ),
+  )
   const user = userEvent.setup()
   show('/leagues/new?from=source-1')
   expect(await screen.findByLabelText('Faction', { selector: '#entrant-0-faction' })).toHaveValue('')
-  expect(screen.getByLabelText('Controller', { selector: '#entrant-0-controller' })).toHaveDisplayValue('Unavailable controller')
+  expect(screen.getByLabelText('Controller', { selector: '#entrant-0-controller' })).toHaveDisplayValue(
+    'Unavailable controller',
+  )
   expect(screen.getByText('Selected controller is unavailable. Choose an available controller.')).toBeInTheDocument()
-  expect(screen.getByLabelText('Model', { selector: '#entrant-2-controller-model' })).toHaveDisplayValue('retired-model · unavailable')
-  expect(screen.getByLabelText('Reasoning effort', { selector: '#entrant-2-controller-effort' })).toHaveDisplayValue('High · unavailable')
-  expect(screen.getByLabelText('Reasoning effort', { selector: '#entrant-4-controller-effort' })).toHaveDisplayValue('Max · unavailable')
+  expect(screen.getByLabelText('Model', { selector: '#entrant-2-controller-model' })).toHaveDisplayValue(
+    'retired-model · unavailable',
+  )
+  expect(screen.getByLabelText('Reasoning effort', { selector: '#entrant-2-controller-effort' })).toHaveDisplayValue(
+    'High · unavailable',
+  )
+  expect(screen.getByLabelText('Reasoning effort', { selector: '#entrant-4-controller-effort' })).toHaveDisplayValue(
+    'Max · unavailable',
+  )
   expect(screen.getByRole('checkbox', { name: /castle-siege/ })).toBeChecked()
   expect(screen.getByRole('checkbox', { name: 'retired-map · no longer available' })).toBeChecked()
   expect(screen.getByLabelText('Tick duration')).toHaveValue('750ms')
   expect(screen.getByLabelText('Decision interval')).toHaveValue('')
-  for (const blocker of ['Remove maps that no longer exist.', 'Give every entrant a different faction.', 'Choose an available controller, model and effort for every entrant.']) {
+  for (const blocker of [
+    'Remove maps that no longer exist.',
+    'Give every entrant a different faction.',
+    'Choose an available controller, model and effort for every entrant.',
+  ]) {
     expect(screen.getByText(blocker)).toBeInTheDocument()
   }
   const start = screen.getByRole('button', { name: /START LEAGUE/ })
@@ -193,20 +280,35 @@ it('keeps copied factions, maps, models and efforts that no longer exist blockin
   await user.selectOptions(screen.getByLabelText('Controller', { selector: '#entrant-0-controller' }), 'scripted')
   await user.selectOptions(screen.getByLabelText('Model', { selector: '#entrant-2-controller-model' }), 'sonnet')
   expect(start).toBeDisabled()
-  await user.selectOptions(screen.getByLabelText('Reasoning effort', { selector: '#entrant-4-controller-effort' }), 'low')
+  await user.selectOptions(
+    screen.getByLabelText('Reasoning effort', { selector: '#entrant-4-controller-effort' }),
+    'low',
+  )
   expect(start).toBeEnabled()
 })
 
 it('copies a selection saved under an alias as the model option that replaced it', async () => {
   serve()
   const served = vi.mocked(fetch).getMockImplementation()!
-  const renamed = [{ ...profiles[0], modelLabel: 'claude-sonnet-5-5', modelOptions: [{ id: 'claude-sonnet-5-5', aliases: ['sonnet'], reasoningEfforts: ['low', 'high'] }] }]
-  vi.mocked(fetch).mockImplementation(async (input, init) => String(input).endsWith('/v1/model-profiles') ? reply(200, { profiles: renamed }) : served(input, init))
+  const renamed = [
+    {
+      ...profiles[0],
+      modelLabel: 'claude-sonnet-5-5',
+      modelOptions: [{ id: 'claude-sonnet-5-5', aliases: ['sonnet'], reasoningEfforts: ['low', 'high'] }],
+    },
+  ]
+  vi.mocked(fetch).mockImplementation(async (input, init) =>
+    String(input).endsWith('/v1/model-profiles') ? reply(200, { profiles: renamed }) : served(input, init),
+  )
   const user = userEvent.setup()
   show('/leagues/new?from=source-1')
-  expect(await screen.findByLabelText('Model', { selector: '#entrant-0-controller-model' })).toHaveDisplayValue('claude-sonnet-5-5')
+  expect(await screen.findByLabelText('Model', { selector: '#entrant-0-controller-model' })).toHaveDisplayValue(
+    'claude-sonnet-5-5',
+  )
   expect(screen.getByLabelText('Reasoning effort', { selector: '#entrant-0-controller-effort' })).toHaveValue('high')
-  expect(screen.queryByText('Choose an available controller, model and effort for every entrant.')).not.toBeInTheDocument()
+  expect(
+    screen.queryByText('Choose an available controller, model and effort for every entrant.'),
+  ).not.toBeInTheDocument()
   await user.selectOptions(screen.getByLabelText('Faction', { selector: '#entrant-7-faction' }), 'faction-0')
   await user.click(screen.getByRole('button', { name: /START LEAGUE/ }))
   expect(await screen.findByRole('heading', { name: 'League page' })).toBeInTheDocument()

@@ -2,7 +2,11 @@
 // historical events where an entity no longer exists in the current snapshot.
 import type { BattleState } from '../api/battles'
 
-export interface EntityIdentity { id: string; type: string; factionId: string }
+export interface EntityIdentity {
+  id: string
+  type: string
+  factionId: string
+}
 export interface EntityNaming {
   entities?: ReadonlyMap<string, EntityIdentity>
   factionNames?: ReadonlyMap<string, string>
@@ -10,11 +14,16 @@ export interface EntityNaming {
 }
 
 export function typeLabel(type: string) {
-  return type.replaceAll('_', ' ').replaceAll('-', ' ').replace(/\b\w/g, (letter) => letter.toUpperCase())
+  return type
+    .replaceAll('_', ' ')
+    .replaceAll('-', ' ')
+    .replace(/\b\w/g, letter => letter.toUpperCase())
 }
 
 export function entityIndex(state?: Pick<BattleState, 'units' | 'buildings'>) {
-  return new Map<string, EntityIdentity>([...(state?.units ?? []), ...(state?.buildings ?? [])].map((entity) => [entity.id, entity]))
+  return new Map<string, EntityIdentity>(
+    [...(state?.units ?? []), ...(state?.buildings ?? [])].map(entity => [entity.id, entity]),
+  )
 }
 
 export function entityName(id: string | undefined, naming: EntityNaming = {}) {
@@ -36,7 +45,20 @@ export function entityName(id: string | undefined, naming: EntityNaming = {}) {
   return `${faction} · ${identity}`
 }
 
-const entityFields = new Set(['unitId', 'buildingId', 'castleId', 'attackerId', 'killerId', 'targetId', 'healerId', 'engineerId', 'sourceId', 'sourceBuildingId', 'attackTargetId', 'healTargetId'])
+const entityFields = new Set([
+  'unitId',
+  'buildingId',
+  'castleId',
+  'attackerId',
+  'killerId',
+  'targetId',
+  'healerId',
+  'engineerId',
+  'sourceId',
+  'sourceBuildingId',
+  'attackTargetId',
+  'healTargetId',
+])
 const typeFields = new Set(['unitType', 'buildingType', 'targetType', 'killerType'])
 
 // Only structured reference/type fields are rewritten; arbitrary strings and AI

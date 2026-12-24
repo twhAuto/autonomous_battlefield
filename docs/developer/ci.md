@@ -65,8 +65,8 @@ For a pull request targeting `dev` or `main`, the pipeline performs:
 
 1. Clean checkout of the exact GitHub commit.
 2. Parallel Go lint, isolated PostgreSQL-backed tests (coverage and race checks),
-   frontend lint, coverage and build, source security and policy validation, fuzz smoke,
-   deterministic AI evaluation, and deployment-script checks.
+   frontend format check, lint, coverage and build, source security and policy
+   validation, fuzz smoke, deterministic AI evaluation, and deployment-script checks.
 3. Publication of the GitHub `Coverage` check.
 4. SonarQube preview-project analysis and quality-gate enforcement for the exact
    PR checkout.
@@ -274,7 +274,7 @@ committing the intended source so the worktree is clean:
 ```bash
 ./scripts/ci/lint-go.sh
 ./scripts/test/with-test-postgres.sh ./scripts/test/test-go-coverage.sh
-(cd frontend && npm ci --ignore-scripts && npm run lint && npm test -- --coverage && npm run build)
+(cd frontend && npm ci --ignore-scripts && npm run format:check && npm run lint && npm test -- --coverage && npm run build)
 BUILD_NUMBER=1 ./scripts/ci/build-images.sh
 ./scripts/ci/scan-images.sh "$(git rev-parse HEAD)"
 ROLLBACK_ON_FAILURE=1 ./scripts/cd/deploy.sh "$(git rev-parse HEAD)"

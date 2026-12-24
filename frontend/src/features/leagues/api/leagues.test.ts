@@ -1,17 +1,36 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { cancelLeague, createLeague, disqualifyEntrant, getLeague, LeagueApiError, listLeagues, type CreateLeagueInput } from './leagues'
+import {
+  cancelLeague,
+  createLeague,
+  disqualifyEntrant,
+  getLeague,
+  LeagueApiError,
+  listLeagues,
+  type CreateLeagueInput,
+} from './leagues'
 import { controllerName } from '../../../shared/domain/controllers'
 import { getAnalytics } from '../../analytics/api/analytics'
 
-const input = { id: 'league', name: 'Cup', scenarioIds: ['frontier'], tickCount: 500, entrants: [] } as CreateLeagueInput
+const input = {
+  id: 'league',
+  name: 'Cup',
+  scenarioIds: ['frontier'],
+  tickCount: 500,
+  entrants: [],
+} as CreateLeagueInput
 const reply = (status: number, body: unknown = {}) => new Response(JSON.stringify(body), { status })
 
 describe('league requests', () => {
-  beforeEach(() => { vi.stubGlobal('fetch', vi.fn()) })
+  beforeEach(() => {
+    vi.stubGlobal('fetch', vi.fn())
+  })
 
   it('reads, creates and cancels leagues', async () => {
-    vi.mocked(fetch).mockResolvedValueOnce(reply(200, { leagues: [{ id: 'a' }], scheduling: { battleSlots: 4, cliSlots: 4 } })).mockResolvedValueOnce(reply(200, { id: 'a' }))
-      .mockResolvedValueOnce(reply(201, { id: 'a' })).mockResolvedValueOnce(reply(200, { id: 'a', status: 'cancelled' }))
+    vi.mocked(fetch)
+      .mockResolvedValueOnce(reply(200, { leagues: [{ id: 'a' }], scheduling: { battleSlots: 4, cliSlots: 4 } }))
+      .mockResolvedValueOnce(reply(200, { id: 'a' }))
+      .mockResolvedValueOnce(reply(201, { id: 'a' }))
+      .mockResolvedValueOnce(reply(200, { id: 'a', status: 'cancelled' }))
     expect(await listLeagues()).toEqual({ leagues: [{ id: 'a' }], scheduling: { battleSlots: 4, cliSlots: 4 } })
     expect(await getLeague('a')).toEqual({ id: 'a' })
     expect(await createLeague(input)).toEqual({ id: 'a' })
@@ -24,12 +43,23 @@ describe('league requests', () => {
   })
 
   it('explains failures', async () => {
-    for (const [status, text] of [[400, 'four different factions'], [403, 'Only administrators'], [404, 'no longer exists'], [409, 'already in use'], [422, 'model is unavailable'], [500, 'could not be started']] as const) {
+    for (const [status, text] of [
+      [400, 'four different factions'],
+      [403, 'Only administrators'],
+      [404, 'no longer exists'],
+      [409, 'already in use'],
+      [422, 'model is unavailable'],
+      [500, 'could not be started'],
+    ] as const) {
       vi.mocked(fetch).mockResolvedValueOnce(reply(status))
       await expect(createLeague(input)).rejects.toThrow(text)
     }
-    vi.mocked(fetch).mockResolvedValueOnce(reply(404)).mockResolvedValueOnce(reply(500)).mockResolvedValueOnce(reply(500))
-      .mockResolvedValueOnce(reply(409)).mockResolvedValueOnce(reply(500))
+    vi.mocked(fetch)
+      .mockResolvedValueOnce(reply(404))
+      .mockResolvedValueOnce(reply(500))
+      .mockResolvedValueOnce(reply(500))
+      .mockResolvedValueOnce(reply(409))
+      .mockResolvedValueOnce(reply(500))
     await expect(getLeague('a')).rejects.toThrow('could not be found')
     await expect(getLeague('a')).rejects.toThrow('could not be loaded')
     await expect(listLeagues()).rejects.toBeInstanceOf(LeagueApiError)
@@ -41,11 +71,21 @@ describe('league requests', () => {
     vi.mocked(fetch).mockResolvedValueOnce(reply(200, { id: 'a' }))
     expect(await disqualifyEntrant('a', 6, 'Too slow')).toEqual({ id: 'a' })
     expect(String(vi.mocked(fetch).mock.calls[0][0])).toContain('/v1/leagues/a/entrants/6/disqualify')
-    expect(vi.mocked(fetch).mock.calls[0][1]).toMatchObject({ method: 'POST', body: JSON.stringify({ reason: 'Too slow' }) })
+    expect(vi.mocked(fetch).mock.calls[0][1]).toMatchObject({
+      method: 'POST',
+      body: JSON.stringify({ reason: 'Too slow' }),
+    })
     for (const [status, body, text] of [
-      [400, {}, '200 characters'], [403, {}, 'Only administrators'], [404, {}, 'no longer exists'],
-      [409, { error: { message: 'entrant has no match left to play' } }, 'cannot be disqualified: entrant has no match left to play.'],
-      [409, {}, 'could not be disqualified'], [500, {}, 'could not be disqualified'],
+      [400, {}, '200 characters'],
+      [403, {}, 'Only administrators'],
+      [404, {}, 'no longer exists'],
+      [
+        409,
+        { error: { message: 'entrant has no match left to play' } },
+        'cannot be disqualified: entrant has no match left to play.',
+      ],
+      [409, {}, 'could not be disqualified'],
+      [500, {}, 'could not be disqualified'],
     ] as const) {
       vi.mocked(fetch).mockResolvedValueOnce(reply(status, body))
       await expect(disqualifyEntrant('a', 6, '')).rejects.toThrow(text)
@@ -54,7 +94,9 @@ describe('league requests', () => {
 })
 
 describe('analytics requests', () => {
-  beforeEach(() => { vi.stubGlobal('fetch', vi.fn()) })
+  beforeEach(() => {
+    vi.stubGlobal('fetch', vi.fn())
+  })
 
   it('sends only the chosen filters', async () => {
     vi.mocked(fetch).mockImplementation(async () => reply(200, { battles: 0 }))
@@ -62,7 +104,9 @@ describe('analytics requests', () => {
     await getAnalytics({ leagueId: 'x', rulesVersion: 'all', excludeFallback: true })
     await getAnalytics({ rulesVersion: '12' })
     expect(String(vi.mocked(fetch).mock.calls[0][0])).toMatch(/\/v1\/analytics$/)
-    expect(String(vi.mocked(fetch).mock.calls[1][0])).toContain('/v1/analytics?leagueId=x&rulesVersion=all&excludeFallback=true')
+    expect(String(vi.mocked(fetch).mock.calls[1][0])).toContain(
+      '/v1/analytics?leagueId=x&rulesVersion=all&excludeFallback=true',
+    )
     expect(String(vi.mocked(fetch).mock.calls[2][0])).toMatch(/\/v1\/analytics\?rulesVersion=12$/)
   })
 

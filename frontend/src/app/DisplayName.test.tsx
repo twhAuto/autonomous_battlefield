@@ -10,12 +10,19 @@ import type { AuthSession } from '../features/auth/api/auth'
 
 const authentication = { session: vi.fn(), login: vi.fn(), logout: vi.fn() }
 const session = (role: 'guest' | 'player' | 'tester' | 'admin', displayName?: string): AuthSession => ({
-  enabled: true, authenticated: true, mode: 'cloudflare', actor: { id: `issuer|${role}`, email: `${role}@example.com`, role, displayName },
+  enabled: true,
+  authenticated: true,
+  mode: 'cloudflare',
+  actor: { id: `issuer|${role}`, email: `${role}@example.com`, role, displayName },
 })
 const saved = (displayName: string) => new Response(JSON.stringify({ displayName }), { status: 200 })
 
 function renderApp(initialSession: AuthSession, path = '/') {
-  return render(<MemoryRouter initialEntries={[path]}><App authentication={authentication} initialSession={initialSession} /></MemoryRouter>)
+  return render(
+    <MemoryRouter initialEntries={[path]}>
+      <App authentication={authentication} initialSession={initialSession} />
+    </MemoryRouter>,
+  )
 }
 
 function setMobile(matches: boolean) {
@@ -29,8 +36,10 @@ beforeEach(() => {
 })
 afterEach(() => vi.unstubAllGlobals())
 
-it.each(['player', 'tester'] as const)('asks a %s without a name to choose one before entering', async (role) => {
-  vi.mocked(fetch).mockResolvedValueOnce(new Response('{"error":{"code":"conflict","message":"taken"}}', { status: 409 })).mockResolvedValueOnce(saved('Iron Duke'))
+it.each(['player', 'tester'] as const)('asks a %s without a name to choose one before entering', async role => {
+  vi.mocked(fetch)
+    .mockResolvedValueOnce(new Response('{"error":{"code":"conflict","message":"taken"}}', { status: 409 }))
+    .mockResolvedValueOnce(saved('Iron Duke'))
   const user = userEvent.setup()
   renderApp(session(role))
 
@@ -52,7 +61,10 @@ it.each(['player', 'tester'] as const)('asks a %s without a name to choose one b
 
   await user.click(screen.getByRole('button', { name: /ENTER COMMAND POST/ }))
   expect(await screen.findByRole('heading', { name: 'Main menu' })).toBeInTheDocument()
-  expect(fetch).toHaveBeenLastCalledWith('/v1/profile', expect.objectContaining({ method: 'PUT', body: JSON.stringify({ displayName: 'Iron Duke' }) }))
+  expect(fetch).toHaveBeenLastCalledWith(
+    '/v1/profile',
+    expect.objectContaining({ method: 'PUT', body: JSON.stringify({ displayName: 'Iron Duke' }) }),
+  )
   expect(screen.getByRole('link', { name: 'Signed in as Iron Duke' })).toHaveAttribute('href', '/profile')
 })
 

@@ -10,7 +10,14 @@ const coverageMinimum = 80
 // query and a fragment, and names the setting in the error.
 function requireOrigin(name: string, value: string) {
   const url = new URL(value)
-  if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password || url.pathname !== '/' || url.search || url.hash) {
+  if (
+    !['http:', 'https:'].includes(url.protocol) ||
+    url.username ||
+    url.password ||
+    url.pathname !== '/' ||
+    url.search ||
+    url.hash
+  ) {
     throw new Error(`${name} must be an HTTP(S) origin without credentials, a path, query, or fragment.`)
   }
   return url

@@ -6,7 +6,9 @@ import { createFaction, deleteFaction, FactionApiError, listFactionRulesets, lis
 import { factionLimitMessage } from '../limits'
 
 const faction = {
-  id: '7f22e693-bacd-46bb-b942-64fa613cd388', name: 'Northwind', doctrine: 'Defend your castle.',
+  id: '7f22e693-bacd-46bb-b942-64fa613cd388',
+  name: 'Northwind',
+  doctrine: 'Defend your castle.',
 }
 
 describe('faction API', () => {
@@ -18,7 +20,10 @@ describe('faction API', () => {
     vi.mocked(fetch).mockResolvedValue(jsonResponse({ factions: [faction], nextCursor: null }))
 
     await expect(listFactions()).resolves.toEqual([faction])
-    expect(fetch).toHaveBeenCalledExactlyOnceWith('/v1/factions?limit=100', { signal: undefined, headers: { 'X-Requested-With': 'XMLHttpRequest' } })
+    expect(fetch).toHaveBeenCalledExactlyOnceWith('/v1/factions?limit=100', {
+      signal: undefined,
+      headers: { 'X-Requested-With': 'XMLHttpRequest' },
+    })
   })
 
   it('follows every page in order and fails as a whole', async () => {
@@ -41,7 +46,10 @@ describe('faction API', () => {
     const ruleset = { id: 'castle-siege-v1', version: '1', designBudget: 120, units: [], upgrades: [] }
     vi.mocked(fetch).mockResolvedValue(jsonResponse({ rulesets: [ruleset] }))
     await expect(listFactionRulesets()).resolves.toEqual([ruleset])
-    expect(fetch).toHaveBeenCalledWith('/v1/faction-rulesets', { signal: undefined, headers: { 'X-Requested-With': 'XMLHttpRequest' } })
+    expect(fetch).toHaveBeenCalledWith('/v1/faction-rulesets', {
+      signal: undefined,
+      headers: { 'X-Requested-With': 'XMLHttpRequest' },
+    })
   })
 
   it('maps list HTTP and network failures', async () => {
@@ -63,20 +71,24 @@ describe('faction API', () => {
   it('maps ruleset failures and preserves cancellation', async () => {
     vi.mocked(fetch).mockResolvedValueOnce(new Response(null, { status: 503 }))
     await expect(listFactionRulesets()).rejects.toMatchObject({
-      name: 'FactionApiError', status: 503,
+      name: 'FactionApiError',
+      status: 503,
       message: 'Faction design rules could not be loaded.',
     })
 
     vi.mocked(fetch).mockRejectedValueOnce(new TypeError('offline'))
-    await expect(listFactionRulesets()).rejects.toEqual(new FactionApiError(
-      'The command post is unreachable. Check that the battlefield server is running.',
-    ))
+    await expect(listFactionRulesets()).rejects.toEqual(
+      new FactionApiError('The command post is unreachable. Check that the battlefield server is running.'),
+    )
 
     const controller = new AbortController()
     const abort = new DOMException('aborted', 'AbortError')
     vi.mocked(fetch).mockRejectedValueOnce(abort)
     await expect(listFactionRulesets(controller.signal)).rejects.toBe(abort)
-    expect(fetch).toHaveBeenLastCalledWith('/v1/faction-rulesets', { signal: controller.signal, headers: { 'X-Requested-With': 'XMLHttpRequest' } })
+    expect(fetch).toHaveBeenLastCalledWith('/v1/faction-rulesets', {
+      signal: controller.signal,
+      headers: { 'X-Requested-With': 'XMLHttpRequest' },
+    })
   })
 
   it('creates a faction', async () => {
@@ -105,18 +117,24 @@ describe('faction API', () => {
   })
 
   it('tells the faction limit apart from a reused identifier', async () => {
-    const refusal = (code: string) => new Response(JSON.stringify({ error: { code, message: 'refused' } }), { status: 409 })
+    const refusal = (code: string) =>
+      new Response(JSON.stringify({ error: { code, message: 'refused' } }), { status: 409 })
     vi.mocked(fetch).mockResolvedValueOnce(refusal('conflict'))
-    await expect(createFaction(faction)).rejects.toMatchObject({ status: 409, code: 'conflict', message: factionLimitMessage })
+    await expect(createFaction(faction)).rejects.toMatchObject({
+      status: 409,
+      code: 'conflict',
+      message: factionLimitMessage,
+    })
     vi.mocked(fetch).mockResolvedValueOnce(refusal('already_exists'))
-    await expect(createFaction(faction)).rejects.toMatchObject({ status: 409, code: 'already_exists', message: expect.stringContaining('identifier is already in use') })
+    await expect(createFaction(faction)).rejects.toMatchObject({
+      status: 409,
+      code: 'already_exists',
+      message: expect.stringContaining('identifier is already in use'),
+    })
   })
 
   it('returns the blueprint validation detail supplied by the server', async () => {
-    vi.mocked(fetch).mockResolvedValue(new Response(
-      'invalid faction blueprint: unknown ruleset ""\n',
-      { status: 422 },
-    ))
+    vi.mocked(fetch).mockResolvedValue(new Response('invalid faction blueprint: unknown ruleset ""\n', { status: 422 }))
 
     await expect(createFaction(faction)).rejects.toMatchObject({
       status: 422,
@@ -125,10 +143,18 @@ describe('faction API', () => {
   })
 
   it('shows the envelope message rather than raw JSON for a 422', async () => {
-    vi.mocked(fetch).mockResolvedValue(new Response(
-      JSON.stringify({ error: { code: 'validation_failed', message: 'invalid faction blueprint: unknown ruleset ""', requestId: 'req-9' } }),
-      { status: 422, headers: { 'Content-Type': 'application/json' } },
-    ))
+    vi.mocked(fetch).mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          error: {
+            code: 'validation_failed',
+            message: 'invalid faction blueprint: unknown ruleset ""',
+            requestId: 'req-9',
+          },
+        }),
+        { status: 422, headers: { 'Content-Type': 'application/json' } },
+      ),
+    )
 
     await expect(createFaction(faction)).rejects.toMatchObject({
       status: 422,
@@ -138,23 +164,28 @@ describe('faction API', () => {
 
   it('maps create network failures', async () => {
     vi.mocked(fetch).mockRejectedValue(new TypeError('offline'))
-    await expect(createFaction(faction)).rejects.toEqual(new FactionApiError(
-      'The command post is unreachable. Check that the battlefield server is running.',
-    ))
+    await expect(createFaction(faction)).rejects.toEqual(
+      new FactionApiError('The command post is unreachable. Check that the battlefield server is running.'),
+    )
   })
 
   it('deletes a faction', async () => {
     vi.mocked(fetch).mockResolvedValue(new Response(null, { status: 204 }))
     await expect(deleteFaction(faction.id)).resolves.toBeUndefined()
-    expect(fetch).toHaveBeenCalledWith(`/v1/factions/${faction.id}`, { method: 'DELETE', headers: { 'X-Requested-With': 'XMLHttpRequest' } })
+    expect(fetch).toHaveBeenCalledWith(`/v1/factions/${faction.id}`, {
+      method: 'DELETE',
+      headers: { 'X-Requested-With': 'XMLHttpRequest' },
+    })
   })
 
-  it.each([[404, 'no longer exists'], [400, 'identifier is invalid'], [500, 'could not be deleted']])(
-    'maps delete status %d', async (status, message) => {
-      vi.mocked(fetch).mockResolvedValue(new Response(null, { status }))
-      await expect(deleteFaction(faction.id)).rejects.toMatchObject({ status, message: expect.stringContaining(message) })
-    },
-  )
+  it.each([
+    [404, 'no longer exists'],
+    [400, 'identifier is invalid'],
+    [500, 'could not be deleted'],
+  ])('maps delete status %d', async (status, message) => {
+    vi.mocked(fetch).mockResolvedValue(new Response(null, { status }))
+    await expect(deleteFaction(faction.id)).rejects.toMatchObject({ status, message: expect.stringContaining(message) })
+  })
 
   it('maps delete network failures', async () => {
     vi.mocked(fetch).mockRejectedValue(new TypeError('offline'))

@@ -61,7 +61,7 @@ export function useBattleStatus(id: string) {
     return cancel
   }, [id, retryVersion])
 
-  const retryConnection = useCallback(() => setRetryVersion((value) => value + 1), [])
+  const retryConnection = useCallback(() => setRetryVersion(value => value + 1), [])
   const applyBattle = useCallback((current: BattleRun) => {
     if (current.status !== 'queued' && current.status !== 'running') stopPolling.current()
     setBattle(current)

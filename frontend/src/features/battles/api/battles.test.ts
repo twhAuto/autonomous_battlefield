@@ -41,7 +41,10 @@ describe('battle API', () => {
     vi.mocked(fetch).mockResolvedValue(jsonResponse({ scenarios: [{ id: 'skirmish-v1' }] }))
 
     await expect(listScenarios()).resolves.toEqual([{ id: 'skirmish-v1' }])
-    expect(fetch).toHaveBeenCalledWith('/v1/scenarios', { signal: undefined, headers: { 'X-Requested-With': 'XMLHttpRequest' } })
+    expect(fetch).toHaveBeenCalledWith('/v1/scenarios', {
+      signal: undefined,
+      headers: { 'X-Requested-With': 'XMLHttpRequest' },
+    })
   })
 
   it('lists safe model profiles and maps failures', async () => {
@@ -54,10 +57,22 @@ describe('battle API', () => {
   })
 
   it('reads the battle allowance of the caller and maps failures', async () => {
-    const allowance = { limited: true, startedToday: 1, dailyLimit: 5, unfinished: 0, unfinishedLimit: 1, serviceUnfinished: 2, serviceUnfinishedLimit: 4, resetAt: '2026-11-03T00:00:00Z' }
+    const allowance = {
+      limited: true,
+      startedToday: 1,
+      dailyLimit: 5,
+      unfinished: 0,
+      unfinishedLimit: 1,
+      serviceUnfinished: 2,
+      serviceUnfinishedLimit: 4,
+      resetAt: '2026-11-03T00:00:00Z',
+    }
     vi.mocked(fetch).mockResolvedValueOnce(jsonResponse(allowance))
     await expect(getBattleAllowance()).resolves.toEqual(allowance)
-    expect(fetch).toHaveBeenCalledWith('/v1/battles/allowance', { signal: undefined, headers: { 'X-Requested-With': 'XMLHttpRequest' } })
+    expect(fetch).toHaveBeenCalledWith('/v1/battles/allowance', {
+      signal: undefined,
+      headers: { 'X-Requested-With': 'XMLHttpRequest' },
+    })
 
     vi.mocked(fetch).mockResolvedValueOnce(new Response(null, { status: 500 }))
     await expect(getBattleAllowance()).rejects.toEqual(new BattleApiError('Battle allowance could not be loaded.', 500))
@@ -107,7 +122,10 @@ describe('battle API', () => {
     vi.mocked(fetch).mockResolvedValue(jsonResponse(run))
 
     await expect(getBattle('battle/id')).resolves.toEqual(run)
-    expect(fetch).toHaveBeenCalledWith('/v1/battles/battle%2Fid', { signal: undefined, headers: { 'X-Requested-With': 'XMLHttpRequest' } })
+    expect(fetch).toHaveBeenCalledWith('/v1/battles/battle%2Fid', {
+      signal: undefined,
+      headers: { 'X-Requested-With': 'XMLHttpRequest' },
+    })
   })
 
   it.each([
@@ -122,7 +140,10 @@ describe('battle API', () => {
     const stopped = { id: battleId, status: 'stopped' } as BattleRun
     vi.mocked(fetch).mockResolvedValueOnce(jsonResponse(stopped))
     await expect(stopBattle('battle/id')).resolves.toEqual(stopped)
-    expect(fetch).toHaveBeenLastCalledWith('/v1/battles/battle%2Fid/stop', { method: 'POST', headers: { 'X-Requested-With': 'XMLHttpRequest' } })
+    expect(fetch).toHaveBeenLastCalledWith('/v1/battles/battle%2Fid/stop', {
+      method: 'POST',
+      headers: { 'X-Requested-With': 'XMLHttpRequest' },
+    })
 
     for (const [status, message] of [
       [400, 'identifier is invalid'],
@@ -139,7 +160,10 @@ describe('battle API', () => {
     const segment = { battleId, attempt: 1, finalTick: 3, fromTick: 0, toTick: 3, nextTick: null, frames: [] }
     vi.mocked(fetch).mockResolvedValueOnce(jsonResponse(segment))
     await expect(getBattleReplay('battle/id', 7)).resolves.toEqual(segment)
-    expect(fetch).toHaveBeenLastCalledWith('/v1/battles/battle%2Fid/replay?tick=7', { signal: undefined, headers: { 'X-Requested-With': 'XMLHttpRequest' } })
+    expect(fetch).toHaveBeenLastCalledWith('/v1/battles/battle%2Fid/replay?tick=7', {
+      signal: undefined,
+      headers: { 'X-Requested-With': 'XMLHttpRequest' },
+    })
 
     for (const [status, message] of [
       [409, 'No replay was recorded'],
@@ -147,7 +171,10 @@ describe('battle API', () => {
       [500, 'replay could not be loaded'],
     ] as const) {
       vi.mocked(fetch).mockResolvedValueOnce(new Response(null, { status }))
-      await expect(getBattleReplay(battleId, 0)).rejects.toMatchObject({ status, message: expect.stringContaining(message) })
+      await expect(getBattleReplay(battleId, 0)).rejects.toMatchObject({
+        status,
+        message: expect.stringContaining(message),
+      })
     }
   })
 
@@ -157,9 +184,15 @@ describe('battle API', () => {
     vi.mocked(fetch).mockResolvedValueOnce(jsonResponse(paused)).mockResolvedValueOnce(jsonResponse(resumed))
 
     await expect(pauseBattle('battle/id')).resolves.toEqual(paused)
-    expect(fetch).toHaveBeenLastCalledWith('/v1/battles/battle%2Fid/pause', { method: 'POST', headers: { 'X-Requested-With': 'XMLHttpRequest' } })
+    expect(fetch).toHaveBeenLastCalledWith('/v1/battles/battle%2Fid/pause', {
+      method: 'POST',
+      headers: { 'X-Requested-With': 'XMLHttpRequest' },
+    })
     await expect(resumeBattle('battle/id')).resolves.toEqual(resumed)
-    expect(fetch).toHaveBeenLastCalledWith('/v1/battles/battle%2Fid/resume', { method: 'POST', headers: { 'X-Requested-With': 'XMLHttpRequest' } })
+    expect(fetch).toHaveBeenLastCalledWith('/v1/battles/battle%2Fid/resume', {
+      method: 'POST',
+      headers: { 'X-Requested-With': 'XMLHttpRequest' },
+    })
   })
 
   it('lists events with default pagination', async () => {
@@ -167,22 +200,22 @@ describe('battle API', () => {
     vi.mocked(fetch).mockImplementation(async () => jsonResponse(page))
 
     await expect(listBattleEvents('battle/id', { attempt: 2 })).resolves.toEqual(page)
-    expect(fetch).toHaveBeenCalledWith(
-      '/v1/battles/battle%2Fid/events?attempt=2&after=0&limit=50',
-      { signal: undefined, headers: { 'X-Requested-With': 'XMLHttpRequest' } },
-    )
+    expect(fetch).toHaveBeenCalledWith('/v1/battles/battle%2Fid/events?attempt=2&after=0&limit=50', {
+      signal: undefined,
+      headers: { 'X-Requested-With': 'XMLHttpRequest' },
+    })
   })
 
-	it('requests the newest event page', async () => {
-		const page = { attempt: 2, events: [], nextCursor: null }
-		vi.mocked(fetch).mockImplementation(async () => jsonResponse(page))
+  it('requests the newest event page', async () => {
+    const page = { attempt: 2, events: [], nextCursor: null }
+    vi.mocked(fetch).mockImplementation(async () => jsonResponse(page))
 
-		await expect(listBattleEvents('battle/id', { attempt: 2, latest: true })).resolves.toEqual(page)
-		expect(fetch).toHaveBeenCalledWith(
-			'/v1/battles/battle%2Fid/events?attempt=2&after=0&limit=50&latest=true',
-			{ signal: undefined, headers: { 'X-Requested-With': 'XMLHttpRequest' } },
-		)
-	})
+    await expect(listBattleEvents('battle/id', { attempt: 2, latest: true })).resolves.toEqual(page)
+    expect(fetch).toHaveBeenCalledWith('/v1/battles/battle%2Fid/events?attempt=2&after=0&limit=50&latest=true', {
+      signal: undefined,
+      headers: { 'X-Requested-With': 'XMLHttpRequest' },
+    })
+  })
 
   it.each([
     [404, 'This battle could not be found.'],
@@ -190,21 +223,35 @@ describe('battle API', () => {
     [503, 'Battle events could not be loaded.'],
   ])('maps event status %d', async (status, message) => {
     vi.mocked(fetch).mockResolvedValue(new Response(null, { status }))
-    await expect(listBattleEvents(battleId, { attempt: 1, after: 4, limit: 25 }))
-      .rejects.toEqual(new BattleApiError(message, status))
+    await expect(listBattleEvents(battleId, { attempt: 1, after: 4, limit: 25 })).rejects.toEqual(
+      new BattleApiError(message, status),
+    )
   })
 
   it('lists decision history only for active attempts', async () => {
     await expect(listDecisionHistory(battleId, 0)).resolves.toEqual([])
     expect(fetch).not.toHaveBeenCalled()
 
-    const decisions = [{ requestId: 'request-1', factionId: input.participants[0].factionId, targetTick: 10, status: 'accepted', usage: {} }]
+    const decisions = [
+      {
+        requestId: 'request-1',
+        factionId: input.participants[0].factionId,
+        targetTick: 10,
+        status: 'accepted',
+        usage: {},
+      },
+    ]
     vi.mocked(fetch).mockResolvedValueOnce(jsonResponse({ decisions }))
     await expect(listDecisionHistory('battle/id', 2)).resolves.toEqual(decisions)
-    expect(fetch).toHaveBeenLastCalledWith('/v1/battles/battle%2Fid/decisions?attempt=2', { signal: undefined, headers: { 'X-Requested-With': 'XMLHttpRequest' } })
+    expect(fetch).toHaveBeenLastCalledWith('/v1/battles/battle%2Fid/decisions?attempt=2', {
+      signal: undefined,
+      headers: { 'X-Requested-With': 'XMLHttpRequest' },
+    })
 
     vi.mocked(fetch).mockResolvedValueOnce(new Response(null, { status: 503 }))
-    await expect(listDecisionHistory(battleId, 1)).rejects.toEqual(new BattleApiError('Decision history could not be loaded.', 503))
+    await expect(listDecisionHistory(battleId, 1)).rejects.toEqual(
+      new BattleApiError('Decision history could not be loaded.', 503),
+    )
   })
 })
 
@@ -216,25 +263,46 @@ function jsonResponse(value: unknown, status = 200) {
 }
 
 describe('battle history API', () => {
-  beforeEach(() => { vi.stubGlobal('fetch', vi.fn()) })
+  beforeEach(() => {
+    vi.stubGlobal('fetch', vi.fn())
+  })
   it('encodes queries, preserves cancellation, and returns the page', async () => {
     const page = { battles: [], nextCursor: null }
     vi.mocked(fetch).mockImplementation(async () => jsonResponse(page))
     const signal = new AbortController().signal
-    await expect(listBattles({ status: 'paused', rulesVersion: '13', cursor: 'a+b', limit: 10 }, signal)).resolves.toEqual(page)
-    expect(fetch).toHaveBeenLastCalledWith('/v1/battles?status=paused&rulesVersion=13&cursor=a%2Bb&limit=10', { signal, headers: { 'X-Requested-With': 'XMLHttpRequest' } })
+    await expect(
+      listBattles({ status: 'paused', rulesVersion: '13', cursor: 'a+b', limit: 10 }, signal),
+    ).resolves.toEqual(page)
+    expect(fetch).toHaveBeenLastCalledWith('/v1/battles?status=paused&rulesVersion=13&cursor=a%2Bb&limit=10', {
+      signal,
+      headers: { 'X-Requested-With': 'XMLHttpRequest' },
+    })
     await listBattles({})
-    expect(fetch).toHaveBeenLastCalledWith('/v1/battles?limit=25', { signal: undefined, headers: { 'X-Requested-With': 'XMLHttpRequest' } })
+    expect(fetch).toHaveBeenLastCalledWith('/v1/battles?limit=25', {
+      signal: undefined,
+      headers: { 'X-Requested-With': 'XMLHttpRequest' },
+    })
   })
-  it.each([400, 500])('maps HTTP %s', async (status) => {
+  it.each([400, 500])('maps HTTP %s', async status => {
     vi.mocked(fetch).mockResolvedValue(new Response(null, { status }))
-    await expect(listBattles({})).rejects.toMatchObject({ status, message: status === 400 ? 'That battle history query is invalid.' : 'Battle history could not be loaded.' })
+    await expect(listBattles({})).rejects.toMatchObject({
+      status,
+      message: status === 400 ? 'That battle history query is invalid.' : 'Battle history could not be loaded.',
+    })
   })
   it('lists the recorded rules versions', async () => {
-    vi.mocked(fetch).mockResolvedValueOnce(jsonResponse({ current: '13', versions: ['13', '12'] })).mockResolvedValueOnce(new Response(null, { status: 500 }))
+    vi.mocked(fetch)
+      .mockResolvedValueOnce(jsonResponse({ current: '13', versions: ['13', '12'] }))
+      .mockResolvedValueOnce(new Response(null, { status: 500 }))
     await expect(listRulesVersions()).resolves.toEqual({ current: '13', versions: ['13', '12'] })
-    expect(fetch).toHaveBeenLastCalledWith('/v1/battles/rules-versions', { signal: undefined, headers: { 'X-Requested-With': 'XMLHttpRequest' } })
-    await expect(listRulesVersions()).rejects.toMatchObject({ status: 500, message: 'Rules versions could not be loaded.' })
+    expect(fetch).toHaveBeenLastCalledWith('/v1/battles/rules-versions', {
+      signal: undefined,
+      headers: { 'X-Requested-With': 'XMLHttpRequest' },
+    })
+    await expect(listRulesVersions()).rejects.toMatchObject({
+      status: 500,
+      message: 'Rules versions could not be loaded.',
+    })
   })
   it('notifies the app when authentication expires', async () => {
     const listener = vi.fn()

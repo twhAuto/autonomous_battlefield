@@ -27,7 +27,11 @@ it('normalizes the base URL and forwards request options', async () => {
   const signal = new AbortController().signal
   try {
     await configuredFetch('/v1/battles', { method: 'POST', signal })
-    expect(fetch).toHaveBeenCalledWith('https://battlefield.example/v1/battles', { method: 'POST', signal, headers: { 'X-Requested-With': 'XMLHttpRequest' } })
+    expect(fetch).toHaveBeenCalledWith('https://battlefield.example/v1/battles', {
+      method: 'POST',
+      signal,
+      headers: { 'X-Requested-With': 'XMLHttpRequest' },
+    })
   } finally {
     vi.unstubAllEnvs()
     vi.resetModules()
@@ -61,7 +65,10 @@ it('preserves cancellation and maps network errors to the feature error type', a
 
 describe('errorMessage', () => {
   it('reads the message from the JSON error envelope', async () => {
-    const response = new Response(JSON.stringify({ error: { code: 'validation_failed', message: ' Unknown ruleset ', requestId: 'req-1' } }), { status: 422 })
+    const response = new Response(
+      JSON.stringify({ error: { code: 'validation_failed', message: ' Unknown ruleset ', requestId: 'req-1' } }),
+      { status: 422 },
+    )
     await expect(errorMessage(response)).resolves.toBe('Unknown ruleset')
   })
 
@@ -75,20 +82,27 @@ describe('errorMessage', () => {
 
   it('never surfaces raw JSON that is not an error envelope', async () => {
     await expect(errorMessage(new Response(JSON.stringify({ unexpected: true }), { status: 500 }))).resolves.toBe('')
-    await expect(errorMessage(new Response(JSON.stringify({ error: { message: 42 } }), { status: 500 }))).resolves.toBe('')
+    await expect(errorMessage(new Response(JSON.stringify({ error: { message: 42 } }), { status: 500 }))).resolves.toBe(
+      '',
+    )
     await expect(errorMessage(new Response('null', { status: 500 }))).resolves.toBe('')
   })
 })
 
 describe('errorDetail', () => {
   it('reads the stable code beside the message', async () => {
-    const response = new Response(JSON.stringify({ error: { code: 'conflict', message: ' limit reached ' } }), { status: 409 })
+    const response = new Response(JSON.stringify({ error: { code: 'conflict', message: ' limit reached ' } }), {
+      status: 409,
+    })
     await expect(errorDetail(response)).resolves.toEqual({ code: 'conflict', message: 'limit reached' })
   })
 
   it('has no code for plain-text, empty or unrecognised bodies', async () => {
     await expect(errorDetail(new Response('busy', { status: 409 }))).resolves.toEqual({ code: '', message: 'busy' })
     await expect(errorDetail(new Response(null, { status: 409 }))).resolves.toEqual({ code: '', message: '' })
-    await expect(errorDetail(new Response(JSON.stringify({ error: { code: 7 } }), { status: 409 }))).resolves.toEqual({ code: '', message: '' })
+    await expect(errorDetail(new Response(JSON.stringify({ error: { code: 7 } }), { status: 409 }))).resolves.toEqual({
+      code: '',
+      message: '',
+    })
   })
 })

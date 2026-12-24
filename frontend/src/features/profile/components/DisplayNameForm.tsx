@@ -30,7 +30,9 @@ export function DisplayNameForm({ initialName = '', submitLabel, onSaved }: Disp
       setName(saved)
       onSaved(saved)
     } catch (saveError) {
-      setError(saveError instanceof ProfileApiError ? saveError.message : 'Your display name could not be saved. Try again.')
+      setError(
+        saveError instanceof ProfileApiError ? saveError.message : 'Your display name could not be saved. Try again.',
+      )
     } finally {
       setSaving(false)
     }
@@ -44,14 +46,20 @@ export function DisplayNameForm({ initialName = '', submitLabel, onSaved }: Disp
           id={`${id}-name`}
           autoComplete="nickname"
           value={name}
-          onChange={(event) => setName(event.target.value)}
+          onChange={event => setName(event.target.value)}
           aria-describedby={error ? `${id}-hint ${id}-error` : `${id}-hint`}
           aria-invalid={error ? true : undefined}
           required
         />
       </div>
-      <p id={`${id}-hint`} className="field-hint">{displayNameHint} Everyone sees it on the battles you start and the factions you create.</p>
-      {error && <p id={`${id}-error`} className="form-message--error" role="alert">{error}</p>}
+      <p id={`${id}-hint`} className="field-hint">
+        {displayNameHint} Everyone sees it on the battles you start and the factions you create.
+      </p>
+      {error && (
+        <p id={`${id}-error`} className="form-message--error" role="alert">
+          {error}
+        </p>
+      )}
       <button className="submit-button" type="submit" disabled={saving}>
         <span>{saving ? 'SAVING…' : submitLabel}</span>
         <span>→</span>

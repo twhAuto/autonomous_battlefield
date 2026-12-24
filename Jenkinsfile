@@ -6,6 +6,7 @@
 def frontendChecks() {
     dir('frontend') {
         sh 'npm ci --ignore-scripts'
+        sh 'npm run format:check'
         sh 'npm run lint'
         sh 'npm test -- --coverage'
         sh 'npm run build'

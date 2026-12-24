@@ -126,7 +126,7 @@ requests from branches of this repository.
 ```bash
 ./scripts/ci/lint-go.sh
 ./scripts/test/with-test-postgres.sh ./scripts/test/test-go-coverage.sh
-(cd frontend && npm ci --ignore-scripts && npm run lint && npm test -- --coverage && npm run build)
+(cd frontend && npm ci --ignore-scripts && npm run format:check && npm run lint && npm test -- --coverage && npm run build)
 (cd frontend && npx playwright install chromium && npm run test:e2e)
 ```
 

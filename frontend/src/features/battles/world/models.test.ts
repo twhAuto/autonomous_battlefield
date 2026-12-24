@@ -13,7 +13,10 @@ const request = vi.fn()
 
 beforeEach(() => {
   vi.clearAllMocks()
-  vi.stubGlobal('createImageBitmap', vi.fn(async () => ({ close })))
+  vi.stubGlobal(
+    'createImageBitmap',
+    vi.fn(async () => ({ close })),
+  )
   vi.stubGlobal('fetch', request.mockResolvedValue({ ok: true, arrayBuffer: async () => bytes }))
 })
 afterEach(() => vi.unstubAllGlobals())
@@ -21,19 +24,23 @@ afterEach(() => vi.unstubAllGlobals())
 function setup() {
   const scene = new Scene()
   const camera = new PerspectiveCamera(38, 2)
-  camera.position.set(0, .8, 5)
+  camera.position.set(0, 0.8, 5)
   camera.updateMatrixWorld()
   const redraw = vi.fn()
   const status = vi.fn()
   const layer = modelLayer(scene, redraw, status)
   const draw = (motion: Motion, phase: number, x = 0, color = '#69d2ff') =>
-    layer.place('vanguard', [x, .5, 0], .3, color, motion, phase)
+    layer.place('vanguard', [x, 0.5, 0], 0.3, color, motion, phase)
   return { scene, camera, redraw, status, layer, draw }
 }
 
 function cloth(root: Object3D) {
   for (const mesh of root.getObjectsByProperty('isSkinnedMesh', true)) {
-    if (mesh instanceof SkinnedMesh && mesh.material instanceof MeshStandardMaterial && mesh.material.name === 'Faction') {
+    if (
+      mesh instanceof SkinnedMesh &&
+      mesh.material instanceof MeshStandardMaterial &&
+      mesh.material.name === 'Faction'
+    ) {
       return { geometry: mesh.geometry, skeleton: mesh.skeleton, material: mesh.material }
     }
   }
@@ -65,10 +72,10 @@ it('keeps the sword and faction shield attached to opposite hands throughout pla
   })
   for (const motion of ['Idle', 'Walk', 'Run', 'Combat', 'Death'] as const) {
     layer.begin(camera, 'high')
-    draw(motion, .33)
+    draw(motion, 0.33)
     for (const { bone, anchor, rest } of props) {
       expect(bone.position).toEqual(anchor)
-      expect(bone.quaternion.angleTo(rest)).toBeGreaterThan(.001)
+      expect(bone.quaternion.angleTo(rest)).toBeGreaterThan(0.001)
     }
   }
   layer.dispose()
@@ -80,20 +87,20 @@ it('loads the bundled skeleton only when needed and samples independent characte
   expect(draw('Idle', 0)).toBe(false)
   expect(request).not.toHaveBeenCalled()
   layer.begin(camera, 'high')
-  expect(draw('Walk', .2)).toBe(false)
-  expect(draw('Run', .1)).toBe(false)
+  expect(draw('Walk', 0.2)).toBe(false)
+  expect(draw('Run', 0.1)).toBe(false)
   await vi.waitFor(() => expect(redraw).toHaveBeenCalledOnce())
   expect(status).toHaveBeenLastCalledWith('ready')
   expect(request).toHaveBeenCalledOnce()
-  expect(draw('Walk', .2)).toBe(true)
-  expect(draw('Run', .1, 1, '#ff6b55')).toBe(true)
-  expect(draw('Idle', .3, 400)).toBe(true)
+  expect(draw('Walk', 0.2)).toBe(true)
+  expect(draw('Run', 0.1, 1, '#ff6b55')).toBe(true)
+  expect(draw('Idle', 0.3, 400)).toBe(true)
   expect(scene.children).toHaveLength(2)
   const [one, two] = scene.children
   const a = cloth(one)
   const b = cloth(two)
-  expect(one.position).toEqual(new Vector3(0, .5, 0))
-  expect(one.rotation.y).toBeCloseTo(.3)
+  expect(one.position).toEqual(new Vector3(0, 0.5, 0))
+  expect(one.rotation.y).toBeCloseTo(0.3)
   expect(a.geometry).toBe(b.geometry)
   expect(a.skeleton).not.toBe(b.skeleton)
   expect(a.material).not.toBe(b.material)
@@ -103,19 +110,19 @@ it('loads the bundled skeleton only when needed and samples independent characte
   const walking = knee.quaternion.clone()
   for (const motion of ['Idle', 'Combat', 'Death'] as const) {
     layer.begin(camera, 'high')
-    draw(motion, .5)
+    draw(motion, 0.5)
     expect(knee.quaternion.equals(walking)).toBe(false)
     expect(two.visible).toBe(false)
   }
   layer.begin(camera, 'high')
-  draw('Walk', .2)
+  draw('Walk', 0.2)
   expect(knee.quaternion.equals(walking)).toBe(true)
   expect(scene.children).toHaveLength(2)
   layer.begin(camera, 'low')
   expect(scene.children).toHaveLength(0)
-  expect(draw('Idle', .3)).toBe(false)
+  expect(draw('Idle', 0.3)).toBe(false)
   layer.begin(camera, 'high')
-  expect(draw('Walk', .2)).toBe(true)
+  expect(draw('Walk', 0.2)).toBe(true)
   expect(scene.children[0]).toBe(one)
   expect(request).toHaveBeenCalledOnce()
   layer.dispose()
@@ -129,7 +136,7 @@ it('keeps the lightweight figure if the model cannot load and does not retry eac
   layer.begin(camera, 'high')
   draw('Idle', 0)
   await vi.waitFor(() => expect(status).toHaveBeenLastCalledWith({ failed: ['vanguard'] }))
-  expect(draw('Combat', .5)).toBe(false)
+  expect(draw('Combat', 0.5)).toBe(false)
   expect(request).toHaveBeenCalledOnce()
   expect(redraw).not.toHaveBeenCalled()
   layer.dispose()
@@ -155,15 +162,30 @@ it('rejects an incompatible replacement without retaining its texture', async ()
 })
 
 const roster = [
-  'vanguard', 'striker', 'pikeman', 'ranger', 'herbalist', 'scout', 'engineer', 'crossbowman', 'gunner',
-  'heavy_cavalry', 'raider_cavalry', 'battering_ram', 'catapult', 'cannon',
+  'vanguard',
+  'striker',
+  'pikeman',
+  'ranger',
+  'herbalist',
+  'scout',
+  'engineer',
+  'crossbowman',
+  'gunner',
+  'heavy_cavalry',
+  'raider_cavalry',
+  'battering_ram',
+  'catapult',
+  'cannon',
 ]
 
 function serveRoster() {
   request.mockImplementation(async (url: string) => {
     const path = url.split('?')[0].split('/').pop()
     const file = path === 'vanguard.glb' ? path : 'units/' + path
-    return { ok: true, arrayBuffer: async () => new Uint8Array(readFileSync('src/features/battles/world/' + file)).buffer }
+    return {
+      ok: true,
+      arrayBuffer: async () => new Uint8Array(readFileSync('src/features/battles/world/' + file)).buffer,
+    }
   })
 }
 
@@ -176,7 +198,7 @@ it('keeps each type independently animated, tintable and reusable across seeks',
   }
   expect(render('Idle', 0, '#69d2ff')).toEqual(roster.map(() => false))
   await vi.waitFor(() => expect(status).toHaveBeenLastCalledWith('ready'))
-  expect(render('Walk', .25, '#69d2ff')).toEqual(roster.map(() => true))
+  expect(render('Walk', 0.25, '#69d2ff')).toEqual(roster.map(() => true))
   const actors = [...scene.children]
   const walking = actors.map((actor, i) => {
     const { skeleton, material } = cloth(actor)
@@ -194,14 +216,14 @@ it('keeps each type independently animated, tintable and reusable across seeks',
     return skeleton.bones.map(bone => bone.quaternion.clone())
   })
   for (const motion of ['Run', 'Combat', 'Death'] as const) {
-    render(motion, .54, '#ff6b55')
+    render(motion, 0.54, '#ff6b55')
     actors.forEach((actor, i) => {
       const { skeleton, material } = cloth(actor)
       expect(material.color.getHexString()).toBe('ff6b55')
       expect(skeleton.bones.some((b, j) => !b.quaternion.equals(walking[i][j]))).toBe(true)
     })
   }
-  render('Walk', .25, '#69d2ff')
+  render('Walk', 0.25, '#69d2ff')
   expect(scene.children).toHaveLength(roster.length)
   actors.forEach((actor, i) => {
     expect(cloth(actor).skeleton.bones.every((b, j) => b.quaternion.equals(walking[i][j]))).toBe(true)
@@ -254,13 +276,13 @@ it('synchronizes the drawn string, released payload and recoil with projectile t
   const { layer, camera, scene, status } = setup()
   const sample = (phase: number) => {
     layer.begin(camera, 'high')
-    for (const type of ['ranger','catapult','gunner','cannon','crossbowman']) {
+    for (const type of ['ranger', 'catapult', 'gunner', 'cannon', 'crossbowman']) {
       layer.place(type, [0, 0, 0], 0, '#69d2ff', 'Combat', phase)
     }
   }
   sample(0)
   await vi.waitFor(() => expect(status).toHaveBeenLastCalledWith('ready'))
-  sample(timing.release - .04)
+  sample(timing.release - 0.04)
   const [archer, catapult, gunner, cannon, crossbowman] = scene.children
   const draw = archer.getObjectByName('Draw')!
   const arrow = archer.getObjectByName('Arrow')!
@@ -268,16 +290,16 @@ it('synchronizes the drawn string, released payload and recoil with projectile t
   const barrel = cannon.getObjectByName('Crest')!
   const arms = [gunner, crossbowman].map(actor => actor.getObjectByName('Arm-1')!)
   const raised = arms.map(arm => arm.quaternion.clone())
-  expect(draw.position.z).toBeLessThan(-.29)
+  expect(draw.position.z).toBeLessThan(-0.29)
   expect(arrow.scale.x).toBe(1)
   expect(payload.scale.x).toBe(1)
   sample(timing.release)
-  expect(arrow.scale.x).toBeLessThan(.001)
-  expect(payload.scale.x).toBeLessThan(.001)
-  sample(timing.release + .08)
+  expect(arrow.scale.x).toBeLessThan(0.001)
+  expect(payload.scale.x).toBeLessThan(0.001)
+  sample(timing.release + 0.08)
   expect(draw.position.z).toBeCloseTo(0)
-  expect(barrel.position.z).toBeLessThan(-.1)
-  arms.forEach((arm, i) => expect(arm.quaternion.angleTo(raised[i])).toBeGreaterThan(.03))
+  expect(barrel.position.z).toBeLessThan(-0.1)
+  arms.forEach((arm, i) => expect(arm.quaternion.angleTo(raised[i])).toBeGreaterThan(0.03))
   sample(1)
   expect(barrel.position.z).toBeCloseTo(0)
   layer.dispose()
@@ -295,7 +317,7 @@ it('keeps both soles planted through the full attack and resets the upper-body h
   sample(0)
   await vi.waitFor(() => expect(status).toHaveBeenLastCalledWith('ready'))
   sample(0)
-  const feet = scene.children.flatMap(root => ['Foot1','Foot-1'].map(name => root.getObjectByName(name)!))
+  const feet = scene.children.flatMap(root => ['Foot1', 'Foot-1'].map(name => root.getObjectByName(name)!))
   const start = feet.map(foot => foot.matrixWorld.clone())
   const chest = scene.children[0].getObjectByName('Chest')!
   const rest = chest.quaternion.clone()
@@ -303,20 +325,20 @@ it('keeps both soles planted through the full attack and resets the upper-body h
     sample(i / 64)
     feet.forEach((foot, j) => {
       const elements = foot.matrixWorld.elements
-      const error = Math.max(...elements.map((n,k) => Math.abs(n - start[j].elements[k])))
-      expect(error).toBeLessThan(.002)
+      const error = Math.max(...elements.map((n, k) => Math.abs(n - start[j].elements[k])))
+      expect(error).toBeLessThan(0.002)
     })
   }
-  expect(chest.quaternion.angleTo(rest)).toBeLessThan(.001)
-  sample(.34)
+  expect(chest.quaternion.angleTo(rest)).toBeLessThan(0.001)
+  sample(0.34)
   const windup = chest.quaternion.clone()
   sample(timing.melee)
-  expect(chest.quaternion.angleTo(windup)).toBeGreaterThan(.85)
+  expect(chest.quaternion.angleTo(windup)).toBeGreaterThan(0.85)
   const strike = chest.quaternion.clone()
-  sample(timing.melee,.8)
-  expect(chest.quaternion.angleTo(strike)).toBeGreaterThan(.15)
+  sample(timing.melee, 0.8)
+  expect(chest.quaternion.angleTo(strike)).toBeGreaterThan(0.15)
   const reaction = chest.quaternion.clone()
-  sample(timing.melee,.8)
+  sample(timing.melee, 0.8)
   expect(chest.quaternion.equals(reaction)).toBe(true)
   sample(timing.melee)
   expect(chest.quaternion.equals(strike)).toBe(true)

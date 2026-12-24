@@ -8,15 +8,29 @@ import { Link, MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { BattlePage } from './BattlePage'
 import {
-  BattleApiError, getBattle, getBattleReplay, listBattleEvents, listDecisionHistory,
-  pauseBattle, resumeBattle, stopBattle, type BattleReplay, type BattleRun, type ReplayEvent,
+  BattleApiError,
+  getBattle,
+  getBattleReplay,
+  listBattleEvents,
+  listDecisionHistory,
+  pauseBattle,
+  resumeBattle,
+  stopBattle,
+  type BattleReplay,
+  type BattleRun,
+  type ReplayEvent,
 } from '../api/battles'
 import { SessionContext } from '../../auth/SessionContext'
 
-vi.mock('../api/battles', async (original) => ({
-  ...await original<typeof import('../api/battles')>(),
-  getBattle: vi.fn(), getBattleReplay: vi.fn(), listBattleEvents: vi.fn(), listDecisionHistory: vi.fn(),
-  pauseBattle: vi.fn(), resumeBattle: vi.fn(), stopBattle: vi.fn(),
+vi.mock('../api/battles', async original => ({
+  ...(await original<typeof import('../api/battles')>()),
+  getBattle: vi.fn(),
+  getBattleReplay: vi.fn(),
+  listBattleEvents: vi.fn(),
+  listDecisionHistory: vi.fn(),
+  pauseBattle: vi.fn(),
+  resumeBattle: vi.fn(),
+  stopBattle: vi.fn(),
 }))
 
 const battleID = '33333333-3333-4333-8333-333333333333'
@@ -25,24 +39,63 @@ const south = '22222222-2222-4222-8222-222222222222'
 
 function runningBattle(overrides: Partial<BattleRun> = {}): BattleRun {
   const map = {
-    kind: 'authored', width: 5, height: 3, rows: ['.....', '.....', '.....'],
-    castleSpawns: [{ x: 1, y: 1 }, { x: 3, y: 1 }], economySites: [[], []],
+    kind: 'authored',
+    width: 5,
+    height: 3,
+    rows: ['.....', '.....', '.....'],
+    castleSpawns: [
+      { x: 1, y: 1 },
+      { x: 3, y: 1 },
+    ],
+    economySites: [[], []],
   }
   return {
-    id: battleID, ownerId: 'admin', scenarioId: 'castle-siege-v1', scenarioDigest: 'digest',
-    requestedTicks: 200, currentTick: 50, status: 'running', paused: false, attempt: 1,
-    participants: [{ id: north, name: 'North' }, { id: south, name: 'South' }],
+    id: battleID,
+    ownerId: 'admin',
+    scenarioId: 'castle-siege-v1',
+    scenarioDigest: 'digest',
+    requestedTicks: 200,
+    currentTick: 50,
+    status: 'running',
+    paused: false,
+    attempt: 1,
+    participants: [
+      { id: north, name: 'North' },
+      { id: south, name: 'South' },
+    ],
     result: null,
     map,
     state: {
-      battleId: battleID, tick: 50, units: [],
+      battleId: battleID,
+      tick: 50,
+      units: [],
       factions: [
         { factionId: north, gold: 100, goldEarned: 100, goldSpent: 0, goldLooted: 0 },
         { factionId: south, gold: 80, goldEarned: 80, goldSpent: 0, goldLooted: 0 },
       ],
       buildings: [
-        { id: `${north}:castle`, factionId: north, type: 'castle', position: { x: 1, y: 1 }, health: 300, maxHealth: 300, defense: 8, vision: 4, income: 10 },
-        { id: `${south}:castle`, factionId: south, type: 'castle', position: { x: 3, y: 1 }, health: 300, maxHealth: 300, defense: 8, vision: 4, income: 10 },
+        {
+          id: `${north}:castle`,
+          factionId: north,
+          type: 'castle',
+          position: { x: 1, y: 1 },
+          health: 300,
+          maxHealth: 300,
+          defense: 8,
+          vision: 4,
+          income: 10,
+        },
+        {
+          id: `${south}:castle`,
+          factionId: south,
+          type: 'castle',
+          position: { x: 3, y: 1 },
+          health: 300,
+          maxHealth: 300,
+          defense: 8,
+          vision: 4,
+          income: 10,
+        },
       ],
     },
     ...overrides,
@@ -55,20 +108,29 @@ function runningBattle(overrides: Partial<BattleRun> = {}): BattleRun {
 function serveControlledBattle(control: typeof pauseBattle, initial: BattleRun, result: BattleRun) {
   let current = initial
   vi.mocked(getBattle).mockImplementation(async () => current)
-  vi.mocked(control).mockImplementation(async () => { current = result; return result })
+  vi.mocked(control).mockImplementation(async () => {
+    current = result
+    return result
+  })
 }
 
 function renderBattle(role: 'admin' | 'player' = 'admin', actorID = 'admin') {
-  return render(<MemoryRouter initialEntries={[`/battles/${battleID}`]}>
-    <SessionContext.Provider value={{ enabled: true, authenticated: true, actor: { id: actorID, role } }}>
-      <Link to="/battles/another">Another battle</Link>
-      <Routes><Route path="/battles/:id" element={<BattlePage />} /></Routes>
-    </SessionContext.Provider>
-  </MemoryRouter>)
+  return render(
+    <MemoryRouter initialEntries={[`/battles/${battleID}`]}>
+      <SessionContext.Provider value={{ enabled: true, authenticated: true, actor: { id: actorID, role } }}>
+        <Link to="/battles/another">Another battle</Link>
+        <Routes>
+          <Route path="/battles/:id" element={<BattlePage />} />
+        </Routes>
+      </SessionContext.Provider>
+    </MemoryRouter>,
+  )
 }
 
 beforeEach(() => {
-  vi.mocked(getBattle).mockReset().mockResolvedValue(runningBattle({ status: 'completed' }))
+  vi.mocked(getBattle)
+    .mockReset()
+    .mockResolvedValue(runningBattle({ status: 'completed' }))
   vi.mocked(getBattleReplay).mockReset()
   vi.mocked(listBattleEvents).mockReset().mockResolvedValue({ attempt: 1, events: [], nextCursor: null })
   vi.mocked(listDecisionHistory).mockReset().mockResolvedValue([])
@@ -76,7 +138,9 @@ beforeEach(() => {
   vi.mocked(resumeBattle).mockReset()
   vi.mocked(stopBattle).mockReset()
 })
-afterEach(() => { vi.useRealTimers() })
+afterEach(() => {
+  vi.useRealTimers()
+})
 
 it('shows the connecting state before any battle status arrives', async () => {
   vi.mocked(getBattle).mockImplementation(() => new Promise(() => {}))
@@ -109,7 +173,16 @@ it('keeps the header to the scenario and a live connection badge', async () => {
 })
 
 it('offers a way back to the league once a league battle settles', async () => {
-  const league = { id: 'league-1', name: 'Autumn cup', fixtureId: 'f', stage: 'group', group: 'B', round: 1, tie: 1, match: 'opening' as const }
+  const league = {
+    id: 'league-1',
+    name: 'Autumn cup',
+    fixtureId: 'f',
+    stage: 'group',
+    group: 'B',
+    round: 1,
+    tie: 1,
+    match: 'opening' as const,
+  }
   vi.mocked(getBattle).mockResolvedValue(runningBattle({ league }))
   const view = renderBattle()
   await screen.findByRole('heading', { name: 'Battle in progress' })
@@ -129,12 +202,36 @@ it('offers a way back to the league once a league battle settles', async () => {
 
 it('shows a result over the map until the viewer asks for the map', async () => {
   const user = userEvent.setup()
-  vi.mocked(getBattle).mockResolvedValue(runningBattle({
-    status: 'completed', currentTick: 89,
-    result: { winnerFactionId: north, reason: 'castle_destroyed', ticksRun: 89, factions: [
-      { factionId: north, castleHealth: 120, unitsStarted: 0, unitsRecruited: 9, unitsLost: 3, unitsRemaining: 6, damageDealt: 400, damageTaken: 90, attackTicks: 40, defendTicks: 10, goldEarned: 900, goldSpent: 800, goldLooted: 0, buildingsConstructed: 4, buildingsDestroyed: 1 },
-    ] },
-  }))
+  vi.mocked(getBattle).mockResolvedValue(
+    runningBattle({
+      status: 'completed',
+      currentTick: 89,
+      result: {
+        winnerFactionId: north,
+        reason: 'castle_destroyed',
+        ticksRun: 89,
+        factions: [
+          {
+            factionId: north,
+            castleHealth: 120,
+            unitsStarted: 0,
+            unitsRecruited: 9,
+            unitsLost: 3,
+            unitsRemaining: 6,
+            damageDealt: 400,
+            damageTaken: 90,
+            attackTicks: 40,
+            defendTicks: 10,
+            goldEarned: 900,
+            goldSpent: 800,
+            goldLooted: 0,
+            buildingsConstructed: 4,
+            buildingsDestroyed: 1,
+          },
+        ],
+      },
+    }),
+  )
   renderBattle()
   const results = await screen.findByRole('region', { name: 'After-action statistics' })
   expect(results.closest('.battle-map-column')).toHaveClass('battle-map-column--results')
@@ -157,10 +254,13 @@ it('shows a result over the map until the viewer asks for the map', async () => 
 
 it('returns to the results after a replay started from the map', async () => {
   const user = userEvent.setup()
-  vi.mocked(getBattle).mockResolvedValue(runningBattle({
-    status: 'completed', currentTick: 2,
-    result: { winnerFactionId: north, reason: 'castle_destroyed', ticksRun: 2, factions: [] },
-  }))
+  vi.mocked(getBattle).mockResolvedValue(
+    runningBattle({
+      status: 'completed',
+      currentTick: 2,
+      result: { winnerFactionId: north, reason: 'castle_destroyed', ticksRun: 2, factions: [] },
+    }),
+  )
   vi.mocked(getBattleReplay).mockResolvedValue(replaySegment())
   renderBattle()
   await user.click(await screen.findByRole('button', { name: 'Show map' }))
@@ -173,10 +273,13 @@ it('returns to the results after a replay started from the map', async () => {
 })
 
 it('lists results below the page when the battle has no map to cover', async () => {
-  vi.mocked(getBattle).mockResolvedValue(runningBattle({
-    status: 'completed', map: undefined as unknown as BattleRun['map'],
-    result: { winnerFactionId: north, reason: 'castle_destroyed', ticksRun: 89, factions: [] },
-  }))
+  vi.mocked(getBattle).mockResolvedValue(
+    runningBattle({
+      status: 'completed',
+      map: undefined as unknown as BattleRun['map'],
+      result: { winnerFactionId: north, reason: 'castle_destroyed', ticksRun: 89, factions: [] },
+    }),
+  )
   renderBattle()
   const results = await screen.findByRole('region', { name: 'After-action statistics' })
   expect(results).not.toHaveClass('battle-statistics--overlay')
@@ -188,13 +291,19 @@ it('offers a manual retry after the status link fails, then recovers', async () 
   vi.mocked(getBattle).mockRejectedValue(new BattleApiError('Engine unreachable', 503))
   renderBattle()
   // Five bounded reconnect attempts precede the terminal error state.
-  await act(async () => { await vi.advanceTimersByTimeAsync(60_000) })
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(60_000)
+  })
   expect(screen.getByText('Battle unavailable')).toBeInTheDocument()
   expect(screen.getByText('Engine unreachable')).toBeInTheDocument()
   vi.mocked(getBattle).mockResolvedValue(runningBattle({ status: 'completed' }))
   const retry = screen.getByRole('button', { name: 'RETRY CONNECTION' })
-  await act(async () => { retry.click() })
-  await act(async () => { await vi.advanceTimersByTimeAsync(0) })
+  await act(async () => {
+    retry.click()
+  })
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(0)
+  })
   expect(screen.getByRole('progressbar', { name: 'Tick limit used' })).toBeInTheDocument()
 })
 
@@ -202,7 +311,9 @@ it('reports a reconnecting link without offering manual retry', async () => {
   vi.useFakeTimers()
   vi.mocked(getBattle).mockRejectedValue(new BattleApiError('Transient failure', 502))
   renderBattle()
-  await act(async () => { await vi.advanceTimersByTimeAsync(0) })
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(0)
+  })
   expect(screen.getByText('Battle unavailable')).toBeInTheDocument()
   expect(screen.getByText(/Reconnecting 1\/5/)).toBeInTheDocument()
   expect(screen.queryByRole('button', { name: 'RETRY CONNECTION' })).not.toBeInTheDocument()
@@ -302,10 +413,11 @@ it('widens, hides and restores the inspector without losing keyboard focus', asy
   expect(screen.queryByRole('button', { name: 'Show inspector' })).not.toBeInTheDocument()
 })
 
-
 it('drops the previous battle and its controls when navigating to another battle', async () => {
   const user = userEvent.setup()
-  vi.mocked(getBattle).mockResolvedValueOnce(runningBattle()).mockImplementation(() => new Promise(() => {}))
+  vi.mocked(getBattle)
+    .mockResolvedValueOnce(runningBattle())
+    .mockImplementation(() => new Promise(() => {}))
   renderBattle()
   await screen.findByRole('button', { name: 'PAUSE' })
   await user.click(screen.getByRole('link', { name: 'Another battle' }))
@@ -315,10 +427,13 @@ it('drops the previous battle and its controls when navigating to another battle
 })
 
 it('announces the winner for a completed battle', async () => {
-  vi.mocked(getBattle).mockResolvedValue(runningBattle({
-    status: 'completed', currentTick: 89,
-    result: { winnerFactionId: north, reason: 'castle_destroyed', ticksRun: 89, factions: [] },
-  }))
+  vi.mocked(getBattle).mockResolvedValue(
+    runningBattle({
+      status: 'completed',
+      currentTick: 89,
+      result: { winnerFactionId: north, reason: 'castle_destroyed', ticksRun: 89, factions: [] },
+    }),
+  )
   renderBattle()
   await screen.findByRole('progressbar', { name: 'Tick limit used' })
   expect(screen.getAllByText(/North/).length).toBeGreaterThan(0)
@@ -326,10 +441,12 @@ it('announces the winner for a completed battle', async () => {
 })
 
 it('falls back to the raw winner identifier when it matches no participant', async () => {
-  vi.mocked(getBattle).mockResolvedValue(runningBattle({
-    status: 'completed',
-    result: { winnerFactionId: 'retired-faction', reason: 'castle_destroyed', ticksRun: 89, factions: [] },
-  }))
+  vi.mocked(getBattle).mockResolvedValue(
+    runningBattle({
+      status: 'completed',
+      result: { winnerFactionId: 'retired-faction', reason: 'castle_destroyed', ticksRun: 89, factions: [] },
+    }),
+  )
   renderBattle()
   await screen.findByRole('progressbar', { name: 'Tick limit used' })
   expect(screen.getAllByText(/retired-faction/).length).toBeGreaterThan(0)
@@ -339,14 +456,31 @@ it('falls back to the raw winner identifier when it matches no participant', asy
 function replaySegment(): BattleReplay {
   const battle = runningBattle()
   return {
-    battleId: battleID, attempt: 1, finalTick: 2, fromTick: 0, toTick: 2, nextTick: null,
-    frames: [0, 1, 2].map((tick) => {
-      const events: ReplayEvent[] = tick === 1
-        ? [{ sequence: 4, tick, type: 'income_collected', data: { factionId: north, amount: 1 } }, { sequence: 5, tick, type: 'tick_completed', data: {} }]
-        : [{ sequence: tick + 1, tick, type: 'tick_completed', data: {} }]
+    battleId: battleID,
+    attempt: 1,
+    finalTick: 2,
+    fromTick: 0,
+    toTick: 2,
+    nextTick: null,
+    frames: [0, 1, 2].map(tick => {
+      const events: ReplayEvent[] =
+        tick === 1
+          ? [
+              { sequence: 4, tick, type: 'income_collected', data: { factionId: north, amount: 1 } },
+              { sequence: 5, tick, type: 'tick_completed', data: {} },
+            ]
+          : [{ sequence: tick + 1, tick, type: 'tick_completed', data: {} }]
       return {
-        tick, events,
-        state: { ...battle.state, tick, factions: [{ factionId: north, gold: 10 + tick, goldEarned: 0, goldSpent: 0, goldLooted: 0 }, { factionId: south, gold: 5, goldEarned: 0, goldSpent: 0, goldLooted: 0 }] },
+        tick,
+        events,
+        state: {
+          ...battle.state,
+          tick,
+          factions: [
+            { factionId: north, gold: 10 + tick, goldEarned: 0, goldSpent: 0, goldLooted: 0 },
+            { factionId: south, gold: 5, goldEarned: 0, goldSpent: 0, goldLooted: 0 },
+          ],
+        },
       }
     }),
   }

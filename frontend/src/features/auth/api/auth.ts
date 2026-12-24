@@ -20,7 +20,10 @@ export interface AuthenticationClient {
 }
 
 export class AuthenticationError extends Error {
-  constructor(message: string, public readonly status?: number) {
+  constructor(
+    message: string,
+    public readonly status?: number,
+  ) {
     super(message)
     this.name = 'AuthenticationError'
   }
@@ -35,8 +38,10 @@ async function session(): Promise<AuthSession> {
     try {
       const body: unknown = await response.json()
       // Only a session-shaped body describes the session; an error envelope does not.
-      return typeof body === 'object' && body !== null && 'authenticated' in body ? body as AuthSession : signedOut
-    } catch { return signedOut }
+      return typeof body === 'object' && body !== null && 'authenticated' in body ? (body as AuthSession) : signedOut
+    } catch {
+      return signedOut
+    }
   }
   if (!response.ok) {
     throw new AuthenticationError('Authentication status could not be checked.', response.status)
@@ -47,11 +52,11 @@ async function session(): Promise<AuthSession> {
 /** Establishes the session cookie, then reads the session endpoint to obtain the authenticated actor. */
 async function login(username: string, password: string): Promise<AuthSession> {
   const response = await authFetch(`/v1/auth/login`, {
-      method: 'POST',
-      credentials: 'same-origin',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ username, password }),
-    })
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ username, password }),
+  })
   if (response.status === 401) {
     throw new AuthenticationError('The username or password is incorrect.', response.status)
   }
@@ -70,7 +75,7 @@ async function logout(): Promise<boolean> {
   if (response.status === 401) return false
   if (!response.ok) throw new AuthenticationError('Logout could not be completed.', response.status)
   if (!response.headers.get('Content-Type')?.includes('application/json')) return false
-  const body = await response.json() as { logoutUrl?: string }
+  const body = (await response.json()) as { logoutUrl?: string }
   if (body.logoutUrl !== '/cdn-cgi/access/logout') return false
   window.location.assign(body.logoutUrl)
   return true
