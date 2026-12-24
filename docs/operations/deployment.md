@@ -285,7 +285,6 @@ folder rule. Multiple changed paths contribute the union of their components;
 | `scripts/test/**` and `backend/test/**` | `none` | None |
 | Go `backend/**/*_test.go`, frontend `src/**/*.test.ts`, `src/**/*.test.tsx`, or `src/test/**` | `none` | None |
 | `scripts/ci/lint-go.sh` or `scripts/ci/coverage-check-summary.sh` | `none` | None |
-| [Model catalog](../../backend/internal/config/model-catalog.yaml) | `infrastructure,migration,backend,application` | Backend image |
 | Other `backend/**` | `migration,backend,application` | Backend image |
 | `frontend/**` | `frontend,application` | Frontend image |
 | `infra/deploy/base/infrastructure/**` or `infra/deploy/overlays/{local,k3s}/infrastructure/**` | `infrastructure` | None |
@@ -406,6 +405,12 @@ Unsigned Kind development through `IMAGE_SOURCE=local` is not promotion evidence
   `/etc/battlefield/config.yaml`, so an image-only rollback to one would otherwise
   fail to load its catalog. Current binaries accept only those two values; remove
   the keys once no rollback target predates `backend/gamedata`.
+- API profiles take their default model from the
+  [model catalog](../architecture/configuration.md#configuration-sources). The base
+  ConfigMap still sets the retired `modelEnvironmentVariable`, and the API and agent
+  still receive the `*_MODEL` Secret values, because older images read their default
+  from them after an image-only rollback. Current binaries ignore both; remove them
+  once no rollback target reads them.
 - Use `/startupz`, `/livez`, and `/readyz` for startup, liveness, and readiness
   respectively. The API serves them on port 8080 and the engine on port 8081.
 - Startup remains unavailable until PostgreSQL and application initialization

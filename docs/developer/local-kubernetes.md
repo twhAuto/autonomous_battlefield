@@ -65,7 +65,7 @@ has neither `AI_GATEWAY_DATABASE_URL` nor its pre-rename name `MCP_DATABASE_URL`
 production must use the restricted login described in
 [database access](../architecture/database.md#the-battlefield_ai_gateway-role).
 To enable an API provider, edit `.env` using [`.env.example`](../../.env.example):
-add the provider key and model, and set that provider's `*_PROFILE_AVAILABLE` to
+add the provider key, and set that provider's `*_PROFILE_AVAILABLE` to
 `true`.
 
 ### Subscription CLIs

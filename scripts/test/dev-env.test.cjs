@@ -81,8 +81,9 @@ test('shared schema enforces production authentication and separates deployment 
   values.set('ANTHROPIC_PROFILE_AVAILABLE','true');
   assert.throws(()=>validate(values,'production'),/ANTHROPIC_API_KEY requires/);
   values.set('ANTHROPIC_API_KEY','key');
-  assert.throws(()=>validate(values,'production'),/ANTHROPIC_MODEL requires/);
-  values.set('ANTHROPIC_MODEL','claude-sonnet-5-5');
+  validate(values,'production');
+  // Env files written before the model defaults moved to the catalog still validate.
+  values.set('ANTHROPIC_MODEL','retired');
   validate(values,'production');
   assert.equal(group('ANTHROPIC_PROFILE_AVAILABLE'),'ai');
   for (const key of ['ANTHROPIC_PROFILE_AVAILABLE','ANTHROPIC_API_KEY','ANTHROPIC_MODEL']) values.delete(key);

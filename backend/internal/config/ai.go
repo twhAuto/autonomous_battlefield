@@ -170,8 +170,8 @@ func validateAPIProfileLimits(profile ai.ModelProfile) error {
 	if profile.MaxOutputTokens < 1 {
 		return fmt.Errorf("ai profile %q maxOutputTokens must be positive", profile.ID)
 	}
-	if strings.TrimSpace(profile.Model) != "" {
-		return fmt.Errorf("ai profile %q model is for CLI profiles; API profiles read modelEnvironmentVariable", profile.ID)
+	if !listsModel(profile.ModelOptions, profile.Model) {
+		return fmt.Errorf("ai profile %q model must be one of its modelOptions", profile.ID)
 	}
 	return nil
 }

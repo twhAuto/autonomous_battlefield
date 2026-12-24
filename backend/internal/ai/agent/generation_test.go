@@ -33,7 +33,7 @@ type generationReport struct {
 
 func checkGenerationOutcome(t *testing.T, mode string) {
 	t.Helper()
-	profiles := profile.NewRegistry("cluster", []ai.ModelProfile{{ID: "writer", DisplayName: "Writer", Provider: "openai", Runtime: "api", Scope: "cluster", Enabled: true, MaxSteps: 12, MaxOutputTokens: 4000}})
+	profiles := profile.NewRegistry("cluster", []ai.ModelProfile{{ID: "writer", DisplayName: "Writer", Provider: "openai", Runtime: "api", Model: "model-x", Scope: "cluster", Enabled: true, MaxSteps: 12, MaxOutputTokens: 4000}})
 	var report generationReport
 	w := &Executor{MCPURL: "http://mcp/mcp", Secret: "secret", Profiles: profiles, Client: generationFinishClient(t, &report)}
 	w.RunnerFactory = generationRunnerFactory(t, mode)
@@ -53,7 +53,7 @@ func checkGenerationOutcome(t *testing.T, mode string) {
 	if report.RequestID != "draft" || report.Category != want {
 		t.Fatal(report)
 	}
-	if mode == "success" && (report.Usage.Requests != 2 || report.Metadata["promptVersion"] != prompts.GenerationVersion) {
+	if mode == "success" && (report.Usage.Requests != 2 || report.Metadata["promptVersion"] != prompts.GenerationVersion || report.Metadata["modelIdentifier"] != "model-x") {
 		t.Fatal(report)
 	}
 }

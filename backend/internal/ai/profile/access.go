@@ -118,11 +118,10 @@ func ForRole(ctx context.Context, p ai.ModelProfile) (ai.ModelProfile, bool) {
 			options = append(options, option)
 		}
 	}
-	if !ModelAllowed(ctx, p, ai.ConfiguredModel(p)) {
+	if !ModelAllowed(ctx, p, p.Model) {
 		if len(options) == 0 {
 			return p, false
 		}
-		// Only CLI profiles have model options, and a CLI profile labels its model by ID.
 		p.Model, p.ModelLabel = options[0].ID, options[0].ID
 	}
 	p.ModelOptions = options

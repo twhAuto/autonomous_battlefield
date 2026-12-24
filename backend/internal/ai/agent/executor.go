@@ -363,14 +363,10 @@ func (e *Executor) runJob(parent context.Context, job job) {
 	e.finishJob(parent, ctx, jobRun{logger: logger, started: started, requestID: job.RequestID, profile: profile}, result, err)
 }
 
-// resolveJobProfile applies frozen model options. An API job with no effort whose
-// model is not an option, such as the previous environment model after rotation,
-// runs the environment model the agent has now.
+// resolveJobProfile applies the job's frozen model choice. It fails when the profile no
+// longer lists the model, rather than running another one.
 func resolveJobProfile(profile ai.ModelProfile, job job) (ai.ModelProfile, error) {
 	if job.ModelIdentifier == "" && job.ReasoningEffort == "" {
-		return profile, nil
-	}
-	if profile.Runtime != "cli" && job.ReasoningEffort == "" && !ai.HasModelOption(profile, job.ModelIdentifier) {
 		return profile, nil
 	}
 	model, _, err := ai.ResolveModelSelection(profile, job.ModelIdentifier, job.ReasoningEffort)
@@ -455,9 +451,6 @@ func defaultRunner(profile ai.ModelProfile) (ai.DecisionRunner, error) {
 		return runner.CLIRunner{Provider: profile.Provider, Model: profile.Model, ReasoningEffort: profile.ReasoningEffort, PrefetchContext: profile.PrefetchesContext()}, nil
 	}
 	key, model := os.Getenv(profile.CredentialEnvironmentVariable), profile.Model
-	if model == "" {
-		model = os.Getenv(profile.ModelEnvironmentVariable)
-	}
 	var provider ai.TurnProvider
 	switch profile.Provider {
 	case "openai":

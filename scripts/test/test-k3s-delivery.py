@@ -34,9 +34,6 @@ class DeliveryTests(unittest.TestCase):
         self.project = self.directory / 'project'
         for name in ('scripts', 'infra/k3s', 'infra/deploy'):
             shutil.copytree(ROOT / name, self.project / name, ignore=shutil.ignore_patterns('__pycache__'))
-        catalog = Path('backend/internal/config/model-catalog.yaml')
-        (self.project / catalog.parent).mkdir(parents=True)
-        shutil.copyfile(ROOT / catalog, self.project / catalog)
         # Use the real interprocess lock, scoped to the disposable controller home.
         lock = self.project / 'scripts/infra/operation-lock.py'
         lock.write_text('import pathlib,runpy\npathlib.Path.home=lambda:pathlib.Path(' + repr(str(self.directory)) + ')\n'
@@ -172,8 +169,7 @@ elif 'apply' in args and '-f' in args and args[args.index('-f')+1]=='-': sys.std
         self.assertFalse(any('https://github.com/kyverno' in ' '.join(c) for c in self.calls))
         self.assertFalse(any('terraform' in c or 'ansible-playbook' in c for c in self.calls))
         infrastructure=(self.directory/'infrastructure.yaml').read_text()
-        self.assertIn('modelOptions:', infrastructure)
-        self.assertNotIn('catalogProfile:', infrastructure)
+        self.assertIn('catalogProfile: openai-api', infrastructure)
         self.assertIn('storageClassName: battlefield-retained',infrastructure)
         self.assertIn('storage: 10Gi',infrastructure)
         self.assertIn('storageClassName: battlefield-retained',(self.directory/'observability.yaml').read_text())

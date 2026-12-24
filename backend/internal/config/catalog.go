@@ -14,7 +14,7 @@ import (
 //go:embed model-catalog.yaml
 var modelCatalog string
 
-// Only model choices and the CLI default come from the catalog. Provider and
+// Only model choices and the default model come from the catalog. Provider and
 // runtime constrain which profiles may use the entry.
 type catalogEntry struct {
 	Provider     string           `yaml:"provider"`
@@ -58,11 +58,13 @@ func (entry catalogEntry) apply(p *ai.ModelProfile) error {
 	if len(entry.ModelOptions) == 0 {
 		return fmt.Errorf("missing model options")
 	}
-	if p.Runtime == "cli" && !slices.ContainsFunc(entry.ModelOptions, func(o ai.ModelOption) bool {
-		return o.ID == entry.Model
-	}) {
+	if !listsModel(entry.ModelOptions, entry.Model) {
 		return fmt.Errorf("default model must be a listed ID")
 	}
 	p.Model, p.ModelOptions = entry.Model, entry.ModelOptions
 	return nil
+}
+
+func listsModel(options []ai.ModelOption, id string) bool {
+	return slices.ContainsFunc(options, func(o ai.ModelOption) bool { return o.ID == id })
 }

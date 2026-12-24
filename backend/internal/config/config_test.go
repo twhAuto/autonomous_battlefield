@@ -289,7 +289,7 @@ func TestParseModelsDefaultsProfilesAndValidation(t *testing.T) {
 		var raw fileConfig
 		raw.AI.Environment = "cluster"
 		raw.AI.DecisionTimeout = "2s"
-		raw.AI.Profiles = []ai.ModelProfile{{ID: "profile", DisplayName: "Profile", Provider: "openai", Runtime: "api", Scope: "cluster", MaxSteps: 3, MaxOutputTokens: 100}}
+		raw.AI.Profiles = []ai.ModelProfile{{ID: "profile", DisplayName: "Profile", Provider: "openai", Runtime: "api", Scope: "cluster", Model: "model-x", ModelOptions: []ai.ModelOption{{ID: "model-x"}}, MaxSteps: 3, MaxOutputTokens: 100}}
 		return raw
 	}
 	if parsed, err := parseModels(valid(), false); err != nil || len(parsed.Profiles) != 1 {

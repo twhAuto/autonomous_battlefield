@@ -240,28 +240,30 @@ type ModelOption struct {
 }
 
 type ModelProfile struct {
-	CatalogProfile                  string        `json:"-" yaml:"catalogProfile,omitempty"`
-	PrefetchContext                 *bool         `json:"-" yaml:"prefetchContext,omitempty"`
-	ModelOptions                    []ModelOption `json:"modelOptions,omitempty" yaml:"modelOptions"`
-	ReasoningEffort                 string        `json:"-" yaml:"-"`
-	AllowedRoles                    []string      `json:"-" yaml:"allowedRoles"`
-	ID                              string        `json:"id" yaml:"id"`
-	DisplayName                     string        `json:"displayName" yaml:"displayName"`
-	Provider                        string        `json:"provider" yaml:"provider"`
-	Runtime                         string        `json:"runtime" yaml:"runtime"`
-	Model                           string        `json:"-" yaml:"model,omitempty"`
-	ModelEnvironmentVariable        string        `json:"-" yaml:"modelEnvironmentVariable"`
-	CredentialEnvironmentVariable   string        `json:"-" yaml:"credentialEnvironmentVariable"`
-	AvailabilityEnvironmentVariable string        `json:"-" yaml:"availabilityEnvironmentVariable"`
-	SupportedVersionPrefix          string        `json:"-" yaml:"supportedVersionPrefix"`
-	Scope                           string        `json:"scope" yaml:"scope"`
-	MaxOutputTokens                 int           `json:"-" yaml:"maxOutputTokens"`
-	MaxSteps                        int           `json:"-" yaml:"maxSteps"`
-	Enabled                         bool          `json:"-" yaml:"enabled"`
-	ModelLabel                      string        `json:"modelLabel" yaml:"-"`
-	Available                       bool          `json:"available" yaml:"-"`
-	ToolCapability                  bool          `json:"toolCapability" yaml:"-"`
-	UnavailableReason               string        `json:"unavailableReason,omitempty" yaml:"-"`
+	CatalogProfile  string        `json:"-" yaml:"catalogProfile,omitempty"`
+	PrefetchContext *bool         `json:"-" yaml:"prefetchContext,omitempty"`
+	ModelOptions    []ModelOption `json:"modelOptions,omitempty" yaml:"modelOptions"`
+	ReasoningEffort string        `json:"-" yaml:"-"`
+	AllowedRoles    []string      `json:"-" yaml:"allowedRoles"`
+	ID              string        `json:"id" yaml:"id"`
+	DisplayName     string        `json:"displayName" yaml:"displayName"`
+	Provider        string        `json:"provider" yaml:"provider"`
+	Runtime         string        `json:"runtime" yaml:"runtime"`
+	Model           string        `json:"-" yaml:"model,omitempty"`
+	// LegacyModelEnvironmentVariable is accepted and ignored. The cluster ConfigMap keeps
+	// the key until no rollback target reads its default model through it.
+	LegacyModelEnvironmentVariable  string `json:"-" yaml:"modelEnvironmentVariable"`
+	CredentialEnvironmentVariable   string `json:"-" yaml:"credentialEnvironmentVariable"`
+	AvailabilityEnvironmentVariable string `json:"-" yaml:"availabilityEnvironmentVariable"`
+	SupportedVersionPrefix          string `json:"-" yaml:"supportedVersionPrefix"`
+	Scope                           string `json:"scope" yaml:"scope"`
+	MaxOutputTokens                 int    `json:"-" yaml:"maxOutputTokens"`
+	MaxSteps                        int    `json:"-" yaml:"maxSteps"`
+	Enabled                         bool   `json:"-" yaml:"enabled"`
+	ModelLabel                      string `json:"modelLabel" yaml:"-"`
+	Available                       bool   `json:"available" yaml:"-"`
+	ToolCapability                  bool   `json:"toolCapability" yaml:"-"`
+	UnavailableReason               string `json:"unavailableReason,omitempty" yaml:"-"`
 
 	// ModelRoles holds the model access policy's roles for individual model options. A
 	// model without an entry allows every role the profile allows.

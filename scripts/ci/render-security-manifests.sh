@@ -15,7 +15,6 @@ mkdir -p "${scratch}/infra/deploy/overlays/local/infrastructure" "${scratch}/inf
 cp -R "${project_dir}/infra/deploy/overlays/local/observability" "${scratch}/infra/deploy/overlays/local/"
 cp -R "${project_dir}/infra/deploy/overlays/k3s" "${scratch}/infra/deploy/overlays/"
 cp -R "${project_dir}/infra/deploy/base/infrastructure" "${scratch}/infra/deploy/base/"
-python3 "${project_dir}/scripts/lib/render-model-profiles.py" >"${scratch}/infra/deploy/base/infrastructure/configmap.yaml"
 printf '%s\n' '---'
 kubectl kustomize "${scratch}/infra/deploy/base/infrastructure"
 cp "${project_dir}/infra/deploy/overlays/local/infrastructure/"*.yaml "${scratch}/infra/deploy/overlays/local/infrastructure/"

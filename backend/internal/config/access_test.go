@@ -126,14 +126,13 @@ func TestCLIProductionGateReadsAvailabilityLikeTheCatalog(t *testing.T) {
 	}
 }
 
-func TestAPIProfilesTakeTheirModelFromTheEnvironment(t *testing.T) {
-	p := ai.ModelProfile{ID: "api", Runtime: "api", MaxSteps: 5, MaxOutputTokens: 100, ModelEnvironmentVariable: "MODEL"}
-	if err := validateAIProfile(p, false); err != nil {
-		t.Fatal(err)
-	}
-	p.Model = "pinned"
-	if err := validateAIProfile(p, false); err == nil || !strings.Contains(err.Error(), "modelEnvironmentVariable") {
-		t.Fatalf("API profile model accepted: %v", err)
+func TestAPIProfilesRequireAListedDefaultModel(t *testing.T) {
+	p := ai.ModelProfile{ID: "api", Provider: "openai", Runtime: "api", MaxSteps: 5, MaxOutputTokens: 100, ModelOptions: []ai.ModelOption{{ID: "listed"}}}
+	for model, valid := range map[string]bool{"listed": true, "": false, "unlisted": false} {
+		p.Model = model
+		if err := validateAIProfile(p, false); (err == nil) != valid {
+			t.Errorf("model %q: err=%v, want valid=%t", model, err, valid)
+		}
 	}
 }
 
