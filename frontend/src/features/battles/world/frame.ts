@@ -4,7 +4,10 @@ import { impactTime } from './projectiles'
 import { hexCenter, hexDistance, movementRoute } from '../presentation/hex'
 
 export type Entity = BattleBuilding | BattleUnit
-export interface Point { x: number; z: number }
+export interface Point {
+  x: number
+  z: number
+}
 export interface Pose extends Point {
   entity: Entity
   stride: number
@@ -29,12 +32,16 @@ export function point(hex: HexPosition): Point {
 }
 
 export function canAnimate(previous: WorldFrame | undefined, current: WorldFrame) {
-  return current.duration > 0 && previous?.seekVersion === current.seekVersion &&
-    previous.state.battleId === current.state.battleId && previous.state.tick + 1 === current.state.tick
+  return (
+    current.duration > 0 &&
+    previous?.seekVersion === current.seekVersion &&
+    previous.state.battleId === current.state.battleId &&
+    previous.state.tick + 1 === current.state.tick
+  )
 }
 
 export function living(state: BattleState): Entity[] {
-  return [...state.buildings ?? [], ...state.units ?? []].filter(entity => entity.health > 0)
+  return [...(state.buildings ?? []), ...(state.units ?? [])].filter(entity => entity.health > 0)
 }
 
 function recordedRoute(entity: Entity, last?: HexPosition) {
@@ -46,16 +53,17 @@ function recordedRoute(entity: Entity, last?: HexPosition) {
 }
 
 function footfalls(route: Point[]) {
-  const count = (route.length - 1)*3
+  const count = (route.length - 1) * 3
   return Array.from({ length: count }, (_, i) => {
-    const index = Math.floor(i/3)
-    const t = (i%3 + .24)/3
-    const a = route[index], b = route[index+1]
-    const side = i%2 ? .056 : -.056
+    const index = Math.floor(i / 3)
+    const t = ((i % 3) + 0.24) / 3
+    const a = route[index],
+      b = route[index + 1]
+    const side = i % 2 ? 0.056 : -0.056
     return {
-      x: a.x + (b.x-a.x)*t + side*(b.z-a.z),
-      z: a.z + (b.z-a.z)*t - side*(b.x-a.x),
-      at: (i+.24)/count,
+      x: a.x + (b.x - a.x) * t + side * (b.z - a.z),
+      z: a.z + (b.z - a.z) * t - side * (b.x - a.x),
+      at: (i + 0.24) / count,
     }
   })
 }
@@ -93,7 +101,13 @@ export function prepareFrame(state: BattleState, prior?: BattleState) {
     const previous = last.get(entity.id)
     const route = recordedRoute(entity, previous?.position)
     const running = route.length > 2 || (previous && movementRoute(previous).length > 1)
-    return { entity, route, running, steps: route.length ? footfalls(route) : undefined, destination: point(entity.position) }
+    return {
+      entity,
+      route,
+      running,
+      steps: route.length ? footfalls(route) : undefined,
+      destination: point(entity.position),
+    }
   })
   return (progress: number): Pose[] => {
     const poses = entries.map(({ entity, route, running, steps, destination }): Pose => {
@@ -102,7 +116,7 @@ export function prepareFrame(state: BattleState, prior?: BattleState) {
       for (const impact of hits.get(entity.id) ?? []) {
         if (progress <= impact || progress >= 1) continue
         const p = (progress - impact) / (1 - impact)
-        const weight = Math.sin(Math.PI * Math.sqrt(p)) * (1-p)
+        const weight = Math.sin(Math.PI * Math.sqrt(p)) * (1 - p)
         pose.reaction = Math.max(pose.reaction ?? 0, weight)
       }
       if (route.length) {

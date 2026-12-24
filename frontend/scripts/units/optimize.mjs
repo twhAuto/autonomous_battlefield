@@ -12,7 +12,7 @@ function compact(attribute, remap, count) {
   for (let i = 0; i < remap.length; i++) {
     const destination = remap[i]
     if (destination >= count) continue
-    for (let j = 0; j < width; j++) values[destination*width+j] = attribute.array[i*width+j]
+    for (let j = 0; j < width; j++) values[destination * width + j] = attribute.array[i * width + j]
   }
   const packed = new BufferAttribute(values, width, attribute.normalized)
   packed.name = attribute.name
@@ -25,7 +25,7 @@ export function optimize(geometry, accents) {
   for (const group of geometry.groups) {
     const input = Uint32Array.from(geometry.index.array.subarray(group.start, group.start + group.count))
     const target = Math.floor(input.length / 12) * 3
-    const [output] = MeshoptSimplifier.simplify(input, positions, 3, target, .01, ['ErrorAbsolute', 'LockBorder'])
+    const [output] = MeshoptSimplifier.simplify(input, positions, 3, target, 0.01, ['ErrorAbsolute', 'LockBorder'])
     group.start = indices.length
     for (const index of output) indices.push(index)
     if (group.materialIndex === 0) for (const index of accents) indices.push(index)
@@ -35,7 +35,7 @@ export function optimize(geometry, accents) {
   const [remap, count] = MeshoptSimplifier.compactMesh(triangles)
   const index = count > 65535 ? triangles : Uint16Array.from(triangles)
   geometry.setIndex(new BufferAttribute(index, 1))
-  for (const [name,attribute] of Object.entries(geometry.attributes)) {
+  for (const [name, attribute] of Object.entries(geometry.attributes)) {
     geometry.setAttribute(name, compact(attribute, remap, count))
   }
 }

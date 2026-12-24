@@ -2,7 +2,10 @@ import { describe, expect, it } from 'vitest'
 import { entityIndex, entityName, eventStringLabel, typeLabel } from './entities'
 
 const faction = '12c47cbf-5ce9-42c7-a9f9-dd31ca58b2a4'
-const factionNames = new Map([[faction, 'Iron Legion'], ['enemy', 'Northwind']])
+const factionNames = new Map([
+  [faction, 'Iron Legion'],
+  ['enemy', 'Northwind'],
+])
 const id = `${faction}:ranger:012`
 
 describe('entity presentation', () => {
@@ -20,7 +23,7 @@ describe('entity presentation', () => {
     const entity = { id, type: 'ranger', factionId: faction }
     const peer = { id: `${faction}:vanguard:013`, type: 'vanguard', factionId: faction }
     for (const entries of [[entity, peer], [peer, entity], [peer], []]) {
-      const entities = new Map(entries.map((item) => [item.id, item]))
+      const entities = new Map(entries.map(item => [item.id, item]))
       expect(entityName(id, { entities, factionNames })).toBe('Iron Legion · Ranger #12')
     }
     expect(entityName(id, { factionNames })).toBe('Iron Legion · Ranger #12')
@@ -42,7 +45,15 @@ describe('entity presentation', () => {
   })
 
   it('formats structured references without altering prose or unrelated IDs', () => {
-    for (const field of ['unitId', 'attackerId', 'targetId', 'sourceId', 'healerId', 'attackTargetId', 'healTargetId']) {
+    for (const field of [
+      'unitId',
+      'attackerId',
+      'targetId',
+      'sourceId',
+      'healerId',
+      'attackTargetId',
+      'healTargetId',
+    ]) {
       expect(eventStringLabel(field, id, { factionNames })).toBe('Iron Legion · Ranger #12')
     }
     expect(eventStringLabel('unitType', 'battering_ram', {})).toBe('Battering Ram')

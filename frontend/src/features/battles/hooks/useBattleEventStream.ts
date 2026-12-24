@@ -7,8 +7,13 @@ import { eventPageSize, eventPollIntervalMs, eventRetryMaxMs } from './constants
 import type { EventState } from '../types'
 
 type EventStream = {
-  scope: string; events: BattleEvent[]; cursor: number; hasMore: boolean
-  state: EventState; message: string; loaded: boolean
+  scope: string
+  events: BattleEvent[]
+  cursor: number
+  hasMore: boolean
+  state: EventState
+  message: string
+  loaded: boolean
 }
 function emptyStream(scope: string): EventStream {
   return { scope, events: [], cursor: 0, hasMore: false, state: 'idle', message: '', loaded: false }
@@ -55,14 +60,26 @@ export function useBattleEventStream(id: string, battleAttempt?: number, battleS
         const cursor = reset ? nextCursor : Math.max(previous.cursor, nextCursor)
         const hasMore = !latest && page.events.length === eventPageSize
         failures = 0
-        publish({ scope, events: mergeEvents(previous.events, page.events, reset), cursor, hasMore, state: 'idle', message: '', loaded: true })
+        publish({
+          scope,
+          events: mergeEvents(previous.events, page.events, reset),
+          cursor,
+          hasMore,
+          state: 'idle',
+          message: '',
+          loaded: true,
+        })
         // Finish draining the current attempt even if it just became terminal.
         if (currentAttempt && (active || hasMore)) {
           timer = setTimeout(() => void load(cursor, false), hasMore ? 0 : eventPollIntervalMs)
         }
       } catch (error) {
         if (controller.signal.aborted) return
-        publish({ ...snapshot.current, state: 'error', message: error instanceof BattleApiError ? error.message : 'Battle events could not be loaded.' })
+        publish({
+          ...snapshot.current,
+          state: 'error',
+          message: error instanceof BattleApiError ? error.message : 'Battle events could not be loaded.',
+        })
         retryLater()
       } finally {
         inFlight = false
@@ -83,22 +100,30 @@ export function useBattleEventStream(id: string, battleAttempt?: number, battleS
       return load(after, reset || initial, initial)
     }
     void resume()
-    return () => { controller.abort(); clearTimeout(timer) }
+    return () => {
+      controller.abort()
+      clearTimeout(timer)
+    }
   }, [id, selectedAttempt, scope, battleAttempt, battleStatus])
 
   const loadEventPage = useCallback((after: number, reset: boolean) => request.current(after, reset), [])
   const current = stream.scope === scope ? stream : emptyStream(scope)
   return {
-    selectedAttempt, setSelectedAttempt,
-    events: current.events, eventCursor: current.cursor, eventHasMore: current.hasMore,
-    eventState: current.state, eventMessage: current.message, loadEventPage,
+    selectedAttempt,
+    setSelectedAttempt,
+    events: current.events,
+    eventCursor: current.cursor,
+    eventHasMore: current.hasMore,
+    eventState: current.state,
+    eventMessage: current.message,
+    loadEventPage,
   }
 }
 
 /** Deduplicates overlapping pages by sequence and keeps only the latest 500 events in memory. */
 function mergeEvents(current: BattleEvent[], incoming: BattleEvent[], reset: boolean) {
   const combined = reset ? incoming : [...current, ...incoming]
-  return [...new Map(combined.map((event) => [event.sequence, event])).values()]
+  return [...new Map(combined.map(event => [event.sequence, event])).values()]
     .sort((left, right) => left.sequence - right.sequence)
     .slice(-500)
 }

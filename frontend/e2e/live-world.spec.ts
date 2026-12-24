@@ -3,14 +3,35 @@ import { test, expect, battleId, battleFixture, factionId } from './fixtures'
 function active(tick: number) {
   const base = battleFixture()
   return {
-    ...base, status: 'running', currentTick: tick, result: null as typeof base.result | null,
-    state: { ...base.state, tick, buildings: base.state.buildings.map(b => ({ ...b, health: 300 })),
-      units: [{ type: 'vanguard', id: 'a', factionId, health: 70, maxHealth: 70, range: 1,
-        position: { x: tick % 6 + 2, y: 5 }, movedFrom: { x: tick % 6 + 1, y: 5 } }] },
+    ...base,
+    status: 'running',
+    currentTick: tick,
+    result: null as typeof base.result | null,
+    state: {
+      ...base.state,
+      tick,
+      buildings: base.state.buildings.map(b => ({ ...b, health: 300 })),
+      units: [
+        {
+          type: 'vanguard',
+          id: 'a',
+          factionId,
+          health: 70,
+          maxHealth: 70,
+          range: 1,
+          position: { x: (tick % 6) + 2, y: 5 },
+          movedFrom: { x: (tick % 6) + 1, y: 5 },
+        },
+      ],
+    },
   }
 }
 
-test('live 3D keeps the camera and settings through status refreshes, pause, gaps and the result', async ({ page, api, isMobile }) => {
+test('live 3D keeps the camera and settings through status refreshes, pause, gaps and the result', async ({
+  page,
+  api,
+  isMobile,
+}) => {
   let battle = active(1)
   let replays = 0
   let polls = 0
@@ -30,12 +51,12 @@ test('live 3D keeps the camera and settings through status refreshes, pause, gap
   await expect(button('WATCH REPLAY')).toHaveCount(0)
   await expect(page.locator('canvas')).toHaveCount(0)
   await button('3D battlefield').click()
-  const world = page.getByRole('region', { name:'3D battlefield' })
+  const world = page.getByRole('region', { name: '3D battlefield' })
   const canvas = page.getByLabel('Battlefield camera')
   await expect(canvas).toBeVisible()
   await expect(world).toContainText('TICK 1')
   await expect(page.getByRole('slider')).toHaveCount(0)
-  await canvas.evaluate(el => el.dataset.initial = 'same')
+  await canvas.evaluate(el => (el.dataset.initial = 'same'))
   await page.getByLabel('Unit detail').selectOption('low')
   await page.getByLabel('Lighting').selectOption('golden')
   const castle = page.getByRole('img', { name: /Amber · Castle/ })
@@ -55,7 +76,7 @@ test('live 3D keeps the camera and settings through status refreshes, pause, gap
   await expect(world).toContainText('live')
   battle = active(8)
   await expect(world).toContainText('TICK 8')
-  await expect(canvas).toHaveAttribute('data-initial','same')
+  await expect(canvas).toHaveAttribute('data-initial', 'same')
   await expect.poll(location).toBe(zoomed)
   await expect(page.getByLabel('Lighting')).toHaveValue('golden')
   await expect(page.getByLabel('Unit detail')).toHaveValue('low')
@@ -70,7 +91,7 @@ test('live 3D keeps the camera and settings through status refreshes, pause, gap
   await expect(page.getByText('HEX TACTICAL MAP · TICK 8')).toBeVisible()
   await button('3D battlefield').click()
   await expect(page.getByLabel('Unit detail')).toHaveValue('low')
-  battle = { ...active(9), status:'completed', result: battleFixture().result }
+  battle = { ...active(9), status: 'completed', result: battleFixture().result }
   await expect(button('WATCH REPLAY')).toBeVisible()
   await expect(world).toContainText('TICK 9')
   await button('Show results').click()
@@ -87,15 +108,18 @@ test('live 3D keeps the camera and settings through status refreshes, pause, gap
   await expect.poll(() => replays).toBeGreaterThan(0)
 })
 
-test('a live viewer recovers from graphics failure without losing updates or gaining owner controls', async ({ page, api }) => {
+test('a live viewer recovers from graphics failure without losing updates or gaining owner controls', async ({
+  page,
+  api,
+}) => {
   api.session = { enabled: true, authenticated: true, actor: { id: 'viewer', role: 'player', displayName: 'Viewer' } }
   let battle = active(3)
-  await page.route(`**/v1/battles/${battleId}`, route => route.fulfill({json:battle}))
+  await page.route(`**/v1/battles/${battleId}`, route => route.fulfill({ json: battle }))
   await page.goto(`/battles/${battleId}`)
-  await page.getByRole('button',{name:'3D battlefield'}).click()
+  await page.getByRole('button', { name: '3D battlefield' }).click()
   const canvas = page.getByLabel('Battlefield camera')
   await expect(canvas).toBeVisible()
-  await expect(page.getByRole('group',{name:'Battle controls'})).toHaveCount(0)
+  await expect(page.getByRole('group', { name: 'Battle controls' })).toHaveCount(0)
   await canvas.dispatchEvent('webglcontextlost')
   await expect(page.getByText(/3D graphics unavailable/)).toBeVisible()
   await expect(canvas).toHaveCount(0)

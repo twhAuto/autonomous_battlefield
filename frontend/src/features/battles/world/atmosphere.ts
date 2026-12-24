@@ -1,6 +1,15 @@
 import {
-  BackSide, BoxGeometry, Color, DirectionalLight, Fog, HemisphereLight, Mesh,
-  ShaderMaterial, Vector3, type Scene, type Texture,
+  BackSide,
+  BoxGeometry,
+  Color,
+  DirectionalLight,
+  Fog,
+  HemisphereLight,
+  Mesh,
+  ShaderMaterial,
+  Vector3,
+  type Scene,
+  type Texture,
 } from 'three'
 import type { Lighting } from './settings'
 import type { Terrain } from './terrain'
@@ -8,10 +17,15 @@ import type { Terrain } from './terrain'
 // View direction keeps clouds and sunlight on the horizon as the camera moves.
 function skyDome(noise: Texture) {
   const material = new ShaderMaterial({
-    side: BackSide, depthWrite: false, depthTest: false,
+    side: BackSide,
+    depthWrite: false,
+    depthTest: false,
     uniforms: {
-      sky: { value: new Color() }, horizon: { value: new Color() },
-      cloudTint: { value: new Color() }, sun: { value: new Vector3() }, grain: { value: noise },
+      sky: { value: new Color() },
+      horizon: { value: new Color() },
+      cloudTint: { value: new Color() },
+      sun: { value: new Vector3() },
+      grain: { value: noise },
     },
     vertexShader: `
       varying vec3 direction;
@@ -70,20 +84,22 @@ function lights(scene: Scene, terrain: Terrain, fixed: boolean) {
   const shadow = sun.shadow
   shadow.mapSize.setScalar(style.shadowSize)
   shadow.autoUpdate = !fixed
-  shadow.normalBias = fixed ? .034 : .011
-  shadow.bias = fixed ? -.00026 : -.00008
+  shadow.normalBias = fixed ? 0.034 : 0.011
+  shadow.bias = fixed ? -0.00026 : -0.00008
   Object.assign(shadow.camera, { left: -extent, right: extent, top: extent, bottom: -extent, far: extent * 4 })
   shadow.camera.updateProjectionMatrix()
   const offset = new Vector3()
   return {
-    refreshShadow() { shadow.needsUpdate = true },
+    refreshShadow() {
+      shadow.needsUpdate = true
+    },
     // Fit the moving shadow map to the part of the field the spectator
     // can see. Quantize its center so a small pan doesn't slide the shadows.
     focus(target: Vector3, distance: number, detailed: boolean) {
       sun.castShadow = detailed
       if (!detailed) return
-      const radius = Math.min(extent, Math.max(9, distance*1.86))
-      const step = 2*radius / style.shadowSize
+      const radius = Math.min(extent, Math.max(9, distance * 1.86))
+      const step = (2 * radius) / style.shadowSize
       sun.target.position.copy(target).divideScalar(step).round().multiplyScalar(step)
       sun.position.copy(sun.target.position).add(offset)
       if (shadow.camera.right === radius) return
@@ -94,7 +110,7 @@ function lights(scene: Scene, terrain: Terrain, fixed: boolean) {
       offset.fromArray(preset.direction).setLength(extent * 2)
       sun.position.copy(offset).add(sun.target.position)
       fill.color.set(preset.ambient)
-      fill.position.set(-preset.direction[0], .4, -preset.direction[2])
+      fill.position.set(-preset.direction[0], 0.4, -preset.direction[2])
       fill.intensity = preset.fill
       sun.color.set(preset.sunlight)
       sun.intensity = preset.intensity
@@ -134,7 +150,7 @@ export function atmosphere(ground: Scene, actors: Scene, terrain: Terrain, noise
     focus(target: Vector3, distance: number, detailed: boolean) {
       fog.near = Math.max(2, distance - 8)
       fog.far = distance + haze
-      figures.focus(target,distance,detailed)
+      figures.focus(target, distance, detailed)
     },
     dispose() {
       scenery.dispose()

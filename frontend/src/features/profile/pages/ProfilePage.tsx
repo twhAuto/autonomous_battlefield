@@ -14,18 +14,31 @@ export function ProfilePage({ name, onSaved }: ProfilePageProps) {
   return (
     <>
       <section className="page-header page-header--directory">
-        <Link className="back-link" to="/">← MAIN MENU</Link>
+        <Link className="back-link" to="/">
+          ← MAIN MENU
+        </Link>
         <div className="hero__eyebrow">COMMANDER PROFILE</div>
         <div className="directory-title">
           <div>
             <h1>Display name</h1>
-            <p>Your battles show “Started by {name}” and your factions “Created by {name}”.</p>
+            <p>
+              Your battles show “Started by {name}” and your factions “Created by {name}”.
+            </p>
           </div>
         </div>
       </section>
       <section className="form-panel profile-panel">
-        <DisplayNameForm initialName={name} submitLabel="SAVE NAME" onSaved={(next) => { setSaved(next); onSaved(next) }} />
-        <output className="form-message form-message--success">{saved && `Saved. You are signed in as ${saved}.`}</output>
+        <DisplayNameForm
+          initialName={name}
+          submitLabel="SAVE NAME"
+          onSaved={next => {
+            setSaved(next)
+            onSaved(next)
+          }}
+        />
+        <output className="form-message form-message--success">
+          {saved && `Saved. You are signed in as ${saved}.`}
+        </output>
       </section>
     </>
   )

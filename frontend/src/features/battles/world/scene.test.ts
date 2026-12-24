@@ -8,7 +8,7 @@ import { lighting } from './settings'
 
 const gpu = vi.hoisted(() => ({ render: vi.fn(), dispose: vi.fn(), release: vi.fn() }))
 vi.mock('three', async original => ({
-  ...await original<typeof import('three')>(),
+  ...(await original<typeof import('three')>()),
   WebGLRenderer: class {
     shadowMap = {}
     setSize() {}
@@ -21,27 +21,80 @@ vi.mock('three', async original => ({
 }))
 
 const map: BattleMap = {
-  width: 5, height: 3, rows: ['.f.g#', '.....', 'g....'], castleSpawns: [{ x: 0, y: 0 }, { x: 4, y: 1 }],
-  kind: 'authored', economySites: [[], []],
+  width: 5,
+  height: 3,
+  rows: ['.f.g#', '.....', 'g....'],
+  castleSpawns: [
+    { x: 0, y: 0 },
+    { x: 4, y: 1 },
+  ],
+  kind: 'authored',
+  economySites: [[], []],
 }
-const colors = new Map([['a', '#77ddff'], ['b', '#ff6055']])
+const colors = new Map([
+  ['a', '#77ddff'],
+  ['b', '#ff6055'],
+])
 const unit: BattleUnit = {
-  id: 'r', type: 'ranger', factionId: 'a', health: 20, maxHealth: 30, range: 3, speed: 6,
-  movement: 1, attack: 11, defense: 2, vision: 4, readyAtTick: 0, position: { x: 1, y: 1 },
-  attackTargetId: 'v', attackTargetPosition: { x: 3, y: 1 }, attackOutcome: 'hit',
+  id: 'r',
+  type: 'ranger',
+  factionId: 'a',
+  health: 20,
+  maxHealth: 30,
+  range: 3,
+  speed: 6,
+  movement: 1,
+  attack: 11,
+  defense: 2,
+  vision: 4,
+  readyAtTick: 0,
+  position: { x: 1, y: 1 },
+  attackTargetId: 'v',
+  attackTargetPosition: { x: 3, y: 1 },
+  attackOutcome: 'hit',
 }
 const state: BattleState = {
-  battleId: 'a', tick: 1, factions: [], units: [unit, {
-    ...unit, id: 'v', type: 'vanguard', factionId: 'b', range: 1, position: { x: 3, y: 1 },
-    attackTargetId: 'r', attackTargetPosition: unit.position, attackOutcome: 'miss',
-  }],
-  buildings: [{ id: 'c', type: 'castle', factionId: 'a', position: map.castleSpawns[0],
-    health: 40, maxHealth: 100, defense: 3, vision: 4, income: 10 }],
+  battleId: 'a',
+  tick: 1,
+  factions: [],
+  units: [
+    unit,
+    {
+      ...unit,
+      id: 'v',
+      type: 'vanguard',
+      factionId: 'b',
+      range: 1,
+      position: { x: 3, y: 1 },
+      attackTargetId: 'r',
+      attackTargetPosition: unit.position,
+      attackOutcome: 'miss',
+    },
+  ],
+  buildings: [
+    {
+      id: 'c',
+      type: 'castle',
+      factionId: 'a',
+      position: map.castleSpawns[0],
+      health: 40,
+      maxHealth: 100,
+      defense: 3,
+      vision: 4,
+      income: 10,
+    },
+  ],
 }
 const first = { state, duration: 600, seekVersion: 0 }
-const next = { ...first, state: { ...state, tick: 2, units: [
-  { ...unit, position: { x: 2, y: 1 }, movedFrom: unit.position },
-], unitDeaths: [{ id: 'v', type: 'vanguard', factionId: 'b', position: { x: 3, y: 1 } }] } }
+const next = {
+  ...first,
+  state: {
+    ...state,
+    tick: 2,
+    units: [{ ...unit, position: { x: 2, y: 1 }, movedFrom: unit.position }],
+    unitDeaths: [{ id: 'v', type: 'vanguard', factionId: 'b', position: { x: 3, y: 1 } }],
+  },
+}
 const reduced = Object.assign(new EventTarget(), { matches: false })
 const disconnect = vi.fn()
 
@@ -51,9 +104,18 @@ beforeEach(() => {
   vi.useFakeTimers()
   reduced.matches = false
   vi.stubGlobal('matchMedia', () => reduced)
-  vi.stubGlobal('ResizeObserver', class { observe() {} disconnect = disconnect })
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe() {}
+      disconnect = disconnect
+    },
+  )
 })
-afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals() })
+afterEach(() => {
+  vi.useRealTimers()
+  vi.unstubAllGlobals()
+})
 
 function mount() {
   const canvas = document.createElement('canvas')
@@ -121,7 +183,7 @@ it('relights the scenery and characters in place without restarting a movement',
   expect(marker.style.transform).toBe(close)
   expect(sun.color.getStyle()).toBe(new DirectionalLight(lighting.golden.sunlight).color.getStyle())
   expect(actors.fog?.color).toEqual(ground.fog?.color)
-  world.zoom(.6)
+  world.zoom(0.6)
   expect(sun.shadow.camera.right).toBeGreaterThan(shadowRadius)
   expect(fail).not.toHaveBeenCalled()
   world.dispose()
@@ -131,14 +193,22 @@ it('drops stale characters and gold after a seek and releases GPU resources on e
   const { world, canvas, fail } = mount()
   world.show(first)
   const scene = gpu.render.mock.lastCall![0] as Scene
-  const instances = () => scene.children.filter(child => child instanceof InstancedMesh)
-    .reduce((sum, mesh) => sum + mesh.count, 0)
+  const instances = () =>
+    scene.children.filter(child => child instanceof InstancedMesh).reduce((sum, mesh) => sum + mesh.count, 0)
   expect(instances()).toBeGreaterThan(6)
   world.show(next)
   world.show(undefined)
   expect(vi.getTimerCount()).toBe(0)
-  world.show({ ...first, seekVersion: 1, state: { ...state, units: [], buildings: [],
-    goldMines: [{ position: { x: 3, y: 0 }, reserve: 100, remaining: 0 }] } })
+  world.show({
+    ...first,
+    seekVersion: 1,
+    state: {
+      ...state,
+      units: [],
+      buildings: [],
+      goldMines: [{ position: { x: 3, y: 0 }, reserve: 100, remaining: 0 }],
+    },
+  })
   expect(instances()).toBe(3) // One undepleted mine with three crystals.
   canvas.dispatchEvent(new Event('webglcontextlost'))
   expect(fail).toHaveBeenCalledOnce()
@@ -155,13 +225,15 @@ it('finishes the last castle collapse on automatic stop and skips it on direct s
   const { world, fail } = mount()
   world.setDetail('low')
   world.show(first)
-  const end = { ...first, final: true, state: { ...state, tick: 2, units: [], buildings: [
-    { ...state.buildings![0], health: 0 },
-  ] } }
+  const end = {
+    ...first,
+    final: true,
+    state: { ...state, tick: 2, units: [], buildings: [{ ...state.buildings![0], health: 0 }] },
+  }
   world.show(end)
   world.show({ ...end, duration: 0 })
   const scene = gpu.render.mock.lastCall![0] as Scene
-  const count = () => scene.children.reduce((n,obj) => n + (obj instanceof InstancedMesh ? obj.count : 0), 0)
+  const count = () => scene.children.reduce((n, obj) => n + (obj instanceof InstancedMesh ? obj.count : 0), 0)
   const standing = count()
   vi.advanceTimersByTime(300)
   expect(count()).not.toBe(standing)

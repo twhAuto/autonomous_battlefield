@@ -17,12 +17,22 @@ function markerDetail(pixels: number) {
   return pixels >= 20 ? 'short' : 'small'
 }
 
-function placeLabels(labels: HTMLElement, poses: Pose[], camera: PerspectiveCamera, terrain: Terrain, width: number, height: number) {
+function placeLabels(
+  labels: HTMLElement,
+  poses: Pose[],
+  camera: PerspectiveCamera,
+  terrain: Terrain,
+  width: number,
+  height: number,
+) {
   const position = new Vector3()
-  const scale = height * camera.projectionMatrix.elements[5] / 2
+  const scale = (height * camera.projectionMatrix.elements[5]) / 2
   poses.forEach(({ x, z, entity }, i) => {
     const label = labels.children[i] as HTMLElement
-    const top = 'income' in entity ? buildingHeights.get(entity.type) ?? 2.15 : unitSettings.markerHeight.get(entity.type) ?? 1.67
+    const top =
+      'income' in entity
+        ? (buildingHeights.get(entity.type) ?? 2.15)
+        : (unitSettings.markerHeight.get(entity.type) ?? 1.67)
     position.set(x, terrain.height(x, z) + top, z).applyMatrix4(camera.matrixWorldInverse)
     const pixels = scale / -position.z
     position.applyMatrix4(camera.projectionMatrix)
@@ -31,8 +41,8 @@ function placeLabels(labels: HTMLElement, poses: Pose[], camera: PerspectiveCame
     if (hidden) return
     const detail = markerDetail(pixels)
     if (label.dataset.detail !== detail) label.dataset.detail = detail
-    const left = Math.round((1 + position.x) * width / 2)
-    const bottom = Math.round((1 - position.y) * height / 2)
+    const left = Math.round(((1 + position.x) * width) / 2)
+    const bottom = Math.round(((1 - position.y) * height) / 2)
     const transform = `translate(${left}px, ${bottom}px) translate(-50%, -100%)`
     if (label.style.transform !== transform) label.style.transform = transform
   })
@@ -40,8 +50,14 @@ function placeLabels(labels: HTMLElement, poses: Pose[], camera: PerspectiveCame
 
 // Render only while a tick is animating or the viewport changes. There is no second
 // playback timer and no queued work to catch up on after a seek.
-export function createWorld(canvas: HTMLCanvasElement, labels: HTMLElement, map: BattleMap, colors: Map<string, string>,
-  fail: () => void, modelStatus: (value: ModelStatus) => void = () => {}) {
+export function createWorld(
+  canvas: HTMLCanvasElement,
+  labels: HTMLElement,
+  map: BattleMap,
+  colors: Map<string, string>,
+  fail: () => void,
+  modelStatus: (value: ModelStatus) => void = () => {},
+) {
   const context = canvas.getContext('webgl2', { antialias: false })
   if (!context) throw new Error('WebGL2 unavailable')
   const renderer = new WebGLRenderer({ canvas, context })
@@ -87,7 +103,7 @@ export function createWorld(canvas: HTMLCanvasElement, labels: HTMLElement, map:
     try {
       if (view.update() || refresh) {
         const distance = controls.getDistance()
-        const pixels = height * camera.projectionMatrix.elements[5] / (2 * distance)
+        const pixels = (height * camera.projectionMatrix.elements[5]) / (2 * distance)
         const detailed = quality === 'high' && pixels >= terrain.style.detailedShadowPixels
         land.detail(detailed, quality)
         light.focus(controls.target, distance, detailed)
@@ -98,7 +114,8 @@ export function createWorld(canvas: HTMLCanvasElement, labels: HTMLElement, map:
       const poses = sample(t)
       models.begin(camera, quality)
       drawPieces(army, models, poses, frame.state, colors, elapsed, {
-        distantSun: background.shadows.visible ? undefined : preset, sites,
+        distantSun: background.shadows.visible ? undefined : preset,
+        sites,
       })
       renderer.render(scene, camera)
       if (!labels.hidden) placeLabels(labels, poses, camera, terrain, width, height)
@@ -158,8 +175,14 @@ export function createWorld(canvas: HTMLCanvasElement, labels: HTMLElement, map:
     show(next?: WorldFrame) {
       // Playback automatically stops as soon as the last tick arrives.
       // Finish that tick's destruction without advancing the replay clock.
-      if (next?.final && duration && !next.duration && frame?.state === next.state &&
-          frame.seekVersion === next.seekVersion) return
+      if (
+        next?.final &&
+        duration &&
+        !next.duration &&
+        frame?.state === next.state &&
+        frame.seekVersion === next.seekVersion
+      )
+        return
       const animate = next && !reduced.matches && canAnimate(frame, next)
       const prior = animate ? frame?.state : undefined
       sample = next && prepareFrame(next.state, prior)
@@ -184,9 +207,18 @@ export function createWorld(canvas: HTMLCanvasElement, labels: HTMLElement, map:
       refresh = true
       paint()
     },
-    fit() { view.fit(); paint() },
-    ground() { view.ground(); paint() },
-    zoom(factor: number) { view.zoom(factor); paint() },
+    fit() {
+      view.fit()
+      paint()
+    },
+    ground() {
+      view.ground()
+      paint()
+    },
+    zoom(factor: number) {
+      view.zoom(factor)
+      paint()
+    },
     dispose,
   }
 }

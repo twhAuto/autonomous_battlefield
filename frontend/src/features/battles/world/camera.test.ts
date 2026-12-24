@@ -6,14 +6,24 @@ import { terrainFor } from './terrain'
 import type { BattleMap } from '../api/battles'
 
 const map: BattleMap = {
-  kind: 'authored', width: 25, height: 17, rows: Array(17).fill('.'.repeat(25)),
-  castleSpawns: [{ x: 2, y: 8 }, { x: 22, y: 8 }], economySites: [[], []],
+  kind: 'authored',
+  width: 25,
+  height: 17,
+  rows: Array(17).fill('.'.repeat(25)),
+  castleSpawns: [
+    { x: 2, y: 8 },
+    { x: 22, y: 8 },
+  ],
+  economySites: [[], []],
 }
 
 it('fits both the near and far corners on wide and portrait screens', () => {
   const terrain = terrainFor(map)
   const view = battlefieldCamera(document.createElement('canvas'), terrain, vi.fn())
-  for (const [width, height] of [[1280, 570], [390, 540]]) {
+  for (const [width, height] of [
+    [1280, 570],
+    [390, 540],
+  ]) {
     view.resize(width, height)
     view.update()
     expect(view.camera.isPerspectiveCamera).toBe(true)
@@ -37,8 +47,8 @@ it('frames a soldier at ground level without exaggerating the nearest row', () =
   // A standing figure is about 1.5 world units high. Adjacent rows are 1.5 units apart.
   const screenFraction = (distance: number) => 1.5 / view.camera.getViewSize(distance, new Vector2()).y
   const center = screenFraction(focus)
-  expect(center).toBeGreaterThan(.4)
-  expect(center).toBeLessThan(.5)
+  expect(center).toBeGreaterThan(0.4)
+  expect(center).toBeLessThan(0.5)
   expect(screenFraction(focus - 1.5)).toBeLessThan(center * 1.5)
   view.dispose()
 })
@@ -74,7 +84,7 @@ it('keeps the ground pivot and bearing when approaching, clamps pans and resets 
   expect(controls.target.y).toBeCloseTo(terrain.height(terrain.cx * 2, 0) + cameraSettings.focusHeight)
   view.fit()
   view.update()
-  expect(camera.position.distanceTo(initial)).toBeLessThan(.0001)
+  expect(camera.position.distanceTo(initial)).toBeLessThan(0.0001)
   view.dispose()
 })
 
@@ -91,8 +101,10 @@ it('allows relief to change independently of the tracks and map boundaries', () 
 it('pans the pivot with a left drag and orbits the same pivot with a right drag', () => {
   const canvas = document.createElement('canvas')
   Object.defineProperties(canvas, {
-    clientWidth: { value: 960 }, clientHeight: { value: 480 },
-    setPointerCapture: { value: vi.fn() }, releasePointerCapture: { value: vi.fn() },
+    clientWidth: { value: 960 },
+    clientHeight: { value: 480 },
+    setPointerCapture: { value: vi.fn() },
+    releasePointerCapture: { value: vi.fn() },
   })
   const view = battlefieldCamera(canvas, terrainFor(map), vi.fn())
   view.controls.enableDamping = false
@@ -112,11 +124,11 @@ it('pans the pivot with a left drag and orbits the same pivot with a right drag'
   const distance = controls.getDistance()
   drag(0)
   const panned = controls.target.clone()
-  expect(panned.distanceTo(start)).toBeGreaterThan(.1)
+  expect(panned.distanceTo(start)).toBeGreaterThan(0.1)
   expect(controls.getAzimuthalAngle()).toBeCloseTo(bearing)
   drag(2)
   expect(controls.getAzimuthalAngle()).not.toBeCloseTo(bearing)
-  expect(controls.target.distanceTo(panned)).toBeLessThan(.0001)
+  expect(controls.target.distanceTo(panned)).toBeLessThan(0.0001)
   expect(controls.getDistance()).toBeCloseTo(distance)
   view.dispose()
 })

@@ -17,7 +17,13 @@ export function standings(history: EloHistory, count: number) {
     const match = history.matches[i]
     match.sides.forEach(({ controller: index, before, after }, side) => {
       const row = byController.get(index) ?? {
-        index, rating: before, peak: before, games: 0, wins: 0, draws: 0, losses: 0,
+        index,
+        rating: before,
+        peak: before,
+        games: 0,
+        wins: 0,
+        draws: 0,
+        losses: 0,
       }
       row.rating = after
       row.peak = Math.max(row.peak, after)

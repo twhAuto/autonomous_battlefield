@@ -31,7 +31,9 @@ export function LoginPage({ authentication, onAuthenticated }: Readonly<LoginPag
   return (
     <main className="login-page">
       <section className="login-card" aria-labelledby="login-title">
-        <div className="login-card__mark" aria-hidden="true">O</div>
+        <div className="login-card__mark" aria-hidden="true">
+          O
+        </div>
         <span className="login-card__eyebrow">OrdinalFrontier</span>
         <h1 id="login-title">Identify commander.</h1>
         <p>Authenticate before entering the OrdinalFrontier command interface.</p>
@@ -41,7 +43,7 @@ export function LoginPage({ authentication, onAuthenticated }: Readonly<LoginPag
             id="login-username"
             autoComplete="username"
             value={username}
-            onChange={(event) => setUsername(event.target.value)}
+            onChange={event => setUsername(event.target.value)}
             required
           />
           <label htmlFor="login-password">Password</label>
@@ -50,10 +52,14 @@ export function LoginPage({ authentication, onAuthenticated }: Readonly<LoginPag
             type="password"
             autoComplete="current-password"
             value={password}
-            onChange={(event) => setPassword(event.target.value)}
+            onChange={event => setPassword(event.target.value)}
             required
           />
-          {error && <p className="login-card__error" role="alert">{error}</p>}
+          {error && (
+            <p className="login-card__error" role="alert">
+              {error}
+            </p>
+          )}
           <button className="submit-button" type="submit" disabled={submitting}>
             <span>{submitting ? 'AUTHENTICATING…' : 'ENTER COMMAND POST'}</span>
             <span>→</span>

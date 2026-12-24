@@ -33,7 +33,10 @@ test('faction emblems persist across creation, editing, registry, and battle set
   const id = saved[2].id
   expect(saved[2].emblem).toBe('moon')
   await page.goto('/factions')
-  await expect(page.locator('.registry-card').filter({ hasText: 'Moonwatch' }).locator('.emblem')).toHaveAttribute('data-emblem', 'moon')
+  await expect(page.locator('.registry-card').filter({ hasText: 'Moonwatch' }).locator('.emblem')).toHaveAttribute(
+    'data-emblem',
+    'moon',
+  )
   await page.goto(`/factions/${id}/edit`)
   await expect(page.getByRole('radio', { name: 'Moon', exact: true })).toBeChecked()
   await page.getByText('Wolf', { exact: true }).click()
@@ -44,5 +47,7 @@ test('faction emblems persist across creation, editing, registry, and battle set
   await page.goto('/battles/new')
   await page.getByLabel('Slot one', { exact: true }).selectOption(id)
   if (isMobile) await page.getByText('Preview combatants', { exact: true }).click()
-  await expect(page.locator('.battle-preview__faction').filter({ hasText: 'Moonwatch' }).locator('.emblem')).toHaveAttribute('data-emblem', 'wolf')
+  await expect(
+    page.locator('.battle-preview__faction').filter({ hasText: 'Moonwatch' }).locator('.emblem'),
+  ).toHaveAttribute('data-emblem', 'wolf')
 })

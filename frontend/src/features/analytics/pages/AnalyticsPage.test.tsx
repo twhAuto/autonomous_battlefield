@@ -7,21 +7,99 @@ import { AnalyticsPage } from './AnalyticsPage'
 
 const sonnet = { type: 'model' as const, profileId: 'claude', modelIdentifier: 'sonnet', reasoningEffort: 'low' }
 const scripted = { type: 'scripted' as const }
-const outcome = { battles: 4, wins: 3, draws: 0, losses: 1, castleWins: 2, winRate: 0.75, winRateLow: 0.3, winRateHigh: 0.95, meanTicksToWin: 210 }
+const outcome = {
+  battles: 4,
+  wins: 3,
+  draws: 0,
+  losses: 1,
+  castleWins: 2,
+  winRate: 0.75,
+  winRateLow: 0.3,
+  winRateHigh: 0.95,
+  meanTicksToWin: 210,
+}
 
 function report(change: Partial<AnalyticsReport> = {}): AnalyticsReport {
   return {
-    rulesVersion: '9', truncated: false, excludedForFallback: 0, battles: 4, battlesWithFallback: 1, sidesWithUnitStats: 8,
+    rulesVersion: '9',
+    truncated: false,
+    excludedForFallback: 0,
+    battles: 4,
+    battlesWithFallback: 1,
+    sidesWithUnitStats: 8,
     models: [
-      { ...outcome, controller: sonnet, decisions: 40, fallbackRate: 0.05, invalidPlanRate: 0.1, meanDecisionLatencyMs: 12500, tokensPerBattle: { input: 52000, cachedInput: 9000, output: 4100 } },
-      { ...outcome, wins: 1, losses: 3, winRate: 0.25, winRateLow: 0.05, winRateHigh: 0.7, meanTicksToWin: null, controller: scripted, decisions: 0, fallbackRate: 0, invalidPlanRate: 0, meanDecisionLatencyMs: null, tokensPerBattle: { input: 0, cachedInput: 0, output: 0 } },
+      {
+        ...outcome,
+        controller: sonnet,
+        decisions: 40,
+        fallbackRate: 0.05,
+        invalidPlanRate: 0.1,
+        meanDecisionLatencyMs: 12500,
+        tokensPerBattle: { input: 52000, cachedInput: 9000, output: 4100 },
+      },
+      {
+        ...outcome,
+        wins: 1,
+        losses: 3,
+        winRate: 0.25,
+        winRateLow: 0.05,
+        winRateHigh: 0.7,
+        meanTicksToWin: null,
+        controller: scripted,
+        decisions: 0,
+        fallbackRate: 0,
+        invalidPlanRate: 0,
+        meanDecisionLatencyMs: null,
+        tokensPerBattle: { input: 0, cachedInput: 0, output: 0 },
+      },
     ],
     factions: [{ ...outcome, factionId: 'f1', factionName: 'Amber' }],
-    headToHead: [{ controller: sonnet, opponent: scripted, battles: 4, wins: 3, draws: 0, losses: 1 }, { controller: scripted, opponent: sonnet, battles: 4, wins: 1, draws: 0, losses: 3 }],
-    units: [{ unitType: 'heavy_cavalry', fielded: 10, recruited: 8, lost: 4, kills: 12, buildingsDestroyed: 1, damageDealt: 900, damageTaken: 500, healthRestored: 0, goldSpent: 450, killsPerLoss: 3, damagePerGold: 2, shareInWins: 0.4, shareInLosses: 0.1 }],
+    headToHead: [
+      { controller: sonnet, opponent: scripted, battles: 4, wins: 3, draws: 0, losses: 1 },
+      { controller: scripted, opponent: sonnet, battles: 4, wins: 1, draws: 0, losses: 3 },
+    ],
+    units: [
+      {
+        unitType: 'heavy_cavalry',
+        fielded: 10,
+        recruited: 8,
+        lost: 4,
+        kills: 12,
+        buildingsDestroyed: 1,
+        damageDealt: 900,
+        damageTaken: 500,
+        healthRestored: 0,
+        goldSpent: 450,
+        killsPerLoss: 3,
+        damagePerGold: 2,
+        shareInWins: 0.4,
+        shareInLosses: 0.1,
+      },
+    ],
     unitsByModel: [{ controller: sonnet, unitType: 'heavy_cavalry', recruited: 8, armyShare: 0.5 }],
-    upgrades: [{ upgradeId: 'knighthood', purchases: 3, purchaseRate: 0.375, meanPurchaseTick: 180, winRateWhenPurchased: 0.66, winRateWhenNot: null }],
-    maps: [{ scenarioId: 'frontier-siege', battles: 4, draws: 1, drawRate: 0.25, meanTicks: 320, sides: [{ wins: 2, winRate: 0.5 }, { wins: 1, winRate: 0.25 }] }],
+    upgrades: [
+      {
+        upgradeId: 'knighthood',
+        purchases: 3,
+        purchaseRate: 0.375,
+        meanPurchaseTick: 180,
+        winRateWhenPurchased: 0.66,
+        winRateWhenNot: null,
+      },
+    ],
+    maps: [
+      {
+        scenarioId: 'frontier-siege',
+        battles: 4,
+        draws: 1,
+        drawRate: 0.25,
+        meanTicks: 320,
+        sides: [
+          { wins: 2, winRate: 0.5 },
+          { wins: 1, winRate: 0.25 },
+        ],
+      },
+    ],
     ...change,
   }
 }
@@ -36,22 +114,46 @@ function Location() {
 const versions = () => reply(200, { current: '9', versions: ['9', '8'] })
 
 function serve(body: () => Response = () => reply(200, report()), rulesVersions = versions) {
-  vi.mocked(fetch).mockImplementation(async (input) => {
+  vi.mocked(fetch).mockImplementation(async input => {
     const url = String(input)
-    if (url.includes('/v1/analytics/elo')) return reply(200, { controllers: [], matches: [], selfPlay: 0, excludedForFallback: 0 })
+    if (url.includes('/v1/analytics/elo'))
+      return reply(200, { controllers: [], matches: [], selfPlay: 0, excludedForFallback: 0 })
     if (url.includes('/v1/leagues')) return reply(200, { leagues: [{ id: 'league-1', name: 'Autumn cup' }] })
     return url.includes('/v1/battles/rules-versions') ? rulesVersions() : body()
   })
 }
 
-const analyticsCalls = () => vi.mocked(fetch).mock.calls.map(([input]) => String(input)).filter(url => url.includes('/v1/analytics?') || url.endsWith('/v1/analytics'))
-const optionNames = (select: HTMLElement) => within(select).getAllByRole('option').map(option => option.textContent)
+const analyticsCalls = () =>
+  vi
+    .mocked(fetch)
+    .mock.calls.map(([input]) => String(input))
+    .filter(url => url.includes('/v1/analytics?') || url.endsWith('/v1/analytics'))
+const optionNames = (select: HTMLElement) =>
+  within(select)
+    .getAllByRole('option')
+    .map(option => option.textContent)
 
 function show(entry: string | { pathname: string; search?: string; state?: unknown } = '/analytics') {
-  return render(<MemoryRouter initialEntries={[entry]}><Routes><Route path="/analytics" element={<><AnalyticsPage /><Location /></>} /></Routes></MemoryRouter>)
+  return render(
+    <MemoryRouter initialEntries={[entry]}>
+      <Routes>
+        <Route
+          path="/analytics"
+          element={
+            <>
+              <AnalyticsPage />
+              <Location />
+            </>
+          }
+        />
+      </Routes>
+    </MemoryRouter>,
+  )
 }
 
-beforeEach(() => { vi.stubGlobal('fetch', vi.fn()) })
+beforeEach(() => {
+  vi.stubGlobal('fetch', vi.fn())
+})
 
 it('shows the leaderboard and every table', async () => {
   serve()
@@ -73,9 +175,13 @@ it('shows the leaderboard and every table', async () => {
   const models = screen.getByRole('table', { name: 'Controller records and decision statistics' })
   expect(models).toHaveTextContent('12.5 s')
   expect(models).toHaveTextContent('52K · 9K · 4.1K')
-  expect(screen.getByRole('table', { name: "Each controller's record against each other controller" })).toHaveTextContent('3–0–1')
+  expect(
+    screen.getByRole('table', { name: "Each controller's record against each other controller" }),
+  ).toHaveTextContent('3–0–1')
   expect(screen.getByRole('table', { name: 'Unit statistics' })).toHaveTextContent('heavy cavalry')
-  expect(screen.getByRole('table', { name: "Army mix: each controller's recruits by unit type" })).toHaveTextContent('50%')
+  expect(screen.getByRole('table', { name: "Army mix: each controller's recruits by unit type" })).toHaveTextContent(
+    '50%',
+  )
   expect(screen.getByRole('table', { name: 'Upgrade statistics' })).toHaveTextContent('66%')
   expect(screen.getByRole('table', { name: 'Faction records' })).toHaveTextContent('Amber')
   expect(screen.getByRole('table', { name: 'Map balance' })).toHaveTextContent('frontier-siege')
@@ -99,7 +205,10 @@ it('keeps filters in the URL and refetches with them', async () => {
   await user.click(toggle)
   expect(lastSearch).toBe('?leagueId=league-1&rulesVersion=8&fallback=include')
   expect(analyticsCalls().at(-1)).toMatch(/leagueId=league-1&rulesVersion=8$/)
-  expect(fetch).toHaveBeenCalledWith(expect.stringContaining('/analytics/elo?leagueId=league-1&rulesVersion=8&excludeFallback=false'), expect.anything())
+  expect(fetch).toHaveBeenCalledWith(
+    expect.stringContaining('/analytics/elo?leagueId=league-1&rulesVersion=8&excludeFallback=false'),
+    expect.anything(),
+  )
   await user.selectOptions(rules, 'all')
   expect(analyticsCalls().at(-1)).toContain('rulesVersion=all')
   await user.selectOptions(screen.getByLabelText('Battles'), '')
@@ -191,7 +300,7 @@ it('explains empty, truncated and failed reports', async () => {
 
 it('drops the previous report when a filter change fails', async () => {
   let fail = false
-  serve(() => fail ? reply(500, {}) : reply(200, report()))
+  serve(() => (fail ? reply(500, {}) : reply(200, report())))
   const user = userEvent.setup()
   show()
   expect(await screen.findByRole('table', { name: 'Faction records' })).toBeInTheDocument()
