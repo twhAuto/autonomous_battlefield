@@ -224,10 +224,16 @@ for ttl in (False,True):
  else:raise ValueError('Unknown job lifecycle silently adopted')
 s=importlib.util.spec_from_file_location('manifest','infra/ansible/library/battlefield_k3s_manifest.py')
 m=importlib.util.module_from_spec(s);s.loader.exec_module(m)
-def diff(root):
- return 'diff -u -N '+root+'/live '+root+'/merged\n--- '+root+'/live\n+++ '+root+'/merged\n@@ -1 +1 @@\n--- preserve payload\n+new value'
-a=m.stable_diff(diff('/tmp/one'));b=m.stable_diff(diff('/var/private/two'))
-if a!=b or '--- preserve payload' not in a:raise ValueError('Diff paths leak or payload was stripped')
+hunk='@@ -1,3 +1,3 @@\n context\n--- /tmp/payload\n-old\n+++ /tmp/payload\n+new\n'
+def diff(root,stamp='',command=False,name='apps.v1.Deployment.ns.probe'):
+ live,merged=root+'/LIVE-1/'+name,root+'/MERGED-2/'+name
+ return ('diff -u -N '+live+' '+merged+'\n' if command else '')+'--- '+live+stamp+'\n+++ '+merged+stamp+'\n'+hunk
+def two(root,**kw):return diff(root,**kw)+diff(root,name='v1.Service.ns.web',**kw)
+bundled=[m.stable_diff(two(root)) for root in ('/tmp/one','/var/private/two')]
+gnu=[m.stable_diff(two(root,stamp='\t2026-01-0'+day+' 00:00:00',command=True)) for root,day in (('/tmp/one','1'),('/tmp/three','2'))]
+if len(set(bundled+gnu))!=1:raise ValueError('Equal changes gave different plan text')
+if bundled[0].count(hunk)!=2:raise ValueError('Changed lines were stripped')
+if m.stable_diff(diff('/tmp/one'))==m.stable_diff(diff('/tmp/one',name='apps.v1.Deployment.ns.other')):raise ValueError('Plan text does not name the changed object')
 """
         subprocess.run([str(binary), '-c', code], cwd=ROOT, check=True)
 
