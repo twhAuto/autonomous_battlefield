@@ -103,10 +103,10 @@ measures readable text and `battlefield.tool.structured_bytes` measures the
 structured result, or zero when absent. These are byte measurements, not token
 counts. Provider-reported generation usage remains the source for input tokens.
 Count `get_decision_context` spans within a decision to detect repeated reads.
-For Antigravity/Gemini CLI, the first read is normally the host's prefetch: the
-runner embeds its JSON into the initial prompt to avoid large-tool file
-offloading. A read span alone therefore does not establish a model-issued call
-or duplicate model input. API runners likewise select one readable result.
+With [context prefetch](../architecture/ai-decisions.md#context-prefetch), the
+first read is the runner's: it embeds the JSON into the initial prompt. A read span
+alone therefore does not establish a model-issued call or duplicate model input.
+API runners likewise select one readable result.
 The prompt instructs agents to reuse a successful snapshot; this does not impose
 a new hard call limit or prevent retries after delivery failures.
 

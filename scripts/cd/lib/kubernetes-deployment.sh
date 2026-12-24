@@ -913,6 +913,9 @@ cluster_deploy_cleanup() {
   if [[ "${exit_code}" != "0" \
     && "${rollback_on_failure}" == "1" \
     && "${application_update_started}" == "1" ]]; then
+    # The rollback replaces the API pods and their logs. A pod that could not load
+    # Cloudflare's signing keys never became ready, and only its log says why.
+    "${project_dir}/scripts/cd/report-auth-failures.sh" || true
     if ! cluster_deploy_rollback_application; then
       echo "Automatic application rollback did not complete successfully." >&2
     fi

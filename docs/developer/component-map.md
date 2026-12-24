@@ -72,4 +72,5 @@ introduce a new boundary.
 | [`observability/tracing`](../../backend/internal/observability/tracing) | ✓ | ✓ | ✓ | ✓ | ✓ |
 | [`people`](../../backend/internal/people) | ✓ |  |  |  |  |
 | [`postgres`](../../backend/internal/postgres) | ✓ | ✓ | ✓ |  |  |
+| [`signedtoken`](../../backend/internal/signedtoken) | ✓ | ✓ | ✓ | ✓ | ✓ |
 <!-- component-map:end -->

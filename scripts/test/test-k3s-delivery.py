@@ -119,6 +119,10 @@ elif 'pg_dump' in text or 'pg_restore' in text:
 elif 'create secret' in text: print('{}')
 elif 'config view' in text: print('synthetic-kubeconfig')
 elif 'get pvc' in text: print('{"items":[]}')
+elif 'rollout status' in text and 'ROLLOUT_FAILS' in os.environ and os.environ['ROLLOUT_FAILS'] in text: sys.exit(1)
+elif 'logs' in args and 'app.kubernetes.io/component=api' in args:
+    if os.environ.get('API_LOGS_UNAVAILABLE'): sys.exit(1)
+    print(os.environ.get('API_LOGS',''))
 elif 'get job battlefield-kibana-setup' in text: print('Complete=True')
 elif 'get services' in text: print(os.environ.get('GATEWAY_SERVICES','envoy-battlefield-local'))
 elif 'port-forward' in args:
@@ -285,6 +289,49 @@ elif 'apply' in args and '-f' in args and args[args.index('-f')+1]=='-': sys.std
         # A refused rollback still fails the build so the operator sees it.
         self.run_script('rollback-on-failed-verification.sh',ok=False,DEPLOY_COMPONENTS='all',MIGRATIONS='[0,1,2]',**refs)
         self.assertFalse(any('set' in c and 'image' in c for c in self.calls))
+
+    def test_failed_verification_reports_auth_failure_reasons_before_rolling_back(self):
+        self.run_script('production-recovery.sh','record','f'*40)
+        refs={'PREVIOUS_BACKEND_IMAGE_REF':BACKEND,'PREVIOUS_FRONTEND_IMAGE_REF':FRONTEND,
+              'BATTLEFIELD_ACCESS_COMPATIBLE_BACKEND_DIGEST':BACKEND,'DEPLOY_COMPONENTS':'all'}
+        def line(pod,**event):
+            return f'[pod/{pod}/api] '+json.dumps({'time':'2026-11-02T05:43:18.123Z','actor_id':'owner@example.com',
+                                                   'path':'/v1/secret-path','authorization':'secret-token',**event})
+        logs='\n'.join([
+            line('battlefield-api-1',event='http_request_completed',auth_failure='jwks_timeout'),
+            line('battlefield-api-1',event='http_request_completed',auth_failure='jwks_timeout'),
+            line('battlefield-api-1',event='http_request_completed',auth_failure=''),
+            line('battlefield-api-2',event='access_keys_load_failed',reason='jwks_dns_failed'),
+            line('battlefield-api-2',event='league_failed',reason='unrelated_reason'),
+            line('battlefield-api-2',event='http_request_completed',auth_failure='secret-token owner@example.com'),
+            '[pod/battlefield-api-2/api] panic: secret-token'])
+        result=self.run_script('rollback-on-failed-verification.sh',API_LOGS=logs,**refs)
+        self.assertIn('  battlefield-api-1: jwks_timeout x2, last at 2026-11-02T05:43:18\n'
+                      '  battlefield-api-2: jwks_dns_failed x1, last at 2026-11-02T05:43:18\n',result.stdout)
+        for private in ('secret','owner@example.com','unrelated_reason'):
+            self.assertNotIn(private,result.stdout+result.stderr)
+        read=next(i for i,c in enumerate(self.calls) if 'logs' in c)
+        changed=[i for i,c in enumerate(self.calls) if 'set' in c and 'image' in c]
+        self.assertEqual(len(changed),5)
+        self.assertLess(read,changed[0])
+        self.assertIn('none recorded',self.run_script('rollback-on-failed-verification.sh',**refs).stdout)
+        # Unreadable logs must not stop the rollback.
+        result=self.run_script('rollback-on-failed-verification.sh',API_LOGS_UNAVAILABLE='1',**refs)
+        self.assertIn('API logs could not be read',result.stderr)
+        self.assertEqual(sum('set' in c and 'image' in c for c in self.calls),5)
+
+    def test_failed_rollout_reports_auth_failure_reasons_before_rolling_back(self):
+        self.run_script('production-recovery.sh','record','f'*40)
+        logs='[pod/battlefield-api-2/api] '+json.dumps({'time':'2026-11-02T05:43:18Z','event':'access_keys_load_failed','reason':'jwks_timeout'})
+        result=self.run_script('deploy.sh','f'*40,ok=False,ROLLBACK_ON_FAILURE='1',ROLLOUT_FAILS='battlefield-api',API_LOGS=logs,
+                               BATTLEFIELD_ACCESS_COMPATIBLE_BACKEND_DIGEST=BACKEND)
+        self.assertIn('battlefield-api-2: jwks_timeout x1',result.stdout)
+        read=next(i for i,c in enumerate(self.calls) if 'app.kubernetes.io/component=api' in c)
+        failed=next(i for i,c in enumerate(self.calls) if 'status' in c and 'deployment/battlefield-api' in c)
+        self.assertLess(failed,read)
+        restored=[i for i,c in enumerate(self.calls) if 'set' in c and 'image' in c]
+        self.assertEqual(len(restored),5,result.stderr)
+        self.assertLess(read,restored[0])
 
     def test_unknown_database_disables_rollback_without_blocking_forward_delivery(self):
         self.run_script('production-recovery.sh','record','f'*40)

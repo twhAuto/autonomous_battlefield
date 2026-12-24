@@ -116,10 +116,11 @@ func TestWorkerValidationAndDefaultProvider(t *testing.T) {
 		}
 	}
 	t.Setenv("RUNNER_KEY", "key")
-	decisionRunner, err := defaultRunner(ai.ModelProfile{Runtime: "api", Provider: "anthropic", CredentialEnvironmentVariable: "RUNNER_KEY", Model: "claude-opus-5-5", ReasoningEffort: "high"})
+	apiProfile := ai.ModelProfile{Runtime: "api", Provider: "anthropic", CredentialEnvironmentVariable: "RUNNER_KEY", Model: "claude-opus-5-5", ReasoningEffort: "high"}
+	decisionRunner, err := defaultRunner(apiProfile)
 	apiRunner, ok := decisionRunner.(runner.APIRunner)
-	if err != nil || !ok {
-		t.Fatalf("API runner=%#v err=%v", decisionRunner, err)
+	if err != nil || !ok || !apiRunner.PrefetchContext {
+		t.Fatalf("API runner=%#v err=%v, want a prefetching runner", decisionRunner, err)
 	}
 	if provider := apiRunner.Provider.(*providers.Anthropic); provider.APIKey != "key" || provider.Model != "claude-opus-5-5" || provider.ReasoningEffort != "high" {
 		t.Fatalf("API provider=%+v", provider)
@@ -133,6 +134,10 @@ func TestWorkerValidationAndDefaultProvider(t *testing.T) {
 	decisionRunner, _ = defaultRunner(ai.ModelProfile{Runtime: "cli", Provider: "codex-cli", PrefetchContext: &optOut})
 	if decisionRunner.(runner.CLIRunner).PrefetchContext {
 		t.Fatal("explicit prefetchContext: false still prefetched")
+	}
+	apiProfile.PrefetchContext = &optOut
+	if decisionRunner, _ = defaultRunner(apiProfile); decisionRunner.(runner.APIRunner).PrefetchContext {
+		t.Fatal("explicit prefetchContext: false still prefetched an API decision")
 	}
 }
 

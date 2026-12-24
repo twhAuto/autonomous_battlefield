@@ -87,16 +87,7 @@ func SessionSystem(session ai.DecisionSession) string {
 
 func SessionDecision(session ai.DecisionSession, inline []byte) string {
 	if session.JobType != "faction_background" {
-		identity, _ := json.Marshal(map[string]string{"name": session.FactionName, "background": session.Background, "doctrine": session.Doctrine})
-		if reference, state, ok := agentview.ContextBlocks(inline); ok {
-			return contextPolicy(inline) + "\n" + strings.TrimSpace(inlineBlocksTemplate) +
-				"\nBEGIN_BATTLEFIELD_REFERENCE\n" + string(reference) + "\nEND_BATTLEFIELD_REFERENCE\n" +
-				fmt.Sprintf(identityTemplate, string(identity)) +
-				"\nBEGIN_BATTLEFIELD_CONTEXT\n" + string(state) + "\nEND_BATTLEFIELD_CONTEXT"
-		}
-		// Shared policy, then per-faction identity, then per-request delivery: the
-		// most stable content first maximizes the cacheable prefix.
-		return DecisionInstructions + "\n" + fmt.Sprintf(identityTemplate, string(identity)) + "\n" + contextDelivery(session.RequestID, inline)
+		return strings.Join(decisionSegments(session, inline), "")
 	}
 	prompt := fmt.Sprintf(strings.TrimSpace(backgroundDecisionTemplate), session.RequestID)
 	if inline != nil {
@@ -105,14 +96,35 @@ func SessionDecision(session ai.DecisionSession, inline []byte) string {
 	return prompt
 }
 
-// SessionDecisionSharedBytes is the length of the leading part of
-// SessionDecision(session, nil) that every battle decision shares: the decision
-// instructions, before the faction identity and request.
-func SessionDecisionSharedBytes(session ai.DecisionSession) int {
+// SessionDecisionMessage is SessionDecision as the first user message, with a cache
+// boundary after each segment that later decisions repeat.
+func SessionDecisionMessage(session ai.DecisionSession, inline []byte) ai.Message {
 	if session.JobType == "faction_background" {
-		return 0
+		return ai.Message{Role: "user", Content: SessionDecision(session, inline)}
 	}
-	return len(DecisionInstructions) + 1
+	segments := decisionSegments(session, inline)
+	message := ai.Message{Role: "user", Content: strings.Join(segments, "")}
+	offset := 0
+	for _, segment := range segments[:len(segments)-1] {
+		offset += len(segment)
+		message.CacheBoundaries = append(message.CacheBoundaries, offset)
+	}
+	return message
+}
+
+// decisionSegments orders a battle prompt from most to least stable: the policy every
+// battle shares, then the reference data a battle's decisions share when the context
+// splits into blocks, then the faction identity and per-request data.
+func decisionSegments(session ai.DecisionSession, inline []byte) []string {
+	identity, _ := json.Marshal(map[string]string{"name": session.FactionName, "background": session.Background, "doctrine": session.Doctrine})
+	if reference, state, ok := agentview.ContextBlocks(inline); ok {
+		return []string{
+			contextPolicy(inline) + "\n" + strings.TrimSpace(inlineBlocksTemplate) + "\n",
+			"BEGIN_BATTLEFIELD_REFERENCE\n" + string(reference) + "\nEND_BATTLEFIELD_REFERENCE\n",
+			fmt.Sprintf(identityTemplate, string(identity)) + "\nBEGIN_BATTLEFIELD_CONTEXT\n" + string(state) + "\nEND_BATTLEFIELD_CONTEXT",
+		}
+	}
+	return []string{DecisionInstructions + "\n", fmt.Sprintf(identityTemplate, string(identity)) + "\n" + contextDelivery(session.RequestID, inline)}
 }
 
 func SessionToolNames(session ai.DecisionSession) []string {

@@ -432,10 +432,16 @@ value or raw upstream error is logged.
 | `assertion_missing`, `assertion_duplicate`, `assertion_oversized`, `token_format_invalid`, `token_header_invalid` | Assertion forwarding |
 | `jwks_tls_verification_failed`, `jwks_dns_failed`, `jwks_timeout`, `jwks_request_canceled`, `jwks_transport_failed` | The API's trust store, DNS and outbound connection (redirects count as transport failures) |
 | `jwks_http_<status>`, `jwks_json_invalid`, `jwks_keys_invalid`, `jwks_request_invalid` | The fixed issuer's certs endpoint and configuration |
-| `jwks_kid_unknown`, `jwks_refresh_throttled` | Signing-key rotation. Refreshes happen at most once every 30 seconds, and a failed refresh keeps its failure code for that interval |
+| `jwks_kid_unknown`, `jwks_refresh_throttled` | Signing-key rotation. Refreshes for unknown keys happen at most once every 30 seconds |
 | `signature_invalid`, `claims_json_invalid` | Token integrity and format. `aud` may be a string or an array of strings; both are matched exactly |
 | `issuer_mismatch`, `audience_mismatch`, `token_expired`, `issued_at_missing_or_invalid`, `issued_at_in_future`, `token_not_yet_valid`, `token_type_invalid` | Configuration and clocks, without sharing JWTs |
 | `service_identity_not_configured`, `service_client_id_mismatch`, `service_token_type_invalid`, `service_user_identity_present`, `user_identity_or_role_invalid` | Service enrollment or human role assignments |
+
+A failed key download is retried after one second, doubling to 30 seconds, and every
+token that needs the keys meanwhile reports that failure code. An API pod that has
+never loaded the keys is unready and logs `access_keys_load_failed` with the same
+codes. To count recent reasons per pod without other log fields, run
+`./scripts/cd/report-auth-failures.sh` with the registered environment's `DEPLOY_ENV`.
 
 API containers have a read-only root filesystem; do not copy diagnostic binaries
 into `/tmp` or weaken that setting.

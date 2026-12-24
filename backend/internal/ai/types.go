@@ -70,16 +70,17 @@ type ModelTurnResult struct {
 // "assistant" or "tool". An assistant message carries any text and the tool calls it
 // requested, plus the turn's ProviderContent when its provider returned one; a tool
 // message answers one call, identified by ToolCallID and Name, with the result in
-// Content. SharedPrefixBytes is the length of a leading part of Content that every
-// decision sends unchanged, which a provider with explicit prompt caching marks.
+// Content. CacheBoundaries are increasing byte offsets in Content, each ending a
+// prefix that later decisions send unchanged, which a provider with explicit prompt
+// caching marks.
 type Message struct {
-	Role              string          `json:"role"`
-	Content           string          `json:"content"`
-	ToolCalls         []ToolCall      `json:"toolCalls,omitempty"`
-	ToolCallID        string          `json:"toolCallId,omitempty"`
-	Name              string          `json:"name,omitempty"`
-	ProviderContent   json.RawMessage `json:"providerContent,omitempty"`
-	SharedPrefixBytes int             `json:"-"`
+	Role            string          `json:"role"`
+	Content         string          `json:"content"`
+	ToolCalls       []ToolCall      `json:"toolCalls,omitempty"`
+	ToolCallID      string          `json:"toolCallId,omitempty"`
+	Name            string          `json:"name,omitempty"`
+	ProviderContent json.RawMessage `json:"providerContent,omitempty"`
+	CacheBoundaries []int           `json:"-"`
 }
 
 type ToolDefinition struct {
@@ -269,7 +270,7 @@ type ModelProfile struct {
 	ModelRoles map[string][]string `json:"-" yaml:"-"`
 }
 
-// PrefetchesContext reports whether CLI battle sessions receive their frozen context
+// PrefetchesContext reports whether battle sessions receive their frozen context
 // inline. Prefetch is the default; only an explicit prefetchContext: false opts out.
 func (p ModelProfile) PrefetchesContext() bool {
 	return p.PrefetchContext == nil || *p.PrefetchContext
