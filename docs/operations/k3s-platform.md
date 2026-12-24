@@ -175,10 +175,10 @@ Successful apply/verify writes separate private files under
 Kind profile is preserved. [K3s registration](k3s-delivery.md#prepare-a-separate-registration)
 consumes these files to create an explicit delivery profile. Jenkins artifacts contain task outcomes and
 version/storage declarations, never kubeconfig, credentials or raw diffs.
-Registry inputs live in a temporary mode-0600 file and a no-log Ansible task. Pull
-secrets are created only in the application and validation namespaces. Application
-CD owns Kyverno image-verification credentials alongside the admission policy; this
-platform job does not pre-create an incompatible pull secret in that namespace.
+Registry inputs live in a temporary mode-0600 file and a no-log Ansible task. This
+job creates a pull secret only in the validation namespace. Application delivery owns
+the ones in the application and `kyverno` namespaces and writes them on each
+release; a second owner would make this job's plan fail with a conflict.
 
 ## Disposable acceptance test
 

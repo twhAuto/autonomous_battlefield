@@ -196,7 +196,8 @@ class ConfigurationTests(unittest.TestCase):
                 k3s.config.registry(dict(value, probe_image=image))
         secret = k3s.config.secrets(value)
         self.assertNotIn('synthetic', json.dumps(secret))
-        self.assertEqual({x['metadata']['namespace'] for x in secret['items']}, {'battlefield', 'battlefield-platform-checks'})
+        # Application delivery owns the pull Secret in the application namespace.
+        self.assertEqual([x['metadata']['namespace'] for x in secret['items']], ['battlefield-platform-checks'])
 
     def test_controller_job_lifecycle_is_stable_and_changes_with_immutable_spec(self):
         import subprocess
