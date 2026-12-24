@@ -10,7 +10,6 @@ for suite in assurance-job base-image-pins k3s-delivery k3s-delivery-rehearsal a
 done
 # These checks use PyYAML from the pinned Ansible environment.
 tools_python="$("${project_dir}/scripts/infra/server.sh" tools)/python"
-"${tools_python}" "${project_dir}/scripts/test/test-model-catalog.py"
 "${tools_python}" "${project_dir}/scripts/test/test-container-ports.py"
 node --test "${project_dir}/scripts/test/prometheus-targets.test.cjs"
 

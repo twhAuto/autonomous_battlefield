@@ -23,8 +23,7 @@ func TestModelSelectionAllowlistAndDefaults(t *testing.T) {
 	if m, e, err := ResolveModelSelection(p, "", ""); err != nil || m != "fast" || e != "" {
 		t.Fatal(m, e, err)
 	}
-	p.Runtime = "api"
-	p.ModelLabel = "configured"
+	p.Runtime, p.Model = "api", "configured"
 	if m, _, err := ResolveModelSelection(p, "", ""); err != nil || m != "configured" {
 		t.Fatal(m, err)
 	}

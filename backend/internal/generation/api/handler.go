@@ -51,7 +51,7 @@ func (h *Handler) availability(r *http.Request) (ai.ModelProfile, bool) {
 		return ai.ModelProfile{}, false
 	}
 	p, err := h.profiles.Require(h.config.ProfileID)
-	return p, err == nil && (p.Runtime == "api" || p.Runtime == "cli") && profile.ModelAllowed(r.Context(), p, ai.ConfiguredModel(p))
+	return p, err == nil && (p.Runtime == "api" || p.Runtime == "cli") && profile.ModelAllowed(r.Context(), p, p.Model)
 }
 func (h *Handler) options(w http.ResponseWriter, r *http.Request) {
 	id, ok := actor(w, r)

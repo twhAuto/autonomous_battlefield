@@ -116,17 +116,15 @@ func TestWorkerValidationAndDefaultProvider(t *testing.T) {
 		}
 	}
 	t.Setenv("RUNNER_KEY", "key")
-	t.Setenv("RUNNER_MODEL", "environment-model")
-	apiProfile := ai.ModelProfile{Runtime: "api", Provider: "anthropic", CredentialEnvironmentVariable: "RUNNER_KEY", ModelEnvironmentVariable: "RUNNER_MODEL"}
-	for model, want := range map[string]string{"": "environment-model", "claude-opus-5-5": "claude-opus-5-5"} {
-		apiProfile.Model, apiProfile.ReasoningEffort = model, "high"
-		decisionRunner, _ := defaultRunner(apiProfile)
-		provider := decisionRunner.(runner.APIRunner).Provider.(*providers.Anthropic)
-		if provider.APIKey != "key" || provider.Model != want || provider.ReasoningEffort != "high" {
-			t.Fatalf("API provider=%+v, want model %q", provider, want)
-		}
+	decisionRunner, err := defaultRunner(ai.ModelProfile{Runtime: "api", Provider: "anthropic", CredentialEnvironmentVariable: "RUNNER_KEY", Model: "claude-opus-5-5", ReasoningEffort: "high"})
+	apiRunner, ok := decisionRunner.(runner.APIRunner)
+	if err != nil || !ok {
+		t.Fatalf("API runner=%#v err=%v", decisionRunner, err)
 	}
-	decisionRunner, err := defaultRunner(ai.ModelProfile{Runtime: "cli", Provider: "codex-cli", Model: "gpt-5.6-luna"})
+	if provider := apiRunner.Provider.(*providers.Anthropic); provider.APIKey != "key" || provider.Model != "claude-opus-5-5" || provider.ReasoningEffort != "high" {
+		t.Fatalf("API provider=%+v", provider)
+	}
+	decisionRunner, err = defaultRunner(ai.ModelProfile{Runtime: "cli", Provider: "codex-cli", Model: "gpt-5.6-luna"})
 	cliRunner, ok := decisionRunner.(runner.CLIRunner)
 	if err != nil || !ok || cliRunner.Model != "gpt-5.6-luna" || !cliRunner.PrefetchContext {
 		t.Fatalf("CLI runner=%#v err=%v", decisionRunner, err)
@@ -548,35 +546,17 @@ func TestWorkerExecutesFrozenSelectionOrFailsUnavailable(t *testing.T) {
 	}
 }
 
-func TestAPIWorkerUsesCurrentConfiguredModelAfterEnvironmentChange(t *testing.T) {
-	t.Setenv("API_SELECTION_MODEL", "current-model")
-	profiles := profile.NewRegistry("cluster", []ai.ModelProfile{{ID: "api", DisplayName: "API", Provider: "openai", Runtime: "api", Scope: "cluster", Enabled: true, ModelEnvironmentVariable: "API_SELECTION_MODEL"}})
-	invoked, reportPath := false, ""
-	worker := &Executor{Profiles: profiles, DecisionTimeout: time.Second, MCPURL: "http://mcp/mcp", Client: &http.Client{Transport: agentRoundTrip(func(req *http.Request) (*http.Response, error) {
-		reportPath = req.URL.Path
-		return agentResponse(204, ""), nil
-	})}, RunnerFactory: func(p ai.ModelProfile) (ai.DecisionRunner, error) {
-		invoked = true
-		if p.ModelLabel != "current-model" || p.ReasoningEffort != "" {
-			t.Fatalf("API model configuration changed: %+v", p)
-		}
-		return fakeRunner{result: ai.DecisionResult{Accepted: true}}, nil
-	}}
-	worker.runJob(context.Background(), job{RequestID: "request", ProfileID: "api", CapabilityToken: "scoped", ModelIdentifier: "previous-model"})
-	if !invoked || reportPath != "/internal/agent/usage" {
-		t.Fatalf("invoked = %t, report = %q", invoked, reportPath)
-	}
-}
-
+// A decision runs the model it froze, or the profile default when it froze none. One whose
+// model left the profile fails instead of running another model.
 func TestAPIWorkerExecutesFrozenModelOption(t *testing.T) {
-	t.Setenv("API_OPTION_MODEL", "current-model")
-	profiles := profile.NewRegistry("cluster", []ai.ModelProfile{{ID: "api", DisplayName: "API", Provider: "openai", Runtime: "api", Scope: "cluster", Enabled: true, ModelEnvironmentVariable: "API_OPTION_MODEL", ModelOptions: []ai.ModelOption{{ID: "deep", ReasoningEfforts: []string{"high"}}}}})
+	profiles := profile.NewRegistry("cluster", []ai.ModelProfile{{ID: "api", DisplayName: "API", Provider: "openai", Runtime: "api", Scope: "cluster", Enabled: true, Model: "default", ModelOptions: []ai.ModelOption{{ID: "default"}, {ID: "deep", ReasoningEfforts: []string{"high"}}}}})
 	for _, test := range []struct {
 		model, effort, wantModel, reportPath string
 	}{
 		{"deep", "high", "deep", "/internal/agent/usage"},
 		{"deep", "", "deep", "/internal/agent/usage"},
-		{"current-model", "", "", "/internal/agent/usage"},
+		{"", "", "default", "/internal/agent/usage"},
+		{"removed", "", "", "/internal/agent/fail"},
 		{"removed", "high", "", "/internal/agent/fail"},
 	} {
 		invoked, reportPath := false, ""

@@ -515,18 +515,15 @@ markers remain subject to normal faction visibility.
 
 Battle creation accepts `modelIdentifier` and `reasoningEffort` per model-controlled
 faction. A profile's `modelOptions` allowlists models and their supported
-`reasoningEfforts`. An omitted model selects the profile model (an API profile's
-`*_MODEL` environment model), or the first option the caller's role may use when
+`reasoningEfforts`. An omitted model selects the profile's default model, or the first
+option the caller's role may use when
 [model access](api.md#model-access-administration) denies the role that model; an
 omitted effort keeps the model default (or the option's explicit
 `defaultReasoningEffort`). The backend validates both fields, freezes them in the
 scenario and decision row, and includes effort in retry-reuse matching. Workers
 validate against their own allowlist before execution; a removed option fails as
-`model_selection_unavailable`, rather than substituting another model. The
-exception keeps API decisions running across `*_MODEL` rotation: an API decision
-with no frozen effort whose model is not a listed option, such as the previous
-environment model, runs the worker's current environment model. A listed option
-runs exactly as frozen, even when it was the environment model before a rotation.
+`model_selection_unavailable`, rather than substituting another model. Changing a
+profile's default therefore leaves waiting decisions on the model they froze.
 The setup page never leaves effort implicit: when the chosen model lists efforts
 it preselects `low` (or the first listed effort when `low` is absent) and submits
 it with the model identifier.
@@ -546,7 +543,7 @@ history and the battle page's faction header show it beside the selection.
 
 Battle and league setup group the choices by API and CLI. The
 [model catalog](../../backend/internal/config/model-catalog.yaml) defines the ordered options,
-aliases, reasoning efforts and CLI defaults. The OpenAI API and Codex share one
+aliases, reasoning efforts and default model of each entry. The OpenAI API and Codex share one
 list. Claude Code and the Claude API can offer different versions. Antigravity
 encodes the effort in each model ID, so it has no separate effort selector.
 
@@ -558,8 +555,8 @@ provider account and the [installed CLI version](../operations/cli-worker.md#cli
 The claim request carries `selectionVersion: 1`. An older worker receives HTTP 409
 before leasing a job, preventing it from silently ignoring frozen choices. Workers
 that run API model options also send `apiModelSelection: true`; claims without it
-lease only CLI decisions, because such a worker would run an API decision on its
-environment model whatever the battle chose. See
+lease only CLI decisions, because such a worker would run an API decision on its own
+model whatever the battle chose. See
 [worker rollout ordering](../operations/cli-worker.md#model-selection-rollout).
 
 Context timestamp recording is best-effort: a failed timing write is logged and

@@ -76,32 +76,16 @@ spec:
                 secretKeyRef:
                   name: battlefield-database
                   key: DATABASE_URL
-            - name: OPENAI_MODEL
-              valueFrom:
-                secretKeyRef:
-                  name: battlefield-ai
-                  key: OPENAI_MODEL
             - name: OPENAI_PROFILE_AVAILABLE
               valueFrom:
                 secretKeyRef:
                   name: battlefield-ai
                   key: OPENAI_PROFILE_AVAILABLE
-            - name: GEMINI_MODEL
-              valueFrom:
-                secretKeyRef:
-                  name: battlefield-ai
-                  key: GEMINI_MODEL
             - name: GEMINI_PROFILE_AVAILABLE
               valueFrom:
                 secretKeyRef:
                   name: battlefield-ai
                   key: GEMINI_PROFILE_AVAILABLE
-            - name: ANTHROPIC_MODEL
-              valueFrom:
-                secretKeyRef:
-                  name: battlefield-ai
-                  key: ANTHROPIC_MODEL
-                  optional: true
             - name: ANTHROPIC_PROFILE_AVAILABLE
               valueFrom:
                 secretKeyRef:

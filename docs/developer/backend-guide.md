@@ -473,7 +473,7 @@ cancellation without application DDL, then verifies successful migration after r
 
 | Path | Purpose |
 | --- | --- |
-| [`backend/internal/config/model-catalog.yaml`](../../backend/internal/config/model-catalog.yaml) | Shared model options, aliases, reasoning efforts and CLI defaults |
+| [`backend/internal/config/model-catalog.yaml`](../../backend/internal/config/model-catalog.yaml) | Shared model options, aliases, reasoning efforts and default models |
 | [`backend/config.yaml`](../../backend/config.yaml) | Local process configuration and model profiles |
 | [`.env.example`](../../.env.example) | Shared dev/production application settings schema |
 | [`backend/gamedata/content`](../../backend/gamedata/content) | Versioned unit, upgrade, building and knowledge-card libraries |
@@ -485,8 +485,7 @@ cancellation without application DDL, then verifies successful migration after r
 Edit the [catalog](../../backend/internal/config/model-catalog.yaml) to change
 model choices. The YAML anchor `&openai_models` shares the OpenAI list with
 Codex. Order determines the [role fallback](../architecture/ai-decisions.md#model-selection-and-latency).
-Keep the CLI default among the listed IDs. API defaults come from the profile's
-model environment variable.
+Keep each entry's default `model` among its listed IDs.
 
 Use `catalogProfile` to select a named entry in a runtime profile. For example,
 these fields in the Codex profile select its model choices.

@@ -66,7 +66,7 @@ migrations and exits; normal server startup does not apply them.
 ### Optional model controllers
 
 Scripted controllers do not need provider credentials. API-backed profiles need
-a configured model and key. Subscription CLI profiles need a supported binary,
+a provider key. Subscription CLI profiles need a supported binary,
 an existing login and a running local bridge in a second terminal:
 
 ```bash

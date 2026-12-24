@@ -49,7 +49,7 @@ func generationHTTP(t *testing.T, r generation.Repository, enabled bool) http.Ha
 	c := generation.DefaultConfig()
 	c.Enabled = enabled
 	c.ProfileID = "writer"
-	profiles := profile.NewRegistry("cluster", []ai.ModelProfile{{ID: "writer", DisplayName: "Writer", Provider: "openai", Runtime: "api", Scope: "cluster", Enabled: true, MaxSteps: 3, MaxOutputTokens: 1000}})
+	profiles := profile.NewRegistry("cluster", []ai.ModelProfile{{ID: "writer", DisplayName: "Writer", Provider: "openai", Runtime: "api", Model: "model-x", Scope: "cluster", Enabled: true, MaxSteps: 3, MaxOutputTokens: 1000}})
 	mux := http.NewServeMux()
 	NewHandler(r, c, profiles).RegisterRoutes(mux)
 	return authn.RequireAuthentication(false, authn.NewManager(authn.Config{}), mux)
@@ -199,7 +199,7 @@ func TestCreateAdmitsWithTheConfiguredProfile(t *testing.T) {
 	r := &httpRepo{}
 	w := httptest.NewRecorder()
 	generationHTTP(t, r, true).ServeHTTP(w, httptest.NewRequest("POST", "/v1/faction-background-generations", strings.NewReader(`{"name":"A","doctrine":"d","idempotencyKey":"key"}`)))
-	want := generation.Admission{ProfileID: "writer", ModelLabel: "operator configured", Runtime: "api"}
+	want := generation.Admission{ProfileID: "writer", ModelLabel: "model-x", Runtime: "api"}
 	if w.Code != http.StatusAccepted || r.model != want {
 		t.Fatalf("status %d, admission %+v, want %+v", w.Code, r.model, want)
 	}

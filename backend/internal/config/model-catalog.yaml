@@ -4,6 +4,7 @@
 openai-api:
   provider: openai
   runtime: api
+  model: gpt-5.6-luna
   modelOptions: &openai_models
     - id: gpt-6.1-sol
       reasoningEfforts: &efforts [low, medium, high]
@@ -31,6 +32,7 @@ openai-api:
 gemini-api:
   provider: gemini
   runtime: api
+  model: gemini-3.8-flash
   modelOptions:
     - id: gemini-3.8-flash
       reasoningEfforts: *efforts
@@ -40,6 +42,7 @@ gemini-api:
 claude-api:
   provider: anthropic
   runtime: api
+  model: claude-sonnet-5-5
   modelOptions:
     - id: claude-haiku-5-5
       reasoningEfforts: *efforts

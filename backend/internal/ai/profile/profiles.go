@@ -103,9 +103,7 @@ func (r *Registry) AvailableIDs() []string {
 func evaluateProfile(environment string, profile ai.ModelProfile, purpose profileRegistryPurpose) ai.ModelProfile {
 	profile.ID = strings.TrimSpace(profile.ID)
 	profile.Model = strings.TrimSpace(profile.Model)
-	if profile.Runtime == "cli" {
-		profile.ModelLabel = profile.Model
-	}
+	profile.ModelLabel = profile.Model
 	profile.ToolCapability = true
 	if !profile.Enabled {
 		profile.UnavailableReason = "disabled by configuration"
@@ -145,19 +143,13 @@ func evaluateAPIProfile(environment string, profile ai.ModelProfile) ai.ModelPro
 		profile.UnavailableReason = "unsupported API provider"
 		return profile
 	}
-	credential := strings.TrimSpace(os.Getenv(profile.CredentialEnvironmentVariable))
-	model := strings.TrimSpace(os.Getenv(profile.ModelEnvironmentVariable))
-	profile.ModelLabel = model
 	if environment == "cluster" && profile.AvailabilityEnvironmentVariable != "" && !profile.AvailabilityFlagSet() {
 		profile.UnavailableReason = "provider credentials are not configured"
 		return profile
 	}
-	if environment != "cluster" && (credential == "" || model == "") {
-		profile.UnavailableReason = "provider credentials or model are not configured"
+	if environment != "cluster" && strings.TrimSpace(os.Getenv(profile.CredentialEnvironmentVariable)) == "" {
+		profile.UnavailableReason = "provider credentials are not configured"
 		return profile
-	}
-	if environment == "cluster" && profile.ModelLabel == "" {
-		profile.ModelLabel = "operator configured"
 	}
 	profile.Available = true
 	return profile

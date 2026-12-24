@@ -72,7 +72,6 @@ data:
           displayName: OpenAI API
           provider: openai
           runtime: api
-          modelEnvironmentVariable: OPENAI_MODEL
           credentialEnvironmentVariable: OPENAI_API_KEY
           availabilityEnvironmentVariable: OPENAI_PROFILE_AVAILABLE
           catalogProfile: openai-api
@@ -86,7 +85,6 @@ data:
           displayName: Gemini API
           provider: gemini
           runtime: api
-          modelEnvironmentVariable: GEMINI_MODEL
           credentialEnvironmentVariable: GEMINI_API_KEY
           availabilityEnvironmentVariable: GEMINI_PROFILE_AVAILABLE
           catalogProfile: gemini-api
@@ -100,7 +98,6 @@ data:
           displayName: Claude API
           provider: anthropic
           runtime: api
-          modelEnvironmentVariable: ANTHROPIC_MODEL
           credentialEnvironmentVariable: ANTHROPIC_API_KEY
           availabilityEnvironmentVariable: ANTHROPIC_PROFILE_AVAILABLE
           catalogProfile: claude-api

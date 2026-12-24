@@ -3,7 +3,6 @@ package runner
 import (
 	"context"
 	"encoding/json"
-	"os"
 
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai/prompts"
@@ -13,17 +12,12 @@ import (
 )
 
 func generationSpan(ctx context.Context, session ai.DecisionSession, scope string) (context.Context, trace.Span) {
-	model := session.Profile.Model
-	// An API run without a frozen model option runs its profile's environment model.
-	if model == "" && session.Profile.Runtime == "api" && session.Profile.ModelEnvironmentVariable != "" {
-		model = os.Getenv(session.Profile.ModelEnvironmentVariable)
-	}
 	promptVersion := prompts.Version
 	if session.JobType == "faction_background" {
 		promptVersion = prompts.GenerationVersion
 	}
 	return tracing.StartAI(ctx, "battlefield.model."+scope, "generation",
-		attribute.String("langfuse.observation.model.name", model),
+		attribute.String("langfuse.observation.model.name", session.Profile.Model),
 		attribute.String("battlefield.reasoning_effort", session.Profile.ReasoningEffort),
 		attribute.String("langfuse.trace.metadata.profile_id", session.Profile.ID),
 		attribute.String("langfuse.trace.metadata.provider", session.Profile.Provider),
