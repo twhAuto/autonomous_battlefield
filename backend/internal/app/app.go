@@ -36,8 +36,9 @@ import (
 // App is the application's composition root. It constructs and connects the
 // repositories, services, and handlers used by the process.
 type App struct {
-	httpHandler http.Handler
-	leagues     *leagueservice.Service
+	httpHandler    http.Handler
+	leagues        *leagueservice.Service
+	authentication *authn.Manager
 }
 
 // Options configures optional API dependencies. Zero values select defaults: the local
@@ -88,12 +89,18 @@ func New(db postgres.Pool, catalog *catalog.Catalog, maxTicks uint64, options Op
 		authn.NewRoutes(authenticationManager), factionHandler, battleHandler, leagueapi.NewHandler(leagueService), analyticsapi.NewHandler(analyticsService), generationHandler, adminHandler, members.NewHandler(options.Members, authentication.Origin), people.NewHandler(peopleStore),
 	)
 	// Tracing wraps access logging so completion logs share the request span.
-	return &App{httpHandler: tracing.HTTPHandler("battlefield-api.http", router), leagues: leagueService}
+	return &App{httpHandler: tracing.HTTPHandler("battlefield-api.http", router), leagues: leagueService, authentication: authenticationManager}
 }
 
 func (a *App) HTTPHandler() http.Handler {
 	return a.httpHandler
 }
+
+// Ready reports whether the API can authenticate requests.
+func (a *App) Ready() bool { return a.authentication.Ready() }
+
+// PrepareAuthentication makes Ready true, retrying until it succeeds or ctx ends.
+func (a *App) PrepareAuthentication(ctx context.Context) { a.authentication.Prepare(ctx) }
 
 // currentRulesVersion is the rules version new battles use, the analytics default. Every
 // catalog scenario shares one ruleset; an empty catalog reports no default.

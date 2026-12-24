@@ -9,52 +9,120 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"log/slog"
 	"math/big"
 	"net/http"
 	"slices"
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
 // Cloudflare verifies Access application JWTs against a fixed issuer's public keys.
-// Keys expire after an hour; refresh attempts (including unknown kids) are bounded.
+// Keys expire after keyLifetime; refresh attempts (including unknown kids) are bounded.
 type Cloudflare struct {
-	ResolveMember      func(context.Context, string) Role
-	Issuer, Audience   string
-	GuestAudience      string
-	CIClientID         string
-	Roles              map[string]Role
-	Client             *http.Client
-	mu                 sync.Mutex
-	keys               map[string]*rsa.PublicKey
-	fetched, attempted time.Time
-	keyFailure         string
-	now                func() time.Time
+	ResolveMember    func(context.Context, string) Role
+	Issuer, Audience string
+	GuestAudience    string
+	CIClientID       string
+	Roles            map[string]Role
+	Client           *http.Client
+	now              func() time.Time
+	// keysLoaded is set by the first successful download and never cleared.
+	keysLoaded atomic.Bool
+	// mu guards the fields below. nextRefresh is the earliest next download, and
+	// keyFailures counts the failures since the last success.
+	mu                   sync.Mutex
+	keys                 map[string]*rsa.PublicKey
+	fetched, nextRefresh time.Time
+	keyFailure           string
+	keyFailures          int
 }
+
+const (
+	keyLifetime = time.Hour
+	// keyRefreshInterval spaces refreshes for unknown key IDs and caps the wait after
+	// repeated failures, which starts at keyRetryDelay and doubles.
+	keyRefreshInterval = 30 * time.Second
+	keyRetryDelay      = time.Second
+)
 
 func (c *Cloudflare) key(ctx context.Context, kid string) (*rsa.PublicKey, string) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	now := time.Now()
-	if c.now != nil {
-		now = c.now()
-	}
-	if now.Sub(c.fetched) < time.Hour && c.keys[kid] != nil {
+	now := c.currentTime()
+	if now.Sub(c.fetched) < keyLifetime && c.keys[kid] != nil {
 		return c.keys[kid], ""
 	}
-	if now.Sub(c.attempted) < 30*time.Second {
+	if now.Before(c.nextRefresh) {
 		if c.keyFailure != "" {
 			return nil, c.keyFailure
 		}
 		return nil, "jwks_refresh_throttled"
 	}
-	c.attempted = now
-	fail := func(reason string) (*rsa.PublicKey, string) { c.keyFailure = reason; return nil, reason }
+	if reason := c.refreshKeys(ctx); reason != "" {
+		return nil, reason
+	}
+	if c.keys[kid] == nil {
+		return nil, "jwks_kid_unknown"
+	}
+	return c.keys[kid], ""
+}
+
+// loadKeys downloads the first signing keys before any request needs them. It retries
+// until a download succeeds, by this call or by a request, or ctx ends.
+func (c *Cloudflare) loadKeys(ctx context.Context) {
+	for {
+		reason, wait := c.loadKeysOnce(ctx)
+		if reason == "" {
+			slog.InfoContext(ctx, "access_keys_loaded")
+			return
+		}
+		slog.WarnContext(ctx, "access_keys_load_failed", "reason", reason, "retry_in", wait.String())
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(wait):
+		}
+	}
+}
+
+func (c *Cloudflare) loadKeysOnce(ctx context.Context) (reason string, wait time.Duration) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.keysLoaded.Load() {
+		return "", 0
+	}
+	if reason = c.keyFailure; !c.currentTime().Before(c.nextRefresh) {
+		reason = c.refreshKeys(ctx)
+	}
+	return reason, c.nextRefresh.Sub(c.currentTime())
+}
+
+// refreshKeys downloads the signing keys and schedules the earliest next attempt. The
+// caller holds mu. A failure keeps keys that are still within their lifetime.
+func (c *Cloudflare) refreshKeys(ctx context.Context) string {
+	keys, reason := c.downloadKeys(ctx)
+	// The wait starts after the download, so requests queued behind a slow failure
+	// share its outcome instead of each repeating it.
+	now := c.currentTime()
+	c.keyFailure = reason
+	if reason != "" {
+		c.nextRefresh = now.Add(min(keyRetryDelay<<min(c.keyFailures, 5), keyRefreshInterval))
+		c.keyFailures++
+		return reason
+	}
+	c.keys, c.fetched, c.keyFailures, c.nextRefresh = keys, now, 0, now.Add(keyRefreshInterval)
+	c.keysLoaded.Store(true)
+	return ""
+}
+
+func (c *Cloudflare) downloadKeys(ctx context.Context) (map[string]*rsa.PublicKey, string) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.Issuer+"/cdn-cgi/access/certs", nil)
 	if err != nil {
-		return fail("jwks_request_invalid")
+		return nil, "jwks_request_invalid"
 	}
 	client := c.Client
 	if client == nil {
@@ -62,26 +130,28 @@ func (c *Cloudflare) key(ctx context.Context, kid string) (*rsa.PublicKey, strin
 	}
 	resp, err := client.Do(req)
 	if err != nil {
-		return fail(keyFetchFailure(err))
+		return nil, keyFetchFailure(err)
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return fail("jwks_http_" + strconv.Itoa(resp.StatusCode))
+		return nil, "jwks_http_" + strconv.Itoa(resp.StatusCode)
 	}
 	var document struct{ Keys []signingKey }
 	if json.NewDecoder(io.LimitReader(resp.Body, 256<<10)).Decode(&document) != nil {
-		return fail("jwks_json_invalid")
+		return nil, "jwks_json_invalid"
 	}
 	keys := parseSigningKeys(document.Keys)
 	if len(keys) == 0 {
-		return fail("jwks_keys_invalid")
+		return nil, "jwks_keys_invalid"
 	}
-	c.keys, c.fetched = keys, now
-	c.keyFailure = ""
-	if c.keys[kid] == nil {
-		return nil, "jwks_kid_unknown"
+	return keys, ""
+}
+
+func (c *Cloudflare) currentTime() time.Time {
+	if c.now != nil {
+		return c.now()
 	}
-	return c.keys[kid], ""
+	return time.Now()
 }
 
 type signingKey struct{ Kid, Kty, Alg, Use, N, E string }
@@ -141,11 +211,7 @@ func (c *Cloudflare) Authenticate(r *http.Request) (Actor, bool) {
 	if json.Unmarshal(decode(parts[1]), &claims) != nil {
 		return reject("claims_json_invalid")
 	}
-	now := time.Now()
-	if c.now != nil {
-		now = c.now()
-	}
-	if reason := c.claimsFailure(claims, now); reason != "" {
+	if reason := c.claimsFailure(claims, c.currentTime()); reason != "" {
 		return reject(reason)
 	}
 	actor, ok := c.actorWithContext(r.Context(), claims)

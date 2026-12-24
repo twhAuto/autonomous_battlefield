@@ -716,11 +716,16 @@ mutations, which the route policy denies.
 
 **Token verification.** JWT verification uses RS256, a fixed issuer's JWKS with
 one-hour key cache and a 30-second refresh throttle, and required
-identity/time/audience checks. The audience claim accepts a single string or an
-array of strings (RFC 7519 section 4.1.3), matched exactly and case-sensitively to
-the configured audience. Invalid types and arrays with non-string entries are
-rejected. Missing or unverifiable credentials deny access, with a generic response
-and a bounded `auth_failure` reason in the server log
+identity/time/audience checks. Each API process downloads the keys at startup and
+stays unready until it has them, so no request waits on the first download. A failed
+download is retried after one second, doubling to 30 seconds. The trade-off is that a
+Cloudflare key outage blocks a rollout and keeps a restarted pod out of service;
+such a pod could only answer `401`, and pods that already hold keys stay ready.
+
+The audience claim accepts a single string or an array of strings (RFC 7519 section
+4.1.3), matched exactly and case-sensitively to the configured audience. Invalid types
+and arrays with non-string entries are rejected. Missing or unverifiable credentials
+deny access, with a generic response and a bounded `auth_failure` reason in the server log
 ([diagnosis](../operations/access.md#diagnose-an-origin-401)).
 
 **Sessions.** Access owns sessions and logout; the application issues no production
