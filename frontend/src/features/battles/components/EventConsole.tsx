@@ -4,10 +4,10 @@
 import { useEffect, useState } from 'react'
 import { useMobile } from '../../../shared/hooks/useMobile'
 import { eventSummary, matchesPreset, type EventPreset } from '../presentation/events'
-import { BattleEvent, JsonValue } from '../api/battles'
+import type { BattleEvent, JsonValue } from '../api/battles'
 import { eventPageSize } from '../hooks/constants'
 import { eventStringLabel, type EntityNaming } from '../presentation/entities'
-import { type EventState } from '../types'
+import type { EventState } from '../types'
 
 export function EventConsole({ battleAttempt, selectedAttempt, setSelectedAttempt, events, eventCursor, eventHasMore, eventState, eventMessage, loadEventPage, participantNames = new Map(), entities }: Readonly<{
   battleAttempt: number

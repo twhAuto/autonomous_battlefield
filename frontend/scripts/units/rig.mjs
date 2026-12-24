@@ -142,7 +142,7 @@ export function rig() {
     const ref = Math.abs(axis.y) < .98 * axis.length() ? new Vector3(0, 1, 0) : new Vector3(1, 0, 0)
     const right = new Vector3().crossVectors(axis, ref).normalize()
     const up = new Vector3().crossVectors(right, axis).normalize()
-    surface(bone, tint, segments, 3, (u, v, row) => {
+    surface(bone, tint, segments, 3, (u, _v, row) => {
       const a = u * Math.PI * 2 + (segments === 4 ? Math.PI / 4 : 0)
       const r = [0, radius, tip, 0][row]
       const point = origin.clone().addScaledVector(axis, row < 2 ? 0 : 1)
@@ -151,7 +151,7 @@ export function rig() {
   }
 
   function block(bone, tint, x, y, z, w, h, d) {
-    surface(bone, tint, 4, 3, (u, v, row) => {
+    surface(bone, tint, 4, 3, (u, _v, row) => {
       const a = u * Math.PI * 2 + Math.PI/4
       const r = row === 1 || row === 2 ? .5 : 0
       return [x + Math.sign(Math.sin(a))*w*r, y + (row < 2 ? -.5 : .5)*h, z + Math.sign(Math.cos(a))*d*r]

@@ -2,9 +2,9 @@
 // refreshes. Status changes resume from the cursor and fetch the terminal tail; a live
 // attempt retries failed requests with bounded backoff.
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { BattleApiError, BattleEvent, BattleRun, listBattleEvents } from '../api/battles'
+import { BattleApiError, type BattleEvent, type BattleRun, listBattleEvents } from '../api/battles'
 import { eventPageSize, eventPollIntervalMs, eventRetryMaxMs } from './constants'
-import { type EventState } from '../types'
+import type { EventState } from '../types'
 
 type EventStream = {
   scope: string; events: BattleEvent[]; cursor: number; hasMore: boolean

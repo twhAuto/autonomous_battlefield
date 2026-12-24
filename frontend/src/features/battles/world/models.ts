@@ -1,5 +1,5 @@
 import {
-  AnimationMixer, LoopOnce, Mesh, MeshStandardMaterial, Plane, Quaternion, SkinnedMesh, Texture, Vector3,
+  AnimationMixer, LoopOnce, Mesh, type MeshStandardMaterial, Plane, Quaternion, SkinnedMesh, Texture, Vector3,
   type AnimationAction, type Object3D, type Skeleton, type PerspectiveCamera, type Scene,
 } from 'three'
 import { GLTFLoader, type GLTF } from 'three/addons/loaders/GLTFLoader.js'

@@ -1,11 +1,12 @@
 // Loads current-attempt history and rejects responses belonging to an obsolete scope.
 import { useEffect, useState } from 'react'
-import { BattleApiError, BattleRun, DecisionHistory, listDecisionHistory } from '../api/battles'
+import { BattleApiError, type BattleRun, type DecisionHistory, listDecisionHistory } from '../api/battles'
 import { eventPollIntervalMs } from './constants'
 
 export function useDecisionHistory(id: string, battle: BattleRun | null) {
   const scope = `${id}:${battle?.attempt ?? 0}`
   const [history, setHistory] = useState<{ scope: string; decisions: DecisionHistory[]; message: string }>({ scope: '', decisions: [], message: '' })
+  // biome-ignore lint/correctness/useExhaustiveDependencies: every spectator update replaces `battle`; only a new attempt or status restarts polling.
   useEffect(() => {
     if (!battle || battle.attempt < 1) return
     const controller = new AbortController()

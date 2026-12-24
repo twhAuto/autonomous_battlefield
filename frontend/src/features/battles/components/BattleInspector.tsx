@@ -9,7 +9,7 @@ import { productionSummary } from '../presentation/production'
 
 function ProductionSchedule({ battle }: Readonly<{ battle: BattleRun }>) {
   const summary = productionSummary(battle)
-  return summary && <p className="production-schedule" aria-label="Production schedule">{summary}</p>
+  return summary && <section className="production-schedule" aria-label="Production schedule">{summary}</section>
 }
 
 export type InspectorSize = 'normal' | 'wide' | 'hidden'
@@ -68,7 +68,9 @@ export function BattleInspector({ battle, decisions, decisionMessage, events, si
         const status = playerStatus(battle.state, player.id)
         const panelId = `player-${player.id}`
         return <section key={player.id} id={`inspector-panel-${player.id}`} aria-labelledby={`inspector-player-title-${player.id}`} hidden={selected !== player.id}>
-          {sections.map((item) => <div key={item} id={`${panelId}-panel-${item}`} role="tabpanel" aria-labelledby={`${panelId}-tab-${item}`} hidden={section !== item} tabIndex={0} className="inspector-section">
+          {sections.map((item) => <div key={item} id={`${panelId}-panel-${item}`} role="tabpanel" aria-labelledby={`${panelId}-tab-${item}`} hidden={section !== item}
+            // biome-ignore lint/a11y/noNoninteractiveTabindex: a tab panel takes focus so the keyboard can scroll it.
+            tabIndex={0} className="inspector-section">
             {item === 'overview' && <PlayerOverview status={status} />}
             {item === 'units' && <PlayerUnits status={status} />}
             {item === 'decisions' && <AIDecisionPanel entities={entities} decisions={decisions} participantNames={names} message={decisionMessage} hasModelController={player.controller?.type === 'model'} selectedFaction={player.id} attempt={battle.attempt} battleId={battle.id} active={selected === player.id && section === 'decisions'} contextCache={cache} embedded />}

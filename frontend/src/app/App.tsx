@@ -185,7 +185,7 @@ export default function App({ authentication = authenticationClient, initialSess
     return <main className="login-page"><section className="login-card" aria-labelledby="signing-out-title"><h1 id="signing-out-title">Signing out…</h1><p>Ending your Cloudflare Access session. If this page stays open, reload it.</p></section></main>
   }
   if (!session) {
-    return <main className="login-page"><div className="loader" aria-label="Checking authentication" /></main>
+    return <main className="login-page"><output className="loader" aria-label="Checking authentication" /></main>
   }
   if (!session.authenticated) {
     if (session.mode === 'cloudflare') return <main className="login-page"><section className="login-card"><h1>Sign in to Battlefield</h1><p>Your session has expired or access is unavailable.</p><button className="submit-button" type="button" onClick={() => window.location.assign('/')}><span>SIGN IN</span><span>→</span></button></section></main>

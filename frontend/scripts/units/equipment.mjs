@@ -1,6 +1,6 @@
 // Costume pieces use coordinates relative to the palm. Each item has one
 // joint, so it can follow the pose without bending with the sleeve.
-import { cloth, dark, gold, iron, leather, rim, sides, steel } from './rig.mjs'
+import { cloth, gold, iron, leather, rim, sides, steel } from './rig.mjs'
 
 const oak = '#985b35'
 const jade = '#58cf91'

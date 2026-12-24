@@ -134,7 +134,9 @@ export function KnockoutBracket({ league }: Readonly<{ league: League }>) {
         return <div key={stage} className="league-bracket__stage">
           <div className="section-label"><span>{stageLabel(stage).toUpperCase()}</span><span>ONE BATTLE</span></div>
           {ties.map(tie => <MatchCard key={tie.tie} league={league} label={`${stageLabel(tie.stage)} tie ${tie.tie}`} home={tie.homeEntrant} away={tie.awayEntrant} winner={tie.winner} />)}
-          {Array.from({ length: expected - ties.length }, (_, index) => <p key={index} className="league-tie league-tie--pending">To be decided</p>)}
+          {Array.from({ length: expected - ties.length }, (_, index) =>
+            // biome-ignore lint/suspicious/noArrayIndexKey: the placeholders are identical.
+            <p key={index} className="league-tie league-tie--pending">To be decided</p>)}
         </div>
       })}
     </section>

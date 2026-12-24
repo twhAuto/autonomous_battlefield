@@ -1,7 +1,7 @@
 // Renders an interactive SVG hex battlefield from supplied state, including terrain,
 // each faction's territory, entity selection, and map navigation.
 
-import { type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import { type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode, useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { centerOf, hexDistance, movementRoute } from '../presentation/hex'
 import { useMobile } from '../../../shared/hooks/useMobile'
 import type { BattleBuilding, BattleMap, BattleState, BattleUnit, GoldMine, HexPosition } from '../api/battles'
@@ -60,14 +60,14 @@ export function HexBattleMap({ map, state, factionNames, actions, covered = fals
   const width = root3 * size * (map.width + 0.5) + 48
   const height = size * (1.5 * (map.height - 1) + 2) + 48
 
-  function fit() { setScale(1); setPan({ x: 24, y: 30 }); setDrag(null) }
+  const fit = useCallback(() => { setScale(1); setPan({ x: 24, y: 30 }); setDrag(null) }, [])
   useEffect(() => {
     fit()
     if (typeof ResizeObserver === 'undefined' || !viewport.current) return
     const observer = new ResizeObserver(fit)
     observer.observe(viewport.current)
     return () => observer.disconnect()
-  }, [expanded, width, height])
+  }, [expanded, width, height, fit])
   useEffect(() => {
     if (!expanded || !dialog.current) return
     const element = dialog.current
@@ -116,11 +116,14 @@ export function HexBattleMap({ map, state, factionNames, actions, covered = fals
                 setPan(current => ({ x: current.x + x, y: current.y + y }))
               }
             }}>Pan with arrow keys</button><button type="button" onClick={() => zoom(-0.15)} aria-label="Zoom out">−</button><button type="button" onClick={() => zoom(0.15)} aria-label="Zoom in">+</button><button type="button" onClick={fit}>Fit map</button>
-            {expanded ? <button type="button" autoFocus onClick={() => setExpanded(false)}>Close map</button> : allowFullscreen && <button ref={expandButton} type="button" onClick={() => setExpanded(true)}>Fullscreen</button>}
+            {expanded ? <button type="button"
+              // biome-ignore lint/a11y/noAutofocus: opening the fullscreen dialog moves focus into it.
+              autoFocus onClick={() => setExpanded(false)}>Close map</button> : allowFullscreen && <button ref={expandButton} type="button" onClick={() => setExpanded(true)}>Fullscreen</button>}
           </div>
         </div>
       </div>
       <section ref={viewport} className={`map-viewport${mobile && !expanded ? ' map-viewport--overview' : ''}`} style={expanded ? undefined : { '--map-aspect': `${width} / ${height}` } as CSSProperties} aria-label="Map navigation">
+        {/* biome-ignore lint/a11y/useKeyWithClickEvents: the click clears a selection; units are buttons, and a toolbar button pans by keyboard. */}
         <svg
           viewBox={`0 0 ${width} ${height}`}
           onPointerDown={(event) => {
@@ -149,6 +152,7 @@ export function HexBattleMap({ map, state, factionNames, actions, covered = fals
               const center = centerOf(position)
               const territory = owners.get(key(position))?.factionIds
               const mine = mines.get(key(position))
+              // biome-ignore lint/suspicious/noArrayIndexKey: the indexes are the tile coordinates.
               return <g key={`${x}:${y}`} className={mine?.remaining === 0 ? 'gold-mine--depleted' : undefined}><polygon points={hexPoints(center.x, center.y)} className={`hex-tile hex-tile--${terrainClass(symbol)}${selected && 'income' in selected && selected.health > 0 && hexDistance(selected.position, position) <= (selected.buildRange || 3) ? ' hex-tile--build-range' : ''}`}><title>{terrainDescription(symbol, mine)} · ({x}, {y}){territoryLabel(territory, factionNames, contestedTerritory)}</title></polygon><g transform={`translate(${center.x - 12} ${center.y - 12})`}><TerrainGlyph symbol={symbol} /></g></g>
             }))}
             {[...tints].map(([factionId, positions]) => <path key={`territory:${factionId}`} className="territory" fill={colors.get(factionId) ?? '#f2c94c'} aria-hidden="true" d={hexPath(positions)} />)}
@@ -174,6 +178,7 @@ export function HexBattleMap({ map, state, factionNames, actions, covered = fals
             {(state.unitDeaths ?? []).map((death) => {
               const center = centerOf(death.position)
               const label = `${entityName(death.id, { factionNames, entities: new Map([[death.id, death]]) })} died`
+              // biome-ignore lint/a11y/noInteractiveElementToNoninteractiveRole: an SVG group has no role of its own.
               return <g key={`death:${state.battleId}:${state.tick}:${death.id}`} className="unit-death" style={{ stroke: colors.get(death.factionId) ?? '#f2c94c' }} role="img" aria-label={label} transform={`translate(${center.x} ${center.y})`}>
                 <title>{label}</title><circle r="10" /><path d="M-4,-4 L4,4 M-4,4 L4,-4" />
               </g>
@@ -182,7 +187,9 @@ export function HexBattleMap({ map, state, factionNames, actions, covered = fals
               const isBuilding = 'income' in entity
               const color = colors.get(entity.factionId) ?? '#f2c94c'
               const healthWidth = `${26 * Math.max(0, Math.min(1, entity.health / entity.maxHealth))}px`
-              return <MovingEntity key={`${state.battleId}:${entity.id}`} entity={entity} tick={state.tick} nodes={entityNodes.current}><AttackNudge entity={entity} tick={state.tick} target={entities.find((target) => target.id === entity.attackTargetId)}><g className="map-entity" role="button" aria-label={entityName(entity.id, naming)} aria-pressed={selectedId === entity.id} tabIndex={0} onPointerDown={(event) => event.stopPropagation()} onClick={() => setSelectedId(entity.id)} onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); setSelectedId(entity.id) } }}>
+              return <MovingEntity key={`${state.battleId}:${entity.id}`} entity={entity} tick={state.tick} nodes={entityNodes.current}><AttackNudge entity={entity} tick={state.tick} target={entities.find((target) => target.id === entity.attackTargetId)}>
+                {/* biome-ignore lint/a11y/useSemanticElements: SVG has no button element. */}
+                <g className="map-entity" role="button" aria-label={entityName(entity.id, naming)} aria-pressed={selectedId === entity.id} tabIndex={0} onPointerDown={(event) => event.stopPropagation()} onClick={() => setSelectedId(entity.id)} onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); setSelectedId(entity.id) } }}>
                 <title>{entityName(entity.id, naming)} · {entity.id}</title>
                 {isBuilding ? <rect className="entity-focus-ring" x="-15" y="-15" width="30" height="30" rx="6" /> : <circle className="entity-focus-ring" r="15" />}
                 {isBuilding ? <rect x="-13" y="-13" width="26" height="26" rx="4" fill={color} /> : <circle r="13" fill={color} />}
@@ -306,6 +313,7 @@ function AttackVisual({ unit, target, entities, color, markerId, nodes, label }:
   const unitId = unit.id
   const targetId = fixed ? undefined : target?.id
   const coordinates = JSON.stringify([unit.position, destination])
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `line` and `target` are new objects on every render; `coordinates` and the IDs identify them.
   useLayoutEffect(() => {
     if (!line || !targetId || typeof requestAnimationFrame !== 'function') return
     let frame = 0

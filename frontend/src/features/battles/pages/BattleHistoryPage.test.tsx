@@ -21,7 +21,7 @@ const summary: BattleSummary = {
 function LocationProbe() {
   const location = useLocation()
   const navigate = useNavigate()
-  return <><output data-testid="location">{location.pathname + location.search}</output><button onClick={() => navigate(-1)}>Browser back</button></>
+  return <><output data-testid="location">{location.pathname + location.search}</output><button type="button" onClick={() => navigate(-1)}>Browser back</button></>
 }
 function renderHistory(path = '/battles') {
   return render(<MemoryRouter initialEntries={[path]}>
