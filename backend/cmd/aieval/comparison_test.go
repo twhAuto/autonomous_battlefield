@@ -25,6 +25,12 @@ func TestComparisonContextDeliveryAndEffort(t *testing.T) {
 			t.Fatal("comparison silently changed delivery or reasoning settings")
 		}
 	}
+	t.Setenv("AI_EVAL_ALLOW_PAID", "1")
+	t.Setenv("OPENAI_API_KEY", "key")
+	v, err := makeComparisonVariant(comparisonVariantConfig{ID: "api-prefetch", Provider: "openai", Model: "test", PrefetchContext: true}, aieval.PriceBook{Models: []aieval.ModelPrice{{Model: "test"}}})
+	if err != nil || !v.NewRunner().(runner.APIRunner).PrefetchContext || !v.PrefetchContext {
+		t.Fatalf("API comparison dropped context prefetch: %v", err)
+	}
 	for _, v := range []comparisonVariantConfig{
 		{Provider: "scripted", PrefetchContext: true},
 		{Provider: "openai", ReasoningEffort: "low"},

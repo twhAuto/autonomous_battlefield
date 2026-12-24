@@ -137,21 +137,16 @@ func TestAPIProfilesTakeTheirModelFromTheEnvironment(t *testing.T) {
 	}
 }
 
-func TestPrefetchContextOnlyForCLIProfiles(t *testing.T) {
+func TestPrefetchContextValidOnEveryRuntime(t *testing.T) {
 	enabled, disabled := true, false
-	p := ai.ModelProfile{ID: "cli", Runtime: "cli", MaxSteps: 3, Model: "pinned", SupportedVersionPrefix: "1.", PrefetchContext: &enabled}
-	if err := validateAIProfile(p, false); err != nil {
-		t.Fatal(err)
-	}
-	p.Runtime = "api"
-	if err := validateAIProfile(p, false); err == nil {
-		t.Fatal("API prefetch accepted")
-	}
-	// The CLI-only default and an explicit opt-out never make an API profile invalid.
-	for _, setting := range []*bool{nil, &disabled} {
-		p.PrefetchContext = setting
-		if err := validateAIProfile(p, false); err != nil && strings.Contains(err.Error(), "prefetchContext") {
-			t.Fatal(err)
+	p := ai.ModelProfile{ID: "cli", Runtime: "cli", MaxSteps: 3, Model: "pinned", SupportedVersionPrefix: "1."}
+	for _, runtime := range []string{"cli", "api"} {
+		p.Runtime = runtime
+		for _, setting := range []*bool{nil, &enabled, &disabled} {
+			p.PrefetchContext = setting
+			if err := validateAIProfile(p, false); err != nil && strings.Contains(err.Error(), "prefetchContext") {
+				t.Fatal(err)
+			}
 		}
 	}
 }

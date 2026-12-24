@@ -469,7 +469,7 @@ func defaultRunner(profile ai.ModelProfile) (ai.DecisionRunner, error) {
 	default:
 		return nil, fmt.Errorf("unsupported provider %q", profile.Provider)
 	}
-	return runner.APIRunner{Provider: provider}, nil
+	return runner.APIRunner{Provider: provider, PrefetchContext: profile.PrefetchesContext()}, nil
 }
 
 // reportContext detaches a job's outcome report from the job's cancellation, so a job
