@@ -1,15 +1,23 @@
+# K3s monitoring: the shared stack, the application's alerts and dashboards, and this
+# environment's log storage.
+
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
+
 resources:
-  - ../../local/observability
+  - ../../../base/observability
+
+components:
+  - ../../../base/application-monitoring
+
 patches:
   - target:
       kind: PersistentVolumeClaim
       name: battlefield-elasticsearch-data
     patch: |-
-      - op: replace
+      - op: add
         path: /spec/storageClassName
         value: battlefield-retained
-      - op: replace
-        path: /spec/resources/requests/storage
-        value: 20Gi
+      - op: add
+        path: /spec/resources
+        value: {requests: {storage: 20Gi}}

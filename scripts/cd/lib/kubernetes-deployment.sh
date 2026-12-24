@@ -314,30 +314,22 @@ cluster_deploy_prepare_ai_secret() {
 cluster_deploy_prepare_overlays() {
   staged_auth_secret_file=""
   runtime_dir="$(mktemp -d "${TMPDIR:-/tmp}/autonomous-battlefield-kustomize.XXXXXX")"
-  mkdir -p \
-    "${runtime_dir}/infra/deploy/base" \
-    "${runtime_dir}/infra/deploy/overlays/local"
-
-  local component
+  # Each environment builds on the same base; neither builds on the other.
+  local base="${runtime_dir}/infra/deploy/base" overlay=local component
+  [[ "${CLUSTER_DRIVER:-kind}" == k3s ]] && overlay=k3s
+  rollout_overlays="${runtime_dir}/infra/deploy/overlays/${overlay}"
+  mkdir -p "${rollout_overlays}"
+  # Stage only manifests: a checkout may hold private environment files, and the ones a
+  # deployment needs are written explicitly below.
+  cp -R "${project_dir}/infra/deploy/base" "${runtime_dir}/infra/deploy/"
+  find "${base}" -name '*.env' -delete
   for component in infrastructure migration application observability gateway; do
     deployment_component_selected "${component}" || continue
-    if [[ -d "${project_dir}/infra/deploy/base/${component}" ]]; then
-      cp -R "${project_dir}/infra/deploy/base/${component}" "${runtime_dir}/infra/deploy/base/"
-    fi
-    if [[ "${component}" == "infrastructure" ]]; then
-      mkdir -p "${runtime_dir}/infra/deploy/overlays/local/infrastructure"
-      # Stage only manifests. Secret inputs are copied explicitly below; optional
-      # local authentication files do not belong in deployment scratch space.
-      cp "${project_dir}/infra/deploy/overlays/local/infrastructure/"*.yaml \
-        "${runtime_dir}/infra/deploy/overlays/local/infrastructure/"
-    else
-      cp -R "${project_dir}/infra/deploy/overlays/local/${component}" \
-        "${runtime_dir}/infra/deploy/overlays/local/"
-    fi
+    mkdir "${rollout_overlays}/${component}"
+    cp "${project_dir}/infra/deploy/overlays/${overlay}/${component}/kustomization.yaml" "${rollout_overlays}/${component}/"
   done
   if deployment_component_selected observability; then
-    cp -R "${project_dir}/infra/deploy/overlays/local/logging-collector" \
-      "${runtime_dir}/infra/deploy/overlays/local/"
+    cp -R "${project_dir}/infra/deploy/overlays/${overlay}/logging-collector" "${rollout_overlays}/"
   fi
   # Base manifests describe production; a dev deployment rewrites BATTLEFIELD_ENV and the
   # trace environment label (BATTLEFIELD_ENVIRONMENT) on every application workload.
@@ -347,18 +339,18 @@ cluster_deploy_prepare_overlays() {
   if deployment_component_selected migration && [[ "${DEPLOY_ENV:-dev}" == dev ]]; then
     sed -i 's/value: production/value: dev/' "${runtime_dir}/infra/deploy/base/migration/job.yaml"
   fi
+  rollback_overlay="${rollout_overlays}/rollback-application"
   if deployment_component_selected application; then
-    cp -R "${project_dir}/infra/deploy/overlays/local/application" \
-      "${runtime_dir}/infra/deploy/overlays/local/rollback-application"
+    cp -R "${rollout_overlays}/application" "${rollback_overlay}"
   fi
 
   if deployment_component_selected infrastructure; then
     cluster_deploy_prepare_database_secret \
-      "${runtime_dir}/infra/deploy/overlays/local/infrastructure/secret.env"
+      "${base}/infrastructure/secret.env"
     cluster_deploy_prepare_ai_secret \
-      "${runtime_dir}/infra/deploy/overlays/local/infrastructure/ai-secret.env"
-    node "${project_dir}/scripts/lib/application-env.cjs" extract "${secret_file}" "${runtime_dir}/infra/deploy/overlays/local/infrastructure/runtime.env" runtime
-    node "${project_dir}/scripts/lib/application-env.cjs" extract "${secret_file}" "${runtime_dir}/infra/deploy/overlays/local/infrastructure/cache.env" cache
+      "${base}/infrastructure/ai-secret.env"
+    node "${project_dir}/scripts/lib/application-env.cjs" extract "${secret_file}" "${base}/infrastructure/runtime.env" runtime
+    node "${project_dir}/scripts/lib/application-env.cjs" extract "${secret_file}" "${base}/infrastructure/cache.env" cache
     node "${project_dir}/scripts/lib/application-env.cjs" extract "${secret_file}" "${runtime_dir}/members.env" members
     if [[ -f "${BATTLEFIELD_AUTH_SECRET_FILE:-}" ]]; then
       node "${project_dir}/scripts/lib/application-env.cjs" extract "${BATTLEFIELD_AUTH_SECRET_FILE}" "${runtime_dir}/auth.env" auth
@@ -370,30 +362,20 @@ cluster_deploy_prepare_overlays() {
     if [[ "${DEPLOY_ENV:-dev}" == production ]]; then
       : "${BF_KUBELET_CA_FILE:?Production monitoring requires a trusted kubelet CA bundle}"
       python3 "${project_dir}/scripts/ops/configure-production-prometheus.py" \
-        "${runtime_dir}/infra/deploy/overlays/local/observability/prometheus" "${BF_KUBELET_CA_FILE}" || return
+        "${base}/observability/prometheus" "${BF_KUBELET_CA_FILE}" || return
     fi
     LANGFUSE_ENABLED="$(battlefield_env_langfuse_enabled)" || return
     if [[ "${LANGFUSE_ENABLED}" == 1 ]]; then
-      cp "${project_dir}/infra/deploy/langfuse/collector-config.yaml" "${runtime_dir}/infra/deploy/overlays/local/observability/otel-collector/config.yaml"
+      cp "${project_dir}/infra/deploy/langfuse/collector-config.yaml" "${base}/observability/otel-collector/config.yaml"
     fi
   fi
-
-  if [[ "${CLUSTER_DRIVER:-kind}" == k3s ]]; then
-    mkdir -p "${runtime_dir}/infra/deploy/overlays/k3s"
-    for component in infrastructure migration application observability gateway logging-collector; do
-      [[ -d "${runtime_dir}/infra/deploy/overlays/local/${component}" ]] || continue
-      cp -R "${project_dir}/infra/deploy/overlays/k3s/${component}" "${runtime_dir}/infra/deploy/overlays/k3s/"
-    done
-  fi
-  rollout_overlays="${runtime_dir}/infra/deploy/overlays/$([[ "${CLUSTER_DRIVER:-kind}" == k3s ]] && echo k3s || echo local)"
-  rollback_overlay="${runtime_dir}/infra/deploy/overlays/local/rollback-application"
 
   if deployment_component_selected application && [[ "${image_source}" == "registry" ]]; then
     backend_name="${effective_backend_ref%@*}"
     backend_digest="${effective_backend_ref##*@}"
     frontend_name="${effective_frontend_ref%@*}"
     frontend_digest="${effective_frontend_ref##*@}"
-    cat >>"${runtime_dir}/infra/deploy/overlays/local/application/kustomization.yaml" <<EOF
+    cat >>"${rollout_overlays}/application/kustomization.yaml" <<EOF
 
 images:
   - name: autonomous-battlefield-backend
@@ -404,7 +386,7 @@ images:
     digest: "${frontend_digest}"
 EOF
   elif deployment_component_selected application; then
-    cat >>"${runtime_dir}/infra/deploy/overlays/local/application/kustomization.yaml" <<EOF
+    cat >>"${rollout_overlays}/application/kustomization.yaml" <<EOF
 
 images:
   - name: autonomous-battlefield-backend
@@ -419,7 +401,7 @@ EOF
   if deployment_component_selected migration && [[ "${image_source}" == "registry" ]]; then
     backend_name="${effective_backend_ref%@*}"
     backend_digest="${effective_backend_ref##*@}"
-    cat >>"${runtime_dir}/infra/deploy/overlays/local/migration/kustomization.yaml" <<EOF
+    cat >>"${rollout_overlays}/migration/kustomization.yaml" <<EOF
 
 images:
   - name: autonomous-battlefield-backend
@@ -427,7 +409,7 @@ images:
     digest: "${backend_digest}"
 EOF
   elif deployment_component_selected migration; then
-    cat >>"${runtime_dir}/infra/deploy/overlays/local/migration/kustomization.yaml" <<EOF
+    cat >>"${rollout_overlays}/migration/kustomization.yaml" <<EOF
 
 images:
   - name: autonomous-battlefield-backend
@@ -468,7 +450,7 @@ cluster_deploy_registry_credentials() {
 
 cluster_deploy_infrastructure() {
   echo "Applying ${DEPLOY_ENV:-dev} infrastructure..."
-  cluster_deploy_kube apply -k "${rollout_overlays:-${runtime_dir}/infra/deploy/overlays/local}/infrastructure"
+  cluster_deploy_kube apply -k "${rollout_overlays}/infrastructure"
   if [[ -f "${staged_auth_secret_file:-}" ]]; then
     cluster_deploy_kube create secret generic battlefield-auth --namespace "${namespace}" \
       --from-env-file="${staged_auth_secret_file}" --dry-run=client -o yaml | cluster_deploy_kube apply -f -
@@ -597,7 +579,7 @@ cluster_deploy_migration() {
   cluster_deploy_kube delete job battlefield-migrate \
     --namespace "${namespace}" \
     --ignore-not-found
-  cluster_deploy_kube apply -k "${rollout_overlays:-${runtime_dir}/infra/deploy/overlays/local}/migration"
+  cluster_deploy_kube apply -k "${rollout_overlays}/migration"
 
   if ! cluster_deploy_kube wait --for=condition=complete \
     job/battlefield-migrate \
@@ -676,7 +658,7 @@ EOF
   done
 
   application_update_started=1
-  cluster_deploy_kube apply -k "${rollout_overlays:-${runtime_dir}/infra/deploy/overlays/local}/application"
+  cluster_deploy_kube apply -k "${rollout_overlays}/application"
   # Without a legacy gateway there is nothing to drain, so route the alias now. Only
   # a successful empty lookup means absent; an API error must not reroute traffic.
   if ! legacy_gateway="$(cluster_deploy_kube get deployment/battlefield-mcp \
@@ -778,8 +760,8 @@ cluster_deploy_observability() {
   cluster_deploy_kube delete job battlefield-kibana-setup \
     --namespace "${namespace}" \
     --ignore-not-found
-  cluster_deploy_kube apply -k "${rollout_overlays:-${runtime_dir}/infra/deploy/overlays/local}/observability"
-  cluster_deploy_kube apply -k "${rollout_overlays:-${runtime_dir}/infra/deploy/overlays/local}/logging-collector"
+  cluster_deploy_kube apply -k "${rollout_overlays}/observability"
+  cluster_deploy_kube apply -k "${rollout_overlays}/logging-collector"
   # Wait for the new ReplicaSets, not a possibly stale Available condition.
   # Start waits together so cold image pulls share the same rollout budget.
   for deployment in "${deployments[@]}"; do
@@ -823,14 +805,14 @@ cluster_deploy_observability() {
   fi
   echo "Creating Kibana saved objects..."
   cluster_deploy_kube apply --namespace "${namespace}" \
-    -f "${runtime_dir}/infra/deploy/overlays/local/observability/kibana/setup-job.yaml" || return
+    -f "${runtime_dir}/infra/deploy/base/observability/kibana/setup-job.yaml" || return
   cluster_deploy_wait_kibana_setup
 
 }
 
 cluster_deploy_gateway() {
   echo "Deploying local HTTP gateway routes..."
-  cluster_deploy_kube apply -k "${rollout_overlays:-${runtime_dir}/infra/deploy/overlays/local}/gateway"
+  cluster_deploy_kube apply -k "${rollout_overlays}/gateway"
   cluster_deploy_kube wait --for=condition=Programmed \
     gateway/battlefield-local \
     --namespace "${namespace}" \

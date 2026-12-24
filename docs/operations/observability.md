@@ -195,7 +195,7 @@ and container diagnostics on failure. Finished jobs are retained for 300 seconds
 
 After a manual recovery, recreate only the setup job with
 `kubectl -n battlefield delete job battlefield-kibana-setup --ignore-not-found`
-and `kubectl -n battlefield apply -f infra/deploy/overlays/local/observability/kibana/setup-job.yaml`,
+and `kubectl -n battlefield apply -f infra/deploy/base/observability/kibana/setup-job.yaml`,
 then confirm completion before running production smoke verification.
 
 ## Find a battle trace

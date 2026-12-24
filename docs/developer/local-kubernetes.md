@@ -251,7 +251,7 @@ kubectl get pods,services,jobs,persistentvolumeclaims \
 ```
 
 The base application retains a portable Ingress for later cloud overlays. The
-local overlay removes that unhandled resource and uses Gateway API routes
+Kind overlay removes that unhandled resource and uses Gateway API routes
 managed by Envoy Gateway instead. The API HPA remains a scaling exercise; its
 CPU target is `<unknown>` until metrics-server is installed.
 

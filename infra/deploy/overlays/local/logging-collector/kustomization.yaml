@@ -1,17 +1,7 @@
-# Assembles the node log collector in its dedicated namespace and generates its Fluent Bit
-# configuration.
+# Kind container log collector: the shared base, unchanged.
 
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 
-namespace: battlefield-logging
-
 resources:
-  - namespace.yaml
-  - service-account.yaml
-  - fluent-bit-daemonset.yaml
-
-configMapGenerator:
-  - name: battlefield-fluent-bit-config
-    files:
-      - fluent-bit.conf
+  - ../../../base/logging-collector

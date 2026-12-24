@@ -1,0 +1,11 @@
+# Assembles kube-state-metrics's workload, service, and supporting resources for the
+# observability base.
+
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  - service-account.yaml
+  - rbac.yaml
+  - deployment.yaml
+  - service.yaml
