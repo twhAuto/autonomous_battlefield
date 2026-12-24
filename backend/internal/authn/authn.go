@@ -5,7 +5,6 @@ package authn
 
 import (
 	"context"
-	"crypto/hmac"
 	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/base64"
@@ -17,6 +16,7 @@ import (
 	"time"
 
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/apierror"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/signedtoken"
 )
 
 // ModeCloudflare selects authentication through verified Cloudflare Access JWTs.
@@ -136,25 +136,13 @@ func (m *Manager) clearSessionCookie(response http.ResponseWriter) {
 
 func (m *Manager) createToken(actor Actor, expires time.Time) string {
 	encodedActor := base64.RawURLEncoding.EncodeToString([]byte(actor.ID))
-	payload := encodedActor + "." + strconv.FormatInt(expires.Unix(), 10)
-	mac := hmac.New(sha256.New, []byte(m.config.SessionSecret))
-	_, _ = mac.Write([]byte(payload))
-	return payload + "." + base64.RawURLEncoding.EncodeToString(mac.Sum(nil))
+	return signedtoken.Sign(m.config.SessionSecret, encodedActor+"."+strconv.FormatInt(expires.Unix(), 10))
 }
 
 func (m *Manager) parseToken(token string) (Actor, bool) {
-	parts := strings.Split(token, ".")
-	if len(parts) != 3 {
-		return Actor{}, false
-	}
-	payload := parts[0] + "." + parts[1]
-	providedSignature, err := base64.RawURLEncoding.DecodeString(parts[2])
-	if err != nil {
-		return Actor{}, false
-	}
-	mac := hmac.New(sha256.New, []byte(m.config.SessionSecret))
-	_, _ = mac.Write([]byte(payload))
-	if !hmac.Equal(providedSignature, mac.Sum(nil)) {
+	payload, ok := signedtoken.Verify(m.config.SessionSecret, token)
+	parts := strings.Split(payload, ".")
+	if !ok || len(parts) != 2 {
 		return Actor{}, false
 	}
 	expires, err := strconv.ParseInt(parts[1], 10, 64)
