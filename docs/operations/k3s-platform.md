@@ -86,10 +86,14 @@ identity derives from host storage and volume path, so replacing only the VM OS
 preserves its identity. The [node registration password](https://docs.k3s.io/architecture)
 also stays on retained storage, preventing a replacement OS from generating a
 different password for the existing Kubernetes node. An interrupted initial format can resume only with its
-matching ownership intent. Existing mounts and fstab conflicts are rejected.
+matching ownership intent. Conflicting fstab entries and mounts of the disk at any other
+path are rejected, except the volume mounts that the kubelet makes in its own pod
+directories.
 
 K3s requires the registered mount through systemd dependencies and startup
-checks. Missing, wrong or read-only storage prevents startup. Registered SQLite
+checks. Missing, wrong or read-only storage prevents startup. When the K3s process
+stops, its containers keep running and their volume mounts stay in place; systemd
+restarts K3s without disturbing them. Registered SQLite
 state/token loss prevents a silent new cluster. Repeat apply preserves the
 server token, namespace UID, registry secret and validation PVC, and changes
 restart K3s only when the managed runtime configuration needs it.
@@ -194,9 +198,10 @@ runs the actual roles using an authenticated TLS registry fixture with synthetic
 credentials and the same single-platform BusyBox pin as the platform probes. It
 checks stable initial plans, refuses nonzero unformatted data, detects and repairs
 live firewall drift, and checks fresh registry authentication (including revoked access), apply/reapply,
-zero drift, unchanged secret identity and K3s start time, reboot persistence,
-reviewed restoration of a stopped service and missing OS node-registration link,
-and absent/wrong-mount guard refusal. Cleanup addresses
+zero drift, unchanged secret identity and K3s start time, reboot persistence, unattended
+restart after K3s is killed under a running pod, reviewed restoration of a stopped
+service and missing OS node-registration link, and absent/wrong-mount guard refusal.
+Cleanup addresses
 only the generated domain/pool identities and compares existing domain/network
 inventories. Reports remain private outside Git; failed guest journal evidence
 may contain operational information. The production CLI still requires clean

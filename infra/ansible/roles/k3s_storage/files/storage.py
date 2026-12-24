@@ -18,6 +18,9 @@ MOUNT = Path('/srv/battlefield')
 OWNER = Path('/etc/battlefield-k3s/storage.json')
 MARKER = '.battlefield-storage.json'
 FSTAB = Path('/etc/fstab')
+# The kubelet bind-mounts volumes from this disk into its own pod directories.
+# Those mounts outlive a stopped K3s process, because running containers use them.
+KUBELET_MOUNT = re.compile(re.escape(str(MOUNT)) + '/kubelet/pods/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}/volume(s|-subpaths)/.+')
 _LOCK_FDS = ()
 
 
@@ -87,6 +90,13 @@ def identity(contract):
             'fs_uuid': str(uuid.uuid5(uuid.NAMESPACE_URL, 'battlefield-k3s:' + value))}
 
 
+def check_mountpoints(mountpoints):
+    paths = {path for path in mountpoints if path}
+    extra = paths - {str(MOUNT)}
+    if extra and (str(MOUNT) not in paths or not all(KUBELET_MOUNT.fullmatch(path) for path in extra)):
+        raise ValueError('Retained disk is mounted at an unexpected path')
+
+
 def decide(facts, expected):
     """The same fail-closed policy runs in plan, apply and every service start."""
     owner = facts['owner']
@@ -120,8 +130,7 @@ def inspect(contract):
     info = json.loads(run('lsblk', '--json', '--bytes', '--output', 'PATH,TYPE,SIZE,SERIAL,MOUNTPOINTS', str(DEVICE)))['blockdevices']
     if len(info) != 1 or info[0]['type'] != 'disk' or info[0]['size'] != size or info[0]['serial'] != 'battlefield-k3s-data' or info[0].get('children'):
         raise ValueError('Retained device type, serial, capacity or partition layout changed')
-    if any(path and path != str(MOUNT) for path in info[0].get('mountpoints', [])):
-        raise ValueError('Retained disk is mounted at an unexpected path')
+    check_mountpoints(info[0].get('mountpoints', []))
     values = dict(line.split('=', 1) for line in run('blkid', '-p', '-o', 'export', str(DEVICE), allowed=(0, 2)).splitlines() if '=' in line)
     if values.get('PTTYPE'):
         raise ValueError('Retained disk has a partition table; refusing adoption')
