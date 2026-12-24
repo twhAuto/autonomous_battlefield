@@ -41,15 +41,6 @@ class DeployedSettings(unittest.TestCase):
         self.assertTrue(used)
         self.assertEqual({(workload, name) for workload, name in used if name not in names}, set())
 
-    def test_workloads_keep_model_variables_for_rollback_targets(self):
-        # A rollback restores images alone. Remove this with modelEnvironmentVariable.
-        config = yaml.safe_load(yaml.safe_load((DEPLOY / 'base/infrastructure/configmap.yaml').read_text())['data']['config.yaml'])
-        variables = {profile['modelEnvironmentVariable'] for profile in config['ai']['profiles'] if profile['runtime'] == 'api'}
-        for name in ('battlefield-api', 'battlefield-agent'):
-            used = {entry['name'] for workload, container in containers(DEPLOY / 'base/application')
-                    if workload == name for entry in container.get('env', [])}
-            self.assertEqual(variables - used, set(), name)
-
 
 if __name__ == '__main__':
     unittest.main()

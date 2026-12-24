@@ -48,7 +48,8 @@ deployed copy is out of date.
 A new environment variable needs an entry in
 [`environment.json`](../../backend/settings/environment.json). Deployment rejects an
 `.env` file that contains an unlisted variable, and a backend test fails when the code
-reads one. Rules that involve several settings, such as sign-in modes, are in
+reads one. A name in the file's `ignored` list may stay in an `.env` file and is not
+deployed. Rules that involve several settings, such as sign-in modes, are in
 [`application-rules.cjs`](../../scripts/lib/application-rules.cjs).
 
 ## File layout

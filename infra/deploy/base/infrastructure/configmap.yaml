@@ -63,8 +63,6 @@ data:
       mcpUrl: http://battlefield-mcp:8084/mcp
       decisionTimeout: 3m
       allowedOrigins: []
-      # modelEnvironmentVariable is retired: current binaries ignore it and use the catalog
-      # default. Older rollback targets still read their default model through it.
       profiles:
         - id: openai-api-balanced
           displayName: OpenAI API
@@ -79,7 +77,6 @@ data:
           maxOutputTokens: 4096
           maxSteps: 5
           enabled: true
-          modelEnvironmentVariable: OPENAI_MODEL
         - id: gemini-api-balanced
           displayName: Gemini API
           provider: gemini
@@ -93,7 +90,6 @@ data:
           maxOutputTokens: 4096
           maxSteps: 5
           enabled: true
-          modelEnvironmentVariable: GEMINI_MODEL
         - id: claude-api-balanced
           displayName: Claude API
           provider: anthropic
@@ -106,7 +102,6 @@ data:
           maxOutputTokens: 16000
           maxSteps: 5
           enabled: true
-          modelEnvironmentVariable: ANTHROPIC_MODEL
         - id: codex-subscription-local
           displayName: Codex / ChatGPT subscription
           provider: codex-cli

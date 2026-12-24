@@ -71,10 +71,12 @@ def namespaces():
 
 
 def secrets(credentials):
+    # Application delivery owns the same Secret in its own namespace. Declaring it here too
+    # makes server-side apply fail with a conflict once a release has written it.
     auth = base64.b64encode((credentials['username'] + ':' + credentials['password']).encode()).decode()
     payload = base64.b64encode(json.dumps({'auths': {credentials['probe_image'].split('/')[0]: {'auth': auth}}}).encode()).decode()
-    return items([resource('v1', 'Secret', 'battlefield-ghcr', namespace, type='kubernetes.io/dockerconfigjson',
-                           data={'.dockerconfigjson': payload}) for namespace in (NS, 'battlefield')])
+    return items([resource('v1', 'Secret', 'battlefield-ghcr', NS, type='kubernetes.io/dockerconfigjson',
+                           data={'.dockerconfigjson': payload})])
 
 
 def deployment(name, container, **pod):

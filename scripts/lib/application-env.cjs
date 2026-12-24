@@ -3,7 +3,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const {validateRules} = require('./application-rules.cjs');
 // The application's own list of its settings; nothing here names one of them.
-const {settings} = require('../../backend/settings/environment.json');
+const {settings, ignored} = require('../../backend/settings/environment.json');
 const settingsByName = new Map(settings.map(setting => [setting.name, setting]));
 const profileFields = 'BF_ENV BF_CONTEXT BF_CLUSTER BF_UID BF_DOCKER_HOST BF_URL BF_KUBECONFIG BF_DISPOSABLE BF_TUNNEL_ID BF_TUNNEL_CREDENTIALS_FILE BF_TUNNEL_IMAGE BF_KUBELET_CA_FILE BF_DRIVER BF_BACKUP_RECIPIENT'.split(' ');
 
@@ -19,7 +19,9 @@ function read(file) {
   return values;
 }
 
+// The Secret group of a setting; undefined for a name that is accepted and dropped.
 function group(key) {
+  if (ignored.includes(key)) return undefined;
   if (!settingsByName.has(key)) throw new Error(`Unknown application setting: ${key}`);
   return settingsByName.get(key).group;
 }
