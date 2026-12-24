@@ -8,6 +8,7 @@ import importlib.util
 import json
 import os
 from pathlib import Path
+import stat
 import tempfile
 import time
 import unittest
@@ -88,6 +89,35 @@ class StorageTests(unittest.TestCase):
         for changes in ({'mount_uuid': 'foreign'}, {'marker': None}, {'marker': {}}):
             with self.subTest(changes=changes), self.assertRaises(ValueError):
                 storage.decide(dict(self.ready, **changes), self.expected)
+
+    def test_kubelet_mounts_left_by_a_stopped_k3s_do_not_block_its_restart(self):
+        mount = '/srv/battlefield'
+        pods = mount + '/kubelet/pods/'
+        pod = pods + 'c4062fad-1f91-4957-b621-ad5e69914c15/'
+        kubelet = [pod + 'volume-subpaths/config/ai-gateway/0',
+                   pods + 'df804395-4c7f-453c-928a-2acf2f952fc2/volume-subpaths/config/fluent-bit/0',
+                   pod + 'volumes/kubernetes.io~local-volume/pvc-data']
+        for paths in ([], [None], [mount], [*kubelet, mount], [mount, *kubelet]):
+            with self.subTest(accepted=paths):
+                storage.check_mountpoints(paths)
+        for paths in (['/mnt'], [mount, '/mnt'], [mount, *kubelet, '/mnt'], kubelet,
+                      [mount, '/srv/battlefield-other'], [mount, mount + '/storage'], [mount, mount + '/kubelet'],
+                      [mount, pod.rstrip('/')], [mount, pod + 'volumes/'], [mount, pod + 'etc-hosts'],
+                      [mount, pods + 'other/volume-subpaths/config/api/0'],
+                      [mount, '/mnt' + kubelet[0]], [mount, '/srv/battlefield-other' + kubelet[0].removeprefix(mount)]):
+            with self.subTest(refused=paths), self.assertRaisesRegex(ValueError, 'unexpected path'):
+                storage.check_mountpoints(paths)
+
+    def test_inspect_checks_the_mountpoints_reported_for_the_retained_disk(self):
+        contract = {'storage_id': 'a' * 64, 'domain_uuid': 'b' * 36, 'data_bytes': 1024**3}
+        disk = {'type': 'disk', 'size': 1024**3, 'serial': 'battlefield-k3s-data', 'mountpoints': ['/srv/battlefield', '/mnt']}
+        device = MagicMock()
+        device.stat.return_value.st_mode = stat.S_IFBLK
+        with patch.object(storage, 'DEVICE', device), patch.object(storage.Path, 'read_text', return_value='b' * 36), \
+                patch.object(storage, 'run', return_value=json.dumps({'blockdevices': [disk]})) as run:
+            with self.assertRaisesRegex(ValueError, 'unexpected path'):
+                storage.inspect(contract)
+        self.assertEqual(run.call_count, 1)
 
     def test_fstab_is_repeatable_and_does_not_replace_unrelated_entries(self):
         original = 'UUID=os / ext4 defaults 0 1\n# retain comments\n'

@@ -1,7 +1,6 @@
 package config
 
 import (
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -82,19 +81,13 @@ func shippedProfiles(t *testing.T, path string) []ai.ModelProfile {
 	return models.Profiles
 }
 
-// A rollback restores images alone, so the cluster manifests keep the variables that older
-// images read their default API model from. Remove this with modelEnvironmentVariable.
+// A rollback restores images alone, so the cluster settings keep naming the variables that
+// older images read their default API model from. scripts/test/test-deployed-settings.py
+// checks that the workloads still set them. Remove both with modelEnvironmentVariable.
 func TestClusterKeepsModelVariablesForRollbackTargets(t *testing.T) {
-	for _, workload := range []string{"api", "agent"} {
-		manifest, err := os.ReadFile(filepath.Join("..", "..", "..", "infra", "deploy", "base", "application", workload+"-deployment.yaml"))
-		if err != nil {
-			t.Fatal(err)
-		}
-		for _, p := range shippedProfiles(t, baseConfigMapFile(t)) {
-			variable := p.LegacyModelEnvironmentVariable
-			if p.Runtime == "api" && (variable == "" || !strings.Contains(string(manifest), "name: "+variable)) {
-				t.Errorf("%s: a rollback target would have no default model for %q", workload, p.ID)
-			}
+	for _, p := range shippedProfiles(t, renderedSettings(t, "cluster")) {
+		if p.Runtime == "api" && p.LegacyModelEnvironmentVariable == "" {
+			t.Errorf("a rollback target would have no default model for %q", p.ID)
 		}
 	}
 }
@@ -102,9 +95,9 @@ func TestClusterKeepsModelVariablesForRollbackTargets(t *testing.T) {
 // The cluster's API validates a selection that a local process or the CLI worker runs, so
 // each shipped configuration must give a profile the same catalog entry.
 func TestShippedConfigurationsShareCatalogEntries(t *testing.T) {
-	cluster := shippedProfiles(t, baseConfigMapFile(t))
+	cluster := shippedProfiles(t, renderedSettings(t, "cluster"))
 	local := shippedProfiles(t, filepath.Join("..", "..", "config.yaml"))
-	vm := shippedProfiles(t, filepath.Join("..", "..", "..", "infra", "deploy", "agent-vm", "config.yaml"))
+	vm := shippedProfiles(t, renderedSettings(t, "worker"))
 	if len(local) != len(cluster) {
 		t.Errorf("%d local profiles, %d in the cluster", len(local), len(cluster))
 	}

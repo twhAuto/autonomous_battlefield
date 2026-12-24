@@ -15,8 +15,9 @@ YAML file and process environment at startup.
 | Application `.env` | Deployment scripts | Dev uses the project-root file; production uses the file that `BATTLEFIELD_APPLICATION_FILE` names, or else `.env` beside its deployment profile. Supplies credentials and environment-specific settings using [`.env.example`](../../.env.example). Exported application credentials do not override this file during deployment. |
 | `deployment.env` | Deployment scripts | `DEPLOY_ENV` selects `dev` or `production`; `BATTLEFIELD_ENV_FILE` can select another profile for that environment. Pins deployment identity and infrastructure endpoints using the [deployment template](../../infra/deploy/environments/deployment.env.example). |
 | Backend YAML, such as [`backend/config.yaml`](../../backend/config.yaml) | API, engine, agent and AI gateway binaries | `-config` selects one file; the default is `config.yaml` relative to the process working directory. Defines listeners, timeouts, limits and model profiles. It is not merged with a deployment profile. |
+| [`backend/settings/`](../../backend/settings) | [`render-settings.sh`](../../scripts/dev/render-settings.sh) and the shared `.env` parser | `cluster.yaml` and `worker.yaml` hold only what each environment changes in `backend/config.yaml`. `environment.json` lists every environment variable the application reads, with its Secret group and checks. |
 | [Model catalog](../../backend/internal/config/model-catalog.yaml) | API and agent | The binaries embed named profiles. A `catalogProfile` reference supplies the [model choices](ai-decisions.md#model-selection-and-latency) and the default model. The provider and runtime must match the entry. A profile can instead supply inline `model` and `modelOptions` fields, but cannot combine them with a reference. An API profile's default must be one of its options. |
-| Kubernetes `battlefield-config` ConfigMap | Backend pods | Mounted from the [ConfigMap](../../infra/deploy/base/infrastructure/configmap.yaml) as `/etc/battlefield/config.yaml`. Its `catalogProfile` references resolve against the catalog in each pod's own image. |
+| Kubernetes `battlefield-config` ConfigMap | Backend pods | Mounted from the generated [ConfigMap](../../infra/deploy/base/infrastructure/configmap.yaml) as `/etc/battlefield/config.yaml`. Its `catalogProfile` references resolve against the catalog in each pod's own image. |
 | Process environment | Backend binaries | Supplies settings such as `DATABASE_URL`, authentication and provider credentials. Pods receive these from manifests and Secrets; standalone processes inherit them from their launcher. Binaries do not load `.env` or `deployment.env` themselves. |
 
 YAML and environment variables have distinct fields rather than a general
@@ -26,6 +27,29 @@ database pool limits come from YAML, while the connection URL comes from
 `DATABASE_URL`. Editing the project-root `.env` alone has no effect on a directly
 launched `go run ./cmd/server` process. The registered CLI VM has a separate
 [managed worker configuration workflow](../operations/cli-worker.md).
+
+## Change a setting
+
+Edit [`backend/config.yaml`](../../backend/config.yaml) for a value that every
+environment shares. Edit `cluster.yaml` or `worker.yaml` in
+[`backend/settings/`](../../backend/settings) for a value that only the cluster or the
+CLI worker changes. Then write the deployed copies and commit them:
+
+```bash
+./scripts/dev/render-settings.sh
+```
+
+The script writes the ConfigMap and the
+[worker template](../../infra/deploy/agent-vm/config.yaml), so do not edit those by
+hand. In a change file, `null` removes a key and profiles are named by their ID. The
+script refuses an entry that repeats the default. Deployment checks fail when a
+deployed copy is out of date.
+
+A new environment variable needs an entry in
+[`environment.json`](../../backend/settings/environment.json). Deployment rejects an
+`.env` file that contains an unlisted variable, and a backend test fails when the code
+reads one. Rules that involve several settings, such as sign-in modes, are in
+[`application-rules.cjs`](../../scripts/lib/application-rules.cjs).
 
 ## File layout
 

@@ -1,0 +1,85 @@
+// Rules between application settings that the list in backend/settings/environment.json
+// cannot express. They repeat checks the binaries make at startup, so that a deployment
+// stops before it changes the cluster.
+const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
+
+function validateSecrets(values) {
+  const gatewayURL = values.get('AI_GATEWAY_DATABASE_URL'), legacyURL = values.get('MCP_DATABASE_URL');
+  if (gatewayURL && legacyURL && gatewayURL !== legacyURL) throw new Error('AI_GATEWAY_DATABASE_URL and legacy MCP_DATABASE_URL disagree; set only AI_GATEWAY_DATABASE_URL.');
+  for (const key of ['BATTLEFIELD_AGENT_SECRET','BATTLEFIELD_MCP_CAPABILITY_SECRET']) {
+    // Mirrors requireSecret in backend/internal/config.
+    if (values.get(key).startsWith('replace-with-') || values.get(key) === 'local-development-capability-secret-change-me') throw new Error(`${key} uses a published placeholder; generate a random secret.`);
+  }
+  if (values.get('BATTLEFIELD_AGENT_SECRET') === values.get('BATTLEFIELD_MCP_CAPABILITY_SECRET')) throw new Error('Worker and capability secrets must be distinct.');
+}
+
+function validateManagedPlayers(values) {
+  if (values.get('BATTLEFIELD_MANAGED_PLAYERS') !== 'true') return;
+  if (values.get('BATTLEFIELD_AUTH_MODE') !== 'cloudflare' || !/^[a-f0-9]{32}$/.test(values.get('BATTLEFIELD_MEMBERS_ACCOUNT_ID') || '') || !uuid.test(values.get('BATTLEFIELD_MEMBERS_GROUP_ID') || '') || !(values.get('BATTLEFIELD_MEMBERS_API_TOKEN') || '').trim()) throw new Error('Managed Players require Cloudflare authentication, account ID, group UUID and API token.');
+}
+
+// The optional guest Access application needs its own audience and HTTPS origin, set
+// together and distinct from the game's.
+function validateGuest(values, origin) {
+  const audience = values.get('BATTLEFIELD_ACCESS_GUEST_AUDIENCE') || '';
+  const guestOrigin = values.get('BATTLEFIELD_GUEST_ORIGIN') || '';
+  if (!audience && !guestOrigin) return;
+  let guest;
+  try { guest = new URL(guestOrigin); } catch { throw new Error('Invalid guest Access audience or origin.'); }
+  if (!/^[a-fA-F0-9]{64}$/.test(audience) || audience === values.get('BATTLEFIELD_ACCESS_AUDIENCE') || guest.protocol !== 'https:' || guest.username || guest.password || guest.pathname !== '/' || guest.search || guest.hash || guest.origin === origin.origin) {
+    throw new Error('Invalid guest Access audience or origin.');
+  }
+}
+
+function validateManagedPlayerEmail(email) {
+  const at = email.lastIndexOf('@');
+  const domain = email.slice(at + 1).toLowerCase();
+  if (email.length > 254 || at > 64 || !/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/.test(domain)) throw new Error('Invalid managed Player email.');
+}
+
+function validateRoles(roles, managedPlayers) {
+  const seen = new Set();
+  if (!roles || !Array.isArray(roles.admin) || !roles.admin.length) throw new Error('Assign at least one Access admin.');
+  for (const [role, emails] of Object.entries(roles)) {
+    if (!['admin','tester','player'].includes(role) || !Array.isArray(emails)) throw new Error('Invalid Access role assignment.');
+    for (const email of emails) {
+      if (typeof email !== 'string' || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || seen.has(email.toLowerCase())) throw new Error('Invalid or duplicate Access identity.');
+      if (managedPlayers && role === 'player') validateManagedPlayerEmail(email);
+      seen.add(email.toLowerCase());
+    }
+  }
+}
+
+function validateCloudflare(values) {
+  const enabled = values.get('BATTLEFIELD_AUTH_ENABLED');
+  if (values.get('BATTLEFIELD_AUTH_MODE') !== 'cloudflare' || (enabled && enabled !== 'true')) throw new Error('Production requires Cloudflare authentication.');
+  if (!/^https:\/\/[a-z0-9-]+\.cloudflareaccess\.com\/?$/.test(values.get('BATTLEFIELD_ACCESS_ISSUER') || '')) throw new Error('Invalid Access issuer.');
+  if (!/^[a-fA-F0-9]{64}$/.test(values.get('BATTLEFIELD_ACCESS_AUDIENCE') || '')) throw new Error('Invalid Access audience.');
+  const ciClientID = values.get('BATTLEFIELD_ACCESS_CI_CLIENT_ID');
+  if (ciClientID && !/^[a-f0-9]{32}\.access$/.test(ciClientID)) throw new Error('Invalid Access CI client ID.');
+  let origin, roles;
+  try { origin = new URL(values.get('BATTLEFIELD_PUBLIC_ORIGIN')); roles = JSON.parse(values.get('BATTLEFIELD_ACCESS_ROLES')); } catch { throw new Error('Invalid Access origin or roles.'); }
+  if (origin.protocol !== 'https:' || origin.username || origin.password || origin.pathname !== '/' || origin.search || origin.hash) throw new Error('Invalid Access origin.');
+  validateGuest(values, origin);
+  validateRoles(roles, values.get('BATTLEFIELD_MANAGED_PLAYERS') === 'true');
+  if (['CODEX_CLI_PROFILE_AVAILABLE','GEMINI_CLI_PROFILE_AVAILABLE','CLAUDE_CLI_PROFILE_AVAILABLE'].some(k=>values.get(k)==='true') && values.get('BATTLEFIELD_CLI_ISOLATION_VERIFIED') !== 'true') throw new Error('Production CLI isolation must be verified.');
+}
+
+function validateLocalLogin(values) {
+  const mode = values.get('BATTLEFIELD_AUTH_MODE');
+  const enabled = values.get('BATTLEFIELD_AUTH_ENABLED');
+  if (mode === 'disabled-development' && enabled !== 'true') return;
+  if (mode !== 'local-password' || enabled === 'false') throw new Error('Configure development authentication explicitly.');
+  for (const [key, minimum] of [['BATTLEFIELD_ADMIN_USERNAME',1],['BATTLEFIELD_ADMIN_PASSWORD',12],['BATTLEFIELD_SESSION_SECRET',32]]) {
+    if (Buffer.byteLength(values.get(key) || '') < minimum) throw new Error(`${key} requires at least ${minimum} bytes.`);
+  }
+}
+
+function validateRules(values, environment) {
+  validateSecrets(values);
+  validateManagedPlayers(values);
+  if (environment === 'production' || values.get('BATTLEFIELD_AUTH_MODE') === 'cloudflare') validateCloudflare(values);
+  else validateLocalLogin(values);
+}
+
+module.exports = {validateRules};

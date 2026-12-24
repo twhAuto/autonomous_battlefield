@@ -108,7 +108,7 @@ deployment checks and fails when:
 
 ## Executable entry points
 
-The backend has five commands in one Go module: four runtime processes and the offline AI evaluation command. The application image contains the four runtime binaries.
+The backend has six commands in one Go module: four runtime processes and two offline commands, for AI evaluation and deployed settings. The application image contains the four runtime binaries.
 
 | Process | Entry point | What the entry point owns |
 | --- | --- | --- |
@@ -117,6 +117,7 @@ The backend has five commands in one Go module: four runtime processes and the o
 | AI gateway | [`backend/cmd/aigateway/main.go`](../../backend/cmd/aigateway/main.go) | Restricted repository construction, PostgreSQL notification listener, MCP tool and agent dispatch routes, HTTP lifecycle |
 | Agent | [`backend/cmd/agent/main.go`](../../backend/cmd/agent/main.go) | Profile registry, decision worker, health and drain-status endpoints, `-check-config`, drain/resume on `SIGUSR1`/`SIGUSR2` ([`drain_unix.go`](../../backend/cmd/agent/drain_unix.go)), and a shutdown that waits up to 20 seconds for in-flight jobs to report |
 | AI evaluation | [`backend/cmd/aieval/main.go`](../../backend/cmd/aieval/main.go) | Evaluation case execution, pricing inputs, reports, and runtime provenance via `-mode metadata` |
+| Settings | [`backend/cmd/settings/main.go`](../../backend/cmd/settings/main.go) | Printing the default settings with one environment's [changes](../architecture/configuration.md#change-a-setting) applied |
 
 `cmd` packages should remain thin. Domain and use-case behavior belongs under `internal`; entry points should focus on composition and process lifecycle.
 [`backend/cmd/internal/startup`](../../backend/cmd/internal/startup) holds the wiring they

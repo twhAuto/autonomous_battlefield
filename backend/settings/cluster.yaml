@@ -1,0 +1,49 @@
+# What the cluster changes in backend/config.yaml. Only differences belong here; null
+# removes a key. Regenerate the ConfigMap with scripts/dev/render-settings.sh.
+#
+# The *EnvironmentVariable keys are retired; older rollback targets still require some of
+# them. Current binaries accept each only with the fixed name shown, so remove them once no
+# rollback target predates the change.
+
+http:
+  address: ":8080"
+database:
+  urlEnvironmentVariable: DATABASE_URL
+api:
+  # Retired: game content is embedded in current images. Older rollback targets
+  # read it from these paths; current binaries accept only these values.
+  scenarioCatalogPath: /app/scenarios
+  rulesetCatalogPath: /app/rulesets
+auth:
+  enabledEnvironmentVariable: BATTLEFIELD_AUTH_ENABLED
+  usernameEnvironmentVariable: BATTLEFIELD_ADMIN_USERNAME
+  passwordEnvironmentVariable: BATTLEFIELD_ADMIN_PASSWORD
+  sessionSecretEnvironmentVariable: BATTLEFIELD_SESSION_SECRET
+  cookieSecureEnvironmentVariable: BATTLEFIELD_AUTH_COOKIE_SECURE
+engine:
+  healthAddress: ":8081"
+  workerIdEnvironmentVariable: ENGINE_WORKER_ID
+  # Left out so that a rollback target older than the key still starts. The loader's
+  # default applies, and a backend test keeps it equal to backend/config.yaml.
+  concurrency: null
+ai:
+  environment: cluster
+  agentHealthAddress: ":8083"
+  # Legacy key for aiGatewayAddress. Older rollback targets reject unknown keys, so
+  # switch only after none predate the rename.
+  mcpAddress: ":8084"
+  aiGatewayAddress: null
+  # The pre-rename alias Service keeps serving the legacy gateway until the new one
+  # is ready; switch to battlefield-ai-gateway when the alias is retired.
+  mcpUrl: http://battlefield-mcp:8084/mcp
+  capabilitySecretEnvironmentVariable: BATTLEFIELD_MCP_CAPABILITY_SECRET
+  allowedOrigins: []
+  # modelEnvironmentVariable is retired: current binaries ignore it and use the catalog
+  # default. Older rollback targets still read their default model through it.
+  profiles:
+    openai-api-balanced:
+      modelEnvironmentVariable: OPENAI_MODEL
+    gemini-api-balanced:
+      modelEnvironmentVariable: GEMINI_MODEL
+    claude-api-balanced:
+      modelEnvironmentVariable: ANTHROPIC_MODEL

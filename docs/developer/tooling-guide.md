@@ -45,7 +45,8 @@ The key application manifests are:
 [`deploy-local.sh`](../../scripts/cd/deploy-local.sh) is the development entry point.
 It reads the Git-ignored project-root `.env`; `scripts/lib/application-env.cjs`
 parses both environments' literal settings, validates credentials, and separates
-Kubernetes Secret fields. [`run-k8s-cli-agent.sh`](../../scripts/dev/run-k8s-cli-agent.sh)
+Kubernetes Secret fields, using the
+[settings list](../architecture/configuration.md#change-a-setting). [`run-k8s-cli-agent.sh`](../../scripts/dev/run-k8s-cli-agent.sh)
 bridges authenticated host subscription CLIs to a Kubernetes MCP service.
 `scripts/cd/deploy.sh`, `smoke-test.sh` and `rollback.sh` are the driver-neutral
 entry points Jenkins uses: on main, `capture-rollback-images.sh` records the running

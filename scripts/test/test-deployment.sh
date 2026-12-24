@@ -11,6 +11,7 @@ done
 # These checks use PyYAML from the pinned Ansible environment.
 tools_python="$("${project_dir}/scripts/infra/server.sh" tools)/python"
 "${tools_python}" "${project_dir}/scripts/test/test-container-ports.py"
+"${tools_python}" "${project_dir}/scripts/test/test-deployed-settings.py"
 node --test "${project_dir}/scripts/test/prometheus-targets.test.cjs"
 
 bash "${project_dir}/scripts/test/test-server-bootstrap.sh"
