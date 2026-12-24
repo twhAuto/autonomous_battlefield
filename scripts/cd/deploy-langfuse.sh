@@ -65,9 +65,9 @@ kube create configmap battlefield-langfuse-links \
   --from-literal=LANGFUSE_BASE_URL=http://langfuse.localhost:8888 \
   --from-literal=LANGFUSE_PROJECT_ID=battlefield-agents --dry-run=client -o yaml | kube apply -f - >/dev/null
 kube create configmap battlefield-otel-collector-config --from-file="config.yaml=${project_dir}/infra/deploy/langfuse/collector-config.yaml" --dry-run=client -o yaml | kube apply -f - >/dev/null
-kube apply -f "${project_dir}/infra/deploy/overlays/local/observability/otel-collector/deployment.yaml"
-kube apply -f "${project_dir}/infra/deploy/overlays/local/observability/otel-collector/service.yaml"
-kube apply -f "${project_dir}/infra/deploy/overlays/local/gateway/langfuse-route.yaml"
+kube apply -f "${project_dir}/infra/deploy/base/observability/otel-collector/deployment.yaml"
+kube apply -f "${project_dir}/infra/deploy/base/observability/otel-collector/service.yaml"
+kube apply -f "${project_dir}/infra/deploy/base/gateway/langfuse-route.yaml"
 kube rollout restart deployment/battlefield-otel-collector deployment/battlefield-api
 kube rollout status deployment/battlefield-otel-collector --timeout=120s
 kube rollout status deployment/battlefield-api --timeout=120s

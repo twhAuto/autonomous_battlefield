@@ -65,19 +65,19 @@ while IFS= read -r -d '' changed_file; do
       frontend=1
       application=1
       ;;
-    infra/deploy/base/infrastructure/*|infra/deploy/overlays/local/infrastructure/*|infra/deploy/overlays/k3s/infrastructure/*)
+    infra/deploy/base/infrastructure/*|infra/deploy/overlays/*/infrastructure/*)
       infrastructure=1
       ;;
-    infra/deploy/base/migration/*|infra/deploy/overlays/local/migration/*|infra/deploy/overlays/k3s/migration/*)
+    infra/deploy/base/migration/*|infra/deploy/overlays/*/migration/*)
       migration=1
       ;;
-    infra/deploy/base/application/*|infra/deploy/overlays/local/application/*|infra/deploy/overlays/k3s/application/*)
+    infra/deploy/base/application/*|infra/deploy/overlays/*/application/*)
       application=1
       ;;
-    infra/deploy/langfuse/*|infra/deploy/overlays/local/observability/*|infra/deploy/overlays/k3s/observability/*|infra/deploy/overlays/local/logging-collector/*|infra/deploy/overlays/k3s/logging-collector/*)
+    infra/deploy/langfuse/*|infra/deploy/base/observability/*|infra/deploy/base/application-monitoring/*|infra/deploy/base/logging-collector/*|infra/deploy/overlays/*/observability/*|infra/deploy/overlays/*/logging-collector/*)
       observability=1
       ;;
-    infra/deploy/overlays/local/gateway/*|infra/deploy/overlays/k3s/gateway/*)
+    infra/deploy/base/gateway/*|infra/deploy/overlays/*/gateway/*)
       gateway=1
       ;;
     VERSION)

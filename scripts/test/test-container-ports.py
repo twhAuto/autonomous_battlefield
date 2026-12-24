@@ -89,6 +89,8 @@ class ContainerPortTests(unittest.TestCase):
         # Private inputs are never read: empty files stand in for the staged Secret sources.
         shutil.copytree(ROOT / 'infra/deploy', deploy, ignore=shutil.ignore_patterns('*.env'))
         kustomizations = sorted(deploy.rglob('kustomization.yaml'))
+        # A component only adds to a base, so it is rendered through the overlays that include it.
+        kustomizations = [path for path in kustomizations if yaml.safe_load(path.read_text())['kind'] != 'Component']
         for path in kustomizations:
             for generator in yaml.safe_load(path.read_text()).get('secretGenerator', []):
                 for source in generator.get('envs', []):

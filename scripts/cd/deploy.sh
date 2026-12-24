@@ -46,6 +46,7 @@ secret_file="${BATTLEFIELD_SECRET_FILE}"
 ai_secret_file="${BATTLEFIELD_AI_SECRET_FILE}"
 
 runtime_dir=""
+rollout_overlays=""
 rollback_overlay=""
 rollback_overlay_ready=0
 application_update_started=0

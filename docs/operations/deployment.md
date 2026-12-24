@@ -131,33 +131,36 @@ exact. A battle whose final attempt stored no checkpoints has no replay.
 
 ## Overlays
 
-Application manifests use Kustomize. This tree shows the shared base and Kind
-overlays; [K3s delivery](k3s-delivery.md#deliver-and-verify) describes the additional
-K3s compositions and retained-storage overrides:
+Application manifests use Kustomize. Both environments build on one shared base, and
+neither builds on the other:
 
 ```text
 infra/deploy/
 ├── base/
-│   ├── infrastructure/     Namespace and non-secret configuration
+│   ├── infrastructure/     Namespace, non-secret configuration, PostgreSQL and staged Secrets
 │   ├── migration/          One-shot schema migration Job
-│   └── application/        Workloads, Services, Ingress, HPA, and PDBs
+│   ├── application/        Workloads, Services, Ingress, HPA, and PDBs
+│   ├── application-monitoring/  The application's alert rules and dashboards
+│   ├── observability/      Composed metrics and logging backends
+│   │   ├── prometheus/     Metrics collection
+│   │   ├── kube-state-metrics/  Namespaced Kubernetes object state
+│   │   ├── grafana/        Metrics UI, dashboard provisioning and the cluster dashboard
+│   │   ├── otel-collector/ OTLP trace receiver
+│   │   ├── tempo/          Trace storage
+│   │   ├── elasticsearch/  Persistent log storage
+│   │   ├── kibana/         Logging UI and data-view provisioning
+│   │   └── collector-rbac/ Collector access to application pod metadata
+│   ├── logging-collector/  Node log collector and isolated namespace
+│   └── gateway/            Gateway API routes through Envoy Gateway
 └── overlays/
-    └── local/
-        ├── infrastructure/ PVC-backed PostgreSQL and staged Secrets
-        ├── migration/      Local migration composition
-        ├── application/    Local application composition
-        ├── observability/  Composed metrics and logging backends
-        │   ├── prometheus/ Metrics collection and alert rules
-        │   ├── kube-state-metrics/  Namespaced Kubernetes object state
-        │   ├── grafana/    Metrics UI and dashboard provisioning
-        │   ├── otel-collector/  OTLP trace receiver
-        │   ├── tempo/      Trace storage
-        │   ├── elasticsearch/  Persistent log storage
-        │   ├── kibana/     Logging UI and data-view provisioning
-        │   └── collector-rbac/  Collector access to application pod metadata
-        ├── logging-collector/  Node log collector and isolated namespace
-        └── gateway/        Local Gateway API routes through Envoy Gateway
+    ├── local/              Kind: storage classes and sizes, no Ingress
+    └── k3s/                Production K3s: retained storage, no Ingress
 ```
+
+Each overlay has one folder per deployment stage, even where it changes nothing. A
+value that differs between environments belongs in both overlays, not in the base.
+[K3s delivery](k3s-delivery.md#deliver-and-verify) describes the settings that the
+production delivery adds while staging.
 
 The base contains standard Kubernetes resources. Provider-specific annotations,
 resource identifiers, and secret integrations belong in environment overlays. The
@@ -178,7 +181,7 @@ PyYAML to [resolve model profiles](../architecture/configuration.md#configuratio
 Render each stage before applying it when reviewing a change. The infrastructure overlay requires staged private
 secret files and cannot render directly from a clean checkout. Use
 `./scripts/test/test-kind-deployment.sh` for disposable render fixtures; deployment
-stages registered secret inputs into temporary overlays. The remaining overlays
+stages registered secret inputs into a temporary copy of the base. The remaining overlays
 can be rendered without credentials:
 
 ```bash
@@ -290,8 +293,8 @@ folder rule. Multiple changed paths contribute the union of their components;
 | `infra/deploy/base/infrastructure/**` or `infra/deploy/overlays/{local,k3s}/infrastructure/**` | `infrastructure` | None |
 | `infra/deploy/base/migration/**` or `infra/deploy/overlays/{local,k3s}/migration/**` | `migration` | None; uses the deployed backend image |
 | `infra/deploy/base/application/**` or `infra/deploy/overlays/{local,k3s}/application/**` | `application` | None; preserves deployed image tags |
-| `infra/deploy/langfuse/**`, `infra/deploy/overlays/{local,k3s}/observability/**` or `infra/deploy/overlays/{local,k3s}/logging-collector/**` | `observability` | None |
-| `infra/deploy/overlays/{local,k3s}/gateway/**` | `gateway` | None |
+| `infra/deploy/langfuse/**`, or `application-monitoring/**`, `observability/**` or `logging-collector/**` in `infra/deploy/base` or an overlay | `observability` | None |
+| `infra/deploy/base/gateway/**` or `infra/deploy/overlays/{local,k3s}/gateway/**` | `gateway` | None |
 | `VERSION` | `migration,backend,frontend,application` | Both application images |
 | CI image build or scan scripts | `all` | Both application images |
 | `scripts/ops/render-limited-launch.py` or `scripts/cd/reconcile-network-policies.sh` | `network-policy` | None |

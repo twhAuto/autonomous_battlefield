@@ -20,8 +20,8 @@ mkdir -p \
   "${runtime_dir}/infra/deploy/langfuse" \
   "${runtime_dir}/backend" \
   "${runtime_dir}/frontend" \
-  "${runtime_dir}/infra/deploy/overlays/local/logging-collector" \
-  "${runtime_dir}/infra/deploy/overlays/local/observability" \
+  "${runtime_dir}/infra/deploy/base/logging-collector" \
+  "${runtime_dir}/infra/deploy/base/observability" \
   "${runtime_dir}/legacy" \
   "${runtime_dir}/backend/test/performance" \
   "${runtime_dir}/scripts/test" \
@@ -150,9 +150,13 @@ assert_detection "none" "scripts/ci/run-vm.sh"
 
 assert_detection "frontend,application" "frontend/src/app/App.tsx"
 assert_detection "migration,backend,application" "backend/internal/app/app.go"
-assert_detection "observability" "infra/deploy/overlays/local/observability/prometheus/prometheus.yml"
+assert_detection "observability" "infra/deploy/base/observability/prometheus/prometheus.yml"
+assert_detection "observability" "infra/deploy/base/application-monitoring/alerts.yml"
 assert_detection "observability" "infra/deploy/langfuse/collector-config.yaml"
-assert_detection "observability" "infra/deploy/overlays/local/logging-collector/fluent-bit.conf"
+assert_detection "observability" "infra/deploy/base/logging-collector/fluent-bit.conf"
+assert_detection "infrastructure" "infra/deploy/base/infrastructure/postgres-statefulset.yaml"
+assert_detection "gateway" "infra/deploy/base/gateway/gateway.yaml"
+assert_detection "observability" "infra/deploy/overlays/local/observability/kustomization.yaml"
 assert_detection "none" "README.md"
 assert_detection "infrastructure" "infra/deploy/overlays/k3s/infrastructure/kustomization.yaml"
 assert_detection "application" "infra/deploy/overlays/k3s/application/kustomization.yaml"

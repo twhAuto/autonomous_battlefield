@@ -181,7 +181,7 @@ elif 'apply' in args and '-f' in args and args[args.index('-f')+1]=='-': sys.std
         self.assertTrue(any('pg_restore' in ' '.join(c) for c in self.calls))
 
     def test_collector_declares_the_health_port_its_probes_use(self):
-        manifest=(ROOT/'infra/deploy/overlays/local/observability/otel-collector/deployment.yaml').read_text()
+        manifest=(ROOT/'infra/deploy/base/observability/otel-collector/deployment.yaml').read_text()
         self.assertIn('port: health',manifest)
         self.assertIn('{name: health, containerPort: 13133}',manifest)
 

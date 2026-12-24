@@ -338,12 +338,12 @@ curl --fail --silent --max-time 2 \
   --data-urlencode 'type=dash-db' \
   --output "${runtime_dir}/grafana-search.json" \
   "http://${grafana_host}:${gateway_port}/api/search"
-# Every dashboard file in the Grafana overlay must be provisioned.
-python3 - "${runtime_dir}/grafana-search.json" \
-  "${project_dir}/infra/deploy/overlays/local/observability/grafana/"*.json <<'PY'
+# Every dashboard file, whoever owns it, must be provisioned.
+python3 - "${runtime_dir}/grafana-search.json" "${project_dir}/infra/deploy/base" <<'PY'
 import json, sys
-provisioned, *dashboards = (json.load(open(path)) for path in sys.argv[1:])
-uids = {item['uid'] for item in provisioned}
+from pathlib import Path
+uids = {item['uid'] for item in json.loads(Path(sys.argv[1]).read_text())}
+dashboards = [json.loads(path.read_text()) for path in sorted(Path(sys.argv[2]).glob('**/*.json'))]
 missing = [dashboard['title'] for dashboard in dashboards if dashboard['uid'] not in uids]
 if missing:
     sys.exit('Grafana did not provision these dashboards: ' + ', '.join(missing))

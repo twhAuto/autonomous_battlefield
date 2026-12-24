@@ -1,15 +1,19 @@
+# K3s infrastructure: the shared base with this environment's database storage.
+
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
+
 resources:
-  - ../../local/infrastructure
+  - ../../../base/infrastructure
+
 patches:
   - target:
       kind: StatefulSet
       name: battlefield-postgres
     patch: |-
-      - op: replace
+      - op: add
         path: /spec/volumeClaimTemplates/0/spec/storageClassName
         value: battlefield-retained
-      - op: replace
-        path: /spec/volumeClaimTemplates/0/spec/resources/requests/storage
-        value: 10Gi
+      - op: add
+        path: /spec/volumeClaimTemplates/0/spec/resources
+        value: {requests: {storage: 10Gi}}

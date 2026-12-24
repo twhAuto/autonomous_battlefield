@@ -1,0 +1,9 @@
+# Retains log indices and Kibana saved objects across Elasticsearch pod replacement. Each
+# overlay sets the storage class and size.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: battlefield-elasticsearch-data
+spec:
+  accessModes:
+    - ReadWriteOnce

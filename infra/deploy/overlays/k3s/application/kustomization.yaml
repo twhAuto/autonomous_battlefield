@@ -1,4 +1,16 @@
+# K3s application: the base without its Ingress, because traffic arrives through the
+# Cloudflare tunnel.
+
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
+
 resources:
-  - ../../local/application
+  - ../../../base/application
+
+patches:
+  - patch: |-
+      $patch: delete
+      apiVersion: networking.k8s.io/v1
+      kind: Ingress
+      metadata:
+        name: battlefield
