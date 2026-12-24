@@ -43,6 +43,7 @@ if [[ "$1 $2" == 'get kubeconfig' ]]; then echo fixture; fi
     fixture=tmp/'project'
     shutil.copytree(root/'scripts/cd',fixture/'scripts/cd')
     shutil.copytree(root/'scripts/lib',fixture/'scripts/lib')
+    shutil.copytree(root/'backend/settings',fixture/'backend/settings')
     (fixture/'scripts/infra').mkdir()
     (fixture/'scripts/infra/operation-lock.py').write_text(
         'import pathlib,runpy\npathlib.Path.home=lambda:pathlib.Path('+repr(str(tmp))+')\n'

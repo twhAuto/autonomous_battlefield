@@ -466,8 +466,8 @@ that authorizes only `get_background_context` and `submit_faction_background` on
 other kind. The AI gateway's database role can read and update generation jobs but
 not factions or battle state.
 
-The writer is configured in `ai.backgroundGeneration` in `backend/config.yaml` or
-the deployment ConfigMap; the deployed defaults are:
+The writer is configured in `ai.backgroundGeneration` in `backend/config.yaml`; the
+defaults are:
 
 ```yaml
 ai:

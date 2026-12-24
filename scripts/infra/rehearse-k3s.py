@@ -33,6 +33,25 @@ def diagnostic_output(result):
     return (result.get('stdout') or '') + (result.get('stderr') or '')
 
 
+def crash_restart(guest):
+    """Kill K3s while a pod holds a file mounted from the retained disk; systemd must recover alone."""
+    kubectl = 'sudo /usr/local/bin/k3s kubectl -n ' + k3s.config.NS + ' '
+    name = 'subpath-probe'
+    manifest = k3s.config.items([
+        k3s.config.resource('v1', 'ConfigMap', name, k3s.config.NS, data={'probe.txt': 'retained'}),
+        k3s.config.deployment(name, {'name': 'client', 'image': k3s.config.BUSYBOX, 'command': ['sleep', 'infinity'],
+            'volumeMounts': [{'name': 'config', 'mountPath': '/probe.txt', 'subPath': 'probe.txt'}]},
+            volumes=[{'name': 'config', 'configMap': {'name': name}}])])
+    guest.ssh(kubectl + 'apply -f -', input=json.dumps(manifest))
+    guest.ssh(kubectl + 'rollout status deployment/' + name + ' --timeout=180s', timeout=200)
+    restarts = int(guest.ssh('systemctl show k3s -p NRestarts --value'))
+    guest.ssh('sudo systemctl kill --kill-whom=main --signal=KILL k3s')
+    guest.ssh('findmnt --raw --noheadings --output TARGET | grep -q /volume-subpaths/config/client/')
+    guest.ssh("timeout 180 sh -c 'until test \"$(systemctl show k3s -p NRestarts --value)\" -gt " + str(restarts)
+              + " && systemctl is-active --quiet k3s; do sleep 2; done'", timeout=200)
+    guest.ssh(kubectl + 'delete deployment/' + name + ' configmap/' + name + ' --wait=true', timeout=200)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--image', type=Path, required=True)
@@ -163,6 +182,9 @@ def main():
                 guest.reboot()
                 action('verify')
                 k3s.unchanged(action('plan'))
+                print('Killing K3s while a pod still holds a file mounted from the retained disk', flush=True)
+                crash_restart(guest)
+                action('verify')
                 print('Restoring an intentionally stopped managed service through a new plan', flush=True)
                 guest.ssh('sudo systemctl stop k3s')
                 action('plan')

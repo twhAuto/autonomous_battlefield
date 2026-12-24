@@ -35,11 +35,23 @@ cli_minimum_version() {
   printf '%s.%s.%s' "${major}" "${minor:-0}" "${patch:-0}"
 }
 
+# Prints the supportedVersionPrefix of a provider's profile in the default settings. The
+# value can end in a space, which command substitution keeps.
+configured_version_prefix() {
+  awk -v provider="$1" '
+    $1 == "provider:" { selected = ($2 == provider) }
+    selected && $1 == "supportedVersionPrefix:" {
+      sub(/^[^:]*: */, ""); gsub(/"/, ""); print; found = 1; exit
+    }
+    END { exit !found }
+  ' "${project_dir}/backend/config.yaml"
+}
+
 # Local CLIs allow the selected version or newer.
 resolve_version_prefixes() {
-  codex_version_prefix='codex-cli 0.177.'
-  claude_version_prefix='2.1.325 '
-  antigravity_version_prefix='1.5.'
+  codex_version_prefix="$(configured_version_prefix codex-cli)"
+  claude_version_prefix="$(configured_version_prefix claude-cli)"
+  antigravity_version_prefix="$(configured_version_prefix antigravity-cli)"
   codex_minimum_version="$(cli_minimum_version "${codex_version_prefix}")"
   claude_minimum_version="$(cli_minimum_version "${claude_version_prefix}")"
   antigravity_minimum_version="$(cli_minimum_version "${antigravity_version_prefix}")"

@@ -10,7 +10,7 @@ own the detail:
 - [Frontend guide](frontend-guide.md): feature ownership, shared contracts and styles.
 - [Tooling guide](tooling-guide.md): scripts, test layout, platform automation and CI implementation.
 
-On this page: [repository map](#repository-map) · [executables](#executable-entry-points) ·
+On this page: [repository map](#repository-map) · [layers](#layers) · [executables](#executable-entry-points) ·
 [infrastructure](#infrastructure-and-delivery-entry-points) · [change paths](#common-change-paths) ·
 [reading order](#suggested-reading-order) · [contribution workflow](#contribution-workflow)
 
@@ -80,9 +80,36 @@ autonomous_battlefield/
 └── docs/{game,developer,architecture,operations}/
 ```
 
+## Layers
+
+Every file belongs to one of four layers. The layer says what a file is for, not which
+folder it is in.
+
+| Layer | What it holds |
+| --- | --- |
+| Infra | Where things run: servers, cluster, delivery, Jenkins, monitoring, backups |
+| Platform | Shared services any game could use: identity, agent orchestration, shared service code |
+| Game | The battlefield itself, with its images, Kubernetes files and settings |
+| Dev tools | How it is built and checked: local environment, tests, AI evaluation, review tools |
+
+The game may use the platform, but the platform should not use the game. Infra deploys
+what the game publishes, and the game and its tools should not need infra files. This
+keeps infra ready to move to its own repository.
+
+[`file-layers.txt`](../../scripts/test/file-layers.txt) gives each file its layer. It also
+lists the links across the infra boundary: the ones that stay, and the ones still to be
+removed. [`test-file-layers.py`](../../scripts/test/test-file-layers.py) runs with the
+deployment checks. It checks the infra boundary only, not the one between platform and
+game. It fails when:
+
+- a file has no layer: add a pattern for it;
+- a file names a path across the infra boundary and the link is not listed: move the code
+  to the side that needs it, or pass the value in;
+- a pattern or a listed link is unused: remove its line.
+
 ## Executable entry points
 
-The backend has five commands in one Go module: four runtime processes and the offline AI evaluation command. The application image contains the four runtime binaries.
+The backend has six commands in one Go module: four runtime processes and two offline commands, for AI evaluation and deployed settings. The application image contains the four runtime binaries.
 
 | Process | Entry point | What the entry point owns |
 | --- | --- | --- |
@@ -91,6 +118,7 @@ The backend has five commands in one Go module: four runtime processes and the o
 | AI gateway | [`backend/cmd/aigateway/main.go`](../../backend/cmd/aigateway/main.go) | Restricted repository construction, PostgreSQL notification listener, MCP tool and agent dispatch routes, HTTP lifecycle |
 | Agent | [`backend/cmd/agent/main.go`](../../backend/cmd/agent/main.go) | Profile registry, decision worker, health and drain-status endpoints, `-check-config`, drain/resume on `SIGUSR1`/`SIGUSR2` ([`drain_unix.go`](../../backend/cmd/agent/drain_unix.go)), and a shutdown that waits up to 20 seconds for in-flight jobs to report |
 | AI evaluation | [`backend/cmd/aieval/main.go`](../../backend/cmd/aieval/main.go) | Evaluation case execution, pricing inputs, reports, and runtime provenance via `-mode metadata` |
+| Settings | [`backend/cmd/settings/main.go`](../../backend/cmd/settings/main.go) | Printing the default settings with one environment's [changes](../architecture/configuration.md#change-a-setting) applied |
 
 `cmd` packages should remain thin. Domain and use-case behavior belongs under `internal`; entry points should focus on composition and process lifecycle.
 [`backend/cmd/internal/startup`](../../backend/cmd/internal/startup) holds the wiring they
