@@ -105,7 +105,9 @@ game. It fails when:
 - a file has no layer: add a pattern for it;
 - a file names a path across the infra boundary and the link is not listed: move the code
   to the side that needs it, or pass the value in;
-- a pattern or a listed link is unused: remove its line.
+- a pattern or a listed link is unused: remove its line;
+- an infra script, Ansible role or Jenkins job names a model, a player role or a part of the
+  game: read the value from the game's settings, or move the code to the game.
 
 ## Executable entry points
 

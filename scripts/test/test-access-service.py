@@ -103,8 +103,8 @@ class VerificationTests(unittest.TestCase):
             if request.selector == '/v1/auth/session':
                 return Response(200, json.dumps(dict(mode='cloudflare', authenticated=True,
                     actor=dict(id=ISSUER+'|service:'+CLIENT_ID,role=session_role),capabilities=dict(admin=False))).encode())
-            if request.selector in ('/v1/scenarios', '/livez'):
-                return Response(200,b'[]')
+            if request.selector == '/livez':
+                return Response(200)
             return Response(403)
         client = unittest.mock.Mock()
         client.open.side_effect = send
@@ -114,7 +114,7 @@ class VerificationTests(unittest.TestCase):
         client, requests = self.client()
         with patch.object(verify.urllib.request, 'build_opener', return_value=client):
             verify.verify('http://127.0.0.1:18081', ORIGIN, credentials(), ISSUER)
-        self.assertEqual(len(requests), 13)
+        self.assertEqual(len(requests), 12)
         self.assertTrue(any(r.selector == '/v1/admin/model-access' for r in requests))
         self.assertTrue(any(r.get_header('Origin') == ORIGIN for r in requests))
 

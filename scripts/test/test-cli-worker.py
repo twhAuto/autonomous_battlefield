@@ -308,7 +308,7 @@ CONFIG = """ai:
       model: gemini-3.7-flash-medium
       enabled: true
 """
-SETTINGS = {'agentConcurrency': 4, 'models': {'claude-subscription-local': 'sonnet', 'gemini-subscription-local': 'gemini-3.8-flash-medium'}}
+SETTINGS = {'agentConcurrency': 4, 'catalogProfiles': {'claude-subscription-local': 'claude', 'gemini-subscription-local': 'antigravity'}}
 CODEX_CONFIG = CONFIG + """    - id: codex-subscription-local
       provider: codex-cli
       runtime: cli
@@ -329,55 +329,22 @@ def sha(content):
 
 
 class ConfigTests(unittest.TestCase):
-    def test_model_options_sync_preserves_other_fields_and_is_idempotent(self):
-        import yaml
-        options = {'claude-subscription-local': [{'id': 'sonnet', 'reasoningEfforts': ['low', 'high']}]}
-        settings = dict(SETTINGS, agentConcurrency=None, modelOptions=options)
-        current = worker.desired_config(CONFIG, settings)
-        updated = yaml.safe_load(current)
-        expected = yaml.safe_load(worker.desired_config(CONFIG, dict(SETTINGS, agentConcurrency=None)))
-        expected['ai']['profiles'][0]['modelOptions'] = options['claude-subscription-local']
-        self.assertEqual(updated, expected)
-        self.assertIs(worker.desired_config(current, settings), current)
-        # Omitting options leaves an existing catalog intact.
-        self.assertIs(worker.desired_config(current, dict(SETTINGS, agentConcurrency=None)), current)
-
-    def test_model_options_require_release_upgrade_even_without_concurrency(self):
+    def test_settings_require_the_release_binary(self):
         instance = object.__new__(worker.Worker)
         instance.config = {'guest': {'artifacts': {'battlefield-agent': {'sha256': 'old'}}}}
         instance.release_info = {'sha256': 'new'}
-        settings = dict(SETTINGS, agentConcurrency=None, modelOptions={'claude-subscription-local': [{'id': 'sonnet'}]})
-        refs = {'agentConcurrency': None, 'catalogProfiles': {'claude-subscription-local': 'claude'}}
-        for choices in (settings, refs):
-            with mock.patch.object(worker, 'managed_settings', return_value=choices):
-                self.assertTrue(instance.binary_checks('old', None)['config_needs_upgrade'])
-                self.assertFalse(instance.binary_checks('new', None)['config_needs_upgrade'])
-
-    def test_invalid_model_options_are_rejected(self):
-        with tempfile.TemporaryDirectory() as directory:
-            path = Path(directory) / 'settings.json'
-            for options in ([], {'unknown': [{'id': 'a'}]}, {'a': []}, {'a': ['b']},
-                            {'a': [{'id': 'b', 'extra': True}]}, {'a': [{'id': 'bad model'}]},
-                            {'a': [{'id': 'b'}, {'id': 'b'}]},
-                            {'a': [{'id': 'b', 'reasoningEfforts': ['unknown']}]},
-                            {'a': [{'id': 'b', 'reasoningEfforts': ['low', 'low']}]},
-                            {'a': [{'id': 'b', 'reasoningEfforts': ['low'], 'defaultReasoningEffort': 'high'}]},
-                            {'a': [{'id': 'b', 'aliases': 'c'}]}, {'a': [{'id': 'b', 'aliases': ['bad alias']}]},
-                            {'a': [{'id': 'b', 'aliases': ['b']}]}, {'a': [{'id': 'b', 'aliases': ['c', 'c']}]},
-                            {'a': [{'id': 'b', 'aliases': ['c']}, {'id': 'c'}]},
-                            {'a': [{'id': 'b'}, {'id': 'c', 'aliases': ['b']}]},
-                            {'a': [{'id': 'b', 'aliases': ['d']}, {'id': 'c', 'aliases': ['d']}]}):
-                path.write_text(json.dumps({'agentConcurrency': None, 'models': {'a': 'b'}, 'modelOptions': options}))
-                with self.subTest(options=options), self.assertRaises(ValueError):
-                    worker.managed_settings(path)
+        self.assertTrue(instance.binary_checks('old', None)['config_needs_upgrade'])
+        self.assertFalse(instance.binary_checks('new', None)['config_needs_upgrade'])
 
     def test_managed_fields_change_and_nothing_else(self):
         import yaml
         updated = yaml.safe_load(worker.desired_config(CONFIG, SETTINGS))
         original = yaml.safe_load(CONFIG)
         self.assertEqual(updated['ai'].pop('agentConcurrency'), 4)
-        self.assertEqual(updated['ai']['profiles'][1].pop('model'), 'gemini-3.8-flash-medium')
-        original['ai']['profiles'][1].pop('model')
+        for profile, reference in zip(original['ai']['profiles'], ('claude', 'antigravity'), strict=True):
+            # A reference replaces the choices the profile listed itself.
+            del profile['model']
+            profile['catalogProfile'] = reference
         self.assertEqual(updated, original)
 
     def test_matching_settings_leave_the_file_byte_identical(self):
@@ -392,18 +359,19 @@ class ConfigTests(unittest.TestCase):
         self.assertNotIn('agentConcurrency', yaml.safe_load(removed)['ai'])
         self.assertIs(worker.desired_config(removed, older), removed)
         self.assertNotIn('agentConcurrency', yaml.safe_load(worker.desired_config(CONFIG, older))['ai'])
-        explicit_null = CONFIG.replace('  agentHealthAddress:', '  agentConcurrency: null\n  agentHealthAddress:').replace('gemini-3.7-flash-medium', 'gemini-3.8-flash-medium')
+        explicit_null = CONFIG.replace('  agentHealthAddress:', '  agentConcurrency: null\n  agentHealthAddress:')
         self.assertIn('agentConcurrency', yaml.safe_load(explicit_null)['ai'])
         self.assertNotIn('agentConcurrency', yaml.safe_load(worker.desired_config(explicit_null, older))['ai'])
 
     def test_unknown_profiles_and_invalid_settings_are_rejected(self):
         with self.assertRaisesRegex(ValueError, 'does not have'):
-            worker.desired_config(CONFIG, {'agentConcurrency': 2, 'models': {'codex-subscription-local': 'gpt'}})
+            worker.desired_config(CONFIG, {'agentConcurrency': 2, 'catalogProfiles': {'codex-subscription-local': 'codex'}})
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
-        for bad in ({'agentConcurrency': 5, 'models': {'a': 'b'}}, {'agentConcurrency': 2, 'models': {}},
-                    {'agentConcurrency': True, 'models': {'a': 'b'}}, {'agentConcurrency': 2, 'models': {'a': 'bad model'}},
-                    {'agentConcurrency': 0, 'models': {'a': 'b'}}, {'models': {'a': 'b'}}):
+        valid = {'a': 'b'}
+        for bad in (*({'agentConcurrency': value, 'catalogProfiles': valid} for value in (5, 0, True, '2')),
+                    *({'agentConcurrency': 2, 'catalogProfiles': value} for value in (None, [], {}, {'a': ''}, {'a': 'two words'}, {'a': ['b']}, {'a b': 'c'})),
+                    {'catalogProfiles': valid}, {'agentConcurrency': 2}, {'agentConcurrency': 2, 'catalogProfiles': valid, 'models': valid}):
             path = Path(directory.name) / 'settings.json'
             path.write_text(json.dumps(bad))
             with self.subTest(bad=bad), self.assertRaises(ValueError):
@@ -429,10 +397,10 @@ class ConfigTests(unittest.TestCase):
                 entry = catalog[profile['catalogProfile']]
                 self.assertEqual((entry['provider'], entry['runtime']), (profile['provider'], 'cli'))
 
-    def test_catalog_sync_replaces_inline_choices_only_on_managed_profiles(self):
+    def test_sync_replaces_inline_choices_only_on_managed_profiles(self):
         import yaml
-        current = worker.desired_config(CONFIG, dict(SETTINGS, modelOptions={'claude-subscription-local': [{'id': 'sonnet'}]}))
-        settings = {'agentConcurrency': 4, 'catalogProfiles': {'claude-subscription-local': 'claude'}}
+        current = CONFIG.replace('      model: sonnet\n', '      model: sonnet\n      modelOptions: [{id: sonnet}]\n')
+        settings = {'agentConcurrency': None, 'catalogProfiles': {'claude-subscription-local': 'claude'}}
         result = worker.desired_config(current, settings)
         expected = yaml.safe_load(current)
         profile = expected['ai']['profiles'][0]
@@ -440,18 +408,6 @@ class ConfigTests(unittest.TestCase):
         profile['catalogProfile'] = 'claude'
         self.assertEqual(yaml.safe_load(result), expected)
         self.assertIs(worker.desired_config(result, settings), result)
-        self.assertEqual(yaml.safe_load(worker.desired_config(result, SETTINGS)), yaml.safe_load(worker.desired_config(CONFIG, SETTINGS)))
-
-    def test_catalog_settings_reject_mixed_or_invalid_references(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            path = Path(tmp) / 'managed.json'
-            for refs in [{}, {'a': ''}, {'a': 'two words'}, {'a': ['b']}]:
-                path.write_text(json.dumps({'agentConcurrency': 2, 'catalogProfiles': refs}))
-                with self.assertRaises(ValueError):
-                    worker.managed_settings(path)
-            path.write_text(json.dumps(dict(SETTINGS, catalogProfiles={'a': 'claude'})))
-            with self.assertRaises(ValueError):
-                worker.managed_settings(path)
 
     def test_version_prefix_changes_only_the_cli_profiles(self):
         import yaml
@@ -539,7 +495,7 @@ class ConfigTests(unittest.TestCase):
             instance.sync_config()
         self.assertEqual(sent[0]['expected_sha256'], hashlib.sha256(CONFIG.encode()).hexdigest())
         self.assertEqual(registered.read_text(), sent[0]['content'])
-        self.assertIn('gemini-3.8-flash-medium', registered.read_text())
+        self.assertIn('catalogProfile: antigravity', registered.read_text())
         self.assertEqual(registered.stat().st_mode & 0o777, 0o600)
 
 

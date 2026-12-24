@@ -21,7 +21,7 @@ class LaunchTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as out:
             args = SimpleNamespace(hostname='battle.example.com', team='friends', audience='a'*64,
                 tunnel_id='12345678-1234-1234-1234-123456789012', cloudflared_image='cloudflare/cloudflared@sha256:'+'b'*64,
-                output=out, admin=['owner@example.com'], tester=[], player=['friend@example.com'])
+                output=out)
             config = launch.render(args)
             routes = config['ingress']
             self.assertEqual(routes[-1], {'service': 'http_status:404'})
@@ -36,9 +36,6 @@ class LaunchTests(unittest.TestCase):
             policies = json.loads((Path(out)/'network-policies.json').read_text())['items']
             self.assertEqual(len(policies), 2)
             self.assert_scrape_policy_boundaries(policies)
-            args.player = ['OWNER@example.com']
-            with self.assertRaises(ValueError): launch.render(args)
-            args.player = []
             args.cloudflared_image = 'cloudflare/cloudflared:latest'
             with self.assertRaises(ValueError): launch.render(args)
 
@@ -46,7 +43,7 @@ class LaunchTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as out:
             args = SimpleNamespace(hostname='battle.example.com', team='friends', audience='a'*64,
                 tunnel_id='12345678-1234-1234-1234-123456789012', cloudflared_image='cloudflare/cloudflared@sha256:'+'b'*64,
-                output=out, admin=['owner@example.com'], tester=[], player=[],
+                output=out,
                 guest_hostname='guest.example.com', guest_audience='c'*64)
             routes = launch.render(args)['ingress']
             self.assertEqual(routes[-1], {'service': 'http_status:404'})

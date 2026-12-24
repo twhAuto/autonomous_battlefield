@@ -301,12 +301,12 @@ def main():
                     'BATTLEFIELD_AUTH_MODE':'cloudflare','BATTLEFIELD_ACCESS_ISSUER':'https://fixture.cloudflareaccess.com',
                     'BATTLEFIELD_ACCESS_AUDIENCE':'a'*64,'BATTLEFIELD_PUBLIC_ORIGIN':'https://fixture.example.com',
                     'BATTLEFIELD_ACCESS_ROLES':'{"admin":["owner@example.com"]}','BATTLEFIELD_AGENT_SECRET':'b'*32,
-                    'BATTLEFIELD_MCP_CAPABILITY_SECRET':'c'*32,'BATTLEFIELD_MANAGED_PLAYERS':'false','BATTLEFIELD_CLI_ISOLATION_VERIFIED':'false'}
+                    'BATTLEFIELD_MCP_CAPABILITY_SECRET':'c'*32,'BATTLEFIELD_CLI_ISOLATION_VERIFIED':'false'}
                 k3s.tools.atomic(registration/'.env',''.join(k+'='+v+'\n' for k,v in app.items()).encode())
                 def probe():
                     for service, port, path, status in [
                             ('battlefield-api', 8080, '/readyz', 200),
-                            ('battlefield-api', 8080, '/v1/scenarios', 401),
+                            ('battlefield-api', 8080, '/v1/profile', 401),
                             ('battlefield-frontend', 8080, '/livez', 200),
                             ('battlefield-ai-gateway', 8084, '/healthz', 204)]:
                         private_probe(env, work, service, port, path, status)

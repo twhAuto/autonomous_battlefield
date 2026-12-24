@@ -98,6 +98,10 @@ test('shared schema enforces production authentication and separates deployment 
     values.set('BATTLEFIELD_ACCESS_ROLES',JSON.stringify({admin:['owner@example.com'],[role]:['qa@example.com']}));
     assert.throws(()=>validate(values,'production'),/role assignment/);
   }
+  for (const roles of [{admin:[]},{player:['friend@example.com']},{admin:['owner@example.com'],player:['OWNER@example.com']},{admin:['owner']}]) {
+    values.set('BATTLEFIELD_ACCESS_ROLES',JSON.stringify(roles));
+    assert.throws(()=>validate(values,'production'),/Access (admin|identity)/);
+  }
   values.set('BATTLEFIELD_ACCESS_ROLES','{"admin":["owner@example.com"]}');
   assert.equal(group('BATTLEFIELD_ACCESS_GUEST_AUDIENCE'),'auth');
   assert.equal(group('BATTLEFIELD_GUEST_ORIGIN'),'auth');

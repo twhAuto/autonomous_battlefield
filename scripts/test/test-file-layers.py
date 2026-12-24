@@ -7,6 +7,9 @@ on the other only where a `link` line allows it, and a link that nothing uses is
 The check reads paths written in a file. It cannot see a path built from variables. It
 skips Markdown, whose links test-doc-links.py checks, and directories with files from both
 sides.
+
+Infra scripts, Ansible roles and Jenkins jobs must also work for any application, so they may
+not name a model, a player role or a part of the game.
 """
 
 import os
@@ -24,6 +27,11 @@ LAYERS = ('infra', 'platform', 'game', 'dev-tools')
 PATH = re.compile(r'(?:[\w.@-]+/)+[\w.@-]*[\w-]')
 # 'a' / 'b' and "a", "b" are how Python and Go join paths.
 JOINED = re.compile(r'''['"]\s*[/,]\s*['"]''')
+AUTOMATION = re.compile(r'scripts/(?!test/)|infra/(?:ansible|jenkins)/')
+# Whole words, also inside names such as MANAGED_PLAYERS. The CLIs that infra installs are
+# programs, so "claude" alone is not a model.
+GAME_WORD = re.compile(r'''(?<![a-z])(?:players?|testers?|battles?|factions?|scenarios?|rulesets?
+                           |sonnet|opus|haiku|fable|(?:gpt|gemini)-\d[\w.-]*)(?![a-z])''', re.I | re.X)
 
 
 def parse(text):
@@ -90,6 +98,13 @@ def crossings(layers, read):
             if known[target] != known[path]}
 
 
+def game_words(layers, read):
+    """Every (path, word) where infra automation, tests aside, names something of the game."""
+    return sorted({(path, word.lower()) for path, layer in layers.items()
+                   if layer == 'infra' and AUTOMATION.match(path) and not path.endswith('.md')
+                   for word in GAME_WORD.findall(read(path))})
+
+
 def problems(files, text, read):
     rules, links = parse(text)
     layers, unused = assign(files, rules)
@@ -103,6 +118,8 @@ def problems(files, text, read):
               for source, target in crossed if (source, target) not in allowed]
     found += [f'{LIST}: nothing uses the link {source} {target}'
               for (source, target), pairs in used.items() if not pairs]
+    found += [f'{path} names "{word}"; infra automation must not know the game'
+              for path, word in game_words(layers, read)]
     return found
 
 
@@ -158,6 +175,18 @@ class FileLayersTest(unittest.TestCase):
         self.assertEqual({'infra/deploy/a.yaml'}, named_paths('x.py', "ROOT / 'infra' / 'deploy/a.yaml'", known))
         self.assertEqual({'infra/deploy/a.yaml'}, named_paths('x_test.go', 'Join("..", "infra", "deploy", "a.yaml")', known))
         self.assertEqual({'scripts/lib/b.sh'}, named_paths('scripts/ci/c.sh', 'source ../lib/b.sh', known))
+
+    def test_infra_automation_names_no_model_role_or_game_part(self):
+        tree = {
+            'scripts/infra/a.py': "MANAGED_PLAYERS, '/v1/battles', 'gpt-6-sol', 'Sonnet'",
+            'scripts/infra/b.py': "battlefield 'admin' 'claude' 'gemini' replayers opusculum",
+            'scripts/test/c.py': 'player',
+            'infra/deploy/d.yaml': 'battle',
+            'scripts/game/e.sh': 'scenario',
+        }
+        self.assertEqual([f'scripts/infra/a.py names "{word}"; infra automation must not know the game'
+                          for word in ('battles', 'gpt-6-sol', 'players', 'sonnet')],
+                         self.check('infra scripts/\ninfra infra/\ngame scripts/game/', tree))
 
     def test_refuses_an_unknown_layer(self):
         with self.assertRaisesRegex(ValueError, 'file-layers.txt:1'):
