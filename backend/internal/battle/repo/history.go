@@ -65,7 +65,21 @@ func (r *Postgres) ListBattles(ctx context.Context, query battleservice.BattleHi
 	for rows.Next() {
 		var battle battleservice.BattleSummary
 		var participants, outcome []byte
-		if err := rows.Scan(&battle.ID, &battle.ScenarioID, &battle.RulesVersion, &participants, &battle.Status, &battle.Paused, &battle.RequestedTicks, &battle.CurrentTick, &battle.CreatedAt, &battle.StartedAt, &battle.CompletedAt, &outcome, &battle.OwnerID); err != nil {
+		if err := rows.Scan(
+			&battle.ID,
+			&battle.ScenarioID,
+			&battle.RulesVersion,
+			&participants,
+			&battle.Status,
+			&battle.Paused,
+			&battle.RequestedTicks,
+			&battle.CurrentTick,
+			&battle.CreatedAt,
+			&battle.StartedAt,
+			&battle.CompletedAt,
+			&outcome,
+			&battle.OwnerID,
+		); err != nil {
 			return nil, fmt.Errorf("scan battle summary: %w", err)
 		}
 		if err := json.Unmarshal(participants, &battle.Participants); err != nil {

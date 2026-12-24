@@ -471,8 +471,47 @@ func testWorkerConfig() Config {
 func testJob(maxTicks uint64) *queue.Job {
 	plan := controller.PlanProposal{Name: "attack", ActionWeights: map[string]int64{battle.ActionAttack: 1500, battle.ActionDefend: 500}}
 	blueprint := battle.Blueprint{Units: []battle.UnitSelection{{Type: "vanguard", Count: 1}}, RecruitmentPriority: []string{"vanguard"}}
-	ruleset := battle.Ruleset{ID: "castle-siege-v1", Version: "1", DesignBudget: 120, StartingGold: 60, Units: []battle.UnitType{{ID: "vanguard", Cost: 35, Health: 20, Attack: 10, Defense: 1, Speed: 2, Movement: 2, Range: 1, Vision: 2}}, Upgrades: []battle.Upgrade{{ID: "arsenal", Cost: 20, AttackBonus: 2}}, Buildings: battle.BuildingRules{CastleHealth: 20, CastleDefense: 1, CastleVision: 4, CastleIncome: 10, EconomyCost: 50, EconomyHealth: 60, EconomyDefense: 2, EconomyVision: 2, EconomyIncome: 10, MaximumEconomyCount: 2}, Combat: battle.CombatRules{MinimumDamage: 1, DefendAttackPercent: 50, DefendDamageTakenPercent: 50, LootPercent: 50}}
-	gameMap := battle.Map{Kind: "authored", Width: 15, Height: 11, Rows: []string{"...............", ".......#.......", "..b....#....b..", "...............", ".......#.......", "...............", ".......#.......", "...............", "..b....#....b..", ".......#.......", "..............."}, CastleSpawns: [2]battle.Position{{X: 1, Y: 5}, {X: 13, Y: 5}}, EconomySites: [2][]battle.Position{{{X: 2, Y: 2}, {X: 2, Y: 8}}, {{X: 12, Y: 2}, {X: 12, Y: 8}}}}
+	ruleset := battle.Ruleset{
+		ID:           "castle-siege-v1",
+		Version:      "1",
+		DesignBudget: 120,
+		StartingGold: 60,
+		Units:        []battle.UnitType{{ID: "vanguard", Cost: 35, Health: 20, Attack: 10, Defense: 1, Speed: 2, Movement: 2, Range: 1, Vision: 2}},
+		Upgrades:     []battle.Upgrade{{ID: "arsenal", Cost: 20, AttackBonus: 2}},
+		Buildings: battle.BuildingRules{
+			CastleHealth:        20,
+			CastleDefense:       1,
+			CastleVision:        4,
+			CastleIncome:        10,
+			EconomyCost:         50,
+			EconomyHealth:       60,
+			EconomyDefense:      2,
+			EconomyVision:       2,
+			EconomyIncome:       10,
+			MaximumEconomyCount: 2,
+		},
+		Combat: battle.CombatRules{MinimumDamage: 1, DefendAttackPercent: 50, DefendDamageTakenPercent: 50, LootPercent: 50},
+	}
+	gameMap := battle.Map{
+		Kind:   "authored",
+		Width:  15,
+		Height: 11,
+		Rows: []string{
+			"...............",
+			".......#.......",
+			"..b....#....b..",
+			"...............",
+			".......#.......",
+			"...............",
+			".......#.......",
+			"...............",
+			"..b....#....b..",
+			".......#.......",
+			"...............",
+		},
+		CastleSpawns: [2]battle.Position{{X: 1, Y: 5}, {X: 13, Y: 5}},
+		EconomySites: [2][]battle.Position{{{X: 2, Y: 2}, {X: 2, Y: 8}}, {{X: 12, Y: 2}, {X: 12, Y: 8}}},
+	}
 	scenario := battle.Scenario{
 		ID: "test", RulesVersion: "1", RulesetID: ruleset.ID, DecisionIntervalTicks: 10, Map: gameMap, Ruleset: ruleset,
 		Factions: []battle.FactionSetup{
@@ -496,7 +535,21 @@ type decisionBattleRepository struct {
 
 func (r *decisionBattleRepository) CreateOrReuseDecision(_ context.Context, p ai.CreateDecisionParams) (ai.DecisionRecord, error) {
 	r.traceparents = append(r.traceparents, p.Traceparent)
-	record := ai.DecisionRecord{ID: p.ID, BattleID: p.BattleID, Attempt: p.Attempt, FactionID: p.FactionID, TargetTick: p.TargetTick, Version: 1, Status: "pending", ControllerType: p.ControllerType, ProfileID: p.ProfileID, Provider: p.Provider, Runtime: p.Runtime, Observation: p.Observation, CreatedAt: time.Now()}
+	record := ai.DecisionRecord{
+		ID:             p.ID,
+		BattleID:       p.BattleID,
+		Attempt:        p.Attempt,
+		FactionID:      p.FactionID,
+		TargetTick:     p.TargetTick,
+		Version:        1,
+		Status:         "pending",
+		ControllerType: p.ControllerType,
+		ProfileID:      p.ProfileID,
+		Provider:       p.Provider,
+		Runtime:        p.Runtime,
+		Observation:    p.Observation,
+		CreatedAt:      time.Now(),
+	}
 	if p.ControllerType == ai.ControllerModel && r.failModels {
 		record.Status = "failed"
 		record.ErrorCategory = r.modelErrorCategory

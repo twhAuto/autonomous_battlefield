@@ -94,8 +94,20 @@ func TestCreateFactionReplaysIdenticalRetry(t *testing.T) {
 	}{
 		{name: "identical retry replays", stored: original, caller: "self", input: retry},
 		{name: "other caller conflicts", stored: original, caller: "other", input: retry, wantErr: ErrFactionAlreadyExists},
-		{name: "changed name conflicts", stored: original, caller: "self", input: ProfileInput{ID: id, Name: "Southreach", Doctrine: retry.Doctrine, Background: retry.Background}, wantErr: ErrFactionAlreadyExists},
-		{name: "changed doctrine conflicts", stored: original, caller: "self", input: ProfileInput{ID: id, Name: retry.Name, Doctrine: "Attack.", Background: retry.Background}, wantErr: ErrFactionAlreadyExists},
+		{
+			name:    "changed name conflicts",
+			stored:  original,
+			caller:  "self",
+			input:   ProfileInput{ID: id, Name: "Southreach", Doctrine: retry.Doctrine, Background: retry.Background},
+			wantErr: ErrFactionAlreadyExists,
+		},
+		{
+			name:    "changed doctrine conflicts",
+			stored:  original,
+			caller:  "self",
+			input:   ProfileInput{ID: id, Name: retry.Name, Doctrine: "Attack.", Background: retry.Background},
+			wantErr: ErrFactionAlreadyExists,
+		},
 		{name: "changed background conflicts", stored: original, caller: "self", input: ProfileInput{ID: id, Name: retry.Name, Doctrine: retry.Doctrine}, wantErr: ErrFactionAlreadyExists},
 		{name: "lookup failure surfaces", stored: original, caller: "self", input: retry, getErr: errLookup, wantErr: errLookup},
 		{name: "deleted before lookup conflicts", stored: original, caller: "self", input: retry, getErr: ErrFactionNotFound, wantErr: ErrFactionAlreadyExists},

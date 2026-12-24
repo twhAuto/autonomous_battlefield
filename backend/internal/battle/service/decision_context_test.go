@@ -27,9 +27,28 @@ func (r *contextRepo) GetDecision(context.Context, string) (ai.DecisionRecord, e
 }
 
 func savedRecord() ai.DecisionRecord {
-	return ai.DecisionRecord{ID: contextRequestID, BattleID: contextBattleID, Attempt: 2, FactionID: "a", TargetTick: 10,
-		Observation:      ai.DecisionContext{BattleID: contextBattleID, FactionID: "a", TargetTick: 10, ObservationVersion: 8, FactionName: "Saved name", Background: "Saved background", Doctrine: "Saved doctrine", Economy: ai.EconomyContext{Gold: 35}, View: game.View{State: game.State{BattleID: contextBattleID, Tick: 8}}},
-		ProviderMetadata: map[string]any{"secret": "private-marker"}, CapabilityHash: "private-marker", Traceparent: "private-marker", IdempotencyKey: "private-marker"}
+	return ai.DecisionRecord{
+		ID:         contextRequestID,
+		BattleID:   contextBattleID,
+		Attempt:    2,
+		FactionID:  "a",
+		TargetTick: 10,
+		Observation: ai.DecisionContext{
+			BattleID:           contextBattleID,
+			FactionID:          "a",
+			TargetTick:         10,
+			ObservationVersion: 8,
+			FactionName:        "Saved name",
+			Background:         "Saved background",
+			Doctrine:           "Saved doctrine",
+			Economy:            ai.EconomyContext{Gold: 35},
+			View:               game.View{State: game.State{BattleID: contextBattleID, Tick: 8}},
+		},
+		ProviderMetadata: map[string]any{"secret": "private-marker"},
+		CapabilityHash:   "private-marker",
+		Traceparent:      "private-marker",
+		IdempotencyKey:   "private-marker",
+	}
 }
 
 func TestSavedDecisionContextProjection(t *testing.T) {

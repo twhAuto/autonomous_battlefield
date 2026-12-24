@@ -13,7 +13,18 @@ func TestFactionMemoryOutcomesReadRecordedEvents(t *testing.T) {
 	t.Cleanup(func() { _, _ = db.Exec(context.Background(), `DELETE FROM battle_runs WHERE id=$1`, battleID) })
 	repo := NewPostgres(db)
 	createAndClaimBattle(t, ctx, repo, battleID)
-	p := ai.CreateDecisionParams{ID: randomUUID(t), BattleID: battleID, Attempt: 1, FactionID: factionID, TargetTick: 10, ControllerType: "scripted", PromptVersion: "test", ToolSchemaVersion: ai.ToolSchema, ObservationHash: "outcome", Observation: ai.DecisionContext{SchemaVersion: ai.ContextSchema}}
+	p := ai.CreateDecisionParams{
+		ID:                randomUUID(t),
+		BattleID:          battleID,
+		Attempt:           1,
+		FactionID:         factionID,
+		TargetTick:        10,
+		ControllerType:    "scripted",
+		PromptVersion:     "test",
+		ToolSchemaVersion: ai.ToolSchema,
+		ObservationHash:   "outcome",
+		Observation:       ai.DecisionContext{SchemaVersion: ai.ContextSchema},
+	}
 	if _, err := repo.CreateOrReuseDecision(ctx, p); err != nil {
 		t.Fatal(err)
 	}
@@ -32,7 +43,15 @@ func TestFactionMemoryOutcomesReadRecordedEvents(t *testing.T) {
 		{20, "unit_recruited", `{"factionId":"` + factionID + `"}`},
 	}
 	for i, event := range events {
-		if _, err := db.Exec(ctx, `INSERT INTO battle_events (battle_id, attempt, sequence, tick, type, payload) VALUES ($1, 1, $2, $3, $4, $5::jsonb)`, battleID, i+1, event.tick, event.kind, event.payload); err != nil {
+		if _, err := db.Exec(
+			ctx,
+			`INSERT INTO battle_events (battle_id, attempt, sequence, tick, type, payload) VALUES ($1, 1, $2, $3, $4, $5::jsonb)`,
+			battleID,
+			i+1,
+			event.tick,
+			event.kind,
+			event.payload,
+		); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -41,7 +60,8 @@ func TestFactionMemoryOutcomesReadRecordedEvents(t *testing.T) {
 		t.Fatalf("memory=%+v err=%v", memory, err)
 	}
 	outcome := *memory[0].Outcome
-	if outcome.ThroughTick != 19 || outcome.EnemyUnitsDestroyed != 1 || outcome.UnitsLost != 0 || outcome.UnitsTrained != 0 || len(outcome.Skipped) != 1 || outcome.Skipped[0] != (ai.SkippedOrders{Kind: "construction", Reason: "maximum_reached", Count: 1}) {
+	if outcome.ThroughTick != 19 || outcome.EnemyUnitsDestroyed != 1 || outcome.UnitsLost != 0 || outcome.UnitsTrained != 0 || len(outcome.Skipped) != 1 ||
+		outcome.Skipped[0] != (ai.SkippedOrders{Kind: "construction", Reason: "maximum_reached", Count: 1}) {
 		t.Fatalf("outcome = %+v", outcome)
 	}
 }

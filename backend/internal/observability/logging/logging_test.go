@@ -44,7 +44,8 @@ func TestConfiguredLevel(t *testing.T) {
 func TestInvalidLevelIsReported(t *testing.T) {
 	var output bytes.Buffer
 	newLogger(&output, "api", " verbose ")
-	if !strings.Contains(output.String(), `"event":"log_level_invalid"`) || !strings.Contains(output.String(), `"value":"verbose"`) || !strings.Contains(output.String(), `"level":"WARN"`) || !strings.Contains(output.String(), `"fallback_level":"INFO"`) {
+	if !strings.Contains(output.String(), `"event":"log_level_invalid"`) || !strings.Contains(output.String(), `"value":"verbose"`) || !strings.Contains(output.String(), `"level":"WARN"`) ||
+		!strings.Contains(output.String(), `"fallback_level":"INFO"`) {
 		t.Fatalf("invalid level not reported: %s", output.String())
 	}
 	output.Reset()

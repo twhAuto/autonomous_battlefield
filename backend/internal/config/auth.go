@@ -36,7 +36,9 @@ func parseCloudflareConfig() (authn.Config, error) {
 	audience := strings.TrimSpace(os.Getenv("BATTLEFIELD_ACCESS_AUDIENCE"))
 	origin := strings.TrimRight(os.Getenv("BATTLEFIELD_PUBLIC_ORIGIN"), "/")
 	u, e := url.Parse(issuer)
-	if e != nil || u.Scheme != "https" || !strings.HasSuffix(u.Hostname(), ".cloudflareaccess.com") || u.Port() != "" || u.Path != "" || u.RawQuery != "" || u.Fragment != "" || u.User != nil || audience == "" || !httpsOrigin(origin) {
+	if e != nil || u.Scheme != "https" || !strings.HasSuffix(u.Hostname(), ".cloudflareaccess.com") || u.Port() != "" || u.Path != "" || u.RawQuery != "" || u.Fragment != "" || u.User != nil ||
+		audience == "" ||
+		!httpsOrigin(origin) {
 		return authn.Config{}, fmt.Errorf("invalid Cloudflare issuer, audience or public origin")
 	}
 	guestAudience, guestOrigin, err := guestAccess(audience, origin)
@@ -54,7 +56,17 @@ func parseCloudflareConfig() (authn.Config, error) {
 	if ciClientID != "" && !accessClientID.MatchString(ciClientID) {
 		return authn.Config{}, fmt.Errorf("invalid Access CI client ID")
 	}
-	return authn.Config{Mode: authn.ModeCloudflare, Enabled: true, Issuer: issuer, Audience: audience, Origin: origin, GuestAudience: guestAudience, GuestOrigin: guestOrigin, Roles: roles, CIClientID: ciClientID}, nil
+	return authn.Config{
+		Mode:          authn.ModeCloudflare,
+		Enabled:       true,
+		Issuer:        issuer,
+		Audience:      audience,
+		Origin:        origin,
+		GuestAudience: guestAudience,
+		GuestOrigin:   guestOrigin,
+		Roles:         roles,
+		CIClientID:    ciClientID,
+	}, nil
 }
 
 // httpsOrigin reports an HTTPS scheme and host with nothing else.

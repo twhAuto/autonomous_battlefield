@@ -69,7 +69,12 @@ func (r APIRunner) run(ctx context.Context, session ai.DecisionSession, delivery
 		turnCtx, span := generationSpan(ctx, session, "api_call")
 		messageJSON, _ := json.Marshal(messages)
 		toolJSON, _ := json.Marshal(tools)
-		span.SetAttributes(attribute.String("battlefield.context_delivery", delivery), attribute.Int("battlefield.prompt.system_bytes", len(prompts.SessionSystem(session))), attribute.Int("battlefield.prompt.message_json_bytes", len(messageJSON)), attribute.Int("battlefield.prompt.tool_schema_json_bytes", len(toolJSON)))
+		span.SetAttributes(
+			attribute.String("battlefield.context_delivery", delivery),
+			attribute.Int("battlefield.prompt.system_bytes", len(prompts.SessionSystem(session))),
+			attribute.Int("battlefield.prompt.message_json_bytes", len(messageJSON)),
+			attribute.Int("battlefield.prompt.tool_schema_json_bytes", len(toolJSON)),
+		)
 		turn, err := r.Provider.NextTurn(turnCtx, ai.ModelTurnRequest{SystemPrompt: prompts.SessionSystem(session), Messages: messages, Tools: tools, MaxTokens: session.Profile.MaxOutputTokens})
 		finishGeneration(span, turn.Usage, err != nil)
 		addTurnUsage(&usage, turn.Usage)

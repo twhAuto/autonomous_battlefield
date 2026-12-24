@@ -82,11 +82,24 @@ func New(db postgres.Pool, catalog *catalog.Catalog, maxTicks uint64, options Op
 	battleHandler := battleapi.NewHandler(battleService).WithOwnerNames(peopleStore)
 	authenticationManager := authn.NewManager(authentication)
 	authenticationMiddleware := func(next http.Handler) http.Handler {
-		return authn.BrowserProtection([]string{authentication.Origin, authentication.GuestOrigin}, authn.RequireAuthentication(authenticationManager.Enabled(), authenticationManager, authn.RolePreview(authn.RoutePolicy(next))))
+		return authn.BrowserProtection(
+			[]string{authentication.Origin, authentication.GuestOrigin},
+			authn.RequireAuthentication(authenticationManager.Enabled(), authenticationManager, authn.RolePreview(authn.RoutePolicy(next))),
+		)
 	}
 	router := httpapi.NewRouterWithMiddleware(
 		[]httpapi.Middleware{authenticationMiddleware},
-		authn.NewRoutes(authenticationManager), factionHandler, battleHandler, leagueapi.NewHandler(leagueService), analyticsapi.NewHandler(analyticsService), generationHandler, adminHandler, members.NewHandler(options.Members, authentication.Origin), people.NewHandler(peopleStore),
+		authn.NewRoutes(
+			authenticationManager,
+		),
+		factionHandler,
+		battleHandler,
+		leagueapi.NewHandler(leagueService),
+		analyticsapi.NewHandler(analyticsService),
+		generationHandler,
+		adminHandler,
+		members.NewHandler(options.Members, authentication.Origin),
+		people.NewHandler(peopleStore),
 	)
 	// Tracing wraps access logging so completion logs share the request span.
 	return &App{httpHandler: tracing.HTTPHandler("battlefield-api.http", router), leagues: leagueService, authentication: authenticationManager}

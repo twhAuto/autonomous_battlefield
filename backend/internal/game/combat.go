@@ -89,7 +89,21 @@ func (m *Match) strike(unit *Unit, source *Building, target *attackTarget, tacti
 	m.factions[unit.FactionID].damageDealt += actual
 	m.factions[target.factionID].damageTaken += actual
 	m.recordStrike(unit, source, target, actual)
-	events := []Event{m.event("unit_attacked", map[string]any{"attackerId": unit.ID, "targetId": target.id, "targetType": target.kind, "damage": actual, "remainingHealth": target.health(), "attackMode": effectiveAttackMode(unit.AttackMode), "outcome": "hit", "impactPosition": targetPosition})}
+	events := []Event{
+		m.event(
+			"unit_attacked",
+			map[string]any{
+				"attackerId":      unit.ID,
+				"targetId":        target.id,
+				"targetType":      target.kind,
+				"damage":          actual,
+				"remainingHealth": target.health(),
+				"attackMode":      effectiveAttackMode(unit.AttackMode),
+				"outcome":         "hit",
+				"impactPosition":  targetPosition,
+			},
+		),
+	}
 	if target.health() > 0 {
 		return events, nil
 	}
@@ -202,7 +216,10 @@ func (m *Match) targetAt(attacker Unit, position *Position) *attackTarget {
 	for index := range m.state.Buildings {
 		building := &m.state.Buildings[index]
 		if building.FactionID != attacker.FactionID && building.Health > 0 && inAttackRange(attacker, building.Position) && (position == nil || building.Position == *position) {
-			candidates = append(candidates, &attackTarget{id: building.ID, kind: building.Type, factionID: building.FactionID, position: building.Position, defense: building.Defense, cost: building.Cost, building: building})
+			candidates = append(
+				candidates,
+				&attackTarget{id: building.ID, kind: building.Type, factionID: building.FactionID, position: building.Position, defense: building.Defense, cost: building.Cost, building: building},
+			)
 		}
 	}
 	if len(candidates) == 0 {

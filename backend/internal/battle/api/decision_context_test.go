@@ -58,7 +58,11 @@ func TestContextRoute(t *testing.T) {
 }
 
 func TestParticipantProfileUsesBattleSnapshot(t *testing.T) {
-	run := &battleservice.BattleRun{ScenarioSnapshot: game.Scenario{Factions: []game.FactionSetup{{ID: "a", Name: "Historical name", Background: "Historical background", Doctrine: "Historical doctrine"}, {ID: "legacy", Name: "Legacy"}}}}
+	run := &battleservice.BattleRun{
+		ScenarioSnapshot: game.Scenario{
+			Factions: []game.FactionSetup{{ID: "a", Name: "Historical name", Background: "Historical background", Doctrine: "Historical doctrine"}, {ID: "legacy", Name: "Legacy"}},
+		},
+	}
 	data, err := json.Marshal(battleResponse(run, ""))
 	if err != nil {
 		t.Fatal(err)
@@ -69,7 +73,8 @@ func TestParticipantProfileUsesBattleSnapshot(t *testing.T) {
 	if err := json.Unmarshal(data, &response); err != nil {
 		t.Fatal(err)
 	}
-	if response.Participants[0].Background != "Historical background" || response.Participants[0].Doctrine != "Historical doctrine" || response.Participants[0].Name != "Historical name" || response.Participants[1].Background != "" {
+	if response.Participants[0].Background != "Historical background" || response.Participants[0].Doctrine != "Historical doctrine" || response.Participants[0].Name != "Historical name" ||
+		response.Participants[1].Background != "" {
 		t.Fatalf("%s", data)
 	}
 }

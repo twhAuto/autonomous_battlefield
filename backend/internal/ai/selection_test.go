@@ -6,7 +6,12 @@ import (
 )
 
 func TestModelSelectionAllowlistAndDefaults(t *testing.T) {
-	p := ModelProfile{Runtime: "cli", Provider: "codex-cli", Model: "fast", ModelOptions: []ModelOption{{ID: "fast", ReasoningEfforts: []string{"low", "high"}}, {ID: "deep", ReasoningEfforts: []string{"medium"}, DefaultReasoningEffort: "medium"}}}
+	p := ModelProfile{
+		Runtime:      "cli",
+		Provider:     "codex-cli",
+		Model:        "fast",
+		ModelOptions: []ModelOption{{ID: "fast", ReasoningEfforts: []string{"low", "high"}}, {ID: "deep", ReasoningEfforts: []string{"medium"}, DefaultReasoningEffort: "medium"}},
+	}
 	for _, tc := range []struct {
 		model, effort, wantModel, wantEffort string
 		valid                                bool

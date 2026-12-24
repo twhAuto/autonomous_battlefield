@@ -13,7 +13,20 @@ func ConstructibleBuildings(r Ruleset) []BuildingType {
 	result := CloneBuildingTypes(r.Structures)
 	if EconomyAvailable(r.Buildings) {
 		b := r.Buildings
-		result = append([]BuildingType{{BuildRange: effectiveBuildRange(b.EconomyBuildRange), ID: BuildingEconomy, Kind: BuildingEconomy, Cost: b.EconomyCost, Health: b.EconomyHealth, Defense: b.EconomyDefense, Vision: b.EconomyVision, Income: b.EconomyIncome}}, result...)
+		result = append(
+			[]BuildingType{
+				{
+					BuildRange: effectiveBuildRange(b.EconomyBuildRange),
+					ID:         BuildingEconomy,
+					Kind:       BuildingEconomy,
+					Cost:       b.EconomyCost,
+					Health:     b.EconomyHealth,
+					Defense:    b.EconomyDefense,
+					Vision:     b.EconomyVision,
+					Income:     b.EconomyIncome,
+				},
+			},
+			result...)
 	}
 	return result
 }
@@ -56,7 +69,22 @@ func (m *Match) buildStructureAt(factionID, kind string, site Position, reserve 
 	if reason != "" {
 		return Building{}, reason
 	}
-	b := Building{Trains: append([]string(nil), definition.Trains...), BuildRange: effectiveBuildRange(definition.BuildRange), ID: fmt.Sprintf("%s:%s:%03d", factionID, kind, state.BuildingsBuilt), FactionID: factionID, Type: definition.Kind, Position: site, Health: definition.Health, MaxHealth: definition.Health, Defense: definition.Defense, Vision: definition.Vision, Cost: definition.Cost, Attack: definition.Attack, Range: definition.Range, ReadyAtTick: m.state.Tick + 1}
+	b := Building{
+		Trains:      append([]string(nil), definition.Trains...),
+		BuildRange:  effectiveBuildRange(definition.BuildRange),
+		ID:          fmt.Sprintf("%s:%s:%03d", factionID, kind, state.BuildingsBuilt),
+		FactionID:   factionID,
+		Type:        definition.Kind,
+		Position:    site,
+		Health:      definition.Health,
+		MaxHealth:   definition.Health,
+		Defense:     definition.Defense,
+		Vision:      definition.Vision,
+		Cost:        definition.Cost,
+		Attack:      definition.Attack,
+		Range:       definition.Range,
+		ReadyAtTick: m.state.Tick + 1,
+	}
 	m.initializeProduction(&b)
 	m.state.Buildings = append(m.state.Buildings, b)
 	return b, ""
@@ -164,7 +192,8 @@ func (m *Match) assignForwardRecruitment(factionID string, plan *controller.Plan
 		if b.Type != BuildingBarracks || b.Health <= 0 || b.FactionID != factionID || b.ReadyAtTick > m.state.Tick {
 			continue
 		}
-		if source == nil || HexDistance(b.Position, castle.Position) < HexDistance(source.Position, castle.Position) || HexDistance(b.Position, castle.Position) == HexDistance(source.Position, castle.Position) && b.ID < source.ID {
+		if source == nil || HexDistance(b.Position, castle.Position) < HexDistance(source.Position, castle.Position) ||
+			HexDistance(b.Position, castle.Position) == HexDistance(source.Position, castle.Position) && b.ID < source.ID {
 			source = b
 		}
 	}

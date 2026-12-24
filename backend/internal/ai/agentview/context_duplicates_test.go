@@ -8,7 +8,12 @@ import (
 )
 
 func TestContextDuplicatesPreserveDifferentFacts(t *testing.T) {
-	source := json.RawMessage(`{"battleId":"b","observationVersion":12,"factionId":"own","ownedUpgradeIds":["armor"],"economy":{"gold":25},"activePlan":{"name":"defend","rationale":"Keep the castle safe"},"memory":[{"plan":{"rationale":"Keep the castle safe","name":"defend"}},{"plan":{"name":"attack"}}],"view":{"state":{"battleId":"b","tick":12,"factions":[{"factionId":"own","gold":25,"ownedUpgradeIds":["armor"]},{"factionId":"enemy","gold":25,"ownedUpgradeIds":["armor"]}]}}}`)
+	source := json.RawMessage(
+		`{"battleId":"b","observationVersion":12,"factionId":"own","ownedUpgradeIds":["armor"],"economy":{"gold":25},"activePlan":{"name":"defend",` +
+			`"rationale":"Keep the castle safe"},"memory":[{"plan":{"rationale":"Keep the castle safe","name":"defend"}},{"plan":{"name":"attack"}}],` +
+			`"view":{"state":{"battleId":"b","tick":12,"factions":[{"factionId":"own","gold":25,"ownedUpgradeIds":["armor"]},{"factionId":"enemy","gold":25,` +
+			`"ownedUpgradeIds":["armor"]}]}}}`,
+	)
 	before := string(source)
 	result := deduplicateContext(source)
 	if len(contextJSON(result)) >= len(source) {

@@ -28,7 +28,8 @@ func (p *Postgres) Save(ctx context.Context, s Settings, actorID string) (Settin
 	if err != nil {
 		return s, err
 	}
-	err = p.DB.QueryRow(ctx, "UPDATE model_access_policy SET policy=$1,version=version+1,updated_by=$2,updated_at=now() WHERE id AND version=$3 RETURNING version", raw, actorID, s.Version).Scan(&s.Version)
+	err = p.DB.QueryRow(ctx, "UPDATE model_access_policy SET policy=$1,version=version+1,updated_by=$2,updated_at=now() WHERE id AND version=$3 RETURNING version", raw, actorID, s.Version).
+		Scan(&s.Version)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return s, ErrConflict
 	}

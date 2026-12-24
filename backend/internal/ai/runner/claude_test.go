@@ -146,7 +146,10 @@ func TestClaudeRunnerIsolationAndCleanup(t *testing.T) {
 	t.Setenv("ANTHROPIC_API_KEY", "private-api-key")
 	for _, fail := range []bool{false, true} {
 		executor := &claudeExecutor{t: t, fail: fail}
-		result, err := (CLIRunner{Provider: "claude-cli", Model: "sonnet", Executor: executor}).Run(context.Background(), ai.DecisionSession{MCPURL: "http://localhost/mcp", CapabilityToken: "secret-capability"})
+		result, err := (CLIRunner{Provider: "claude-cli", Model: "sonnet", Executor: executor}).Run(
+			context.Background(),
+			ai.DecisionSession{MCPURL: "http://localhost/mcp", CapabilityToken: "secret-capability"},
+		)
 		if (err != nil) != fail || result.Accepted == fail {
 			t.Fatalf("%+v %v", result, err)
 		}

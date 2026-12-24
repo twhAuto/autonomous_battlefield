@@ -32,7 +32,31 @@ func contextObject(value any) map[string]json.RawMessage {
 }
 
 // Keep unknown/new unit fields on the individual observation by default.
-var effectiveProfileFields = []string{"type", "class", "maxHealth", "attack", "defense", "speed", "movement", "range", "vision", "cost", "attackMode", "minimumRange", "buildingPriority", "buildingDamageBonus", "bonusAgainstClass", "classDamageBonus", "healAmount", "healRange", "scout", "preferredTargetClass", "armorPiercing", "repairAmount", "repairCost"}
+var effectiveProfileFields = []string{
+	"type",
+	"class",
+	"maxHealth",
+	"attack",
+	"defense",
+	"speed",
+	"movement",
+	"range",
+	"vision",
+	"cost",
+	"attackMode",
+	"minimumRange",
+	"buildingPriority",
+	"buildingDamageBonus",
+	"bonusAgainstClass",
+	"classDamageBonus",
+	"healAmount",
+	"healRange",
+	"scout",
+	"preferredTargetClass",
+	"armorPiercing",
+	"repairAmount",
+	"repairCost",
+}
 
 type visibleRow struct {
 	Y       int      `json:"y"`

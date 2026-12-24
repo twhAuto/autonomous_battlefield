@@ -135,7 +135,22 @@ func (m *Match) addStartingBarracks() error {
 			return fmt.Errorf("%w: no starting Barracks site for %s", ErrInvalidScenario, setup.ID)
 		}
 		site := Position{X: sites[0].X, Y: sites[0].Y}
-		m.state.Buildings = append(m.state.Buildings, Building{ID: setup.ID + ":barracks:starting", FactionID: setup.ID, Type: BuildingBarracks, Trains: append([]string(nil), definition.Trains...), Position: site, BuildRange: effectiveBuildRange(definition.BuildRange), Health: definition.Health, MaxHealth: definition.Health, Defense: definition.Defense, Vision: definition.Vision, Cost: definition.Cost})
+		m.state.Buildings = append(
+			m.state.Buildings,
+			Building{
+				ID:         setup.ID + ":barracks:starting",
+				FactionID:  setup.ID,
+				Type:       BuildingBarracks,
+				Trains:     append([]string(nil), definition.Trains...),
+				Position:   site,
+				BuildRange: effectiveBuildRange(definition.BuildRange),
+				Health:     definition.Health,
+				MaxHealth:  definition.Health,
+				Defense:    definition.Defense,
+				Vision:     definition.Vision,
+				Cost:       definition.Cost,
+			},
+		)
 	}
 	return nil
 }

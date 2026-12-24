@@ -43,7 +43,8 @@ func TestCreateBattleReturnsAccepted(t *testing.T) {
 	if response.Header().Get("Location") != "/v1/battles/7f22e693-bacd-46bb-b942-64fa613cd388" {
 		t.Fatalf("Location = %q", response.Header().Get("Location"))
 	}
-	if !battles.createInput.SmoothSpectator || battles.createInput.TickDuration == nil || *battles.createInput.TickDuration != "500ms" || battles.createInput.DecisionIntervalTicks == nil || *battles.createInput.DecisionIntervalTicks != 5 {
+	if !battles.createInput.SmoothSpectator || battles.createInput.TickDuration == nil || *battles.createInput.TickDuration != "500ms" || battles.createInput.DecisionIntervalTicks == nil ||
+		*battles.createInput.DecisionIntervalTicks != 5 {
 		t.Fatalf("timing input = %#v", battles.createInput)
 	}
 	if battles.createInput.TickCount != 100 || battles.createInput.ScenarioID != "skirmish-v1" {
@@ -96,7 +97,10 @@ func FuzzEventCursorQuery(f *testing.F) {
 }
 
 func TestListsSafeModelProfilesAndDecisionHistory(t *testing.T) {
-	battles := &fakeBattleService{profiles: []ai.ModelProfile{{ID: "openai", DisplayName: "OpenAI", Provider: "openai", Available: true}}, history: []battleservice.DecisionHistory{{RequestID: "request", FactionID: "faction", Status: "accepted"}}}
+	battles := &fakeBattleService{
+		profiles: []ai.ModelProfile{{ID: "openai", DisplayName: "OpenAI", Provider: "openai", Available: true}},
+		history:  []battleservice.DecisionHistory{{RequestID: "request", FactionID: "faction", Status: "accepted"}},
+	}
 	router := httpapi.NewRouter(NewHandler(battles))
 	profiles := httptest.NewRecorder()
 	router.ServeHTTP(profiles, httptest.NewRequest(http.MethodGet, "/v1/model-profiles", nil))
@@ -112,8 +116,13 @@ func TestListsSafeModelProfilesAndDecisionHistory(t *testing.T) {
 
 func TestGetBattleReturnsStatusAndParticipants(t *testing.T) {
 	battles := &fakeBattleService{run: &battleservice.BattleRun{
-		ID: "7f22e693-bacd-46bb-b942-64fa613cd388", ScenarioID: "skirmish-v1", Status: "running", Attempt: 1,
-		ScenarioSnapshot: game.Scenario{Factions: []game.FactionSetup{{ID: "faction-a", Name: "A", Controller: game.ControllerConfig{Type: "scripted"}}, {ID: "faction-b", Name: "B", Controller: game.ControllerConfig{Type: "scripted"}}}},
+		ID:         "7f22e693-bacd-46bb-b942-64fa613cd388",
+		ScenarioID: "skirmish-v1",
+		Status:     "running",
+		Attempt:    1,
+		ScenarioSnapshot: game.Scenario{
+			Factions: []game.FactionSetup{{ID: "faction-a", Name: "A", Controller: game.ControllerConfig{Type: "scripted"}}, {ID: "faction-b", Name: "B", Controller: game.ControllerConfig{Type: "scripted"}}},
+		},
 	}}
 	handler := NewHandler(battles)
 	request := httptest.NewRequest(http.MethodGet, "/v1/battles/7f22e693-bacd-46bb-b942-64fa613cd388", nil)
@@ -228,7 +237,12 @@ func TestGetFactionViewResponses(t *testing.T) {
 		name   string
 		err    error
 		status int
-	}{{"success", nil, http.StatusOK}, {"invalid", battleservice.ErrInvalidPerspective, http.StatusBadRequest}, {"missing", battleservice.ErrBattleNotFound, http.StatusNotFound}, {"failure", errors.New("database"), http.StatusInternalServerError}} {
+	}{
+		{"success", nil, http.StatusOK},
+		{"invalid", battleservice.ErrInvalidPerspective, http.StatusBadRequest},
+		{"missing", battleservice.ErrBattleNotFound, http.StatusNotFound},
+		{"failure", errors.New("database"), http.StatusInternalServerError},
+	} {
 		t.Run(test.name, func(t *testing.T) {
 			service := &perspectiveBattleService{fakeBattleService: &fakeBattleService{}, view: game.View{VisiblePositions: []game.Position{}}, viewErr: test.err}
 			handler := NewHandler(service)

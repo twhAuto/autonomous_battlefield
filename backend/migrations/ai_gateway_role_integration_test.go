@@ -98,7 +98,9 @@ func requireGatewayRoleGrants(ctx context.Context, t *testing.T, admin *sql.DB, 
 		}
 	}
 	var columnGrant, broadGrant bool
-	if err := admin.QueryRowContext(ctx, `SELECT has_column_privilege('battlefield_ai_gateway', $1, 'ai_executions', 'UPDATE'), has_table_privilege('battlefield_ai_gateway', $1, 'UPDATE')`, schema+".battle_runs").Scan(&columnGrant, &broadGrant); err != nil || !columnGrant || broadGrant {
+	err := admin.QueryRowContext(ctx, `SELECT has_column_privilege('battlefield_ai_gateway', $1, 'ai_executions', 'UPDATE'),
+		has_table_privilege('battlefield_ai_gateway', $1, 'UPDATE')`, schema+".battle_runs").Scan(&columnGrant, &broadGrant)
+	if err != nil || !columnGrant || broadGrant {
 		t.Fatalf("battle_runs grants must stay column-scoped: column=%v table=%v err=%v", columnGrant, broadGrant, err)
 	}
 }

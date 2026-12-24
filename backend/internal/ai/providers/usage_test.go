@@ -23,7 +23,8 @@ func TestProviderUsageSubsetsAndMissingUsage(t *testing.T) {
 				provider = &Gemini{Endpoint: server.URL, Model: "test"}
 			}
 			result, err := provider.NextTurn(context.Background(), ai.ModelTurnRequest{})
-			if err != nil || !result.Usage.TokensReported || result.Usage.InputTokens != 30 || result.Usage.OutputTokens != 10 || *result.Usage.CachedInputTokens != 20 || *result.Usage.ReasoningOutputTokens != 4 {
+			if err != nil || !result.Usage.TokensReported || result.Usage.InputTokens != 30 || result.Usage.OutputTokens != 10 || *result.Usage.CachedInputTokens != 20 ||
+				*result.Usage.ReasoningOutputTokens != 4 {
 				t.Fatal(result, err)
 			}
 			payload = `{}`

@@ -54,7 +54,14 @@ func (s *battleService) GetDecisionContext(ctx context.Context, battleID, reques
 		return SavedDecisionContext{}, ai.ErrDecisionNotFound
 	}
 	observation := record.Observation
-	result := SavedDecisionContext{RequestID: record.ID, BattleID: record.BattleID, FactionID: record.FactionID, Attempt: record.Attempt, TargetTick: record.TargetTick, ObservationTick: observation.ObservationVersion}
+	result := SavedDecisionContext{
+		RequestID:       record.ID,
+		BattleID:        record.BattleID,
+		FactionID:       record.FactionID,
+		Attempt:         record.Attempt,
+		TargetTick:      record.TargetTick,
+		ObservationTick: observation.ObservationVersion,
+	}
 	// Older records may have no saved observation. Never synthesize one from live state.
 	if observation.BattleID == "" {
 		return result, nil

@@ -37,7 +37,13 @@ func TestCloudflareIdentityAndKeyRotation(t *testing.T) {
 		if r.URL.String() != verifier.Issuer+"/cdn-cgi/access/certs" {
 			t.Fatal(r.URL)
 		}
-		raw, _ := json.Marshal(map[string]any{"keys": []map[string]string{{"kid": kid, "kty": "RSA", "alg": "RS256", "n": base64.RawURLEncoding.EncodeToString(key.N.Bytes()), "e": base64.RawURLEncoding.EncodeToString(big.NewInt(int64(key.E)).Bytes())}}})
+		raw, _ := json.Marshal(
+			map[string]any{
+				"keys": []map[string]string{
+					{"kid": kid, "kty": "RSA", "alg": "RS256", "n": base64.RawURLEncoding.EncodeToString(key.N.Bytes()), "e": base64.RawURLEncoding.EncodeToString(big.NewInt(int64(key.E)).Bytes())},
+				},
+			},
+		)
 		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(string(raw)))}, nil
 	})}
 	sign := func(claims map[string]any, alg string) string {

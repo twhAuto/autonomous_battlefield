@@ -15,7 +15,18 @@ import (
 func TestProfileRegistryEvaluatesAllowlist(t *testing.T) {
 	t.Setenv("TEST_AI_KEY", "key")
 	profiles := []ai.ModelProfile{
-		{ID: "api", DisplayName: "API", Provider: "openai", Runtime: "api", Scope: "cluster", CredentialEnvironmentVariable: "TEST_AI_KEY", Model: "model-x", Enabled: true, MaxSteps: 3, MaxOutputTokens: 100},
+		{
+			ID:                            "api",
+			DisplayName:                   "API",
+			Provider:                      "openai",
+			Runtime:                       "api",
+			Scope:                         "cluster",
+			CredentialEnvironmentVariable: "TEST_AI_KEY",
+			Model:                         "model-x",
+			Enabled:                       true,
+			MaxSteps:                      3,
+			MaxOutputTokens:               100,
+		},
 		{ID: "disabled", DisplayName: "Off", Provider: "openai", Runtime: "api", Scope: "cluster"},
 		{ID: "local", DisplayName: "CLI", Provider: "codex-cli", Runtime: "cli", Scope: "local", Enabled: true, MaxSteps: 3},
 		{ID: "invalid", DisplayName: "Bad", Provider: "x", Runtime: "unknown", Scope: "cluster", Enabled: true},
@@ -40,7 +51,23 @@ func TestProfileRegistryEvaluatesAllowlist(t *testing.T) {
 
 func TestLocalAPIProfileRequiresCredentials(t *testing.T) {
 	t.Setenv("MISSING_KEY", "")
-	registry := NewRegistry("local", []ai.ModelProfile{{ID: "api", DisplayName: "API", Provider: "openai", Runtime: "api", Scope: "cluster", CredentialEnvironmentVariable: "MISSING_KEY", Model: "model-x", Enabled: true, MaxSteps: 1, MaxOutputTokens: 1}})
+	registry := NewRegistry(
+		"local",
+		[]ai.ModelProfile{
+			{
+				ID:                            "api",
+				DisplayName:                   "API",
+				Provider:                      "openai",
+				Runtime:                       "api",
+				Scope:                         "cluster",
+				CredentialEnvironmentVariable: "MISSING_KEY",
+				Model:                         "model-x",
+				Enabled:                       true,
+				MaxSteps:                      1,
+				MaxOutputTokens:               1,
+			},
+		},
+	)
 	profile, _ := registry.Get("api")
 	if profile.Available || profile.UnavailableReason == "" {
 		t.Fatalf("profile=%#v", profile)
@@ -50,7 +77,18 @@ func TestLocalAPIProfileRequiresCredentials(t *testing.T) {
 func TestAPIProfileProviders(t *testing.T) {
 	t.Setenv("TEST_AI_KEY", "key")
 	for provider, available := range map[string]bool{"openai": true, "gemini": true, "anthropic": true, "mistral": false} {
-		base := ai.ModelProfile{ID: "api", DisplayName: "API", Provider: provider, Runtime: "api", Scope: "cluster", CredentialEnvironmentVariable: "TEST_AI_KEY", Model: "model-x", Enabled: true, MaxSteps: 1, MaxOutputTokens: 1}
+		base := ai.ModelProfile{
+			ID:                            "api",
+			DisplayName:                   "API",
+			Provider:                      provider,
+			Runtime:                       "api",
+			Scope:                         "cluster",
+			CredentialEnvironmentVariable: "TEST_AI_KEY",
+			Model:                         "model-x",
+			Enabled:                       true,
+			MaxSteps:                      1,
+			MaxOutputTokens:               1,
+		}
 		if profile, _ := NewRegistry("local", []ai.ModelProfile{base}).Get(base.ID); profile.Available != available {
 			t.Fatalf("%s: profile=%#v", provider, profile)
 		}
@@ -59,7 +97,19 @@ func TestAPIProfileProviders(t *testing.T) {
 
 func TestClusterAPIProfileUsesSafeAvailabilityFlag(t *testing.T) {
 	t.Setenv("TEST_PROFILE_AVAILABLE", "false")
-	base := ai.ModelProfile{ID: "api", DisplayName: "API", Provider: "openai", Runtime: "api", Scope: "cluster", Model: "model-x", CredentialEnvironmentVariable: "TEST_CLUSTER_KEY", AvailabilityEnvironmentVariable: "TEST_PROFILE_AVAILABLE", Enabled: true, MaxSteps: 1, MaxOutputTokens: 1}
+	base := ai.ModelProfile{
+		ID:                              "api",
+		DisplayName:                     "API",
+		Provider:                        "openai",
+		Runtime:                         "api",
+		Scope:                           "cluster",
+		Model:                           "model-x",
+		CredentialEnvironmentVariable:   "TEST_CLUSTER_KEY",
+		AvailabilityEnvironmentVariable: "TEST_PROFILE_AVAILABLE",
+		Enabled:                         true,
+		MaxSteps:                        1,
+		MaxOutputTokens:                 1,
+	}
 	profile, _ := NewRegistry("cluster", []ai.ModelProfile{base}).Get(base.ID)
 	if profile.Available || profile.UnavailableReason == "" {
 		t.Fatalf("profile=%#v", profile)
@@ -73,7 +123,18 @@ func TestClusterAPIProfileUsesSafeAvailabilityFlag(t *testing.T) {
 
 func TestClusterCatalogCanAdvertiseExternalCLIWithoutMakingItExecutable(t *testing.T) {
 	t.Setenv("TEST_CODEX_HOST_AVAILABLE", "true")
-	base := ai.ModelProfile{ID: "codex-host", DisplayName: "Codex host", Provider: "codex-cli", Runtime: "cli", Model: "gpt-5.6-luna", Scope: "local", AvailabilityEnvironmentVariable: "TEST_CODEX_HOST_AVAILABLE", SupportedVersionPrefix: "codex-cli 0.151.", Enabled: true, MaxSteps: 3}
+	base := ai.ModelProfile{
+		ID:                              "codex-host",
+		DisplayName:                     "Codex host",
+		Provider:                        "codex-cli",
+		Runtime:                         "cli",
+		Model:                           "gpt-5.6-luna",
+		Scope:                           "local",
+		AvailabilityEnvironmentVariable: "TEST_CODEX_HOST_AVAILABLE",
+		SupportedVersionPrefix:          "codex-cli 0.151.",
+		Enabled:                         true,
+		MaxSteps:                        3,
+	}
 	catalogProfile, err := NewCatalog("cluster", []ai.ModelProfile{base}).Require(base.ID)
 	if err != nil || catalogProfile.ModelLabel != "gpt-5.6-luna" {
 		t.Fatalf("catalog profile=%#v err=%v", catalogProfile, err)
@@ -103,7 +164,17 @@ func TestLocalCLIProfileRequiresPinnedVersionAndAuthentication(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(home, ".codex", "auth.json"), []byte("{}"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	base := ai.ModelProfile{ID: "codex", DisplayName: "Codex", Provider: "codex-cli", Runtime: "cli", Model: "gpt-5.6-luna", Scope: "local", SupportedVersionPrefix: "codex-cli 0.151.", Enabled: true, MaxSteps: 3}
+	base := ai.ModelProfile{
+		ID:                     "codex",
+		DisplayName:            "Codex",
+		Provider:               "codex-cli",
+		Runtime:                "cli",
+		Model:                  "gpt-5.6-luna",
+		Scope:                  "local",
+		SupportedVersionPrefix: "codex-cli 0.151.",
+		Enabled:                true,
+		MaxSteps:               3,
+	}
 	profile, err := NewRegistry("local", []ai.ModelProfile{base}).Require(base.ID)
 	if err != nil || profile.ModelLabel != "gpt-5.6-luna" {
 		t.Fatalf("profile=%#v err=%v", profile, err)
@@ -143,7 +214,17 @@ func TestAntigravityProfileRequiresWorkingIsolatedLogin(t *testing.T) {
 func TestClaudeProfileAvailability(t *testing.T) {
 	bin := t.TempDir()
 	t.Setenv("PATH", bin)
-	profile := ai.ModelProfile{ID: "claude", DisplayName: "Claude", Provider: "claude-cli", Runtime: "cli", Scope: "local", Model: "sonnet", SupportedVersionPrefix: "2.1.267 ", Enabled: true, AvailabilityEnvironmentVariable: "TEST_CLAUDE_AVAILABLE"}
+	profile := ai.ModelProfile{
+		ID:                              "claude",
+		DisplayName:                     "Claude",
+		Provider:                        "claude-cli",
+		Runtime:                         "cli",
+		Scope:                           "local",
+		Model:                           "sonnet",
+		SupportedVersionPrefix:          "2.1.267 ",
+		Enabled:                         true,
+		AvailabilityEnvironmentVariable: "TEST_CLAUDE_AVAILABLE",
+	}
 	if p := NewRegistry("local", []ai.ModelProfile{profile}).List()[0]; p.Available {
 		t.Fatal("missing executable accepted")
 	}

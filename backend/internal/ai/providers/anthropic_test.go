@@ -57,11 +57,20 @@ func TestAnthropicSendsConversationToolsAndEffort(t *testing.T) {
 	}
 	sameJSON(t, "system", request["system"], `[{"type":"text","text":"system"}]`)
 	sameJSON(t, "output_config", request["output_config"], `{"effort":"high"}`)
-	sameJSON(t, "tools", request["tools"], `[{"name":"get_decision_context","description":"context","input_schema":{"type":"object","additionalProperties":false,"required":["requestId"],"properties":{"requestId":{"type":"string"},"guidanceOffset":{"type":"integer"}},"x-extension":"preserved"}}]`)
+	sameJSON(
+		t,
+		"tools",
+		request["tools"],
+		`[{"name":"get_decision_context","description":"context","input_schema":{"type":"object","additionalProperties":false,"required":["requestId"],`+
+			`"properties":{"requestId":{"type":"string"},"guidanceOffset":{"type":"integer"}},"x-extension":"preserved"}}]`,
+	)
 	sameJSON(t, "messages", request["messages"], `[`+
 		`{"role":"user","content":[{"type":"text","text":"decide"}]},`+
-		`{"role":"assistant","content":[{"type":"text","text":"checking"},{"type":"tool_use","id":"call-a","name":"get_decision_context","input":{"requestId":"r"}},{"type":"tool_use","id":"call-b","name":"get_unit_details","input":{"requestId":"r","unitIds":["ranger"]}}]},`+
-		`{"role":"user","content":[{"type":"tool_result","tool_use_id":"call-a","is_error":false,"content":[{"type":"text","text":"{\"context\":{\"requestId\":\"r\"}}"}]},{"type":"tool_result","tool_use_id":"call-b","is_error":false,"content":[{"type":"text","text":"not an object"}]}]}]`)
+		`{"role":"assistant","content":[{"type":"text","text":"checking"},{"type":"tool_use","id":"call-a","name":"get_decision_context",`+
+		`"input":{"requestId":"r"}},{"type":"tool_use","id":"call-b","name":"get_unit_details","input":{"requestId":"r","unitIds":["ranger"]}}]},`+
+		`{"role":"user","content":[{"type":"tool_result","tool_use_id":"call-a","is_error":false,"content":[{"type":"text",`+
+		`"text":"{\"context\":{\"requestId\":\"r\"}}"}]},{"type":"tool_result","tool_use_id":"call-b","is_error":false,"content":[{"type":"text",`+
+		`"text":"not an object"}]}]}]`)
 }
 
 // Each cache boundary ends a cached block, and nothing after the last one is cached:
@@ -135,7 +144,13 @@ func TestAnthropicDecodesTurnAndReplaysItUnchanged(t *testing.T) {
 	if len(messages) != 3 {
 		t.Fatalf("messages=%v", request["messages"])
 	}
-	sameJSON(t, "assistant", messages[1], `{"role":"assistant","content":[{"type":"thinking","thinking":"","signature":"sig-1"},{"type":"text","text":"checking"},{"type":"tool_use","id":"toolu_1","name":"get_decision_context","input":{"requestId":"r"}}]}`)
+	sameJSON(
+		t,
+		"assistant",
+		messages[1],
+		`{"role":"assistant","content":[{"type":"thinking","thinking":"","signature":"sig-1"},{"type":"text","text":"checking"},{"type":"tool_use",`+
+			`"id":"toolu_1","name":"get_decision_context","input":{"requestId":"r"}}]}`,
+	)
 }
 
 func TestAnthropicRejectsUnreadableReplayContent(t *testing.T) {

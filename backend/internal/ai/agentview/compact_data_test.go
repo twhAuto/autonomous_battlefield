@@ -198,14 +198,23 @@ func TestTablesPreserveValues(t *testing.T) {
 	}
 }
 func TestSiteRunsKeepGapsAndOrder(t *testing.T) {
-	source := contextObject(json.RawMessage(`{"legal":{"economySites":[{"x":2,"y":1},{"x":3,"y":1},{"x":3,"y":1},{"x":8,"y":1},{"x":-1,"y":0},{"x":0,"y":0},{"x":9223372036854775807,"y":0}]},"future":{"n":9007199254740993}}`))
+	source := contextObject(
+		json.RawMessage(`{"legal":{"economySites":[{"x":2,"y":1},{"x":3,"y":1},{"x":3,"y":1},{"x":8,"y":1},{"x":-1,"y":0},{"x":0,"y":0},{"x":9223372036854775807,"y":0}]},"future":{"n":9007199254740993}}`),
+	)
 	compact := assertRoundTrip(t, source)
 	if contextObject(compact["legal"])["constructionRuns"] == nil {
 		t.Fatal("sites not compacted")
 	}
 }
 func TestMemoryKeepsHistoricalDifferences(t *testing.T) {
-	source := contextObject(json.RawMessage(`{"activePlan":{"name":"now","actionWeights":{"attack":1000,"move":500,"heal":800,"defend":200},"constructionPriorities":[{"x":1,"y":2},{"x":3,"y":4}]},"memory":[{"plan":{"name":"then","actionWeights":{"attack":1000,"move":500,"heal":800,"defend":200},"constructionPriorities":[{"x":1,"y":2},{"x":3,"y":4}]},"economy":{"gold":90,"maximumBuildings":20,"maximumEconomyBuildings":10}},{"plan":{"name":"before","actionWeights":{"attack":500}},"economy":{"gold":12,"maximumBuildings":20,"maximumEconomyBuildings":10}}]}`))
+	source := contextObject(
+		json.RawMessage(
+			`{"activePlan":{"name":"now","actionWeights":{"attack":1000,"move":500,"heal":800,"defend":200},"constructionPriorities":[{"x":1,"y":2},{"x":3,` +
+				`"y":4}]},"memory":[{"plan":{"name":"then","actionWeights":{"attack":1000,"move":500,"heal":800,"defend":200},"constructionPriorities":[{"x":1,"y":2},` +
+				`{"x":3,"y":4}]},"economy":{"gold":90,"maximumBuildings":20,"maximumEconomyBuildings":10}},{"plan":{"name":"before","actionWeights":{"attack":500}},` +
+				`"economy":{"gold":12,"maximumBuildings":20,"maximumEconomyBuildings":10}}]}`,
+		),
+	)
 	compact := assertRoundTrip(t, source)
 	if compact["memoryEconomyShared"] == nil {
 		t.Fatal("shared economy not compacted")
@@ -263,7 +272,18 @@ func TestUpgradeTracksUseGroupedTables(t *testing.T) {
 	upgrades := []map[string]any{}
 	for _, track := range []string{"attack", "armor", "industry"} {
 		for level := 1; level <= 6; level++ {
-			upgrades = append(upgrades, map[string]any{"id": fmt.Sprintf("%s-%d", track, level), "track": track, "level": level, "cost": level * 10, "description": "Shared explanation of this upgrade track: " + track, "targetClass": "infantry", "attackBonus": level})
+			upgrades = append(
+				upgrades,
+				map[string]any{
+					"id":          fmt.Sprintf("%s-%d", track, level),
+					"track":       track,
+					"level":       level,
+					"cost":        level * 10,
+					"description": "Shared explanation of this upgrade track: " + track,
+					"targetClass": "infantry",
+					"attackBonus": level,
+				},
+			)
 		}
 	}
 	raw := contextJSON(upgrades)

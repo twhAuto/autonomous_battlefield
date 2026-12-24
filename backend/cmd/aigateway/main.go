@@ -41,7 +41,9 @@ func run(ctx context.Context, configuration config.AIGatewayConfig) error {
 	}
 	defer db.Close()
 	repository := battlerepo.NewPostgres(db)
-	server := mcpserver.New(repository, configuration.Gateway.CapabilitySecret, configuration.Gateway.AllowedOrigins).WithAgentSecret(configuration.Gateway.AgentSecret).WithGenerations(generationrepo.NewPostgres(db))
+	server := mcpserver.New(repository, configuration.Gateway.CapabilitySecret, configuration.Gateway.AllowedOrigins).
+		WithAgentSecret(configuration.Gateway.AgentSecret).
+		WithGenerations(generationrepo.NewPostgres(db))
 	notificationErrors := make(chan error, 1)
 	go func() {
 		notificationErrors <- postgres.ListenForNotifications(ctx, db, ai.DecisionReadyChannel, func(string) {
@@ -54,7 +56,14 @@ func run(ctx context.Context, configuration config.AIGatewayConfig) error {
 	mux.Handle("/internal/agent/", http.StripPrefix("/internal/agent", server.AgentHandler(repository)))
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) })
 	mux.HandleFunc("GET /readyz", readinessHandler(db, 2*time.Second))
-	httpServer := &http.Server{Addr: configuration.Gateway.Address, Handler: tracing.HTTPHandler("battlefield-ai-gateway.http", mux), ReadHeaderTimeout: 2 * time.Second, ReadTimeout: 20 * time.Second, WriteTimeout: 30 * time.Second, IdleTimeout: 30 * time.Second}
+	httpServer := &http.Server{
+		Addr:              configuration.Gateway.Address,
+		Handler:           tracing.HTTPHandler("battlefield-ai-gateway.http", mux),
+		ReadHeaderTimeout: 2 * time.Second,
+		ReadTimeout:       20 * time.Second,
+		WriteTimeout:      30 * time.Second,
+		IdleTimeout:       30 * time.Second,
+	}
 	errorsChannel := startup.Serve(httpServer, nil)
 	slog.InfoContext(ctx, "ai_gateway_ready", "address", httpServer.Addr)
 	select {

@@ -32,8 +32,10 @@ func TestLeagueDisqualificationMigration(t *testing.T) {
 	}{
 		{"disqualified by nobody", `UPDATE league_entrants SET disqualified_at = now() WHERE league_id = $1 AND entrant_index = 0`, []any{disqualified}, false},
 		{"reason without a disqualification", `UPDATE league_entrants SET disqualification_reason = 'slow' WHERE league_id = $1 AND entrant_index = 0`, []any{disqualified}, false},
-		{"reason too long", `UPDATE league_entrants SET disqualified_at = now(), disqualified_by = 'admin', disqualification_reason = repeat('x', 201) WHERE league_id = $1 AND entrant_index = 0`, []any{disqualified}, false},
-		{"disqualification", `UPDATE league_entrants SET disqualified_at = now(), disqualified_by = 'admin', disqualification_reason = 'slow' WHERE league_id = $1 AND entrant_index = 0`, []any{disqualified}, true},
+		{"reason too long", `UPDATE league_entrants SET disqualified_at = now(), disqualified_by = 'admin',
+			disqualification_reason = repeat('x', 201) WHERE league_id = $1 AND entrant_index = 0`, []any{disqualified}, false},
+		{"disqualification", `UPDATE league_entrants SET disqualified_at = now(), disqualified_by = 'admin',
+			disqualification_reason = 'slow' WHERE league_id = $1 AND entrant_index = 0`, []any{disqualified}, true},
 		{"forfeited without a side", fixtureSQL("'forfeited'", "NULL"), []any{randomUUID(t), disqualified, nil}, false},
 		{"side without a forfeit", fixtureSQL("'pending'", "'home'"), []any{randomUUID(t), disqualified, nil}, false},
 		{"unknown side", fixtureSQL("'forfeited'", "'nobody'"), []any{randomUUID(t), disqualified, nil}, false},

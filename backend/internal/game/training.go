@@ -84,5 +84,8 @@ func (m *Match) trainBuilding(b *Building, definitions map[string]UnitType) (Eve
 	b.TrainingQueue = b.TrainingQueue[1:]
 	// Keep cost as informational unit value for existing event clients; only
 	// unit_queued records a purchase. Deployment never charges gold.
-	return m.event("unit_recruited", map[string]any{"factionId": b.FactionID, "sourceBuildingId": b.ID, "unitId": unit.ID, "unitType": unit.Type, "position": spawn, "readyAtTick": unit.ReadyAtTick, "cost": unit.Cost}), true
+	return m.event(
+		"unit_recruited",
+		map[string]any{"factionId": b.FactionID, "sourceBuildingId": b.ID, "unitId": unit.ID, "unitType": unit.Type, "position": spawn, "readyAtTick": unit.ReadyAtTick, "cost": unit.Cost},
+	), true
 }

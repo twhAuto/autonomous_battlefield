@@ -147,11 +147,23 @@ func (s *Server) writeDecisionClaim(w http.ResponseWriter, r *http.Request, work
 	}
 	s.logDecisionClaim(r.Context(), workerID, record)
 	_ = json.NewEncoder(w).Encode(map[string]any{
-		"capabilityToken": token, "executionDeadline": record.LeaseExpiresAt,
-		"requestId": record.ID, "profileId": record.ProfileID, "modelIdentifier": record.ModelIdentifier, "reasoningEffort": record.ReasoningEffort, "doctrine": record.Observation.Doctrine, "factionName": record.Observation.FactionName, "background": record.Observation.Background,
-		"traceparent": record.Traceparent, "tracestate": record.Tracestate,
-		"createdAt": record.CreatedAt, "claimedAt": record.ClaimedAt,
-		"battleId": record.BattleID, "factionId": record.FactionID, "attempt": record.Attempt, "targetTick": record.TargetTick,
+		"capabilityToken":   token,
+		"executionDeadline": record.LeaseExpiresAt,
+		"requestId":         record.ID,
+		"profileId":         record.ProfileID,
+		"modelIdentifier":   record.ModelIdentifier,
+		"reasoningEffort":   record.ReasoningEffort,
+		"doctrine":          record.Observation.Doctrine,
+		"factionName":       record.Observation.FactionName,
+		"background":        record.Observation.Background,
+		"traceparent":       record.Traceparent,
+		"tracestate":        record.Tracestate,
+		"createdAt":         record.CreatedAt,
+		"claimedAt":         record.ClaimedAt,
+		"battleId":          record.BattleID,
+		"factionId":         record.FactionID,
+		"attempt":           record.Attempt,
+		"targetTick":        record.TargetTick,
 	})
 }
 
@@ -356,7 +368,14 @@ func (s *Server) claimGeneration(w http.ResponseWriter, r *http.Request, request
 		http.Error(w, "generation claim failed", 500)
 		return true
 	}
-	_ = json.NewEncoder(w).Encode(map[string]any{"executionDeadline": job.ExpiresAt, "capabilityToken": s.mint(generationLeasePrefix+job.ID, time.Until(job.ExpiresAt)), "jobType": generation.JobType, "requestId": job.ID, "profileId": job.ProfileID, "executionTimeoutSeconds": job.ExecutionSeconds})
+	_ = json.NewEncoder(w).Encode(map[string]any{
+		"executionDeadline":       job.ExpiresAt,
+		"capabilityToken":         s.mint(generationLeasePrefix+job.ID, time.Until(job.ExpiresAt)),
+		"jobType":                 generation.JobType,
+		"requestId":               job.ID,
+		"profileId":               job.ProfileID,
+		"executionTimeoutSeconds": job.ExecutionSeconds,
+	})
 	return true
 }
 func (s *Server) finishGeneration(w http.ResponseWriter, r *http.Request) {

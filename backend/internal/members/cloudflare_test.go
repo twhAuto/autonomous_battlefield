@@ -115,7 +115,13 @@ func TestSyncLogsAreUsefulAndSanitized(t *testing.T) {
 	original := slog.Default()
 	slog.SetDefault(slog.New(slog.NewJSONHandler(&out, &slog.HandlerOptions{Level: slog.LevelDebug})))
 	defer slog.SetDefault(original)
-	for _, err := range []error{&remoteError{category: "http", status: 403}, &remoteError{category: "transport"}, &pgconn.PgError{Code: "40001", Message: "secret-sql"}, context.DeadlineExceeded, errors.New("private-database-url")} {
+	for _, err := range []error{
+		&remoteError{category: "http", status: 403},
+		&remoteError{category: "transport"},
+		&pgconn.PgError{Code: "40001", Message: "secret-sql"},
+		context.DeadlineExceeded,
+		errors.New("private-database-url"),
+	} {
 		logSyncFailure(err)
 	}
 	text := out.String()

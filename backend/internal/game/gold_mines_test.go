@@ -220,7 +220,10 @@ func TestScriptedConstructionFollowsTheGold(t *testing.T) {
 	if outpost.BuildingType != BuildingOutpost || HexDistance(Position{X: outpost.Position.X, Y: outpost.Position.Y}, target) >= HexDistance(m.castle("faction-a").Position, target) {
 		t.Fatalf("no expansion toward the free mine: %+v", orders)
 	}
-	m.state.Buildings = append(m.state.Buildings, Building{ID: "faction-a:outpost:900", FactionID: "faction-a", Type: BuildingOutpost, Position: Position{X: outpost.Position.X, Y: outpost.Position.Y}, Health: 50, BuildRange: 5})
+	m.state.Buildings = append(
+		m.state.Buildings,
+		Building{ID: "faction-a:outpost:900", FactionID: "faction-a", Type: BuildingOutpost, Position: Position{X: outpost.Position.X, Y: outpost.Position.Y}, Health: 50, BuildRange: 5},
+	)
 	orders = m.defaultConstructionOrders(0)
 	if orders[0].BuildingType != BuildingEconomy || orders[0].Position != (controller.Coordinate{X: 6, Y: 7}) {
 		t.Fatalf("economy must take the mine the Outpost reached: %+v", orders)
@@ -230,7 +233,10 @@ func TestScriptedConstructionFollowsTheGold(t *testing.T) {
 func TestScriptedProductionFitsOnePlan(t *testing.T) {
 	m := goldMineMatch(t)
 	for i := 0; i < controller.MaximumProductionOrders+3; i++ {
-		m.state.Buildings = append(m.state.Buildings, Building{ID: "faction-a:barracks:" + string(rune('a'+i)), FactionID: "faction-a", Type: BuildingBarracks, Trains: []string{"vanguard"}, Position: Position{X: i % 15, Y: 10}, Health: 100})
+		m.state.Buildings = append(
+			m.state.Buildings,
+			Building{ID: "faction-a:barracks:" + string(rune('a'+i)), FactionID: "faction-a", Type: BuildingBarracks, Trains: []string{"vanguard"}, Position: Position{X: i % 15, Y: 10}, Health: 100},
+		)
 	}
 	plan := m.scriptedProductionPlan("faction-a", controller.PlanProposal{RecruitmentPriorities: []string{"vanguard"}})
 	if len(*plan.ProductionOrders) != controller.MaximumProductionOrders {

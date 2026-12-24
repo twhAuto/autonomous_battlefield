@@ -16,7 +16,23 @@ func TestDecisionSelectionAndTimingLifecycle(t *testing.T) {
 	t.Cleanup(func() { _, _ = db.Exec(context.Background(), `DELETE FROM battle_runs WHERE id=$1`, battleID) })
 	repo := NewPostgres(db)
 	createAndClaimBattle(t, ctx, repo, battleID)
-	p := ai.CreateDecisionParams{ID: randomUUID(t), BattleID: battleID, Attempt: 1, FactionID: randomUUID(t), TargetTick: 10, ControllerType: "model", ProfileID: "timing-test", Provider: "codex-cli", Runtime: "cli", ModelIdentifier: "fast", ReasoningEffort: "low", PromptVersion: "test", ToolSchemaVersion: ai.ToolSchema, ObservationHash: "same", Observation: ai.DecisionContext{SchemaVersion: ai.ContextSchema}}
+	p := ai.CreateDecisionParams{
+		ID:                randomUUID(t),
+		BattleID:          battleID,
+		Attempt:           1,
+		FactionID:         randomUUID(t),
+		TargetTick:        10,
+		ControllerType:    "model",
+		ProfileID:         "timing-test",
+		Provider:          "codex-cli",
+		Runtime:           "cli",
+		ModelIdentifier:   "fast",
+		ReasoningEffort:   "low",
+		PromptVersion:     "test",
+		ToolSchemaVersion: ai.ToolSchema,
+		ObservationHash:   "same",
+		Observation:       ai.DecisionContext{SchemaVersion: ai.ContextSchema},
+	}
 	d, err := repo.CreateOrReuseDecision(ctx, p)
 	if err != nil || d.ReasoningEffort != "low" || d.ClaimedAt != nil {
 		t.Fatalf("create: %+v %v", d, err)
@@ -68,7 +84,23 @@ func TestDecisionClaimSkipsAPIDecisionsWhenExcluded(t *testing.T) {
 	t.Cleanup(func() { _, _ = db.Exec(context.Background(), `DELETE FROM battle_runs WHERE id=$1`, battleID) })
 	repo := NewPostgres(db)
 	createAndClaimBattle(t, ctx, repo, battleID)
-	p := ai.CreateDecisionParams{ID: randomUUID(t), BattleID: battleID, Attempt: 1, FactionID: randomUUID(t), TargetTick: 10, ControllerType: "model", ProfileID: "api-claim-test", Provider: "anthropic", Runtime: "api", ModelIdentifier: "claude-opus-5-5", ReasoningEffort: "high", PromptVersion: "test", ToolSchemaVersion: ai.ToolSchema, ObservationHash: "api", Observation: ai.DecisionContext{SchemaVersion: ai.ContextSchema}}
+	p := ai.CreateDecisionParams{
+		ID:                randomUUID(t),
+		BattleID:          battleID,
+		Attempt:           1,
+		FactionID:         randomUUID(t),
+		TargetTick:        10,
+		ControllerType:    "model",
+		ProfileID:         "api-claim-test",
+		Provider:          "anthropic",
+		Runtime:           "api",
+		ModelIdentifier:   "claude-opus-5-5",
+		ReasoningEffort:   "high",
+		PromptVersion:     "test",
+		ToolSchemaVersion: ai.ToolSchema,
+		ObservationHash:   "api",
+		Observation:       ai.DecisionContext{SchemaVersion: ai.ContextSchema},
+	}
 	decision, err := repo.CreateOrReuseDecision(ctx, p)
 	if err != nil {
 		t.Fatal(err)
@@ -89,7 +121,22 @@ func TestDecisionClaimEndsWithItsWindow(t *testing.T) {
 	t.Cleanup(func() { _, _ = db.Exec(context.Background(), `DELETE FROM battle_runs WHERE id=$1`, battleID) })
 	repo := NewPostgres(db)
 	createAndClaimBattle(t, ctx, repo, battleID)
-	p := ai.CreateDecisionParams{ID: randomUUID(t), BattleID: battleID, Attempt: 1, FactionID: randomUUID(t), TargetTick: 10, ControllerType: "model", ProfileID: "window-test", Provider: "codex-cli", Runtime: "cli", ModelIdentifier: "fast", PromptVersion: "test", ToolSchemaVersion: ai.ToolSchema, ObservationHash: "late", Observation: ai.DecisionContext{SchemaVersion: ai.ContextSchema}}
+	p := ai.CreateDecisionParams{
+		ID:                randomUUID(t),
+		BattleID:          battleID,
+		Attempt:           1,
+		FactionID:         randomUUID(t),
+		TargetTick:        10,
+		ControllerType:    "model",
+		ProfileID:         "window-test",
+		Provider:          "codex-cli",
+		Runtime:           "cli",
+		ModelIdentifier:   "fast",
+		PromptVersion:     "test",
+		ToolSchemaVersion: ai.ToolSchema,
+		ObservationHash:   "late",
+		Observation:       ai.DecisionContext{SchemaVersion: ai.ContextSchema},
+	}
 	late, err := repo.CreateOrReuseDecision(ctx, p)
 	if err != nil {
 		t.Fatal(err)

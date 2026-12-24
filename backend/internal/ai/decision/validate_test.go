@@ -12,7 +12,12 @@ import (
 )
 
 func TestDirectPurchaseSubmission(t *testing.T) {
-	record := ai.DecisionRecord{Version: 1, TargetTick: 10, Runtime: "api", Observation: ai.DecisionContext{Legal: ai.LegalChoices{ActionKinds: []string{"attack"}, Units: []game.UnitType{{ID: "ranger"}}}}}
+	record := ai.DecisionRecord{
+		Version:     1,
+		TargetTick:  10,
+		Runtime:     "api",
+		Observation: ai.DecisionContext{Legal: ai.LegalChoices{ActionKinds: []string{"attack"}, Units: []game.UnitType{{ID: "ranger"}}}},
+	}
 	orders := []controller.RecruitmentOrder{{UnitType: "ranger", Count: 2}}
 	submission := ai.PlanSubmission{ExpectedVersion: 1, TargetTick: 10, IdempotencyKey: "once", Plan: controller.PlanProposal{Name: "buy", RecruitmentOrders: &orders}}
 	if issues := ValidateSubmission(record, submission); len(issues) != 0 {
@@ -49,7 +54,19 @@ func TestModelZeroActionWeightIsRejected(t *testing.T) {
 }
 
 func TestExpansionOrdersValidateAgainstFrozenChoices(t *testing.T) {
-	r := ai.DecisionRecord{Version: 1, TargetTick: 10, Observation: ai.DecisionContext{Legal: ai.LegalChoices{ActionKinds: []string{"attack"}, Units: []game.UnitType{{ID: "catapult"}}, Buildings: []game.BuildingType{{ID: "defense_tower"}}, EconomySites: []controller.Coordinate{{X: 9, Y: 7}}, RecruitmentSources: []string{"a:barracks:1"}}}}
+	r := ai.DecisionRecord{
+		Version:    1,
+		TargetTick: 10,
+		Observation: ai.DecisionContext{
+			Legal: ai.LegalChoices{
+				ActionKinds:        []string{"attack"},
+				Units:              []game.UnitType{{ID: "catapult"}},
+				Buildings:          []game.BuildingType{{ID: "defense_tower"}},
+				EconomySites:       []controller.Coordinate{{X: 9, Y: 7}},
+				RecruitmentSources: []string{"a:barracks:1"},
+			},
+		},
+	}
 	construction := []controller.ConstructionOrder{{BuildingType: "defense_tower", Position: controller.Coordinate{X: 9, Y: 7}}}
 	recruits := []controller.RecruitmentOrder{{UnitType: "catapult", Count: 1, SourceBuildingID: "a:barracks:1"}}
 	s := ai.PlanSubmission{ExpectedVersion: 1, TargetTick: 10, IdempotencyKey: "once", Plan: controller.PlanProposal{Name: "siege", ConstructionOrders: &construction, RecruitmentOrders: &recruits}}
@@ -76,7 +93,11 @@ func TestExpansionOrdersValidateAgainstFrozenChoices(t *testing.T) {
 }
 
 func TestOpeningSubmissionValidatesUpgrades(t *testing.T) {
-	record := ai.DecisionRecord{ID: "opening", Version: 1, Observation: ai.DecisionContext{Opening: true, Legal: ai.LegalChoices{ActionKinds: []string{"attack"}, Upgrades: []game.Upgrade{{ID: "plating", Cost: 20}}}}}
+	record := ai.DecisionRecord{
+		ID:          "opening",
+		Version:     1,
+		Observation: ai.DecisionContext{Opening: true, Legal: ai.LegalChoices{ActionKinds: []string{"attack"}, Upgrades: []game.Upgrade{{ID: "plating", Cost: 20}}}},
+	}
 	empty := []controller.RecruitmentOrder{}
 	plan := controller.PlanProposal{Name: "save", RecruitmentOrders: &empty, UpgradeOrders: []string{"plating"}, SpendOrder: []string{"upgrades"}}
 	submission := ai.PlanSubmission{RequestID: "opening", IdempotencyKey: "once", ExpectedVersion: 1, TargetTick: 0, Plan: plan}
@@ -122,7 +143,10 @@ func TestUpgradePrerequisitesUseFrozenOwnership(t *testing.T) {
 }
 
 func TestSpecializedProductionUsesFrozenBuildingRoster(t *testing.T) {
-	context := ai.DecisionContext{Legal: ai.LegalChoices{Buildings: []game.BuildingType{{ID: game.BuildingBarracks, Trains: []string{"vanguard"}}}, RecruitmentSources: []string{"a:barracks:1"}}, View: game.View{State: game.State{Buildings: []game.Building{{ID: "a:barracks:1", Trains: []string{"vanguard"}}}}}}
+	context := ai.DecisionContext{
+		Legal: ai.LegalChoices{Buildings: []game.BuildingType{{ID: game.BuildingBarracks, Trains: []string{"vanguard"}}}, RecruitmentSources: []string{"a:barracks:1"}},
+		View:  game.View{State: game.State{Buildings: []game.Building{{ID: "a:barracks:1", Trains: []string{"vanguard"}}}}},
+	}
 	for _, tc := range []struct {
 		unit, source string
 		valid        bool
@@ -143,7 +167,10 @@ func TestSpecializedProductionUsesFrozenBuildingRoster(t *testing.T) {
 }
 
 func TestCastleProductionUsesFrozenRoster(t *testing.T) {
-	context := ai.DecisionContext{Legal: ai.LegalChoices{RecruitmentSources: []string{"a:castle"}}, View: game.View{State: game.State{Buildings: []game.Building{{ID: "a:castle", Trains: []string{"vanguard", "striker", "pikeman"}}}}}}
+	context := ai.DecisionContext{
+		Legal: ai.LegalChoices{RecruitmentSources: []string{"a:castle"}},
+		View:  game.View{State: game.State{Buildings: []game.Building{{ID: "a:castle", Trains: []string{"vanguard", "striker", "pikeman"}}}}},
+	}
 	for _, tc := range []struct {
 		unit, source string
 		valid        bool
@@ -160,7 +187,12 @@ func TestCastleProductionUsesFrozenRoster(t *testing.T) {
 func TestConstructionRespectsFrozenBuildingLimits(t *testing.T) {
 	sites := []controller.Coordinate{{X: 9, Y: 7}, {X: 9, Y: 9}}
 	legal := ai.LegalChoices{ActionKinds: []string{"attack"}, Buildings: []game.BuildingType{{ID: "defense_tower"}, {ID: game.BuildingEconomy}}, EconomySites: sites}
-	r := ai.DecisionRecord{Version: 1, TargetTick: 10, Runtime: "cli", Observation: ai.DecisionContext{Legal: legal, Economy: ai.EconomyContext{MaximumBuildings: 8, CurrentBuildings: 7, MaximumEconomyBuildings: 2, CurrentEconomyBuildings: 2}}}
+	r := ai.DecisionRecord{
+		Version:     1,
+		TargetTick:  10,
+		Runtime:     "cli",
+		Observation: ai.DecisionContext{Legal: legal, Economy: ai.EconomyContext{MaximumBuildings: 8, CurrentBuildings: 7, MaximumEconomyBuildings: 2, CurrentEconomyBuildings: 2}},
+	}
 	construction := []controller.ConstructionOrder{{BuildingType: "defense_tower", Position: sites[0]}}
 	s := ai.PlanSubmission{ExpectedVersion: 1, TargetTick: 10, IdempotencyKey: "once", Plan: controller.PlanProposal{Name: "fill", ConstructionOrders: &construction}}
 	if issues := ValidateSubmission(r, s); len(issues) != 0 {

@@ -48,7 +48,11 @@ func newManagedPlayerFixture(t *testing.T) *managedPlayerFixture {
 
 func (f *managedPlayerFixture) token(email, audience, subject string) string {
 	encode := func(v any) string { raw, _ := json.Marshal(v); return base64.RawURLEncoding.EncodeToString(raw) }
-	content := encode(map[string]string{"alg": "RS256", "kid": "key"}) + "." + encode(map[string]any{"iss": f.cfg.Issuer, "aud": audience, "sub": subject, "email": email, "iat": f.now.Unix(), "exp": f.now.Add(time.Hour).Unix()})
+	content := encode(
+		map[string]string{"alg": "RS256", "kid": "key"},
+	) + "." + encode(
+		map[string]any{"iss": f.cfg.Issuer, "aud": audience, "sub": subject, "email": email, "iat": f.now.Unix(), "exp": f.now.Add(time.Hour).Unix()},
+	)
 	digest := sha256.Sum256([]byte(content))
 	return content + "." + signTestDigest(f.t, f.key, digest[:])
 }

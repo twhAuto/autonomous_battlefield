@@ -37,7 +37,8 @@ func TestCompactProjectionAndFrozenLookup(t *testing.T) {
 	r.Units[0].Attack = 999
 	r.Knowledge.Cards[0].Guidance = "edited"
 	result, err := LookupUnitDetailsPage(c, []string{"unit-00", "unit-20", "unit-23", "unknown"}, 0)
-	if err != nil || !result.Units[0].Available || result.Units[0].Stats.Attack == 999 || result.Units[0].Guidance == "edited" || !result.Units[1].Available || result.Units[2].Available || result.Units[3].Available {
+	if err != nil || !result.Units[0].Available || result.Units[0].Stats.Attack == 999 || result.Units[0].Guidance == "edited" || !result.Units[1].Available || result.Units[2].Available ||
+		result.Units[3].Available {
 		t.Fatalf("bad frozen lookup: %+v %v", result, err)
 	}
 	if result.Digest != c.UnitReference.Digest {
@@ -221,7 +222,9 @@ func assertGuidancePagination(t *testing.T, c ai.DecisionContext, guidance strin
 func TestContinuousProductionSurvivesCompaction(t *testing.T) {
 	_, c := compactFixture()
 	c.ContinuousProduction = true
-	c.View.State.Buildings = []game.Building{{ID: "a:castle", FactionID: "a", Type: "castle", Health: 100, Trains: []string{"vanguard"}, Production: &game.BuildingProduction{UnitType: "vanguard", Enabled: true, WaitingForGold: true}}}
+	c.View.State.Buildings = []game.Building{
+		{ID: "a:castle", FactionID: "a", Type: "castle", Health: 100, Trains: []string{"vanguard"}, Production: &game.BuildingProduction{UnitType: "vanguard", Enabled: true, WaitingForGold: true}},
+	}
 	data, err := json.Marshal(Observation(c))
 	if err != nil {
 		t.Fatal(err)

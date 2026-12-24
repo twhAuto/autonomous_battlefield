@@ -43,7 +43,16 @@ func testBattleExpiry(t *testing.T, ctx context.Context, db *pgxpool.Pool, repos
 	if old {
 		age = "61 minutes"
 	}
-	if _, err := db.Exec(ctx, `UPDATE battle_runs SET status=$2, paused=$3, created_at=now()-$4::interval, attempt=1, lease_owner=CASE WHEN $2='running' THEN 'expiry-test' END, lease_expires_at=CASE WHEN $2='running' THEN now()+interval '1 minute' END WHERE id=$1`, id, status, paused, age); err != nil {
+	if _, err := db.Exec(
+		ctx,
+		`UPDATE battle_runs SET status=$2, paused=$3, created_at=now()-$4::interval, attempt=1,
+			lease_owner=CASE WHEN $2='running' THEN 'expiry-test' END,
+			lease_expires_at=CASE WHEN $2='running' THEN now()+interval '1 minute' END WHERE id=$1`,
+		id,
+		status,
+		paused,
+		age,
+	); err != nil {
 		t.Fatal(err)
 	}
 	decisionStatus := "pending"
@@ -51,7 +60,15 @@ func testBattleExpiry(t *testing.T, ctx context.Context, db *pgxpool.Pool, repos
 		decisionStatus = "running"
 	}
 	decisionID := randomUUID(t)
-	if _, err := db.Exec(ctx, `INSERT INTO battle_decisions (id,battle_id,attempt,faction_id,target_tick,status,controller_type,prompt_version,tool_schema_version,observation,observation_hash) VALUES ($1,$2,1,$3,1,$4,'scripted','test','test','{}','test')`, decisionID, id, randomUUID(t), decisionStatus); err != nil {
+	if _, err := db.Exec(
+		ctx,
+		`INSERT INTO battle_decisions (id,battle_id,attempt,faction_id,target_tick,status,controller_type,prompt_version,tool_schema_version,observation,observation_hash)
+			VALUES ($1,$2,1,$3,1,$4,'scripted','test','test','{}','test')`,
+		decisionID,
+		id,
+		randomUUID(t),
+		decisionStatus,
+	); err != nil {
 		t.Fatal(err)
 	}
 	if err := repository.ExpireBattles(ctx); err != nil {
@@ -103,7 +120,16 @@ func TestRequeueClosesTheAttemptsOpenDecisionsAgainstPostgres(t *testing.T) {
 	}
 	decisions := map[string]string{"pending": randomUUID(t), "running": randomUUID(t), "accepted": randomUUID(t)}
 	for status, decisionID := range decisions {
-		if _, err := db.Exec(ctx, `INSERT INTO battle_decisions (id,battle_id,attempt,faction_id,target_tick,status,controller_type,prompt_version,tool_schema_version,observation,observation_hash) VALUES ($1,$2,$3,$4,10,$5,'model','test','test','{}','test')`, decisionID, id, job.Lease.Attempt, randomUUID(t), status); err != nil {
+		if _, err := db.Exec(
+			ctx,
+			`INSERT INTO battle_decisions (id,battle_id,attempt,faction_id,target_tick,status,controller_type,prompt_version,tool_schema_version,observation,observation_hash)
+				VALUES ($1,$2,$3,$4,10,$5,'model','test','test','{}','test')`,
+			decisionID,
+			id,
+			job.Lease.Attempt,
+			randomUUID(t),
+			status,
+		); err != nil {
 			t.Fatal(err)
 		}
 	}

@@ -20,14 +20,24 @@ func TestPlayerProjectionAfterSharedCachedRead(t *testing.T) {
 	secret := "internal-secret-diagnostic"
 	model := game.ControllerConfig{Type: "model", ProfileID: "frontier", Provider: "openai", Runtime: "api", ModelIdentifier: "gpt-test", ReasoningEffort: "high"}
 	league := &battleservice.BattleLeague{ID: "league", Name: "Autumn Cup", FixtureID: "fixture", Stage: "final", Round: 1, Tie: 1}
-	run := &battleservice.BattleRun{ID: "battle", OwnerID: "owner", Status: "failed", ErrorMessage: &secret, ErrorCode: &secret, ScenarioDigest: secret, League: league, ScenarioSnapshot: game.Scenario{Factions: []game.FactionSetup{{ID: "a", Name: "A", Controller: model}}}}
+	run := &battleservice.BattleRun{
+		ID:               "battle",
+		OwnerID:          "owner",
+		Status:           "failed",
+		ErrorMessage:     &secret,
+		ErrorCode:        &secret,
+		ScenarioDigest:   secret,
+		League:           league,
+		ScenarioSnapshot: game.Scenario{Factions: []game.FactionSetup{{ID: "a", Name: "A", Controller: model}}},
+	}
 	player := httptest.NewRequest("GET", "/v1/battles/battle", nil).WithContext(authn.WithActor(context.Background(), authn.Actor{ID: "friend", Role: authn.Player}))
 	guest := player.WithContext(authn.WithActor(context.Background(), authn.Actor{ID: "guest", Role: authn.Guest}))
 	// Players and Guests see which model played each side and the battle's league, but
 	// no diagnostics.
 	for _, request := range []*http.Request{player, guest} {
 		raw, e := json.Marshal(battleResponseFor(request, run, ""))
-		if e != nil || strings.Contains(string(raw), secret) || !strings.Contains(string(raw), `"modelIdentifier":"gpt-test"`) || !strings.Contains(string(raw), `"reasoningEffort":"high"`) || !strings.Contains(string(raw), `"name":"Autumn Cup"`) {
+		if e != nil || strings.Contains(string(raw), secret) || !strings.Contains(string(raw), `"modelIdentifier":"gpt-test"`) || !strings.Contains(string(raw), `"reasoningEffort":"high"`) ||
+			!strings.Contains(string(raw), `"name":"Autumn Cup"`) {
 			t.Fatal(string(raw), e)
 		}
 	}
@@ -36,7 +46,11 @@ func TestPlayerProjectionAfterSharedCachedRead(t *testing.T) {
 	if e != nil || !strings.Contains(string(raw), secret) {
 		t.Fatal("shared cache was mutated", string(raw), e)
 	}
-	profiles := []ai.ModelProfile{{ID: "cli", Runtime: "cli", Available: true}, {ID: "paid", Runtime: "api", Available: true}, {ID: "approved", Runtime: "api", Available: true, AllowedRoles: []string{"player"}, UnavailableReason: secret}}
+	profiles := []ai.ModelProfile{
+		{ID: "cli", Runtime: "cli", Available: true},
+		{ID: "paid", Runtime: "api", Available: true},
+		{ID: "approved", Runtime: "api", Available: true, AllowedRoles: []string{"player"}, UnavailableReason: secret},
+	}
 	raw, e = json.Marshal(visibleProfiles(player, profiles))
 	if e != nil || strings.Contains(string(raw), secret) || strings.Contains(string(raw), "paid") || strings.Contains(string(raw), "cli") || !strings.Contains(string(raw), "approved") {
 		t.Fatal(string(raw), e)
@@ -55,7 +69,8 @@ func TestPlayerDecisionHistoryKeepsPlansAndDropsDiagnostics(t *testing.T) {
 	}}}
 	router := httpapi.NewRouter(NewHandler(battles))
 	read := func(role authn.Role) string {
-		request := httptest.NewRequest("GET", "/v1/battles/7f22e693-bacd-46bb-b942-64fa613cd388/decisions?attempt=1", nil).WithContext(authn.WithActor(context.Background(), authn.Actor{ID: "viewer", Role: role}))
+		request := httptest.NewRequest("GET", "/v1/battles/7f22e693-bacd-46bb-b942-64fa613cd388/decisions?attempt=1", nil).
+			WithContext(authn.WithActor(context.Background(), authn.Actor{ID: "viewer", Role: role}))
 		response := httptest.NewRecorder()
 		router.ServeHTTP(response, request)
 		if response.Code != 200 {
@@ -107,8 +122,16 @@ func TestBattleResponsesExposeNextProduction(t *testing.T) {
 		run  battleservice.BattleRun
 		want string
 	}{
-		{name: "running", run: battleservice.BattleRun{Status: "running", RequestedTicks: 100, ScenarioSnapshot: scenario, CurrentState: game.State{Tick: 12}}, want: `"production":{"nextTick":20,"opening":false}`},
-		{name: "opening pending", run: battleservice.BattleRun{Status: "queued", RequestedTicks: 100, ScenarioSnapshot: game.Scenario{DecisionIntervalTicks: 10, SnapshotVersion: game.DoctrineSnapshotVersion}}, want: `"production":{"nextTick":0,"opening":true}`},
+		{
+			name: "running",
+			run:  battleservice.BattleRun{Status: "running", RequestedTicks: 100, ScenarioSnapshot: scenario, CurrentState: game.State{Tick: 12}},
+			want: `"production":{"nextTick":20,"opening":false}`,
+		},
+		{
+			name: "opening pending",
+			run:  battleservice.BattleRun{Status: "queued", RequestedTicks: 100, ScenarioSnapshot: game.Scenario{DecisionIntervalTicks: 10, SnapshotVersion: game.DoctrineSnapshotVersion}},
+			want: `"production":{"nextTick":0,"opening":true}`,
+		},
 		{name: "no window before limit", run: battleservice.BattleRun{Status: "running", RequestedTicks: 25, ScenarioSnapshot: scenario, CurrentState: game.State{Tick: 21}}, want: `"production":null`},
 		{name: "settled", run: battleservice.BattleRun{Status: "completed", RequestedTicks: 100, ScenarioSnapshot: scenario, CurrentState: game.State{Tick: 12}}, want: `"production":null`},
 	}

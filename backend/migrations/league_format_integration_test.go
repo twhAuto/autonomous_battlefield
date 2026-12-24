@@ -52,7 +52,14 @@ func TestLeagueFormatMigrationDropsEarlierLeagues(t *testing.T) {
 	}
 	old, battle := insertLeague(t, db), randomUUID(t)
 	execSQL(t, db, `INSERT INTO battle_runs(id,scenario_id,scenario_digest,scenario_snapshot,requested_ticks,owner_id,initial_state,current_state) VALUES($1,'s','d','{}',10,'admin','{}','{}')`, battle)
-	execSQL(t, db, `INSERT INTO league_fixtures(id,league_id,sequence,stage,group_index,round,leg,home_entrant,away_entrant,scenario_id,battle_id) VALUES($1,$2,0,'group',0,4,2,0,1,'frontier-siege',$3)`, randomUUID(t), old, battle)
+	execSQL(
+		t,
+		db,
+		`INSERT INTO league_fixtures(id,league_id,sequence,stage,group_index,round,leg,home_entrant,away_entrant,scenario_id,battle_id) VALUES($1,$2,0,'group',0,4,2,0,1,'frontier-siege',$3)`,
+		randomUUID(t),
+		old,
+		battle,
+	)
 	if _, err = provider.UpByOne(ctx); err == nil {
 		t.Fatal("the format change dropped a running league")
 	}
@@ -98,8 +105,17 @@ func requireFixtureNumbers(t *testing.T, db *sql.DB, leagueID string) {
 		if test.inGroup {
 			group = 0
 		}
-		_, err := db.ExecContext(context.Background(), `INSERT INTO league_fixtures(id,league_id,sequence,stage,group_index,round,tie,home_entrant,away_entrant,scenario_id) VALUES($1,$2,$3,$4,$5,$6,$7,0,1,'frontier-siege')`,
-			randomUUID(t), leagueID, i, test.stage, group, test.round, test.tie)
+		_, err := db.ExecContext(
+			context.Background(),
+			`INSERT INTO league_fixtures(id,league_id,sequence,stage,group_index,round,tie,home_entrant,away_entrant,scenario_id) VALUES($1,$2,$3,$4,$5,$6,$7,0,1,'frontier-siege')`,
+			randomUUID(t),
+			leagueID,
+			i,
+			test.stage,
+			group,
+			test.round,
+			test.tie,
+		)
 		if (err == nil) != test.allowed {
 			t.Errorf("%s round %d tie %d: err %v, want allowed %v", test.stage, test.round, test.tie, err, test.allowed)
 		}

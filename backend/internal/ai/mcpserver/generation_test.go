@@ -148,7 +148,11 @@ func checkGenerationThroughRuntime(t *testing.T, runtime string) {
 		t.Fatal(err)
 	}
 	defer client.Close()
-	for _, call := range []ai.ToolCall{{Name: "get_background_context", Arguments: json.RawMessage(`{"requestId":"other"}`)}, {Name: "submit_faction_background", Arguments: json.RawMessage(`{"requestId":"other","background":"attack"}`)}, {Name: "submit_faction_background", Arguments: json.RawMessage(`{"requestId":"draft","background":""}`)}} {
+	for _, call := range []ai.ToolCall{
+		{Name: "get_background_context", Arguments: json.RawMessage(`{"requestId":"other"}`)},
+		{Name: "submit_faction_background", Arguments: json.RawMessage(`{"requestId":"other","background":"attack"}`)},
+		{Name: "submit_faction_background", Arguments: json.RawMessage(`{"requestId":"draft","background":""}`)},
+	} {
 		_, accepted, err := client.Call(context.Background(), call)
 		if err != nil || accepted {
 			t.Fatal(accepted, err)
@@ -180,7 +184,11 @@ func TestGenerationCapabilityAndControlPlane(t *testing.T) {
 	}
 	// Generation-only claims never consume battle decisions; omitted types remain battle-only.
 	battle := &fakeRepository{record: ai.DecisionRecord{ID: "battle", ProfileID: "writer"}}
-	for _, body := range []string{`{"selectionVersion":1,"workerId":"w","profileIds":["writer"],"jobTypes":["faction_background"]}`, `{"selectionVersion":1,"workerId":"w","profileIds":["writer"]}`, `{"selectionVersion":1,"workerId":"w","profileIds":["writer"],"jobTypes":["battle_decision","faction_background"]}`} {
+	for _, body := range []string{
+		`{"selectionVersion":1,"workerId":"w","profileIds":["writer"],"jobTypes":["faction_background"]}`,
+		`{"selectionVersion":1,"workerId":"w","profileIds":["writer"]}`,
+		`{"selectionVersion":1,"workerId":"w","profileIds":["writer"],"jobTypes":["battle_decision","faction_background"]}`,
+	} {
 		req = httptest.NewRequest("POST", "/claim", strings.NewReader(body))
 		req.Header.Set("Authorization", "Bearer worker-secret")
 		w = httptest.NewRecorder()

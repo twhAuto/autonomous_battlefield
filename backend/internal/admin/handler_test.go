@@ -183,7 +183,11 @@ func TestModelRolesValidation(t *testing.T) {
 }
 
 func TestStoredModelRolesReadBack(t *testing.T) {
-	db := &fakeDB{raw: []byte(`{"providers":{"codex-cli":true},"profiles":{"cli":{"enabled":true,"allowedRoles":["admin","player"],"models":{"deep":{"allowedRoles":["admin"]},"retired":{"allowedRoles":["player"]}}}}}`)}
+	db := &fakeDB{
+		raw: []byte(
+			`{"providers":{"codex-cli":true},"profiles":{"cli":{"enabled":true,"allowedRoles":["admin","player"],"models":{"deep":{"allowedRoles":["admin"]},"retired":{"allowedRoles":["player"]}}}}}`,
+		),
+	}
 	h := &Handler{Service: &Service{Repository: &Postgres{DB: db}, Profiles: registry()}}
 	view, err := h.Service.Get(context.Background())
 	if err != nil {

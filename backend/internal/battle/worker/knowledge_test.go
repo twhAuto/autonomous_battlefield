@@ -18,7 +18,10 @@ func TestKnowledgePersistedBeforeDecisionHash(t *testing.T) {
 	for i := range job.Scenario.Factions {
 		job.Scenario.Factions[i].Controller.Type = ai.ControllerScripted
 	}
-	job.Scenario.Ruleset.Knowledge = &game.RulesKnowledge{Mechanics: "mechanics", Cards: []game.UnitCard{{UnitID: "vanguard", Role: "role", Strengths: "strengths", Weaknesses: "weaknesses", Guidance: "guide"}}}
+	job.Scenario.Ruleset.Knowledge = &game.RulesKnowledge{
+		Mechanics: "mechanics",
+		Cards:     []game.UnitCard{{UnitID: "vanguard", Role: "role", Strengths: "strengths", Weaknesses: "weaknesses", Guidance: "guide"}},
+	}
 	simulation, err := game.NewMatch(job.Lease.BattleID, job.Scenario, 20)
 	if err != nil {
 		t.Fatal(err)
