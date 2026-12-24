@@ -1,18 +1,31 @@
 #!/usr/bin/python3
 """Ansible SSA with a real, normalized Kubernetes diff in check mode."""
+import re
+
 from ansible.module_utils.basic import AnsibleModule
+
+HUNK = re.compile(r'@@ -\d+(?:,(\d+))? \+\d+(?:,(\d+))? @@')
 
 
 def stable_diff(text):
-    lines, headers = [], 0
-    for line in text.splitlines():
-        if line.startswith('diff -u '):
-            headers = 2
+    """Keep object names and changes; drop the random temporary directories.
+
+    The approved plan is compared by hash, so equal changes must give equal text. The
+    diff bundled with K3s writes no "diff -u" line before its file headers. Hunk line
+    counts are what tells a header from a changed line that looks like one.
+    """
+    lines, before, after = [], 0, 0
+    for line in text.split('\n'):
+        hunk = HUNK.match(line)
+        if before or after:
+            before -= line[:1] in ('', ' ', '-')
+            after -= line[:1] in ('', ' ', '+')
+        elif hunk:
+            before, after = (int(count or 1) for count in hunk.groups())
+        elif line.startswith('diff -u '):
             continue
-        if headers and line.startswith(('--- ', '+++ ')):
-            headers -= 1
-            continue
-        headers = 0
+        elif line.startswith(('--- ', '+++ ')):
+            line = line[:4] + line[4:].split('\t')[0].rsplit('/', 1)[-1]
         lines.append(line)
     return '\n'.join(lines)
 
