@@ -107,8 +107,10 @@ battle whose engine stops is reclaimed and rerun from tick 0 (see
 | Scenario catalog | Map-only layouts resolved with one shared timing/controller configuration and full ruleset from versioned [content libraries](../developer/content-library.md) | Embedded in the server binary (`backend/gamedata`), validated at API startup and frozen into battle rows |
 
 The backend commands are `cmd/server`, `cmd/engine`, `cmd/aigateway`, `cmd/agent`,
-and `cmd/aieval`. The first four are runtime processes; `aieval` runs deterministic
-offline cases or explicitly enabled live comparisons and produces reports.
+`cmd/aieval` and `cmd/settings`. The first four are runtime processes; `aieval` runs
+deterministic offline cases or explicitly enabled live comparisons and produces
+reports, and `settings` builds the
+[deployed copies of the settings](configuration.md#change-a-setting).
 
 The rest of this document calls the processes the API, the engine, the AI gateway
 and the agent. The agent has two placements: an *API agent* inside the cluster that

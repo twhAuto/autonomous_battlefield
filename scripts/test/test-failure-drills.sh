@@ -30,7 +30,7 @@ esac
     executable(bins/'docker', 'exit 0\n')
     executable(bins/'kind', 'echo fixture\n')
     project = tmp/'project'
-    for part in ['scripts/ops', 'scripts/lib']:
+    for part in ['scripts/ops', 'scripts/lib', 'backend/settings']:
         shutil.copytree(root/part, project/part)
     executable(project/'scripts/cd/smoke-test.sh', 'echo smoke >>"$TEST_LOG"\n')
     kube = tmp/'kubeconfig'; kube.touch()

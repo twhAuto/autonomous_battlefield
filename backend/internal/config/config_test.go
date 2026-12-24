@@ -13,7 +13,7 @@ import (
 	"time"
 
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai"
-	"go.yaml.in/yaml/v3"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/config/settings"
 )
 
 func TestLoadReadsConfigFile(t *testing.T) {
@@ -621,7 +621,7 @@ api:
 func TestBaseConfigMapKeepsRolledBackImagesWorking(t *testing.T) {
 	// decode is the strict decoder every binary uses, so this also proves current
 	// images accept the ConfigMap.
-	raw, err := decode(baseConfigMapFile(t))
+	raw, err := decode(renderedSettings(t, "cluster"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -638,7 +638,7 @@ func TestBaseConfigMapKeepsRolledBackImagesWorking(t *testing.T) {
 // submission a decision accepts before it closes, the repair budget the prompt states.
 func TestShippedAPIProfilesAllowEverySubmission(t *testing.T) {
 	required := 2 + ai.InvalidSubmissionLimit
-	for _, path := range []string{filepath.Join("..", "..", "config.yaml"), baseConfigMapFile(t)} {
+	for _, path := range []string{filepath.Join("..", "..", "config.yaml"), renderedSettings(t, "cluster")} {
 		raw, err := decode(path)
 		if err != nil {
 			t.Fatal(err)
@@ -660,7 +660,7 @@ func TestShippedAPIProfilesAllowEverySubmission(t *testing.T) {
 }
 
 func TestShippedModelSelections(t *testing.T) {
-	for _, path := range []string{filepath.Join("..", "..", "config.yaml"), baseConfigMapFile(t)} {
+	for _, path := range []string{filepath.Join("..", "..", "config.yaml"), renderedSettings(t, "cluster")} {
 		raw, err := decode(path)
 		if err != nil {
 			t.Fatal(err)
@@ -709,21 +709,23 @@ func checkModelSelection(t *testing.T, path string, p ai.ModelProfile, model, ef
 	}
 }
 
-// baseConfigMapFile writes the config.yaml held by the cluster ConfigMap to a file.
-func baseConfigMapFile(t *testing.T) string {
+// renderedSettings writes the settings of an environment in backend/settings to a file.
+func renderedSettings(t *testing.T, environment string) string {
 	t.Helper()
-	manifest, err := os.ReadFile(filepath.Join("..", "..", "..", "infra", "deploy", "base", "infrastructure", "configmap.yaml"))
+	defaults, err := os.ReadFile(filepath.Join("..", "..", "config.yaml"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	var configMap struct {
-		Data map[string]string `yaml:"data"`
-	}
-	if err := yaml.Unmarshal(manifest, &configMap); err != nil {
+	changes, err := os.ReadFile(filepath.Join("..", "..", "settings", environment+".yaml"))
+	if err != nil {
 		t.Fatal(err)
 	}
-	path := filepath.Join(t.TempDir(), "config.yaml")
-	if err := os.WriteFile(path, []byte(configMap.Data["config.yaml"]), 0o600); err != nil {
+	rendered, err := settings.Render(defaults, changes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(t.TempDir(), environment+".yaml")
+	if err := os.WriteFile(path, rendered, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	return path

@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parents[2]
 SOURCE = (ROOT / 'scripts/dev/run-k8s-cli-agent.sh').read_text()
 FUNCTIONS = '\n'.join(re.findall(r'^\w+\(\) \{\n.*?^\}', SOURCE, re.M | re.S))
 DEFAULT_CONCURRENCY = re.search(r'^agent_concurrency="\$\{HOST_AGENT_CONCURRENCY:-(\d+)\}"$', SOURCE, re.M).group(1)
-BASE_ENV = {key: value for key, value in os.environ.items() if key != 'HOST_CLI_PREFETCH_CONTEXT'}
+BASE_ENV = {**{key: value for key, value in os.environ.items() if key != 'HOST_CLI_PREFETCH_CONTEXT'}, 'project_dir': str(ROOT)}
 
 
 def configured_prefixes(text):
