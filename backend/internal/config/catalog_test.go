@@ -1,6 +1,7 @@
 package config
 
 import (
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -79,6 +80,23 @@ func shippedProfiles(t *testing.T, path string) []ai.ModelProfile {
 		t.Fatal(err)
 	}
 	return models.Profiles
+}
+
+// A rollback restores images alone, so the cluster manifests keep the variables that older
+// images read their default API model from. Remove this with modelEnvironmentVariable.
+func TestClusterKeepsModelVariablesForRollbackTargets(t *testing.T) {
+	for _, workload := range []string{"api", "agent"} {
+		manifest, err := os.ReadFile(filepath.Join("..", "..", "..", "infra", "deploy", "base", "application", workload+"-deployment.yaml"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, p := range shippedProfiles(t, baseConfigMapFile(t)) {
+			variable := p.LegacyModelEnvironmentVariable
+			if p.Runtime == "api" && (variable == "" || !strings.Contains(string(manifest), "name: "+variable)) {
+				t.Errorf("%s: a rollback target would have no default model for %q", workload, p.ID)
+			}
+		}
+	}
 }
 
 // The cluster's API validates a selection that a local process or the CLI worker runs, so
