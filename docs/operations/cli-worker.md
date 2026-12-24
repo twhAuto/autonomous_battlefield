@@ -219,10 +219,11 @@ when one lapses.
 To change a release, including a rollback, set its version and digests in
 `cli-releases.json` from the sources above. Antigravity's manifest names only the
 latest build, so keep an earlier build's URL and digest from this file's history to
-roll back. Set the matching `supportedVersionPrefix` on that CLI's profiles in
-`backend/config.yaml`, the application ConfigMap and the VM template, and the local
-minimum in `scripts/dev/run-k8s-cli-agent.sh`; a test keeps them equal. Check every
-selectable model of that CLI with the new release, then merge, promote and run `apply`.
+roll back. Set the matching `supportedVersionPrefix` on that CLI's profile in
+`backend/config.yaml` and
+[write the deployed copies](../architecture/configuration.md#change-a-setting); a test
+keeps the release and the prefix equal. Check every selectable model of that CLI with
+the new release, then merge, promote and run `apply`.
 
 ## Secret rotation
 

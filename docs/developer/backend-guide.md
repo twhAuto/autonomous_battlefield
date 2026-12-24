@@ -478,12 +478,12 @@ cancellation without application DDL, then verifies successful migration after r
 | Path | Purpose |
 | --- | --- |
 | [`backend/internal/config/model-catalog.yaml`](../../backend/internal/config/model-catalog.yaml) | Shared model options, aliases, reasoning efforts and default models |
-| [`backend/config.yaml`](../../backend/config.yaml) | Local process configuration and model profiles |
+| [`backend/config.yaml`](../../backend/config.yaml) | Default process configuration and model profiles |
+| [`backend/settings`](../../backend/settings) | What the cluster and the CLI worker [change in the defaults](../architecture/configuration.md#change-a-setting), and the list of environment variables |
 | [`.env.example`](../../.env.example) | Shared dev/production application settings schema |
 | [`backend/gamedata/content`](../../backend/gamedata/content) | Versioned unit, upgrade, building and knowledge-card libraries |
 | [`backend/gamedata/rulesets`](../../backend/gamedata/rulesets) | Library selections, starting gold, building limits and combat values |
 | [`backend/gamedata/scenarios`](../../backend/gamedata/scenarios) | Map identity and geometry; shared timing/plans live in `backend/gamedata/battlefield.yaml` |
-| [`infra/deploy/base/infrastructure/configmap.yaml`](../../infra/deploy/base/infrastructure/configmap.yaml) | Cluster configuration equivalent |
 | [`infra/deploy/environments/deployment.env.example`](../../infra/deploy/environments/deployment.env.example) | Deployment environment profile template consumed by the shared resolver |
 
 Edit the [catalog](../../backend/internal/config/model-catalog.yaml) to change

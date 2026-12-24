@@ -1,0 +1,29 @@
+# What the CLI worker's virtual machine changes in backend/config.yaml. The worker reads
+# only the ai section and runs only CLI profiles. Only differences belong here; null removes
+# a key. Regenerate the worker template with scripts/dev/render-settings.sh.
+
+http: null
+database: null
+api: null
+auth: null
+engine: null
+resultCache: null
+ai:
+  backgroundGeneration: null
+  aiGatewayAddress: null
+  allowedOrigins: null
+  mcpUrl: http://192.168.234.1:18084/mcp
+  profiles:
+    openai-api-balanced: null
+    gemini-api-balanced: null
+    claude-api-balanced: null
+    codex-subscription-local:
+      displayName: Codex subscription
+      availabilityEnvironmentVariable: null
+    claude-subscription-local:
+      availabilityEnvironmentVariable: null
+      enabled: false
+    gemini-subscription-local:
+      displayName: Antigravity subscription
+      availabilityEnvironmentVariable: null
+      enabled: false

@@ -32,7 +32,7 @@ class DeliveryTests(unittest.TestCase):
         self.addCleanup(self.tmp.cleanup)
         self.directory = Path(self.tmp.name)
         self.project = self.directory / 'project'
-        for name in ('scripts', 'infra/k3s', 'infra/deploy'):
+        for name in ('scripts', 'infra/k3s', 'infra/deploy', 'backend/settings'):
             shutil.copytree(ROOT / name, self.project / name, ignore=shutil.ignore_patterns('__pycache__'))
         # Use the real interprocess lock, scoped to the disposable controller home.
         lock = self.project / 'scripts/infra/operation-lock.py'
