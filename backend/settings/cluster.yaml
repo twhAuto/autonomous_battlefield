@@ -23,6 +23,9 @@ auth:
 engine:
   healthAddress: ":8081"
   workerIdEnvironmentVariable: ENGINE_WORKER_ID
+  # Left out so that a rollback target older than the key still starts. The loader's
+  # default applies, and a backend test keeps it equal to backend/config.yaml.
+  concurrency: null
 ai:
   environment: cluster
   agentHealthAddress: ":8083"

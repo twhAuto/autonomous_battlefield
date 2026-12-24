@@ -616,8 +616,8 @@ api:
 }
 
 // TestBaseConfigMapKeepsRolledBackImagesWorking loads the cluster ConfigMap through the
-// current loader and requires the catalog paths that pre-embedding images need after
-// an image-only rollback.
+// current loader. After an image-only rollback, older images need its catalog paths and
+// refuse a key they do not know.
 func TestBaseConfigMapKeepsRolledBackImagesWorking(t *testing.T) {
 	// decode is the strict decoder every binary uses, so this also proves current
 	// images accept the ConfigMap.
@@ -627,6 +627,17 @@ func TestBaseConfigMapKeepsRolledBackImagesWorking(t *testing.T) {
 	}
 	if raw.API.ScenarioCatalogPath != "/app/scenarios" || raw.API.RulesetCatalogPath != "/app/rulesets" {
 		t.Fatalf("rollback catalog paths = %q, %q", raw.API.ScenarioCatalogPath, raw.API.RulesetCatalogPath)
+	}
+	if raw.Engine.Concurrency != nil {
+		t.Fatal("engine.concurrency is set; images older than the key refuse to start with it")
+	}
+	defaults, err := decode(filepath.Join("..", "..", "config.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	concurrency, err := parseEngineConcurrency(defaults)
+	if err != nil || concurrency != defaultEngineConcurrency {
+		t.Fatalf("backend/config.yaml sets engine.concurrency to %d (%v), but the cluster gets %d", concurrency, err, defaultEngineConcurrency)
 	}
 	if err := errors.Join(checkLegacyVariableKeys(raw), checkRetiredCatalogPaths(raw)); err != nil {
 		t.Fatal(err)
