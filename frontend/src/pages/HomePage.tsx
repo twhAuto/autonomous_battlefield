@@ -9,7 +9,7 @@ function MenuCard({ to, number, title, description, children }: Readonly<{
   return <Link className="menu-card" to={to} aria-labelledby={`menu-title-${number}`} aria-describedby={`menu-description-${number}`}>
     <div className="menu-card__top" aria-hidden="true">
       <span className="menu-card__number">{number}</span>
-      <svg className="menu-card__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">{children}</svg>
+      <svg className="menu-card__icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">{children}</svg>
     </div>
     <div className="menu-card__body">
       <h2 id={`menu-title-${number}`}>{title}</h2>

@@ -2,12 +2,12 @@
 // controls; data loading stays in the page and hooks.
 
 import { BattleElo } from '../../analytics/components/EloMatch'
-import { type ReactNode, type Ref } from 'react'
+import type { ReactNode, Ref } from 'react'
 import { Link } from 'react-router-dom'
-import { BattleRun } from '../api/battles'
+import type { BattleRun } from '../api/battles'
 import { matchLabel } from '../../../shared/domain/leagueMatches'
 import { modelLabel } from '../presentation/factions'
-import { type ConnectionState, type BattleControlState, type BattleControlAction } from '../types'
+import type { ConnectionState, BattleControlState, BattleControlAction } from '../types'
 import { TypeStatistics } from './TypeStatistics'
 
 // Single command band: title, scenario, league and connection on the left; the

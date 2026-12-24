@@ -30,7 +30,7 @@ export function Emblem({ seed = '', size = 'large', emblem }: EmblemProps) {
       aria-hidden="true"
       data-emblem={resolveEmblem(emblem)}
     >
-      <svg viewBox="0 0 120 120">
+      <svg aria-hidden="true" viewBox="0 0 120 120">
         <path className="emblem__frame" d="M60 5 108 31v58l-48 26L12 89V31L60 5Z" />
         <path className="emblem__field" d="M60 15 99 36v47l-39 22-39-22V36l39-21Z" />
         <g className="emblem__mark" strokeLinejoin="round" strokeLinecap="round">

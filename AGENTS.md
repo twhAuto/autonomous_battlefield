@@ -104,7 +104,7 @@ Before declaring implementation work complete, run the side(s) affected:
 
 ```bash
 ./scripts/test/with-test-postgres.sh ./scripts/test/test-go-coverage.sh
-(cd frontend && npm test -- --coverage)
+(cd frontend && npm run lint && npm test -- --coverage)
 ```
 
 Always measure backend coverage through `with-test-postgres.sh`; without it,

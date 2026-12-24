@@ -2,8 +2,8 @@
 // and updates from battle controls.
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { BattleApiError, BattleRun, getBattle } from '../api/battles'
-import { type ConnectionState } from '../types'
+import { BattleApiError, type BattleRun, getBattle } from '../api/battles'
+import type { ConnectionState } from '../types'
 
 export const battlePollMilliseconds = 1000
 

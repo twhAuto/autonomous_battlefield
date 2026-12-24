@@ -4,7 +4,7 @@
 import { usePermissions } from '../../auth/SessionContext'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Faction, FactionApiError, listFactions } from '../api/factions'
+import { type Faction, FactionApiError, listFactions } from '../api/factions'
 import { Emblem } from '../../../shared/components/Emblem'
 import { factionLimitMessage } from '../limits'
 

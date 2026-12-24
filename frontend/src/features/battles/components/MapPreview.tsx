@@ -22,6 +22,7 @@ export function MapPreview({ map, scenarioId, factionIds }: Readonly<{ map: Batt
         <title>{`${scenarioId} layout, ${map.width} by ${map.height} hexes`}</title>
         {map.rows.map((row, y) => [...row].map((symbol, x) => {
           const center = centerOf({ x, y })
+          // biome-ignore lint/suspicious/noArrayIndexKey: the indexes are the tile coordinates.
           return <g key={`${x}:${y}`}>
             <polygon points={hexPoints(center.x, center.y)} className={`hex-tile hex-tile--${terrainClass(symbol)}`}><title>{terrainDescription(symbol, reserve ? { remaining: reserve, reserve } : undefined)} · ({x}, {y})</title></polygon>
             <g transform={`translate(${center.x - 12} ${center.y - 12})`}><TerrainGlyph symbol={symbol} /></g>

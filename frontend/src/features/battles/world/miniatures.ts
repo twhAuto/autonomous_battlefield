@@ -2,7 +2,7 @@
 // Static terrain and animated pieces keep separate buffers.
 import {
   BoxGeometry, CircleGeometry, Color, DataTexture, LinearFilter, ConeGeometry, CylinderGeometry, DodecahedronGeometry, IcosahedronGeometry,
-  InstancedMesh, Matrix4, ShaderMaterial, UniformsLib, UniformsUtils, MeshBasicMaterial, MeshLambertMaterial, Object3D, Scene,
+  InstancedMesh, Matrix4, ShaderMaterial, UniformsLib, UniformsUtils, MeshBasicMaterial, MeshLambertMaterial, Object3D, type Scene,
 } from 'three'
 
 const shapes = {

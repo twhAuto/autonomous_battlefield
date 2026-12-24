@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest'
-import { InstancedMesh, Matrix4, PerspectiveCamera, Scene, Vector3 } from 'three'
+import { type InstancedMesh, Matrix4, PerspectiveCamera, Scene, Vector3 } from 'three'
 import type { BattleState, BattleUnit } from '../api/battles'
 import { drawPieces } from './army'
 import { prepareFrame } from './frame'

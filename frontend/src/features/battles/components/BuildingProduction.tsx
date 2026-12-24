@@ -89,7 +89,9 @@ export function TrainingQueue({ building }: Readonly<{ building: BattleBuilding 
   if (!queue.length) return <span>Training queue empty</span>
   return <div className="training-queue">
     <strong>Training queue · {queue.length}/12</strong>
-    <ol>{queue.map((order, index) => <li key={`${order.unitType}:${order.queuedAtTick}:${index}`}>
+    <ol>{queue.map((order, index) =>
+      // biome-ignore lint/suspicious/noArrayIndexKey: one tick can queue several identical units.
+      <li key={`${order.unitType}:${order.queuedAtTick}:${index}`}>
       {typeLabel(order.unitType)} · {index === 0 && building.trainingBlocked ? 'Ready · exit blocked' : `${order.remainingTicks}/${order.trainingTicks} ticks remaining`}
       {index === 0 && <progress aria-label="Training progress" max={order.trainingTicks} value={order.trainingTicks - order.remainingTicks} />}
     </li>)}</ol>

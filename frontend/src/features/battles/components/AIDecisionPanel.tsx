@@ -3,7 +3,7 @@
 
 import { Fragment, type ReactNode, useState } from 'react'
 import { entityName, typeLabel, type EntityNaming } from '../presentation/entities'
-import { BattleRun, DecisionHistory } from '../api/battles'
+import type { BattleRun, DecisionHistory } from '../api/battles'
 import { DecisionTiming } from './DecisionTiming'
 import { DecisionContextPanel, type DecisionContextCache } from './DecisionContextPanel'
 import { EntityIcon } from './EntityIcon'
@@ -142,7 +142,9 @@ function formatCoordinates(values?: { x: number; y: number }[]) {
 
 function formatRecruitment(plan: DecisionHistory['resolvedPlan'], naming: EntityNaming) {
   if (plan?.recruitmentOrders != null) {
-    return plan.recruitmentOrders.length ? plan.recruitmentOrders.map(({ unitType, count, sourceBuildingId }, index) => <Fragment key={`${unitType}:${sourceBuildingId}:${index}`}>{index > 0 && ' → '}{count} × <EntityIcon type={unitType} />{typeLabel(unitType)}{sourceBuildingId && <> from <span title={sourceBuildingId}>{entityName(sourceBuildingId, naming)}</span></>}</Fragment>) : 'No purchases'
+    return plan.recruitmentOrders.length ? plan.recruitmentOrders.map(({ unitType, count, sourceBuildingId }, index) =>
+      // biome-ignore lint/suspicious/noArrayIndexKey: a plan may repeat an order, and its orders never move.
+      <Fragment key={`${unitType}:${sourceBuildingId}:${index}`}>{index > 0 && ' → '}{count} × <EntityIcon type={unitType} />{typeLabel(unitType)}{sourceBuildingId && <> from <span title={sourceBuildingId}>{entityName(sourceBuildingId, naming)}</span></>}</Fragment>) : 'No purchases'
   }
   return formatList(plan?.recruitmentPriorities?.map(typeLabel))
 }

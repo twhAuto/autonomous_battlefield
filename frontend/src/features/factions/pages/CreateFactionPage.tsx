@@ -44,6 +44,7 @@ function FactionEditor({ id }: Readonly<{ id?: string }>) {
  const [status, setStatus] = useState<'idle' | 'submitting' | 'success' | 'error'>('idle')
  const [message, setMessage] = useState('')
  // Cancel this route-keyed editor’s load on unmount to avoid stale form updates.
+ // biome-ignore lint/correctness/useExhaustiveDependencies: `canManage` changes on every render; rerunning would reload over unsaved edits.
  useEffect(() => {
  if (!id) return
  const controller = new AbortController()
@@ -62,6 +63,7 @@ function FactionEditor({ id }: Readonly<{ id?: string }>) {
  return () => controller.abort()
  }, [id])
  // A failed check shows the form: the API still refuses a Player's second faction.
+ // biome-ignore lint/correctness/useExhaustiveDependencies: `atFactionLimit` changes on every render; one check is enough.
  useEffect(() => {
  if (limit !== 'checking') return
  const controller = new AbortController()

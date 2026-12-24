@@ -1,0 +1,40 @@
+{
+  "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
+  "files": { "includes": ["**", "!dist", "!coverage", "!playwright-report", "!test-results", "!public"] },
+  "formatter": { "enabled": false },
+  "assist": { "enabled": false },
+  "linter": {
+    "domains": { "react": "recommended" },
+    "rules": {
+      "a11y": {
+        // Reports decorative SVG groups and paths, which cannot take focus.
+        "noAriaHiddenOnFocusable": "off"
+      },
+      "complexity": {
+        // Used where accessibility and reduced-motion rules must win over feature styles.
+        "noImportantStyles": "off"
+      },
+      "correctness": {
+        // An extra dependency is how a refresh counter reruns an effect. Missing ones are reported.
+        "useExhaustiveDependencies": { "level": "error", "options": { "reportUnnecessaryDependencies": false } }
+      },
+      "style": {
+        // Feature styles group rules by component, not by specificity.
+        "noDescendingSpecificity": "off",
+        // Marks values the surrounding code or test has already established.
+        "noNonNullAssertion": "off",
+        // Asset scripts build joint names such as 'Hand'+side.
+        "useTemplate": "off"
+      },
+      "suspicious": {
+        // Model coordinates such as .707 are measurements, not Math.SQRT1_2.
+        "noApproximativeNumericConstant": "off",
+        // forEach ignores what its callback returns.
+        "useIterableCallbackReturn": { "level": "error", "options": { "checkForEach": false } }
+      }
+    }
+  },
+  "overrides": [
+    { "includes": ["**/*.test.ts", "**/*.test.tsx", "e2e/**"], "linter": { "domains": { "test": "recommended" } } }
+  ]
+}

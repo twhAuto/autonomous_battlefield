@@ -9,7 +9,7 @@ import { BattleApiError, pauseBattle, resumeBattle, stopBattle, type BattleMap, 
 import { useSmoothSpectator, type Spectator } from '../hooks/useSmoothSpectator'
 import { SpectatorControls } from '../components/SpectatorControls'
 import { Battlefield, useBattleView } from '../components/Battlefield'
-import { type BattleControlState, type BattleControlAction, type ConnectionState } from '../types'
+import type { BattleControlState, BattleControlAction, ConnectionState } from '../types'
 import { useDecisionHistory } from '../hooks/useDecisionHistory'
 import { BattleInspector, type InspectorSize } from '../components/BattleInspector'
 import { FactionSummaries } from '../components/FactionSummaries'
