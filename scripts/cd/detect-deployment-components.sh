@@ -54,7 +54,7 @@ while IFS= read -r -d '' changed_file; do
       ;;
     backend/*_test.go|frontend/src/*.test.ts|frontend/src/*.test.tsx|frontend/src/test/*)
       ;;
-    scripts/ci/coverage-check-summary.sh|scripts/ci/lint-go.sh)
+    scripts/ci/coverage-check-summary.sh|scripts/ci/lint-go.sh|backend/.golangci.yml)
       ;;
     backend/*)
       backend=1

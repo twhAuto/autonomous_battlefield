@@ -168,6 +168,17 @@ images, source metadata and invalid input. `test-docker-context.sh` builds
 synthetic scratch contexts to check that each component excludes local environment
 files while keeping source and examples. PR and `main` builds run both.
 
+### Go lint
+
+`scripts/ci/lint-go.sh` runs gofmt, `go vet`, golangci-lint and gocognit in that
+order and stops at the first that fails. It pins the golangci-lint and gocognit
+versions and holds the cognitive-complexity limit, which matches SonarQube's.
+[`backend/.golangci.yml`](../../backend/.golangci.yml) selects the analysers for
+unchecked errors, ineffective assignments, unused code and common mistakes, sets the
+line-length limit for source and test files, and gives the reason for each exception.
+gofmt does not wrap lines, so split a long call or literal into one item per line and
+a long string into joined parts.
+
 ### Source security
 
 The source-security stage archives Go vulnerability findings in `govulncheck.json`
