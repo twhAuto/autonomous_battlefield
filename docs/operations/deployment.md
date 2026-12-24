@@ -410,7 +410,9 @@ Unsigned Kind development through `IMAGE_SOURCE=local` is not promotion evidence
   respectively. The API serves them on port 8080 and the engine on port 8081.
 - Startup remains unavailable until PostgreSQL and application initialization
   complete. Liveness is process-only. Readiness checks PostgreSQL and becomes
-  unavailable before graceful shutdown; engine readiness also checks its worker.
+  unavailable before graceful shutdown; engine readiness also checks its worker, and
+  API readiness with Cloudflare Access also waits for its first
+  [signing keys](../architecture/system-architecture.md#access-identity-roles-and-owners).
 - The API and engine expose lifecycle endpoints before connecting and retry
   transient PostgreSQL startup failures. Invalid configuration still fails
   immediately.

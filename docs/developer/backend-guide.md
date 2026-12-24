@@ -222,9 +222,12 @@ version; background writer prompts have a separate `prompts.GenerationVersion`.
 For battle sessions, `prompts.SessionSystem` returns the battlefield system prompt.
 `prompts.SessionDecision` renders the shared decision instructions, then the faction
 name, background, and doctrine as JSON inside the untrusted-data delimiters defined
-by `identity.txt`, then the request-specific delivery (request ID, and
-inline context when prefetched). Keep request-specific text last: content ahead of
-it is the prefix providers can cache across a faction's decisions.
+by `identity.txt`, then the request-specific delivery (request ID, or the prefetched
+context, whose reference block comes before the identity). Keep request-specific text
+last: content ahead of it is the prefix providers can cache across decisions.
+`prompts.SessionDecisionMessage` returns the same prompt as an API runner's first
+message, with a cache boundary after each repeated segment; both come from
+`decisionSegments`, so change the layout there.
 
 `prompts.GenerationVersion` covers both background writer instruction
 components and the rendered character limit. Faction limits are declared in
@@ -259,7 +262,8 @@ The default runner factory is the only place that chooses concrete provider impl
 | --- | --- |
 | [`api.go`](../../backend/internal/ai/runner/api.go) | Shared bounded tool loop for API providers |
 | [`mcp.go`](../../backend/internal/ai/runner/mcp.go) | Authenticated streamable HTTP MCP client and normalized tool calls |
-| [`cli.go`](../../backend/internal/ai/runner/cli.go) | Isolated Codex/Antigravity/Claude CLI execution, Antigravity context prefetch, and result parsing |
+| [`prefetch.go`](../../backend/internal/ai/runner/prefetch.go) | Context prefetch and its request checks, shared by the API and CLI runners |
+| [`cli.go`](../../backend/internal/ai/runner/cli.go) | Isolated Codex/Antigravity/Claude CLI execution and result parsing |
 | [`claude.go`](../../backend/internal/ai/runner/claude.go) | Restricted Claude Code arguments, MCP configuration, and terminal-result parsing |
 | [`codex_usage.go`](../../backend/internal/ai/runner/codex_usage.go) | Codex JSONL usage parsing |
 | [`observability.go`](../../backend/internal/ai/runner/observability.go) | Langfuse generation observations for API and CLI runs |
@@ -546,7 +550,7 @@ Where to start for each cross-cutting feature. The linked page owns its behavior
 | AI leagues | `internal/league` (pure schedule, standings and knockout rules), `league/service` (`scheduler.go`), `league/repo`, `league/api`; `cmd/server` starts the scheduler; `GetBattle` in `battle/repo/battles.go` returns a battle's league | `features/leagues`: `LeaguesPage`, `CreateLeaguePage` (estimates in `presentation/leagues.ts`), `LeaguePage` with `components/LeagueStandings.tsx` | `league_test.go`, `league/repo/postgres_integration_test.go`, `migrations/leagues_integration_test.go`; league page tests | [HTTP API](../architecture/api.md#leagues), [architecture](../architecture/system-architecture.md#57-play-a-league) |
 | Analytics | `internal/analytics` (outcome and unit tallies, `elo.go` rating replay), `analytics/service` (report selection), `analytics/repo` (frozen results and final-attempt decisions), `analytics/api` | `features/analytics/pages/AnalyticsPage.tsx`, `components/EloLeaderboard.tsx`, `components/WinRateChart.tsx` | `analytics_test.go`, `elo_test.go`, `analytics/repo/postgres_integration_test.go`, `AnalyticsPage.test.tsx` | [HTTP API](../architecture/api.md#analytics) |
 | Model and effort selection, decision timing | `ai/selection.go`, `ai/timing.go`; `ai/agent/executor.go` checks the claimed selection; battle decision repository | `features/battles/components/ControllerSelect.tsx` (battle and league setup), `DecisionTiming.tsx` | selection and decision lifecycle tests; `scripts/test/test-cli-worker.py` | [AI decisions](../architecture/ai-decisions.md#model-selection-and-latency) |
-| CLI runner | `ai/runner/cli.go` (context prefetch), `cli_failure.go` (rate-limit classification); `cmd/aieval/comparison.go` | — | `ai/runner/prefetch_test.go`; `scripts/test/test-cli-agent.py` | [CLI context prefetch](../architecture/ai-decisions.md#cli-context-prefetch) |
+| Context prefetch and CLI runner | `ai/runner/prefetch.go`, `cli.go`, `cli_failure.go` (rate-limit classification); `cmd/aieval/comparison.go` | — | `ai/runner/prefetch_test.go`; `scripts/test/test-cli-agent.py` | [Context prefetch](../architecture/ai-decisions.md#context-prefetch) |
 | Faction emblems | `faction/service` allowlist, `faction/repo/postgres.go` | `shared/domain/emblems.ts`, `shared/components/Emblem.tsx` | `faction_emblem_integration_test.go`; component and browser tests | [HTTP API](../architecture/api.md#factions) |
 
 `members` logs unexpected failures as `player_members_request_failed` with a fixed

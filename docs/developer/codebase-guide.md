@@ -39,6 +39,7 @@ autonomous_battlefield/
 │   │   ├── generation/         # Faction background generation jobs and quotas
 │   │   ├── apierror/           # Stable JSON error envelope and codes for /v1
 │   │   ├── pagination/         # Cursors for lists ordered by creation time and ID
+│   │   ├── signedtoken/        # HMAC signing for capability tokens and local session cookies
 │   │   ├── observability/      # logging, metrics, tracing, requestid, redact (leaf packages)
 │   │   └── ...                 # app, authn, config, httpapi, postgres
 │   ├── test/                   # Cross-package tests and fixtures; no runtime code

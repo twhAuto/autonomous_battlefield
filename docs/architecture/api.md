@@ -154,7 +154,7 @@ above is the one `/v1` non-success that is not an envelope.
 | --- | --- |
 | `GET /startupz` | `503` while dependencies and application state initialize, then `200`. Used by the startup probe. |
 | `GET /livez` | `200` with `ok` while the HTTP process runs. `/healthz` is a compatibility alias. |
-| `GET /readyz` | `200` with `ok` when PostgreSQL responds within one second, otherwise `503`. |
+| `GET /readyz` | `200` with `ok` when PostgreSQL responds within one second and, with Cloudflare Access, the process has loaded its [signing keys](system-architecture.md#access-identity-roles-and-owners); otherwise `503`. |
 
 Failures use the error envelope, but probes rely on the status alone. These routes
 and `/metrics` are outside the OpenAPI contract.
@@ -568,6 +568,6 @@ Internal agent claims require `selectionVersion: 1`; incompatible workers receiv
 409 before any job is leased.
 
 Decision-history rows optionally include `contextDelivery: "tool" | "prefetch"`.
-This identifies the CLI worker's configured delivery path; absence means unknown.
-In prefetch mode the context timestamp is recorded before CLI launch. Raw provider
-metadata is not exposed.
+This identifies the runner's configured delivery path; absence means unknown.
+In prefetch mode the context timestamp is recorded before the first model request.
+Raw provider metadata is not exposed.

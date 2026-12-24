@@ -36,15 +36,13 @@ func (p *Anthropic) NextTurn(ctx context.Context, turn ai.ModelTurnRequest) (ai.
 	}
 	// Current Claude models reject a forced tool_choice, so the default auto choice
 	// applies and the prompt requires the tool call. Thinking keeps each model's
-	// default, which is adaptive on every offered model. Automatic caching marks the
-	// end of each request, so the next turn of the tool loop reads it back.
+	// default, which is adaptive on every offered model.
 	params := anthropic.MessageNewParams{
-		Model:        anthropic.Model(p.Model),
-		MaxTokens:    int64(turn.MaxTokens),
-		System:       []anthropic.TextBlockParam{{Text: turn.SystemPrompt}},
-		Messages:     messages,
-		Tools:        tools,
-		CacheControl: anthropic.NewCacheControlEphemeralParam(),
+		Model:     anthropic.Model(p.Model),
+		MaxTokens: int64(turn.MaxTokens),
+		System:    []anthropic.TextBlockParam{{Text: turn.SystemPrompt}},
+		Messages:  messages,
+		Tools:     tools,
 	}
 	if p.ReasoningEffort != "" {
 		params.OutputConfig = anthropic.OutputConfigParam{Effort: anthropic.OutputConfigEffort(p.ReasoningEffort)}
@@ -132,15 +130,23 @@ func anthropicMessages(messages []ai.Message) ([]anthropic.MessageParam, error) 
 	return params, nil
 }
 
-// anthropicUserBlocks sends a message's shared prefix as its own cached block, so
-// later decisions read the tools, system prompt and that prefix from the cache.
+// anthropicUserBlocks ends a cached text block at each of the message's cache
+// boundaries, so later decisions read the tools, system prompt and those prefixes
+// from the cache. The rest of the message, which only this request sends, is not
+// cached. Claude accepts at most four breakpoints; decision prompts carry two.
+// Boundaries out of order or out of range are ignored.
 func anthropicUserBlocks(message ai.Message) []anthropic.ContentBlockParamUnion {
-	shared := message.SharedPrefixBytes
-	if shared <= 0 || shared >= len(message.Content) {
-		return []anthropic.ContentBlockParamUnion{anthropic.NewTextBlock(message.Content)}
+	var blocks []anthropic.ContentBlockParamUnion
+	start := 0
+	for _, end := range message.CacheBoundaries {
+		if end <= start || end >= len(message.Content) {
+			continue
+		}
+		prefix := anthropic.TextBlockParam{Text: message.Content[start:end], CacheControl: anthropic.NewCacheControlEphemeralParam()}
+		blocks = append(blocks, anthropic.ContentBlockParamUnion{OfText: &prefix})
+		start = end
 	}
-	prefix := anthropic.TextBlockParam{Text: message.Content[:shared], CacheControl: anthropic.NewCacheControlEphemeralParam()}
-	return []anthropic.ContentBlockParamUnion{{OfText: &prefix}, anthropic.NewTextBlock(message.Content[shared:])}
+	return append(blocks, anthropic.NewTextBlock(message.Content[start:]))
 }
 
 // anthropicAssistantBlocks repeats a Claude turn's own content unchanged, because a

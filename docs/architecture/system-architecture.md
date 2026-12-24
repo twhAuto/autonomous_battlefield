@@ -301,12 +301,10 @@ sequenceDiagram
     Gateway-->>Agent: Answer the held claim: job + request capability token
 
     Note over Gateway,Model: 3. Model works only through the gateway's MCP tools
-    Agent->>Model: Start bounded tool loop
-    Model->>Agent: get_decision_context
-    Agent->>Gateway: MCP call with capability token
+    Agent->>Gateway: get_decision_context with capability token (prefetch)
     Gateway->>DB: Read frozen observation
     Gateway-->>Agent: Faction-visible context
-    Agent-->>Model: Tool result
+    Agent->>Model: Start bounded tool loop, context in the prompt
     opt Unit details needed
         Model->>Agent: get_unit_details
         Agent->>Gateway: MCP call with capability token
@@ -716,11 +714,16 @@ mutations, which the route policy denies.
 
 **Token verification.** JWT verification uses RS256, a fixed issuer's JWKS with
 one-hour key cache and a 30-second refresh throttle, and required
-identity/time/audience checks. The audience claim accepts a single string or an
-array of strings (RFC 7519 section 4.1.3), matched exactly and case-sensitively to
-the configured audience. Invalid types and arrays with non-string entries are
-rejected. Missing or unverifiable credentials deny access, with a generic response
-and a bounded `auth_failure` reason in the server log
+identity/time/audience checks. Each API process downloads the keys at startup and
+stays unready until it has them, so no request waits on the first download. A failed
+download is retried after one second, doubling to 30 seconds. The trade-off is that a
+Cloudflare key outage blocks a rollout and keeps a restarted pod out of service;
+such a pod could only answer `401`, and pods that already hold keys stay ready.
+
+The audience claim accepts a single string or an array of strings (RFC 7519 section
+4.1.3), matched exactly and case-sensitively to the configured audience. Invalid types
+and arrays with non-string entries are rejected. Missing or unverifiable credentials
+deny access, with a generic response and a bounded `auth_failure` reason in the server log
 ([diagnosis](../operations/access.md#diagnose-an-origin-401)).
 
 **Sessions.** Access owns sessions and logout; the application issues no production
@@ -1035,9 +1038,10 @@ Every `/v1` error's `requestId` equals the `X-Request-ID` header and the
 - Replays cover only a battle's final attempt, and only when that attempt stored
   checkpoints; frames of earlier attempts are kept but not served.
 - Load and failover behavior needs testing before increasing engine, AI gateway, or agent replicas.
-- Antigravity decisions prefetch the context into the prompt and refuse contexts
-  over 64 KiB, because the CLI offloads large tool results to files it cannot read.
-  Large late-game contexts therefore fall back for that profile.
+- Decisions that prefetch the context into the prompt refuse contexts over 64 KiB,
+  so large late-game contexts fall back for those profiles. API, Codex and Claude
+  profiles can opt out of prefetch; Antigravity cannot, because the CLI offloads
+  large tool results to files it cannot read.
 - Both agent placements share one worker secret, and claims self-report their
   profile IDs. A compromised agent could claim another placement's profiles. The
   secret cannot be rotated without changing every holder at once; the CLI VM's copy

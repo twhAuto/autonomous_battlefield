@@ -73,4 +73,5 @@ introduce a new boundary.
 | [`pagination`](../../backend/internal/pagination) | ✓ | ✓ | ✓ |  |  |
 | [`people`](../../backend/internal/people) | ✓ |  |  |  |  |
 | [`postgres`](../../backend/internal/postgres) | ✓ | ✓ | ✓ |  |  |
+| [`signedtoken`](../../backend/internal/signedtoken) | ✓ | ✓ | ✓ | ✓ | ✓ |
 <!-- component-map:end -->

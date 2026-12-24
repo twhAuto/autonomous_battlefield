@@ -91,14 +91,17 @@ both implement the same provider-neutral runner contract.
 provider:
 
 1. connect to MCP with the request-scoped capability;
-2. offer only the battle tools `get_decision_context`, `get_unit_details` and
+2. for a battle decision, [prefetch](#context-prefetch) its context into the first
+   prompt;
+3. offer only the battle tools `get_decision_context`, `get_unit_details` and
    `submit_strategy_plan`;
-3. ask the provider for a tool-calling turn, rejecting unknown tools and turns
+4. ask the provider for a tool-calling turn, rejecting unknown tools and turns
    without a tool call;
-4. append the turn and each tool result to the conversation;
-5. stop after an accepted submission or the profile's step limit.
+5. append the turn and each tool result to the conversation;
+6. stop after an accepted submission or the profile's step limit.
 
-Each turn is one step. The shipped API profiles allow five: the context fetch, one
+Each turn is one step, and a prefetched decision normally submits on its first turn.
+The shipped API profiles allow five: a context fetch when prefetch is off, one
 unit-details lookup and the three submissions a decision accepts before it closes.
 
 Provider adapters (OpenAI Responses, Gemini `generateContent`, and the Claude
@@ -186,10 +189,11 @@ ordering the tool response cannot move its reference data into the initial share
 prefix. Ordering is not evidence of provider cache hits: provider message boundaries,
 cache controls and CLI-managed serialization still apply, so measure reported cached
 input separately. Only the Claude API adapter sets cache controls. It marks the end
-of the decision instructions, so the tools, system prompt and instructions that every
-decision repeats are cached, and uses automatic caching at the end of each request,
-so a decision's next tool-loop turn reads its earlier turns from the cache. OpenAI
-and Gemini requests carry no cache controls.
+of the policy and, in a prefetched prompt, the end of the `REFERENCE` block, so later
+decisions read the tools, system prompt, policy and that reference data from the
+cache. The faction identity and current context that follow are sent uncached,
+because a prefetched decision normally ends with its first request. OpenAI and
+Gemini requests carry no cache controls.
 
 Only the owning faction's name, doctrine and optional background enter its decision
 context, observation hash and provenance; opponent doctrines never do. They arrive
@@ -302,7 +306,7 @@ Historical plans may reuse individual exact active-plan fields through
 every memory entry. Historical differences remain explicit. Encodings are selected
 only when smaller including their keys and version marker; tiny or incompatible
 records retain the original shape. All references are local to one frozen response.
-Canonical observations, hashes and plan validation use the uncompacted structure. CLI prefetch
+Canonical observations, hashes and plan validation use the uncompacted structure. Prefetch
 checks only transport metadata, allowing compact catalogs without decoding them
 as canonical storage structs. Offline round-trip tests reconstruct the original
 projection, including large integers, optional fields, unknown values and order.
@@ -413,7 +417,7 @@ submitted value.
 | Error category | Raised by | Meaning |
 | --- | --- | --- |
 | `timeout`, `refusal`, `rate_limit`, `provider` | API runner | Provider deadline, safety refusal, HTTP 429, or other provider failure |
-| `mcp_connect`, `mcp_discovery`, `mcp_tool`, `mcp_context` | API/CLI runner | MCP session, tool-list, tool-call, or CLI context-prefetch failure |
+| `mcp_connect`, `mcp_discovery`, `mcp_tool`, `mcp_context` | API/CLI runner | MCP session, tool-list, tool-call, or context-prefetch failure |
 | `unauthorized_tool`, `no_progress`, `step_limit` | API runner | Model requested a tool outside the session set, returned no tool call, or exceeded the profile's step limit |
 | `cli`, `cli_permission`, `cli_isolation`, `cli_provider` | CLI runner | Non-success CLI result, denied tool action, sandbox setup failure, or unsupported CLI provider |
 | `provider_rate_limited` | CLI runner | The Codex or Claude CLI's terminal error reports HTTP 429, too many requests, or a rate or usage limit; the subscription allowance is exhausted, not the CLI |
@@ -574,23 +578,24 @@ provider activity and MCP work, and is not pure inference or reasoning time.
 A timestamp a record lacks stays unknown. A lease reclaim resets claim/context
 and completion timestamps; total wait still starts at the original request.
 
-## CLI context prefetch
+## Context prefetch
 
-Codex and Claude battle profiles prefetch context by default; the worker-only
-`prefetchContext: false` setting selects tool-fetched context; an absent setting
-means prefetch. The worker calls `get_decision_context` with the same
-request capability before launching the CLI, verifies the request identity,
-version/tick and 64 KiB limit, and embeds the frozen JSON as untrusted data. The
-model is instructed to use that snapshot without fetching it again; submission
+API, Codex and Claude battle profiles prefetch context by default. A profile's
+`prefetchContext: false` setting, which only the decision agent reads, selects
+tool-fetched context; an absent setting means prefetch. Antigravity always
+prefetches, regardless of this option, and background generation always fetches its
+context through its own tool. Before the first API turn or the CLI launch, the runner
+calls `get_decision_context` with the same request capability, verifies the request
+identity, version/tick and 64 KiB limit, and embeds the frozen JSON as untrusted data.
+The model is instructed to use that snapshot without fetching it again; submission
 and optional unit-detail tools retain the same capabilities and validation.
-Prefetch failure stops execution as `mcp_context`; it never launches with missing
-or mismatched context. Antigravity
-always prefetches, regardless of this option.
+Prefetch failure stops execution as `mcp_context`; no model runs with missing or
+mismatched context.
 
-Each CLI result stores `contextDelivery` (`tool` or `prefetch`) in provider metadata,
-exposed through decision history and the timing panel; the generation span has
-`battlefield.context_delivery`; a record without it has unknown delivery. With prefetch,
-`contextServedAt` precedes CLI launch: compare request/claim-to-resolution and
+Each API and CLI result stores `contextDelivery` (`tool` or `prefetch`) in provider
+metadata, exposed through decision history and the timing panel; the generation span
+has `battlefield.context_delivery`; a record without it has unknown delivery. With
+prefetch, `contextServedAt` precedes the first model request: compare request/claim-to-resolution and
 success/fallback rates across modes, not just claim-to-context time. Model,
 effort, scenario, concurrency and prompt revision must be recorded for comparisons.
 The option does not promise a latency reduction; provider variance and prompt
