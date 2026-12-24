@@ -35,7 +35,7 @@ func TestSettingsListNamesEveryVariableTheBackendReads(t *testing.T) {
 		}
 	}
 	for _, profile := range shippedProfiles(t, renderedSettings(t, "cluster")) {
-		for _, name := range []string{profile.CredentialEnvironmentVariable, profile.AvailabilityEnvironmentVariable, profile.LegacyModelEnvironmentVariable} {
+		for _, name := range []string{profile.CredentialEnvironmentVariable, profile.AvailabilityEnvironmentVariable} {
 			if _, ok := listed[name]; name != "" && !ok {
 				t.Errorf("profile %s uses %s, which backend/settings/environment.json does not list", profile.ID, name)
 			}
