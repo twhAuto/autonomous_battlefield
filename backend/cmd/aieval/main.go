@@ -61,7 +61,14 @@ func run(args []string) error {
 		return fmt.Errorf("load pricing: %w", err)
 	}
 	if *mode == "compare" {
-		return runComparison(*comparisonPath, *casesPath, *jsonPath, *corpusVersion, prices, aieval.ComparisonOptions{Repetitions: *repetitions, MaxSteps: *maxSteps, MaxTokens: *maxTokens, Timeout: *timeout})
+		return runComparison(
+			*comparisonPath,
+			*casesPath,
+			*jsonPath,
+			*corpusVersion,
+			prices,
+			aieval.ComparisonOptions{Repetitions: *repetitions, MaxSteps: *maxSteps, MaxTokens: *maxTokens, Timeout: *timeout},
+		)
 	}
 	if *mode == "deterministic" {
 		cases, err := aieval.LoadCases(*casesPath)

@@ -15,6 +15,7 @@ import (
 	"github.com/jackc/pgx/v5/stdlib"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/faction"
 	factionrepo "github.com/twhAuto/autonomous_battlefield/backend/internal/faction/repo"
+	factionservice "github.com/twhAuto/autonomous_battlefield/backend/internal/faction/service"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/postgres"
 )
 
@@ -72,7 +73,12 @@ func seedLegacyFaction(t *testing.T, db *sql.DB, id string) string {
 	if _, err := db.ExecContext(ctx, `INSERT INTO factions(id,name,doctrine,ruleset_id,blueprint) VALUES($1,'Legacy','Scout','old','{"units":[]}')`, id); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.ExecContext(ctx, `INSERT INTO battle_runs(id,scenario_id,scenario_digest,scenario_snapshot,requested_ticks,initial_state,current_state) VALUES($1,'old','digest','{"factions":[{"name":"Legacy","doctrine":"Scout"}],"ruleset":{"designBudget":120}}',10,'{}','{}')`, id); err != nil {
+	if _, err := db.ExecContext(
+		ctx,
+		`INSERT INTO battle_runs(id,scenario_id,scenario_digest,scenario_snapshot,requested_ticks,initial_state,current_state)
+			VALUES($1,'old','digest','{"factions":[{"name":"Legacy","doctrine":"Scout"}],"ruleset":{"designBudget":120}}',10,'{}','{}')`,
+		id,
+	); err != nil {
 		t.Fatal(err)
 	}
 	return battleSnapshot(t, db, id)
@@ -111,7 +117,7 @@ func checkCurrentRepositoryReadsLegacyFaction(t *testing.T, config *pgx.ConnConf
 	if err = repo.UpdateFaction(ctx, *legacy); err != nil {
 		t.Fatal(err)
 	}
-	listed, err := repo.ListFactions(ctx)
+	listed, err := repo.ListFactions(ctx, factionservice.ListQuery{Limit: 10})
 	if err != nil || len(listed) != 1 || listed[0].Background != "Written later" {
 		t.Fatal(listed, err)
 	}

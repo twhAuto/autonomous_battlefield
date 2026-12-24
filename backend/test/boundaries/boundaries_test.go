@@ -38,7 +38,17 @@ var binaries = []struct{ dir, name string }{
 // transitively. A trailing "/..." also forbids every subpackage.
 var forbidden = map[string][]string{
 	// The agent is outbound-only: no database, battle state, or gateway signing code.
-	"cmd/agent": {"internal/postgres", "internal/battle/...", "internal/faction/repo", "internal/generation/repo", "internal/admin", "internal/members", "internal/app", "internal/ai/mcpserver", "internal/ai/capability"},
+	"cmd/agent": {
+		"internal/postgres",
+		"internal/battle/...",
+		"internal/faction/repo",
+		"internal/generation/repo",
+		"internal/admin",
+		"internal/members",
+		"internal/app",
+		"internal/ai/mcpserver",
+		"internal/ai/capability",
+	},
 	// The gateway serves tools and dispatch; it neither runs battles nor calls models.
 	"cmd/aigateway": {"internal/battle/worker", "internal/battle/api", "internal/app", "internal/ai/runner", "internal/ai/providers", "internal/ai/agent"},
 	// The engine runs battles; model execution and the tool server live elsewhere.

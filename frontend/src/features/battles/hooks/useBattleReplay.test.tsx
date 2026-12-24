@@ -6,27 +6,38 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { BattleApiError, getBattleReplay, type BattleReplay } from '../api/battles'
 import { replaySeekDelayMilliseconds, replayTickMilliseconds, useBattleReplay } from './useBattleReplay'
 
-vi.mock('../api/battles', async (original) => ({ ...await original<typeof import('../api/battles')>(), getBattleReplay: vi.fn() }))
+vi.mock('../api/battles', async original => ({
+  ...(await original<typeof import('../api/battles')>()),
+  getBattleReplay: vi.fn(),
+}))
 
 // Ten-tick segments from tick 0 to finalTick, as the API returns them.
 function segmentAt(tick: number, finalTick: number): BattleReplay {
   const fromTick = Math.floor(tick / 10) * 10
   const toTick = Math.min(fromTick + 9, finalTick)
   return {
-    battleId: 'battle', attempt: 1, finalTick, fromTick, toTick, nextTick: toTick < finalTick ? toTick + 1 : null,
+    battleId: 'battle',
+    attempt: 1,
+    finalTick,
+    fromTick,
+    toTick,
+    nextTick: toTick < finalTick ? toTick + 1 : null,
     frames: Array.from({ length: toTick - fromTick + 1 }, (_, index) => ({
-      tick: fromTick + index, events: [],
+      tick: fromTick + index,
+      events: [],
       state: { battleId: 'battle', tick: fromTick + index, factions: [], units: [], buildings: [] },
     })),
   }
 }
 
 function requestedTicks() {
-  return vi.mocked(getBattleReplay).mock.calls.map((call) => call[1])
+  return vi.mocked(getBattleReplay).mock.calls.map(call => call[1])
 }
 
 async function wait(milliseconds: number) {
-  await act(async () => { await vi.advanceTimersByTimeAsync(milliseconds) })
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(milliseconds)
+  })
 }
 
 // Each playback timer is scheduled by an effect after the previous tick renders, so
@@ -37,9 +48,13 @@ async function playFor(intervals: number, interval = replayTickMilliseconds) {
 
 beforeEach(() => {
   vi.useFakeTimers()
-  vi.mocked(getBattleReplay).mockReset().mockImplementation(async (_, tick) => segmentAt(tick, 25))
+  vi.mocked(getBattleReplay)
+    .mockReset()
+    .mockImplementation(async (_, tick) => segmentAt(tick, 25))
 })
-afterEach(() => { vi.useRealTimers() })
+afterEach(() => {
+  vi.useRealTimers()
+})
 
 it('loads the first segment, prefetches the next and plays to the final tick', async () => {
   const view = renderHook(() => useBattleReplay('battle', 25))
@@ -93,7 +108,10 @@ it('steps, clamps and speeds up playback', async () => {
 it('buffers while the next segment is still loading', async () => {
   let release!: () => void
   vi.mocked(getBattleReplay).mockImplementation(async (_, tick) => {
-    if (tick === 10) await new Promise<void>((resolve) => { release = resolve })
+    if (tick === 10)
+      await new Promise<void>(resolve => {
+        release = resolve
+      })
     return segmentAt(tick, 25)
   })
   const view = renderHook(() => useBattleReplay('battle', 25))
@@ -102,7 +120,9 @@ it('buffers while the next segment is still loading', async () => {
   act(() => view.result.current.play())
   await wait(replayTickMilliseconds)
   expect(view.result.current).toMatchObject({ tick: 9, buffering: true })
-  await act(async () => { release() })
+  await act(async () => {
+    release()
+  })
   await wait(replayTickMilliseconds)
   expect(view.result.current).toMatchObject({ tick: 10, buffering: false })
 })

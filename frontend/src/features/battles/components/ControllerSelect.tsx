@@ -24,7 +24,10 @@ export function resolveSelection(profile: ModelProfile | undefined, selection: M
   const model = canonicalModel(profile, selection.modelIdentifier || profile.modelLabel)
   const efforts = supportedEfforts(profile, model)
   if (efforts.length === 0) return selection
-  return { modelIdentifier: model, reasoningEffort: efforts.includes(defaultReasoningEffort) ? defaultReasoningEffort : efforts[0] }
+  return {
+    modelIdentifier: model,
+    reasoningEffort: efforts.includes(defaultReasoningEffort) ? defaultReasoningEffort : efforts[0],
+  }
 }
 
 /** The selected model and effort the profile no longer offers ('' when offered). League setup copies selections that can go stale. */
@@ -38,40 +41,83 @@ export function staleSelection(profile: ModelProfile, selection: ModelSelection)
 const titleCase = (text: string) => text[0].toUpperCase() + text.slice(1)
 
 // Provider API keys and subscription CLIs are listed separately.
-const runtimeGroups = [['api', 'API'], ['cli', 'CLI']] as const
+const runtimeGroups = [
+  ['api', 'API'],
+  ['cli', 'CLI'],
+] as const
 
 export function controllerInput(value: string, selection: ModelSelection) {
-  return value === 'scripted' ? { type: 'scripted' as const } : { type: 'model' as const, profileId: value, ...selection }
+  return value === 'scripted'
+    ? { type: 'scripted' as const }
+    : { type: 'model' as const, profileId: value, ...selection }
 }
 
-export function ControllerSelect({ id, value, onChange, profiles, selection, onSelect }: Readonly<{ id: string; value: string; onChange: (value: string) => void; profiles: ModelProfile[]; selection: ModelSelection; onSelect: (value: ModelSelection) => void }>) {
+export function ControllerSelect({
+  id,
+  value,
+  onChange,
+  profiles,
+  selection,
+  onSelect,
+}: Readonly<{
+  id: string
+  value: string
+  onChange: (value: string) => void
+  profiles: ModelProfile[]
+  selection: ModelSelection
+  onSelect: (value: ModelSelection) => void
+}>) {
   const { inspect } = usePermissions()
   const selected = profiles.find(profile => profile.id === value)
   return (
-    <><select id={id} value={value} aria-describedby={`${id}-details`} onChange={(event) => onChange(event.target.value)}>
-      <option value="scripted">Scripted · deterministic</option>
-      {/* A copied selection whose profile is no longer listed stays visible instead of reading as Scripted. */}
-      {value !== 'scripted' && !selected && <option value={value} disabled>Unavailable controller</option>}
-      {runtimeGroups.map(([runtime, label]) => {
-        const listed = profiles.filter(profile => profile.runtime === runtime && (profile.available || profile.id === value))
-        return listed.length > 0 && (
-          <optgroup key={runtime} label={label}>
-            {listed.map(profile => (
-              <option key={profile.id} value={profile.id} disabled={!profile.available}>
-                {profile.displayName}{!profile.available ? ' · unavailable' : ''}
-              </option>
-            ))}
-          </optgroup>
-        )
-      })}
-    </select><p id={`${id}-details`} className="field-hint">{controllerDetails(value, selected, inspect)}</p>
-    {selected && <ModelFields id={id} profile={selected} selection={selection} onSelect={onSelect} />}</>
+    <>
+      <select id={id} value={value} aria-describedby={`${id}-details`} onChange={event => onChange(event.target.value)}>
+        <option value="scripted">Scripted · deterministic</option>
+        {/* A copied selection whose profile is no longer listed stays visible instead of reading as Scripted. */}
+        {value !== 'scripted' && !selected && (
+          <option value={value} disabled>
+            Unavailable controller
+          </option>
+        )}
+        {runtimeGroups.map(([runtime, label]) => {
+          const listed = profiles.filter(
+            profile => profile.runtime === runtime && (profile.available || profile.id === value),
+          )
+          return (
+            listed.length > 0 && (
+              <optgroup key={runtime} label={label}>
+                {listed.map(profile => (
+                  <option key={profile.id} value={profile.id} disabled={!profile.available}>
+                    {profile.displayName}
+                    {!profile.available ? ' · unavailable' : ''}
+                  </option>
+                ))}
+              </optgroup>
+            )
+          )
+        })}
+      </select>
+      <p id={`${id}-details`} className="field-hint">
+        {controllerDetails(value, selected, inspect)}
+      </p>
+      {selected && <ModelFields id={id} profile={selected} selection={selection} onSelect={onSelect} />}
+    </>
   )
 }
 
 // A stale model or effort stays selected as an unavailable option, so what shows is
 // what would be submitted.
-function ModelFields({ id, profile, selection, onSelect }: Readonly<{ id: string; profile: ModelProfile; selection: ModelSelection; onSelect: (value: ModelSelection) => void }>) {
+function ModelFields({
+  id,
+  profile,
+  selection,
+  onSelect,
+}: Readonly<{
+  id: string
+  profile: ModelProfile
+  selection: ModelSelection
+  onSelect: (value: ModelSelection) => void
+}>) {
   const model = canonicalModel(profile, selection.modelIdentifier || profile.modelLabel)
   const options = profile.modelOptions ?? []
   const efforts = supportedEfforts(profile, model)
@@ -80,18 +126,48 @@ function ModelFields({ id, profile, selection, onSelect }: Readonly<{ id: string
   return (
     <>
       <label htmlFor={`${id}-model`}>Model</label>
-      <select id={`${id}-model`} value={model} onChange={event => onSelect({ modelIdentifier: event.target.value })} disabled={!profile.available}>
-        {!options.some(option => option.id === profile.modelLabel) && <option value={profile.modelLabel}>{profile.modelLabel || 'Configured model'}</option>}
-        {options.map(option => <option key={option.id} value={option.id}>{option.id}</option>)}
-        {stale.model && <option value={stale.model} disabled>{stale.model} · unavailable</option>}
+      <select
+        id={`${id}-model`}
+        value={model}
+        onChange={event => onSelect({ modelIdentifier: event.target.value })}
+        disabled={!profile.available}
+      >
+        {!options.some(option => option.id === profile.modelLabel) && (
+          <option value={profile.modelLabel}>{profile.modelLabel || 'Configured model'}</option>
+        )}
+        {options.map(option => (
+          <option key={option.id} value={option.id}>
+            {option.id}
+          </option>
+        ))}
+        {stale.model && (
+          <option value={stale.model} disabled>
+            {stale.model} · unavailable
+          </option>
+        )}
       </select>
       <label htmlFor={`${id}-effort`}>Reasoning effort</label>
-      <select id={`${id}-effort`} value={effort} disabled={!profile.available || (efforts.length === 0 && !stale.effort)} onChange={event => onSelect({ modelIdentifier: model, reasoningEffort: event.target.value })}>
+      <select
+        id={`${id}-effort`}
+        value={effort}
+        disabled={!profile.available || (efforts.length === 0 && !stale.effort)}
+        onChange={event => onSelect({ modelIdentifier: model, reasoningEffort: event.target.value })}
+      >
         {efforts.length === 0 && <option value="">Not configurable</option>}
-        {efforts.map(effort => <option key={effort} value={effort}>{titleCase(effort)}</option>)}
-        {stale.effort && <option value={stale.effort} disabled>{titleCase(stale.effort)} · unavailable</option>}
+        {efforts.map(effort => (
+          <option key={effort} value={effort}>
+            {titleCase(effort)}
+          </option>
+        ))}
+        {stale.effort && (
+          <option value={stale.effort} disabled>
+            {titleCase(stale.effort)} · unavailable
+          </option>
+        )}
       </select>
-      {efforts.length > 0 && <p className="field-hint">Lower effort favors faster decisions. Higher effort allows more deliberation.</p>}
+      {efforts.length > 0 && (
+        <p className="field-hint">Lower effort favors faster decisions. Higher effort allows more deliberation.</p>
+      )}
     </>
   )
 }

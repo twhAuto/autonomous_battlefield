@@ -22,7 +22,13 @@ export function WinRateChart({ models }: Readonly<{ models: ModelStats[] }>) {
       </figcaption>
       <div className="win-rate-chart__axis" aria-hidden="true">
         <span />
-        <div className="win-rate-chart__ticks">{ticks.map(tick => <span key={tick} style={{ left: `${tick}%` }}>{tick}%</span>)}</div>
+        <div className="win-rate-chart__ticks">
+          {ticks.map(tick => (
+            <span key={tick} style={{ left: `${tick}%` }}>
+              {tick}%
+            </span>
+          ))}
+        </div>
         <span />
       </div>
       <ul className="win-rate-chart__rows">
@@ -30,20 +36,48 @@ export function WinRateChart({ models }: Readonly<{ models: ModelStats[] }>) {
           const key = controllerKey(model.controller)
           const label = `${controllerName(model.controller)}: ${percent(model.winRate)} won of ${model.battles} battles, 95% interval ${percent(model.winRateLow)} to ${percent(model.winRateHigh)}`
           return (
-            <li key={key}><button type="button" className="win-rate-chart__row" aria-label={label} onClick={() => setActive(key)}
-              onPointerEnter={() => setActive(key)} onPointerLeave={() => setActive(null)} onFocus={() => setActive(key)} onBlur={() => setActive(null)}>
-              <span className="win-rate-chart__label">{controllerName(model.controller)}</span>
-              <span className="win-rate-chart__track">
-                {ticks.map(tick => <span key={tick} className="win-rate-chart__grid" style={{ left: `${tick}%` }} />)}
-                <span className="win-rate-chart__interval" style={{ left: `${model.winRateLow * 100}%`, width: `${(model.winRateHigh - model.winRateLow) * 100}%` }} />
-                <span className="win-rate-chart__dot" style={{ left: `${model.winRate * 100}%` }} />
-                {active === key && <span className="win-rate-chart__tooltip" role="tooltip" style={{ left: `${model.winRate * 100}%` }}>
-                  <strong>{percent(model.winRate)}</strong> {model.wins}W {model.draws}D {model.losses}L
-                  <small>{percent(model.winRateLow)}–{percent(model.winRateHigh)} · {model.battles} battles</small>
-                </span>}
-              </span>
-              <span className="win-rate-chart__value">{percent(model.winRate)} <small>n={model.battles}</small></span>
-            </button></li>
+            <li key={key}>
+              <button
+                type="button"
+                className="win-rate-chart__row"
+                aria-label={label}
+                onClick={() => setActive(key)}
+                onPointerEnter={() => setActive(key)}
+                onPointerLeave={() => setActive(null)}
+                onFocus={() => setActive(key)}
+                onBlur={() => setActive(null)}
+              >
+                <span className="win-rate-chart__label">{controllerName(model.controller)}</span>
+                <span className="win-rate-chart__track">
+                  {ticks.map(tick => (
+                    <span key={tick} className="win-rate-chart__grid" style={{ left: `${tick}%` }} />
+                  ))}
+                  <span
+                    className="win-rate-chart__interval"
+                    style={{
+                      left: `${model.winRateLow * 100}%`,
+                      width: `${(model.winRateHigh - model.winRateLow) * 100}%`,
+                    }}
+                  />
+                  <span className="win-rate-chart__dot" style={{ left: `${model.winRate * 100}%` }} />
+                  {active === key && (
+                    <span
+                      className="win-rate-chart__tooltip"
+                      role="tooltip"
+                      style={{ left: `${model.winRate * 100}%` }}
+                    >
+                      <strong>{percent(model.winRate)}</strong> {model.wins}W {model.draws}D {model.losses}L
+                      <small>
+                        {percent(model.winRateLow)}–{percent(model.winRateHigh)} · {model.battles} battles
+                      </small>
+                    </span>
+                  )}
+                </span>
+                <span className="win-rate-chart__value">
+                  {percent(model.winRate)} <small>n={model.battles}</small>
+                </span>
+              </button>
+            </li>
           )
         })}
       </ul>

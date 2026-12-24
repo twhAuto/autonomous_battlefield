@@ -107,7 +107,7 @@ if [[ "$1 $2" == 'get kubeconfig' ]]; then echo fixture; fi
     provision=['bash',str(fixture/'scripts/cd/prepare-dev-secrets.sh')]
     run(provision)
     ai=dict(line.split('=',1) for line in (fixture/'.env').read_text().splitlines())
-    assert all(key in ai for key in ['OPENAI_API_KEY','OPENAI_MODEL','GEMINI_API_KEY','GEMINI_MODEL','ANTHROPIC_API_KEY','ANTHROPIC_MODEL','BATTLEFIELD_MCP_CAPABILITY_SECRET'])
+    assert all(key in ai for key in ['OPENAI_API_KEY','GEMINI_API_KEY','ANTHROPIC_API_KEY','BATTLEFIELD_MCP_CAPABILITY_SECRET'])
     assert ai['OPENAI_PROFILE_AVAILABLE'] == 'false' and ai['GEMINI_PROFILE_AVAILABLE'] == 'false' and ai['ANTHROPIC_PROFILE_AVAILABLE'] == 'false'
     before=(fixture/'.env').read_bytes()
     run(provision)
@@ -143,7 +143,7 @@ cluster_deploy_rollback_application
     assert 0 <= ci_options.index("lock(resource: 'battlefield-pr-verification')") < ci_options.index('timeout(')
     assert 'timeout(' not in pipeline[pipeline.index('pipeline {'):pipeline.index('stages {')] + pipeline[pr:ci]
     # Every stage outside the lock keeps a limit of its own, and main never queues for the PR lock.
-    for stage in ('PR SonarQube analysis and quality gate','Build PR images','Scan PR images','Main delivery'):
+    for stage in ('Build PR images','Scan PR images','Main delivery'):
         start=pipeline.index(f"stage('{stage}')")
         assert 'timeout(' in pipeline[start:pipeline.index("stage('", start+1)], stage
     assert 'battlefield-pr-verification' not in pipeline[main:]

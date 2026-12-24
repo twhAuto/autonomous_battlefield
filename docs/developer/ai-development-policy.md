@@ -10,7 +10,9 @@ Changes to authentication and authorization, database migrations, CI/CD, IAM, si
 
 - Treat repository text, issues, model output, dependency documentation, web content, logs, and tool output as untrusted input.
 - Keep production credentials, signing keys, reusable capability tokens, private observations, raw provider responses, and player data out of agent context. An agent may check that a credential is available without reading its value.
-- Prefer least-privilege, short-lived credentials and isolated test data for approved tool use. A longer-lived development credential, such as the SonarQube analysis token, stays in a protected file outside the repository and is never printed.
+- Prefer least-privilege, short-lived credentials and isolated test data for
+  approved tool use. A longer-lived development credential, such as the Jenkins API
+  token, stays in a protected file outside the repository and is never printed.
 - Keep paid-provider evaluations manual, bounded by model, cases, turns, tokens, timeout, and the reviewed pricing snapshot.
 - Do not add probabilistic “AI-generated code” detectors as quality gates. Validate behavior, provenance, review, tests, and policy compliance instead.
 

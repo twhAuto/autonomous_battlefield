@@ -22,7 +22,7 @@ func TestDoctrineMigrationBackfillsWithoutRewritingHistory(t *testing.T) {
 	if _, err := admin.ExecContext(ctx, `CREATE SCHEMA `+schema); err != nil {
 		t.Fatal(err)
 	}
-	defer admin.ExecContext(ctx, `DROP SCHEMA `+schema+` CASCADE`)
+	defer execCleanup(ctx, t, admin, `DROP SCHEMA `+schema+` CASCADE`)
 	config.RuntimeParams["search_path"] = schema
 	db := stdlib.OpenDB(*config)
 	defer db.Close()

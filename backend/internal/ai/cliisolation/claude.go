@@ -24,7 +24,7 @@ func CheckClaudeAuth(ctx context.Context) error {
 	}
 	output, err := command.Output()
 	if err != nil || json.Unmarshal(output, &status) != nil || !status.LoggedIn || status.AuthMethod != "claude.ai" {
-		return fmt.Errorf("Claude subscription login unavailable: run claude auth login on this host")
+		return fmt.Errorf("subscription login unavailable for Claude: run claude auth login on this host")
 	}
 	return nil
 }

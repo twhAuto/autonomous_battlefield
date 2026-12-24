@@ -217,15 +217,15 @@ in this role.
 
 ### Terraform and guest storage contract
 
-Ubuntu, Jenkins, SonarQube and host CI/Docker storage remain on `/`. The
-Terraform-managed domain must be named `battlefield-k3s`, with its separate OS
-and retained data images in the reported `images` directory.
-[VM provisioning](k3s-vm.md) owns the retained-volume lifecycle and state locking;
-[K3s platform configuration](k3s-platform.md) owns mounting retained data
-**inside** the guest before K3s and configuring its persistent-volume path.
-Neither VM provisioning nor application/database
-migration is performed by this host role; moving application data between
-clusters is a separate [K3s delivery procedure](k3s-delivery.md#move-production-to-a-new-cluster).
+Ubuntu, Jenkins and host CI/Docker storage remain on `/`. The Terraform-managed
+domain must be named `battlefield-k3s`, with its separate OS and retained data
+images in the reported `images` directory. [VM provisioning](k3s-vm.md) owns the
+retained-volume lifecycle and state locking;
+[K3s platform configuration](k3s-platform.md) owns mounting retained data **inside**
+the guest before K3s and configuring its persistent-volume path. Neither VM
+provisioning nor application/database migration is performed by this host role;
+moving application data between clusters is a separate
+[K3s delivery procedure](k3s-delivery.md#move-production-to-a-new-cluster).
 
 The root-installed `/etc/battlefield-data-storage/guard.py` provides the
 read-only command consumers must run on the host **before storage mutations**:
@@ -422,6 +422,6 @@ therefore in the normal deployment gate. The VM rehearsal is opt-in and requires
 its own recorded result; ordinary CI does not prove it passed. Rehearse the release
 matching the intended target; one release does not prove the other passed.
 
-Jenkins/SonarQube rebuilds, CLI bundle adoption, K3s, Cloudflare adoption, native
+Jenkins rebuilds, CLI bundle adoption, K3s, Cloudflare adoption, native
 local HTTPS and backup/restore drills have separate workflows. Track acceptance and actual
 rehearsal results in Notion, not this runbook.

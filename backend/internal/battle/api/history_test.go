@@ -78,7 +78,9 @@ func checkEmptyHistoryPage(t *testing.T, response *httptest.ResponseRecorder) {
 
 func TestBattleHistoryNamesEachSidesModelForGuests(t *testing.T) {
 	model := game.ControllerConfig{Type: "model", ProfileID: "frontier", ModelIdentifier: "gpt-test", ReasoningEffort: "high"}
-	service := &fakeBattleService{historyPage: battleservice.BattleHistoryPage{Battles: []battleservice.BattleSummary{{ID: "battle", Participants: []battleservice.BattleParticipantSummary{{ID: "a", Name: "A", Controller: model}}}}}}
+	service := &fakeBattleService{
+		historyPage: battleservice.BattleHistoryPage{Battles: []battleservice.BattleSummary{{ID: "battle", Participants: []battleservice.BattleParticipantSummary{{ID: "a", Name: "A", Controller: model}}}}},
+	}
 	mux := http.NewServeMux()
 	NewHandler(service).RegisterRoutes(mux)
 	response := httptest.NewRecorder()

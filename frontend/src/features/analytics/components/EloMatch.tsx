@@ -11,11 +11,13 @@ export function useElo(battleId = '') {
   const [failed, setFailed] = useState(false)
   useEffect(() => {
     const controller = new AbortController()
-    getElo({ leagueId, rulesVersion, excludeFallback }, battleId, controller.signal).then(result => {
-      if (!controller.signal.aborted) setHistory(result)
-    }).catch(() => {
-      if (!controller.signal.aborted) setFailed(true)
-    })
+    getElo({ leagueId, rulesVersion, excludeFallback }, battleId, controller.signal)
+      .then(result => {
+        if (!controller.signal.aborted) setHistory(result)
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setFailed(true)
+      })
     return () => controller.abort()
   }, [leagueId, rulesVersion, excludeFallback, battleId])
   return { history, failed, params }
@@ -31,10 +33,14 @@ export function MatchChanges({ history, match }: Readonly<{ history: EloHistory;
     <div className="elo-changes" aria-live="polite">
       {match.sides.map(({ controller, before, after }, side) => {
         const score = side === 0 ? match.score : 1 - match.score
-        return <div key={controller}>
-          <span>{resultLabel(score)} · {eloName(history, controller)}</span>
-          <strong className={after >= before ? 'elo-positive' : 'elo-negative'}>{eloChange(before, after)}</strong>
-        </div>
+        return (
+          <div key={controller}>
+            <span>
+              {resultLabel(score)} · {eloName(history, controller)}
+            </span>
+            <strong className={after >= before ? 'elo-positive' : 'elo-negative'}>{eloChange(before, after)}</strong>
+          </div>
+        )
       })}
     </div>
   )
@@ -59,7 +65,9 @@ function BattleRating({ id }: Readonly<{ id: string }>) {
   return (
     <section className="battle-elo" aria-label="Elo changes">
       <div className="section-label">
-        <span>{leagueId ? 'LEAGUE ELO' : 'ELO'} · {rulesVersion === 'all' ? 'ALL RULES' : 'v' + match.rulesVersion}</span>
+        <span>
+          {leagueId ? 'LEAGUE ELO' : 'ELO'} · {rulesVersion === 'all' ? 'ALL RULES' : 'v' + match.rulesVersion}
+        </span>
         <span>{excludeFallback ? 'FALLBACKS EXCLUDED' : 'FALLBACKS INCLUDED'}</span>
       </div>
       <MatchChanges history={history} match={match} />

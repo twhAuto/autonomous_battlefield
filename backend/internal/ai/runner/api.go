@@ -21,9 +21,22 @@ import (
 type APIRunner struct {
 	Provider  ai.TurnProvider
 	Connector MCPConnector
+	// PrefetchContext fetches a battle decision's context before the first turn and
+	// sends it in the prompt, so the model can submit a plan in one request.
+	PrefetchContext bool
 }
 
 func (r APIRunner) Run(ctx context.Context, session ai.DecisionSession) (ai.DecisionResult, error) {
+	delivery := prefetchDelivery(r.PrefetchContext, session)
+	result, err := r.run(ctx, session, delivery)
+	if result.ProviderData == nil {
+		result.ProviderData = map[string]any{}
+	}
+	result.ProviderData["contextDelivery"] = delivery
+	return result, err
+}
+
+func (r APIRunner) run(ctx context.Context, session ai.DecisionSession, delivery string) (ai.DecisionResult, error) {
 	connector := r.Connector
 	if connector == nil {
 		connector = MCPClient{}
@@ -33,12 +46,16 @@ func (r APIRunner) Run(ctx context.Context, session ai.DecisionSession) (ai.Deci
 		return ai.DecisionResult{ErrorCategory: "mcp_connect"}, err
 	}
 	defer clientSession.Close()
-	clientSession = identityContextSession{DecisionToolSession: clientSession, identity: session}
 	tools, err := clientSession.Tools(ctx)
 	if err != nil {
 		return ai.DecisionResult{ErrorCategory: "mcp_discovery"}, err
 	}
-	messages := []ai.Message{{Role: "user", Content: prompts.SessionDecision(session, nil), SharedPrefixBytes: prompts.SessionDecisionSharedBytes(session)}}
+	first, err := firstMessage(ctx, clientSession, session, delivery)
+	if err != nil {
+		return ai.DecisionResult{ErrorCategory: "mcp_context"}, err
+	}
+	clientSession = identityContextSession{DecisionToolSession: clientSession, identity: session}
+	messages := []ai.Message{first}
 	usage := ai.Usage{Scope: "api_calls", ModelCalls: new(int64)}
 	resolvedModel := ""
 	// Every outcome after the first turn carries the summed usage and the model the
@@ -52,16 +69,15 @@ func (r APIRunner) Run(ctx context.Context, session ai.DecisionSession) (ai.Deci
 		turnCtx, span := generationSpan(ctx, session, "api_call")
 		messageJSON, _ := json.Marshal(messages)
 		toolJSON, _ := json.Marshal(tools)
-		span.SetAttributes(attribute.Int("battlefield.prompt.system_bytes", len(prompts.SessionSystem(session))), attribute.Int("battlefield.prompt.message_json_bytes", len(messageJSON)), attribute.Int("battlefield.prompt.tool_schema_json_bytes", len(toolJSON)))
+		span.SetAttributes(
+			attribute.String("battlefield.context_delivery", delivery),
+			attribute.Int("battlefield.prompt.system_bytes", len(prompts.SessionSystem(session))),
+			attribute.Int("battlefield.prompt.message_json_bytes", len(messageJSON)),
+			attribute.Int("battlefield.prompt.tool_schema_json_bytes", len(toolJSON)),
+		)
 		turn, err := r.Provider.NextTurn(turnCtx, ai.ModelTurnRequest{SystemPrompt: prompts.SessionSystem(session), Messages: messages, Tools: tools, MaxTokens: session.Profile.MaxOutputTokens})
 		finishGeneration(span, turn.Usage, err != nil)
-		*usage.ModelCalls++
-		usage.TokensReported = usage.TokensReported || turn.Usage.TokensReported
-		sumOptional(&usage.CachedInputTokens, turn.Usage.CachedInputTokens)
-		sumOptional(&usage.ReasoningOutputTokens, turn.Usage.ReasoningOutputTokens)
-		usage.InputTokens += turn.Usage.InputTokens
-		usage.OutputTokens += turn.Usage.OutputTokens
-		usage.Requests += max(1, turn.Usage.Requests)
+		addTurnUsage(&usage, turn.Usage)
 		if turn.Model != "" {
 			resolvedModel = turn.Model
 		}
@@ -83,6 +99,31 @@ func (r APIRunner) Run(ctx context.Context, session ai.DecisionSession) (ai.Deci
 		}
 	}
 	return finish(ai.DecisionResult{ErrorCategory: "step_limit"}, fmt.Errorf("provider exceeded %d steps", session.Profile.MaxSteps))
+}
+
+// addTurnUsage adds one model call and its reported usage to the decision's total.
+func addTurnUsage(total *ai.Usage, turn ai.Usage) {
+	*total.ModelCalls++
+	total.TokensReported = total.TokensReported || turn.TokensReported
+	sumOptional(&total.CachedInputTokens, turn.CachedInputTokens)
+	sumOptional(&total.ReasoningOutputTokens, turn.ReasoningOutputTokens)
+	total.InputTokens += turn.InputTokens
+	total.OutputTokens += turn.OutputTokens
+	total.Requests += max(1, turn.Requests)
+}
+
+// firstMessage renders the decision prompt, with the context inline when it is
+// prefetched. The fetch goes through the raw session: fetchSessionContext applies the
+// identity deduplication that identityContextSession adds to model tool calls.
+func firstMessage(ctx context.Context, client DecisionToolSession, session ai.DecisionSession, delivery string) (ai.Message, error) {
+	var inline json.RawMessage
+	if delivery == "prefetch" {
+		var err error
+		if inline, err = fetchSessionContext(ctx, client, session); err != nil {
+			return ai.Message{}, err
+		}
+	}
+	return prompts.SessionDecisionMessage(session, inline), nil
 }
 
 func providerErrorCategory(ctx context.Context, err error) string {

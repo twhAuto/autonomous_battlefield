@@ -20,7 +20,21 @@ func TestCodexLiveDecision(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 	defer cancel()
-	record := ai.DecisionRecord{ID: "synthetic-codex-decision", Version: 1, TargetTick: 73, Status: "running", Runtime: "cli", Observation: ai.DecisionContext{SchemaVersion: ai.ContextSchema, RequestID: "synthetic-codex-decision", TargetTick: 73, ExpectedVersion: 1, Economy: ai.EconomyContext{Gold: 150}, Legal: ai.LegalChoices{ActionKinds: []string{"attack", "defend"}}}}
+	record := ai.DecisionRecord{
+		ID:         "synthetic-codex-decision",
+		Version:    1,
+		TargetTick: 73,
+		Status:     "running",
+		Runtime:    "cli",
+		Observation: ai.DecisionContext{
+			SchemaVersion:   ai.ContextSchema,
+			RequestID:       "synthetic-codex-decision",
+			TargetTick:      73,
+			ExpectedVersion: 1,
+			Economy:         ai.EconomyContext{Gold: 150},
+			Legal:           ai.LegalChoices{ActionKinds: []string{"attack", "defend"}},
+		},
+	}
 	repository := &fakeRepository{record: record}
 	server := httptest.NewServer(New(repository, "synthetic-secret", nil).Handler())
 	defer server.Close()

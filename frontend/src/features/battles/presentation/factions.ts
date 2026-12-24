@@ -18,11 +18,12 @@ export function factionColors(roster: Iterable<string>) {
 export function modelLabel(participant: BattleParticipant | undefined, ran?: string) {
   const controller = participant?.controller
   if (controller?.type !== 'model' || !controller.modelIdentifier) return ''
-  const model = ran && ran !== controller.modelIdentifier ? `${controller.modelIdentifier} (${ran})` : controller.modelIdentifier
+  const model =
+    ran && ran !== controller.modelIdentifier ? `${controller.modelIdentifier} (${ran})` : controller.modelIdentifier
   return controller.reasoningEffort ? `${model} · ${controller.reasoningEffort}` : model
 }
 
 // The model a faction's latest reporting decision ran.
 export function lastResolvedModel(decisions: DecisionHistory[], factionId: string) {
-  return decisions.findLast((decision) => decision.factionId === factionId && decision.resolvedModel)?.resolvedModel
+  return decisions.findLast(decision => decision.factionId === factionId && decision.resolvedModel)?.resolvedModel
 }

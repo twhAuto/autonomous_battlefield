@@ -5,7 +5,6 @@ package authn
 
 import (
 	"context"
-	"crypto/hmac"
 	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/base64"
@@ -17,6 +16,7 @@ import (
 	"time"
 
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/apierror"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/signedtoken"
 )
 
 // ModeCloudflare selects authentication through verified Cloudflare Access JWTs.
@@ -74,11 +74,35 @@ func NewManager(config Config) *Manager {
 	if config.Mode == ModeCloudflare {
 		config.Enabled = true
 	}
-	return &Manager{config: config, now: time.Now, cloudflare: &Cloudflare{Issuer: config.Issuer, Audience: config.Audience, GuestAudience: config.GuestAudience, Roles: config.Roles, CIClientID: config.CIClientID, ResolveMember: config.ResolveMember}}
+	return &Manager{
+		config: config,
+		now:    time.Now,
+		cloudflare: &Cloudflare{
+			Issuer:        config.Issuer,
+			Audience:      config.Audience,
+			GuestAudience: config.GuestAudience,
+			Roles:         config.Roles,
+			CIClientID:    config.CIClientID,
+			ResolveMember: config.ResolveMember,
+		},
+	}
 }
 
 func (m *Manager) Enabled() bool {
 	return m.config.Enabled
+}
+
+// Ready reports whether requests can be authenticated. Only Cloudflare mode waits, for
+// its first signing keys; once loaded, a later failed refresh does not make it unready.
+func (m *Manager) Ready() bool {
+	return m.config.Mode != ModeCloudflare || m.cloudflare.keysLoaded.Load()
+}
+
+// Prepare loads what Ready waits for, retrying until it succeeds or ctx ends.
+func (m *Manager) Prepare(ctx context.Context) {
+	if m.config.Mode == ModeCloudflare {
+		m.cloudflare.loadKeys(ctx)
+	}
 }
 
 func (m *Manager) Authenticate(request *http.Request) (Actor, bool) {
@@ -136,25 +160,13 @@ func (m *Manager) clearSessionCookie(response http.ResponseWriter) {
 
 func (m *Manager) createToken(actor Actor, expires time.Time) string {
 	encodedActor := base64.RawURLEncoding.EncodeToString([]byte(actor.ID))
-	payload := encodedActor + "." + strconv.FormatInt(expires.Unix(), 10)
-	mac := hmac.New(sha256.New, []byte(m.config.SessionSecret))
-	_, _ = mac.Write([]byte(payload))
-	return payload + "." + base64.RawURLEncoding.EncodeToString(mac.Sum(nil))
+	return signedtoken.Sign(m.config.SessionSecret, encodedActor+"."+strconv.FormatInt(expires.Unix(), 10))
 }
 
 func (m *Manager) parseToken(token string) (Actor, bool) {
-	parts := strings.Split(token, ".")
-	if len(parts) != 3 {
-		return Actor{}, false
-	}
-	payload := parts[0] + "." + parts[1]
-	providedSignature, err := base64.RawURLEncoding.DecodeString(parts[2])
-	if err != nil {
-		return Actor{}, false
-	}
-	mac := hmac.New(sha256.New, []byte(m.config.SessionSecret))
-	_, _ = mac.Write([]byte(payload))
-	if !hmac.Equal(providedSignature, mac.Sum(nil)) {
+	payload, ok := signedtoken.Verify(m.config.SessionSecret, token)
+	parts := strings.Split(payload, ".")
+	if !ok || len(parts) != 2 {
 		return Actor{}, false
 	}
 	expires, err := strconv.ParseInt(parts[1], 10, 64)
@@ -239,8 +251,15 @@ func (r *Routes) session(response http.ResponseWriter, request *http.Request) {
 		return
 	}
 	_ = json.NewEncoder(response).Encode(map[string]any{
-		"enabled": r.manager.Enabled(), "authenticated": true, "actor": described, "mode": r.manager.config.Mode,
-		"capabilities": map[string]bool{"inspect": actor.CanInspect(), "admin": actor.Role == Admin, "members": actor.Role == Admin && r.manager.config.Mode == ModeCloudflare && r.manager.config.ResolveMember != nil},
+		"enabled":       r.manager.Enabled(),
+		"authenticated": true,
+		"actor":         described,
+		"mode":          r.manager.config.Mode,
+		"capabilities": map[string]bool{
+			"inspect": actor.CanInspect(),
+			"admin":   actor.Role == Admin,
+			"members": actor.Role == Admin && r.manager.config.Mode == ModeCloudflare && r.manager.config.ResolveMember != nil,
+		},
 	})
 }
 

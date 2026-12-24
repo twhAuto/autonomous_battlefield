@@ -11,7 +11,7 @@ import (
 // An option's alias resolves to the option's ID.
 func ResolveModelSelection(p ModelProfile, model, effort string) (string, string, error) {
 	if model == "" {
-		model = ConfiguredModel(p)
+		model = p.Model
 	}
 	model = CanonicalModel(p, model)
 	for _, option := range p.ModelOptions {
@@ -26,18 +26,10 @@ func ResolveModelSelection(p ModelProfile, model, effort string) (string, string
 		}
 		return "", "", fmt.Errorf("unsupported reasoning effort for model")
 	}
-	if model == ConfiguredModel(p) && effort == "" {
+	if model == p.Model && effort == "" {
 		return model, "", nil
 	}
 	return "", "", fmt.Errorf("model or reasoning effort is not enabled")
-}
-
-// ConfiguredModel is the model a selection without a model identifier runs.
-func ConfiguredModel(p ModelProfile) string {
-	if p.Runtime == "cli" {
-		return p.Model
-	}
-	return p.ModelLabel
 }
 
 // CanonicalModel returns the ID of the option model names by an alias, or model itself.

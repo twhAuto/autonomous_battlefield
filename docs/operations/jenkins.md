@@ -1,7 +1,7 @@
 # Jenkins operations
 
 This guide administers the registered CI server: its controller, jobs, agent,
-credentials, SonarQube and GitHub integration, and the `main` delivery pipeline.
+credentials and GitHub integration, and the `main` delivery pipeline.
 Contributors who want to know what a PR build runs, or how to reproduce it
 locally, should read [continuous integration](../developer/ci.md).
 
@@ -10,7 +10,7 @@ Related guides own the surrounding procedures:
 - [Server bootstrap](server-bootstrap.md): the Ubuntu host foundation and
   credential import. It can run from WSL before Jenkins exists.
 - [CI bootstrap](ci-bootstrap.md): installing, adopting or restoring the
-  controller, agent and SonarQube, including pinned versions.
+  controller and agent, including pinned versions.
 - [Platform jobs](platform-jobs.md): the manual `battlefield-platform` host, VM,
   K3s and CLI jobs.
 
@@ -29,7 +29,7 @@ Install, adopt or restore the controller only through the external
 [CI bootstrap workflow](ci-bootstrap.md) from a registered operator session. Never
 run controller maintenance from a Jenkins job or improvise installation over
 retained controller state. A restore needs the complete matching Jenkins home,
-including its keys and credential stores, plus matching Sonar data. Use the
+including its keys and credential stores. Use the
 [reviewed maintenance and recovery procedure](ci-bootstrap.md#maintenance-backup-and-failure-recovery)
 for changes that can stop the controller.
 
@@ -137,6 +137,9 @@ matching controller and agent state must be restored together.
 - Node.js 24 and npm, with Playwright's Linux browser libraries installed once by
   `npx playwright install-deps chromium`. CI does not attempt privileged package
   installation.
+- The `bubblewrap` package, which gives the
+  [browser tests](../developer/ci.md#browser-tests-and-reports) their own network.
+  They fail without it.
 - Python 3.12–3.14 for the deployment regression tests. The first run of each
   pinned runtime and Python minor version needs PyPI; it installs and caches
   checksum-verified dependencies, and later runs do not contact PyPI.
@@ -155,18 +158,18 @@ compilation; see [disk quota](#disk-quota-and-go-caches) when that runs out.
 
 One build at a time runs the parallel PR checks. The `PR continuous integration`
 stage holds the `battlefield-pr-verification` lock, because several of its checks
-use every CPU: a second build starting them starves the first past its test,
-browser and deployment-script time limits. Other PR builds queue for the lock in
-arrival order, each occupying an executor while it waits. The stage's 30-minute
-limit starts when the build gets the lock, so time in the queue does not count
-against it. The SonarQube, image build and image scan stages that follow run
-outside the lock, with 15 minutes each, and can overlap the next build's checks.
-Each build [records the host's load](../developer/ci.md#pull-request-verification)
-during the locked stage.
+use every CPU: a second build starting them starves the first past its test, browser
+and deployment-script time limits. Other PR builds queue for the lock in arrival
+order, each occupying an executor while it waits. The stage's 30-minute limit starts
+when the build gets the lock, so time in the queue does not count against it. The
+image build and image scan stages that follow run outside the lock, with 15 minutes
+each, and can overlap the next build's checks. Each build
+[records the host's load](../developer/ci.md#pull-request-verification) during the
+locked stage.
 
 `main` does not take that lock, so a delivery can overlap one PR build; builds
-isolate PostgreSQL test ports, Playwright ports and image tags, so the two do not
-collide on those. `main` uses `disableConcurrentBuilds()`, has 45 minutes for
+isolate PostgreSQL test ports, the browser tests' network and image tags, so the two
+do not collide on those. `main` uses `disableConcurrentBuilds()`, has 45 minutes for
 `Main delivery`, and holds the `battlefield-production-platform` lock for its
 rollout, the same lock the platform jobs take for their whole operation. Size
 executors to the host's capacity; sharing the agent does not remove locking
@@ -190,11 +193,10 @@ A second label or executor on this host would not provide that isolation.
 
 ## Credentials
 
-CI bootstrap creates these global credentials. All except
-`sonarqube-battlefield-token` come from `ci-credentials.json` on a fresh install;
-bootstrap generates the Sonar token itself, or imports it from the separate
-encrypted `ci_sonar_token` input. [Clean installation inputs](ci-bootstrap.md#clean-installation-inputs)
-is the authoritative input schema.
+On a fresh install, CI bootstrap creates these global credentials from
+`ci-credentials.json`.
+[Clean installation inputs](ci-bootstrap.md#clean-installation-inputs) is the
+authoritative input schema.
 
 | ID | Kind | Used for |
 | --- | --- | --- |
@@ -206,7 +208,6 @@ is the authoritative input schema.
 | `battlefield-production-kubeconfig` | secret file | Dedicated production kubeconfig; bound only during rollout or an explicit assurance load |
 | `battlefield-production-access-service-token` | secret file | Restricted CI service identity; bound only for production smoke, load and authenticated response capture |
 | `battlefield-production-application-env` | secret file | Production application `.env`; bound only during rollout and CLI worker checks and repairs |
-| `sonarqube-battlefield-token` | secret text | SonarQube analysis |
 
 The assurance job's `provider-eval` mode also uses `battlefield-openai-api-key` or
 `battlefield-gemini-api-key` (secret text), which you add by hand. Never expose
@@ -244,49 +245,6 @@ rotation. Jenkins validates the credential's local metadata before rollout, then
 tests read-only service access through the public hostname; it needs no copied
 browser session cookie.
 
-## SonarQube server
-
-[CI bootstrap](ci-bootstrap.md) owns the server's pinned SonarQube and PostgreSQL
-Compose deployment (`/etc/battlefield-ci/sonar-compose.yaml`), its passwords and
-token, and Jenkins's Sonar server and scanner configuration. It preserves database
-credentials and named volumes, so inspect or change the deployment through that
-workflow rather than replacing it. Contributors can run a separate
-[local SonarQube](../developer/ci.md#local-sonarqube).
-
-SonarQube imports `backend/coverage.out` and `frontend/coverage/lcov.info` through
-`sonar-project.properties`; it does not generate them. The scanner polls for the
-quality-gate result for up to five minutes and fails the build when the gate fails,
-so SonarQube never needs to call back to Jenkins and no webhook is configured.
-`scripts/ci/run-sonarqube-gate.sh` removes Jenkins multibranch metadata before
-invoking the scanner and can override the project identity.
-
-### PR preview projects
-
-Community Build cannot analyze the `dev` branch, so each PR is an isolated project
-named `autonomous-battlefield-pr-<number>`. Before every gated scan,
-`scripts/ci/run-sonarqube-pr-gate.sh`:
-
-1. deletes the preview project;
-2. uploads the PR target's merge-base tree as version `base-<commit>`, dated at that
-   commit's committer time (`sonar.projectDate`), without waiting for its gate;
-3. uploads the head as version `pr-<number>`, waits for its gate and fails Jenkins
-   when it is red.
-
-The inherited **Previous version** New Code period therefore measures the PR
-against its own target. The baseline date matters because SonarQube backdates
-issues in new files to each line's commit date; a baseline dated at scan time would
-let issues in new files and new-code coverage escape the PR gate. SonarQube rejects
-an analysis dated before the project's latest one, which is why each scan starts
-from a fresh project. Deleting it needs **Administer**, so the Jenkins token's user
-is a SonarQube administrator.
-
-Preview projects inherit the instance's default gate. The server was verified with
-**Sonar way** as that default, the same gate bootstrap assigns to the production
-project; keep it, or update preview provisioning before changing the default. The `autonomous-battlefield` project is reserved
-for merged `main`, which is scanned again before deployment. Periodically delete
-preview projects for closed PRs from the Projects page; they hold only analysis
-history.
-
 ## GitHub integration
 
 ### GitHub App and the Coverage check
@@ -321,13 +279,12 @@ To create the app for a new installation:
 ### `main` branch protection
 
 Only `main` is protected. `dev` intentionally has no ruleset, so maintainers can
-push to it directly; Jenkins and SonarQube still run on PRs into `dev`, but their
-results there are advisory. In **Settings > Rules > Rulesets**, the `main` ruleset
+push to it directly; Jenkins still runs on PRs into `dev`, but its results there
+are advisory. In **Settings > Rules > Rulesets**, the `main` ruleset
 should:
 
 1. require a pull request before merging and block direct pushes;
-2. require the Jenkins PR result named `Jenkins`, which includes the SonarQube
-   gate;
+2. require the Jenkins PR result named `Jenkins`;
 3. require the separate `Coverage` check;
 4. require the branch to be up to date before merging, when that fits the merge
    strategy.
@@ -343,17 +300,16 @@ For `main`, the pipeline runs:
 
 1. Clean checkout, Go lint, backend and frontend coverage, source security, and
    deterministic AI evaluation.
-2. SonarQube analysis and quality-gate enforcement.
-3. Deployment-script checks and component classification against the previous
+2. Deployment-script checks and component classification against the previous
    successful commit. Documentation-only, application-test-only, and CI
    lint/coverage-summary script changes select no deployment; an unknown path or
    unavailable baseline selects all components. The quality gates still run.
-4. Publication of changed images to GHCR, scanning of the published images, and
+3. Publication of changed images to GHCR, scanning of the published images, and
    frontend startup and static-asset verification of the exact pulled digest,
    then attestation, signing and verification.
-5. Production rollout with the dedicated kubeconfig, recorded previous backend and
+4. Production rollout with the dedicated kubeconfig, recorded previous backend and
    frontend digests, migration gating, and Kyverno admission verification.
-6. Application and observability smoke verification, then parallel k6 smoke load
+5. Application and observability smoke verification, then parallel k6 smoke load
    and a ZAP baseline check.
 7. An atomic update of the private, cluster-bound recovery image record, after all
    rollout and runtime checks pass.
@@ -427,7 +383,9 @@ backend and frontend digests. If an application apply or rollout fails,
 If an application-related deployment later fails smoke testing,
 `scripts/cd/rollback-on-failed-verification.sh` calls `scripts/cd/rollback.sh` to
 restore those two exact digests, but only when the recovery record approves that
-image pair. An absent or mismatched record requires operator recovery.
+image pair. An absent or mismatched record requires operator recovery. Both paths first
+print each API pod's recent [`auth_failure` reasons](access.md#diagnose-an-origin-401)
+to the build log, because the rollback replaces those pods and their logs.
 
 Rollback does not rerun migrations or change observability, and it is skipped for
 infrastructure-, migration-, observability- or gateway-only changes. Database
@@ -462,8 +420,6 @@ Kubelet scrapes in production need trusted kubelet certificates; see
 | A new PR or commit has no build | The periodic scan hasn't run yet. Run **Scan Repository Now** on `autonomous-battlefield`. |
 | A feature-branch push has no stages | Intentional. Open a PR into `dev` to trigger CI. |
 | A new PR shows only build `#1` | Build numbering is local to each `PR-N` job; this is not evidence that history was deleted. |
-| `No tool named SonarScanner found` | Install **SonarQube Scanner for Jenkins**, restart Jenkins if requested, then add a tool named exactly `SonarScanner` under **Manage Jenkins > Tools**. |
-| SonarQube analysis times out waiting for the gate | Check `curl --fail http://localhost:9000/api/system/status`, then **Administration > Projects > Background Tasks** in SonarQube. |
 | `battlefield-local` is offline | Run `systemctl --user status jenkins-agent`, confirm the controller is active, and restart the user service after fixing the reported error. |
 | Frontend exits with `default.conf.template: Permission denied` | Private agent checkouts use mode `0600`, so the Dockerfile must set readable config modes and a traversable template directory; keep `UMask=0077` on the agent. Run `./scripts/test/test-frontend-image.sh` before publishing the fix. |
 | Frontend proxy returns `502` | Confirm `API_UPSTREAM` renders as `battlefield-api.battlefield.svc.cluster.local:8080`, then check the frontend logs and the `battlefield-api` Service endpoints. |
@@ -529,7 +485,7 @@ private CA only when a target needs one.
 
 ### Daily startup after a reboot
 
-Jenkins and SonarQube run on the server, and production Kubernetes runs in its
+Jenkins runs on the server, and production Kubernetes runs in its
 Terraform-managed K3s VM. Old Kind data is retained for migration recovery, with
 its application writers and tunnel connectors stopped. After a reboot, verify those
 services and run `DEPLOY_ENV=production ./scripts/cd/smoke-test.sh` as the agent
@@ -539,4 +495,4 @@ is missing, recover its data and registered identity rather than recreating it.
 [Production setup](deployment.md#production-setup) covers production registration and
 configuration, and [K3s delivery](k3s-delivery.md) covers the kubeconfig credential
 and database export and restore. WSL needs only Docker and its dev cluster for
-local work; local Jenkins and SonarQube need not be running.
+local work; a local Jenkins need not be running.

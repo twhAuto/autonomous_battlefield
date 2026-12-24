@@ -1,0 +1,34 @@
+# Static analysis for scripts/ci/lint-go.sh, which pins the golangci-lint version and
+# also runs gofmt, go vet and gocognit.
+version: "2"
+
+run:
+  # Builds of different branches share the Jenkins agent and its lock file.
+  allow-parallel-runners: true
+
+linters:
+  default: none
+  enable:
+    - errcheck
+    - ineffassign
+    - lll
+    - staticcheck
+    - unused
+  settings:
+    lll:
+      line-length: 200
+      tab-width: 1
+  exclusions:
+    rules:
+      # Nothing can act on an error from deferred cleanup. The program writes files with
+      # os.WriteFile, whose error is checked, so a deferred Close never hides a lost write.
+      - linters: [errcheck]
+        source: '^\s*defer (\w+\.)+(Close|RemoveAll|Rollback)\('
+      # A struct tag cannot span lines, and these descriptions are sent to the models.
+      - linters: [lll]
+        source: 'jsonschema:"'
+
+issues:
+  # Report everything at once; the defaults hide repeated findings.
+  max-issues-per-linter: 0
+  max-same-issues: 0

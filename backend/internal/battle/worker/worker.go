@@ -59,7 +59,9 @@ func NewWithLogger(repository Repository, decisions DecisionRepository, config C
 	if config.Concurrency == 0 {
 		config.Concurrency = 1
 	}
-	if config.Concurrency < 0 || config.WorkerID == "" || config.PollInterval <= 0 || config.LeaseDuration <= 0 || config.HeartbeatInterval <= 0 || config.HeartbeatInterval >= config.LeaseDuration || config.ShutdownTimeout <= 0 || config.MaxAttempts <= 0 {
+	if config.Concurrency < 0 || config.WorkerID == "" || config.PollInterval <= 0 || config.LeaseDuration <= 0 || config.HeartbeatInterval <= 0 || config.HeartbeatInterval >= config.LeaseDuration ||
+		config.ShutdownTimeout <= 0 ||
+		config.MaxAttempts <= 0 {
 		return nil, errors.New("invalid worker configuration")
 	}
 	if logger == nil {

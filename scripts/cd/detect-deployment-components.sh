@@ -48,20 +48,13 @@ while IFS= read -r -d '' changed_file; do
       ;;
     infra/ansible/*|infra/jenkins/*|infra/libvirt/*|infra/k3s/*|scripts/infra/*|scripts/ci/run-platform.sh|scripts/ci/run-vm.sh|scripts/ci/run-k3s.sh)
       ;;
-    infra/local/*|infra/sonarqube/*|sonar-project.properties)
+    infra/local/*)
       ;;
     scripts/test/*|backend/test/*)
       ;;
     backend/*_test.go|frontend/src/*.test.ts|frontend/src/*.test.tsx|frontend/src/test/*)
       ;;
-    scripts/ci/coverage-check-summary.sh|scripts/ci/lint-go.sh)
-      ;;
-    backend/internal/config/model-catalog.yaml)
-      # The worker embeds the catalog and the staged ConfigMap expands it.
-      infrastructure=1
-      backend=1
-      migration=1
-      application=1
+    scripts/ci/coverage-check-summary.sh|scripts/ci/lint-go.sh|backend/.golangci.yml)
       ;;
     backend/*)
       backend=1

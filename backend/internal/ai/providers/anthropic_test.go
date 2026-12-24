@@ -57,36 +57,53 @@ func TestAnthropicSendsConversationToolsAndEffort(t *testing.T) {
 	}
 	sameJSON(t, "system", request["system"], `[{"type":"text","text":"system"}]`)
 	sameJSON(t, "output_config", request["output_config"], `{"effort":"high"}`)
-	sameJSON(t, "tools", request["tools"], `[{"name":"get_decision_context","description":"context","input_schema":{"type":"object","additionalProperties":false,"required":["requestId"],"properties":{"requestId":{"type":"string"},"guidanceOffset":{"type":"integer"}},"x-extension":"preserved"}}]`)
+	sameJSON(
+		t,
+		"tools",
+		request["tools"],
+		`[{"name":"get_decision_context","description":"context","input_schema":{"type":"object","additionalProperties":false,"required":["requestId"],`+
+			`"properties":{"requestId":{"type":"string"},"guidanceOffset":{"type":"integer"}},"x-extension":"preserved"}}]`,
+	)
 	sameJSON(t, "messages", request["messages"], `[`+
 		`{"role":"user","content":[{"type":"text","text":"decide"}]},`+
-		`{"role":"assistant","content":[{"type":"text","text":"checking"},{"type":"tool_use","id":"call-a","name":"get_decision_context","input":{"requestId":"r"}},{"type":"tool_use","id":"call-b","name":"get_unit_details","input":{"requestId":"r","unitIds":["ranger"]}}]},`+
-		`{"role":"user","content":[{"type":"tool_result","tool_use_id":"call-a","is_error":false,"content":[{"type":"text","text":"{\"context\":{\"requestId\":\"r\"}}"}]},{"type":"tool_result","tool_use_id":"call-b","is_error":false,"content":[{"type":"text","text":"not an object"}]}]}]`)
+		`{"role":"assistant","content":[{"type":"text","text":"checking"},{"type":"tool_use","id":"call-a","name":"get_decision_context",`+
+		`"input":{"requestId":"r"}},{"type":"tool_use","id":"call-b","name":"get_unit_details","input":{"requestId":"r","unitIds":["ranger"]}}]},`+
+		`{"role":"user","content":[{"type":"tool_result","tool_use_id":"call-a","is_error":false,"content":[{"type":"text",`+
+		`"text":"{\"context\":{\"requestId\":\"r\"}}"}]},{"type":"tool_result","tool_use_id":"call-b","is_error":false,"content":[{"type":"text",`+
+		`"text":"not an object"}]}]}]`)
 }
 
-// The shared prefix and the end of each request are cache breakpoints; the text
-// Claude receives is the same message split in two.
-func TestAnthropicMarksSharedPrefixAndRequestForCaching(t *testing.T) {
+// Each cache boundary ends a cached block, and nothing after the last one is cached:
+// the text Claude receives is the same message split into blocks.
+func TestAnthropicMarksCacheBoundariesOnly(t *testing.T) {
 	var request map[string]any
 	turn := providerRequest()
-	turn.Messages[0] = ai.Message{Role: "user", Content: "shared policy\nfaction and request", SharedPrefixBytes: len("shared policy\n")}
+	content := "policy\nreference\nfaction and request"
+	turn.Messages[0] = ai.Message{Role: "user", Content: content, CacheBoundaries: []int{len("policy\n"), len("policy\nreference\n")}}
 	if _, err := (&Anthropic{APIKey: "key", Client: anthropicCapture(t, `{"content":[]}`, &request)}).NextTurn(context.Background(), turn); err != nil {
 		t.Fatal(err)
 	}
-	sameJSON(t, "cache_control", request["cache_control"], `{"type":"ephemeral"}`)
+	if _, ok := request["cache_control"]; ok {
+		t.Fatalf("top-level cache_control caches the request tail: %v", request["cache_control"])
+	}
 	sameJSON(t, "messages", request["messages"], `[{"role":"user","content":[`+
-		`{"type":"text","text":"shared policy\n","cache_control":{"type":"ephemeral"}},`+
+		`{"type":"text","text":"policy\n","cache_control":{"type":"ephemeral"}},`+
+		`{"type":"text","text":"reference\n","cache_control":{"type":"ephemeral"}},`+
 		`{"type":"text","text":"faction and request"}]}]`)
 	body, _ := json.Marshal(request)
 	if breakpoints := strings.Count(string(body), `"cache_control"`); breakpoints != 2 {
 		t.Fatalf("breakpoints = %d, want 2 (Claude allows at most 4)", breakpoints)
 	}
-	for _, shared := range []int{0, len(turn.Messages[0].Content)} {
-		turn.Messages[0].SharedPrefixBytes = shared
+	for _, boundaries := range [][]int{nil, {0}, {len(content)}, {9, 3}} {
+		turn.Messages[0].CacheBoundaries = boundaries
 		if _, err := (&Anthropic{APIKey: "key", Client: anthropicCapture(t, `{"content":[]}`, &request)}).NextTurn(context.Background(), turn); err != nil {
 			t.Fatal(err)
 		}
-		sameJSON(t, "messages", request["messages"], `[{"role":"user","content":[{"type":"text","text":"shared policy\nfaction and request"}]}]`)
+		want := `[{"role":"user","content":[{"type":"text","text":"policy\nreference\nfaction and request"}]}]`
+		if len(boundaries) == 2 {
+			want = `[{"role":"user","content":[{"type":"text","text":"policy\nre","cache_control":{"type":"ephemeral"}},{"type":"text","text":"ference\nfaction and request"}]}]`
+		}
+		sameJSON(t, "messages", request["messages"], want)
 	}
 }
 
@@ -127,7 +144,13 @@ func TestAnthropicDecodesTurnAndReplaysItUnchanged(t *testing.T) {
 	if len(messages) != 3 {
 		t.Fatalf("messages=%v", request["messages"])
 	}
-	sameJSON(t, "assistant", messages[1], `{"role":"assistant","content":[{"type":"thinking","thinking":"","signature":"sig-1"},{"type":"text","text":"checking"},{"type":"tool_use","id":"toolu_1","name":"get_decision_context","input":{"requestId":"r"}}]}`)
+	sameJSON(
+		t,
+		"assistant",
+		messages[1],
+		`{"role":"assistant","content":[{"type":"thinking","thinking":"","signature":"sig-1"},{"type":"text","text":"checking"},{"type":"tool_use",`+
+			`"id":"toolu_1","name":"get_decision_context","input":{"requestId":"r"}}]}`,
+	)
 }
 
 func TestAnthropicRejectsUnreadableReplayContent(t *testing.T) {

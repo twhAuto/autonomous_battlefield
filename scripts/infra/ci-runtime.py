@@ -33,7 +33,6 @@ import zipfile
 STATE = Path('/var/lib/battlefield-ci')
 CONFIG = Path('/etc/battlefield-ci')
 JHOME = Path('/var/lib/jenkins')
-SONAR = 'http://127.0.0.1:9000/'
 JENKINS = 'http://127.0.0.1:8080/'
 NODE = 'battlefield-local'
 CREDENTIALS = {
@@ -227,8 +226,7 @@ def controller_contract(client, config):
             'usernamePassword': 'com.cloudbees.plugins.credentials.impl.UsernamePasswordCredentialsImpl',
             'file': 'org.jenkinsci.plugins.plaincredentials.impl.FileCredentialsImpl',
             'string': 'org.jenkinsci.plugins.plaincredentials.impl.StringCredentialsImpl'}
-    expected = dict(CREDENTIALS, **{'sonarqube-battlefield-token': 'string'})
-    for identifier, kind in expected.items():
+    for identifier, kind in CREDENTIALS.items():
         content = client.call('credentials/store/system/domain/_/credential/' + identifier + '/config.xml', missing=True, raw=True)
         if content is None:
             if config['mode'] == 'adopt':
@@ -265,69 +263,6 @@ def controller_contract(client, config):
         sources = root.findall('.//source')
         if not root.tag.endswith('.WorkflowMultiBranchProject') or len(sources) != 1 or sources[0].findtext('repository') != 'autonomous_battlefield' or sources[0].findtext('repoOwner') != 'twhAuto':
             raise Failure('Existing repository job belongs to another source; refusing adoption')
-
-
-def sonar_containers(lock):
-    if shutil.which('docker') is None:
-        return {}
-    result = run(['docker', 'ps', '-aq', '--filter', 'label=com.docker.compose.project=sonarqube']).decode().split()
-    if not result:
-        # Existing volumes without matching containers require a reviewed restore, not initialize.
-        volumes = run(['docker', 'volume', 'ls', '--format', '{{.Name}}']).decode().split()
-        if any(x.startswith('sonarqube_') for x in volumes):
-            raise Failure('Sonar volumes exist without registered containers; restore the Compose stack before adoption')
-        return {}
-    containers = json.loads(run(['docker', 'inspect', *result]))
-    by_service = {}
-    expected = {'database': {'sonarqube_sonarqube_database': '/var/lib/postgresql/data'},
-                'sonarqube': {'sonarqube_sonarqube_' + n: '/opt/sonarqube/' + n for n in ('data', 'extensions', 'logs')}}
-    for container in containers:
-        service = container['Config']['Labels'].get('com.docker.compose.service')
-        if service not in expected or service in by_service:
-            raise Failure('Unexpected Sonar Compose services; refusing adoption')
-        actual = {v['Name']: v['Destination'] for v in container['Mounts'] if v['Type'] == 'volume'}
-        if any(actual.get(k) != v for k, v in expected[service].items()):
-            raise Failure('Sonar persistent volumes differ from the registered layout')
-        image = json.loads(run(['docker', 'image', 'inspect', container['Image']]))[0]
-        digest = lock['postgres' if service == 'database' else 'sonarqube'].split('@')[1]
-        if not any(x.endswith('@' + digest) for x in image.get('RepoDigests', [])):
-            raise Failure('Existing Sonar/database image differs from the pinned release; upgrades need a separate review')
-        by_service[service] = container
-    if set(by_service) != set(expected):
-        raise Failure('Existing Sonar Compose stack is incomplete')
-    return by_service
-
-
-def database_password(containers, values):
-    if not containers:
-        return secret(values, 'ci_database_password')
-    env = {name: dict(x.split('=', 1) for x in c['Config']['Env'] if '=' in x) for name, c in containers.items()}
-    password = env['database'].get('POSTGRES_PASSWORD')
-    if not password or password != env['sonarqube'].get('SONAR_JDBC_PASSWORD'):
-        raise Failure('Existing Sonar database credentials disagree')
-    declared = values.get('ci_database_password', '').strip()
-    if declared and declared != password:
-        raise Failure('CI adoption never rotates an existing Sonar database password')
-    return password
-
-
-def sonar_token(config, values):
-    imported = values.get('ci_sonar_token', '').strip()
-    saved = STATE / 'sonar-token'
-    if active():
-        script = """import com.cloudbees.plugins.credentials.SystemCredentialsProvider
-import org.jenkinsci.plugins.plaincredentials.impl.StringCredentialsImpl
-def c=SystemCredentialsProvider.getInstance().credentials.find {it.id=='sonarqube-battlefield-token'}
-if (!(c instanceof StringCredentialsImpl)) {throw new IllegalStateException('Sonar credential is missing or has the wrong type')}
-print(c.secret.plainText)
-"""
-        current = jenkins(config, values).call('scriptText', {'script': script}, raw=True).decode().strip()
-        if not re.fullmatch(r'[A-Za-z0-9_-]{16,256}', current):
-            raise Failure('Cannot import the declared Sonar credential from Jenkins')
-        if imported and current != imported:
-            raise Failure('Imported Sonar token differs from the current Jenkins credential; adoption does not rotate it')
-        return current
-    return imported or (saved.read_text().strip() if saved.exists() else '')
 
 
 def release_hash(payload):
@@ -379,9 +314,6 @@ def preflight(payload):
     fresh = not (JHOME / 'config.xml').exists()
     if fresh:
         secret(values, 'ci_admin_password')
-        password = secret(values, 'ci_sonar_admin_password')
-        if not all(re.search(pattern, password) for pattern in ('[A-Z]', '[a-z]', '[0-9]', '[^A-Za-z0-9]')):
-            raise Failure('Fresh Sonar password requires uppercase, lowercase, digit and special characters')
         credentials(values)
     else:
         tree = ET.parse(JHOME / 'config.xml').getroot()
@@ -394,22 +326,6 @@ def preflight(payload):
                 raise Failure('Jenkins administrator identity differs from registration')
             client.call('pluginManager/api/json?tree=plugins[shortName]', raw=True)
             controller_contract(client, config)
-    containers = sonar_containers(lock)
-    database_password(containers, values)
-    if containers:
-        sonar_running = all(c.get('State', {}).get('Running') for c in containers.values())
-        if sonar_running:
-            wait_sonar()
-        token = sonar_token(config, values)
-        if token:
-            if sonar_running and not API(SONAR, token, '').call('api/authentication/validate').get('valid'):
-                raise Failure('Sonar adoption requires valid administration credentials')
-        elif config['mode'] != 'install' or not (STATE / 'machine-id').exists():
-            raise Failure('Sonar adoption requires an existing Jenkins Sonar credential or encrypted ci_sonar_token')
-        else:
-            # Resume only our own interrupted fresh installation, never claim an
-            # unrelated Sonar service with default credentials.
-            secret(values, 'ci_sonar_admin_password')
     record = STATE / 'release.json'
     matches = False
     if record.exists():
@@ -419,7 +335,7 @@ def preflight(payload):
             path = Path(name)
             if path.is_symlink() or not path.is_file() or hashlib.sha256(path.read_bytes()).hexdigest() != expected:
                 matches = False
-    if not active() or not containers or not all(c.get('State', {}).get('Running') for c in containers.values()):
+    if not active():
         matches = False
     elif matches:
         node = jenkins(config, values).call('computer/' + NODE + '/api/json?tree=offline', missing=True)
@@ -429,29 +345,16 @@ def preflight(payload):
     if not location.is_file() or ET.parse(location).getroot().findtext('jenkinsUrl', '').rstrip('/') != config['jenkins_url'].rstrip('/'):
         matches = False
     return {'fresh': fresh, 'needs_maintenance': not matches, 'controller_running': active(),
-            'sonar_existing': bool(containers), 'core': lock['core']['version'], 'plugins': len(lock['plugins']),
+            'core': lock['core']['version'], 'plugins': len(lock['plugins']),
             'changes': [] if matches else ['private pre-change backup', 'pinned CI services/tools', 'scoped JCasC',
                 'preserve existing users, credentials and jobs', 'create missing disabled repository/assurance jobs',
                 'reuse platform seed definitions', 'reconnect existing agent identity']}
 
 
 def prepare(payload):
-    config, lock = payload['config'], payload['lock']
-    values = decode_inputs(payload['inputs'])
     for root in (STATE, CONFIG):
         root.mkdir(mode=0o700, exist_ok=True)
-        private(root / 'machine-id', config['machine_id'] + '\n')
-    containers = sonar_containers(lock)
-    db_password = database_password(containers, values)
-    private(STATE / 'database-password', db_password)
-    if containers:
-        token = sonar_token(config, values)
-        if token:
-            private(STATE / 'sonar-token', token)
-    # JSON strings are valid YAML quoted scalars. No dotenv interpolation of passwords.
-    private(CONFIG / 'sonar-secrets.yml', json.dumps({'services': {
-        'database': {'environment': {'POSTGRES_PASSWORD': db_password.replace('$', '$$')}},
-        'sonarqube': {'environment': {'SONAR_JDBC_PASSWORD': db_password.replace('$', '$$')}}}}))
+        private(root / 'machine-id', payload['config']['machine_id'] + '\n')
     return {'prepared': True}
 
 
@@ -540,25 +443,7 @@ def backup(payload):
     root.mkdir(mode=0o700, parents=True, exist_ok=True)
     if root.stat().st_uid != 0 or root.stat().st_mode & 0o077:
         raise Failure('Maintenance backup directory must be root-owned and private')
-    containers = sonar_containers(payload['lock'])
-    if containers and not containers['database'].get('State', {}).get('Running'):
-        # Start the already validated, unchanged database container so pg_dump can
-        # take a consistent backup before Compose reconciliation.
-        run(['docker', 'start', containers['database']['Id']])
-        for attempt in range(60):
-            probe = subprocess.run(['docker', 'exec', containers['database']['Id'], 'pg_isready', '-U', 'sonar', '-d', 'sonar'], capture_output=True)
-            if probe.returncode == 0:
-                break
-            time.sleep(2)
-        else:
-            raise Failure('Existing Sonar database did not become ready for backup')
     required = controller_backup_bytes(JHOME) + controller_backup_bytes(CONFIG) + controller_backup_bytes(STATE)
-    if containers:
-        size = run(['docker', 'exec', containers['database']['Id'], 'psql', '-U', 'sonar', '-d', 'sonar', '-Atc',
-                    'select pg_database_size(current_database())']).strip()
-        if not size.isdigit():
-            raise Failure('Cannot estimate the Sonar database backup size')
-        required += int(size)
     if shutil.disk_usage(root).free < int(required * 1.2) + 2 * 1024**3:
         raise Failure('Insufficient maintenance backup capacity: keep 20 percent headroom plus 2 GiB free')
     target = root / (time.strftime('%Y%m%dT%H%M%S') + '-' + uuid.uuid4().hex[:12])
@@ -571,93 +456,29 @@ def backup(payload):
                      Path(payload['config']['home']) / '.config/systemd/user/jenkins-agent.service'):
             if path.exists():
                 archive.add(path, arcname=str(path).lstrip('/'))
-    if containers:
-        partial = target / 'sonar.pgdump.partial'
-        with partial.open('xb') as dump:
-            result = subprocess.run(['docker', 'exec', containers['database']['Id'], 'pg_dump', '-U', 'sonar', '-d', 'sonar', '-Fc'],
-                                    stdout=dump, stderr=subprocess.DEVNULL, timeout=600)
-        if result.returncode:
-            raise Failure('Sonar database backup failed; the unchanged controller will be resumed')
-        partial.rename(target / 'sonar.pgdump')
-        private(target / 'sonar-containers.json', json.dumps(containers))
     private(STATE / 'last-backup', str(target) + '\n')
     return {'backup': str(target)}
 
 
-def wait_sonar():
-    deadline = time.monotonic() + 420
-    while True:
-        try:
-            status = API(SONAR, '', '').call('api/system/status')
-            if status.get('status') == 'UP':
-                break
-        except Failure:
-            pass
-        if time.monotonic() > deadline:
-            raise Failure('SonarQube did not become healthy within seven minutes')
-        time.sleep(3)
-
-
-def sonar(payload):
-    values = decode_inputs(payload['inputs'])
-    wait_sonar()
-    token_path = STATE / 'sonar-token'
-    token = values.get('ci_sonar_token', '').strip() or (token_path.read_text().strip() if token_path.exists() else '')
-    if not token:
-        password = secret(values, 'ci_sonar_admin_password')
-        admin = API(SONAR, 'admin', password)
-        try:
-            authenticated = admin.call('api/authentication/validate').get('valid')
-        except Failure:
-            authenticated = False
-        if not authenticated:
-            initial = API(SONAR, 'admin', 'admin')
-            initial.call('api/users/change_password', {'login': 'admin', 'previousPassword': 'admin', 'password': password}, raw=True)
-        token = admin.call('api/user_tokens/generate', {'name': 'battlefield-bootstrap-' + uuid.uuid4().hex})['token']
-        private(token_path, token)
-    client = API(SONAR, token, '')
-    if not client.call('api/authentication/validate').get('valid'):
-        raise Failure('Sonar authentication validation failed')
-    projects = client.call('api/projects/search?projects=autonomous-battlefield')['components']
-    if not projects:
-        client.call('api/projects/create', {'project': 'autonomous-battlefield', 'name': 'Autonomous Battlefield', 'visibility': 'private'})
-    configure_quality_gate(client, created=not projects)
-    config = payload['config']
-    data = controller_inputs(config, values, token, payload['lock'])
-    private(CONFIG / 'bootstrap.json', json.dumps(data), owner='jenkins', mode=0o600)
-    return {'sonar_configured': True}
-
-
-def configure_quality_gate(client, *, created):
-    gates = client.call('api/qualitygates/list')['qualitygates']
-    gate = next((g for g in gates if g['name'] == 'Sonar way'), None)
-    if gate is None:
-        raise Failure('Expected the built-in Sonar way quality gate')
-    assigned = client.call('api/qualitygates/get_by_project?project=autonomous-battlefield')['qualityGate']
-    if not created and assigned['name'] != 'Sonar way':
-        raise Failure('Existing production project has a different quality gate; review it before adoption')
-    client.call('api/qualitygates/select', {'projectKey': 'autonomous-battlefield', 'gateName': 'Sonar way'}, raw=True)
-
-
-def controller_inputs(config, values, token, lock):
+def controller_inputs(config, values):
+    fresh = config['mode'] == 'install'
     return {'admin': config['jenkins_admin'], 'home': config['home'], 'mode': config['mode'],
-            'adminPassword': secret(values, 'ci_admin_password') if config['mode'] == 'install' else '',
-            'credentials': credentials(values) if config['mode'] == 'install' else {}, 'sonarToken': token,
-            'scannerHome': '/opt/battlefield-ci/tools/sonar-scanner-' + lock['scanner']['version'] + '-linux-x64'}
+            'adminPassword': secret(values, 'ci_admin_password') if fresh else '',
+            'credentials': credentials(values) if fresh else {}}
+
+
+def stage_inputs(payload):
+    data = controller_inputs(payload['config'], decode_inputs(payload['inputs']))
+    private(CONFIG / 'bootstrap.json', json.dumps(data), owner='jenkins')
+    return {'controller_inputs_staged': True}
 
 
 def scrub_inputs(payload):
     path = CONFIG / 'bootstrap.json'
     data = json.loads(path.read_text())
-    metadata = {key: data[key] for key in ('admin', 'home', 'mode', 'scannerHome')}
+    metadata = {key: data[key] for key in ('admin', 'home', 'mode')}
     private(path, json.dumps(metadata), owner='jenkins')
     return {'bootstrap_secrets_removed': True}
-
-
-def compose(payload):
-    run(['docker', 'compose', '--project-name', 'sonarqube', '-f', str(CONFIG / 'sonar-compose.yaml'),
-         '-f', str(CONFIG / 'sonar-secrets.yml'), 'up', '-d', '--wait', '--wait-timeout', '300'], timeout=420)
-    return {'sonar_containers_ready': True}
 
 
 def seed(payload):
@@ -745,8 +566,6 @@ def verify(payload):
         client.call('job/battlefield-platform/job/' + name + '/api/json?tree=name')
     if not (JHOME / 'battlefield-bootstrap-complete').is_file():
         raise Failure('Controller configuration/credential acceptance did not finish')
-    if API(SONAR, '', '').call('api/system/status').get('status') != 'UP':
-        raise Failure('Sonar is not healthy')
     if payload.get('save_release'):
         files = managed_fingerprints()
         for name in payload.get('ca', {}):
@@ -756,7 +575,7 @@ def verify(payload):
         files[str(unit)] = hashlib.sha256(unit.read_bytes()).hexdigest()
         original = {k: v for k, v in payload.items() if k != 'save_release'}
         private(STATE / 'release.json', json.dumps({'release': release_hash(original), 'files': files}))
-    return {'verified': True, 'agent_online': True, 'plugins_active': True, 'sonar_healthy': True}
+    return {'verified': True, 'agent_online': True, 'plugins_active': True}
 
 
 def main():
@@ -764,8 +583,8 @@ def main():
     payload = json.load(sys.stdin)
     phase = sys.argv[1]
     functions = {'preflight': preflight, 'prepare': prepare, 'drain': drain, 'backup': backup,
-                 'sonar': sonar, 'resume': resume, 'verify': verify, 'seed': seed, 'changing': changing,
-                 'backup-checkpoint': backup_checkpoint, 'scrub-inputs': scrub_inputs, 'compose': compose}
+                 'stage-inputs': stage_inputs, 'resume': resume, 'verify': verify, 'seed': seed, 'changing': changing,
+                 'backup-checkpoint': backup_checkpoint, 'scrub-inputs': scrub_inputs}
     if phase not in functions:
         raise Failure('Unknown CI lifecycle phase')
     print(json.dumps(functions[phase](payload)))

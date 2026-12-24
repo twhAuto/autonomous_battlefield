@@ -30,7 +30,10 @@ func ValidateSubmission(record ai.DecisionRecord, submission ai.PlanSubmission) 
 		issues = append(issues, ai.ValidationIssue{Field: "plan", Code: "invalid", Message: err.Error()})
 	}
 	if isModelRuntime(record.Runtime) && isEmptyPlan(submission.Plan) {
-		issues = append(issues, ai.ValidationIssue{Field: "plan", Code: "empty_decision", Message: "Provide an explicit tactical weight, production priority, or gold reserve; a name and rationale alone are not a strategy."})
+		issues = append(
+			issues,
+			ai.ValidationIssue{Field: "plan", Code: "empty_decision", Message: "Provide an explicit tactical weight, production priority, or gold reserve; a name and rationale alone are not a strategy."},
+		)
 	}
 	legal := record.Observation.Legal
 	issues = append(issues, validateUpgrades(legal, submission.Plan)...)
@@ -64,7 +67,14 @@ func validateZeroActionWeights(weights map[string]int64) []ai.ValidationIssue {
 	issues := make([]ai.ValidationIssue, 0)
 	for _, kind := range slices.Sorted(maps.Keys(weights)) {
 		if weights[kind] == 0 {
-			issues = append(issues, ai.ValidationIssue{Field: "plan.actionWeights." + kind, Code: "invalid", Message: fmt.Sprintf("Weight for %q must be at least 1 (1000 is 1x); use 1 to all but rule the tactic out, or omit it for 1000.", kind)})
+			issues = append(
+				issues,
+				ai.ValidationIssue{
+					Field:   "plan.actionWeights." + kind,
+					Code:    "invalid",
+					Message: fmt.Sprintf("Weight for %q must be at least 1 (1000 is 1x); use 1 to all but rule the tactic out, or omit it for 1000.", kind),
+				},
+			)
 		}
 	}
 	return issues
@@ -168,7 +178,10 @@ func validateConstruction(legal ai.LegalChoices, opening, goldMines bool, plan c
 	}
 	for _, site := range plan.ConstructionPriorities {
 		if !economySites.has(site) {
-			issues = append(issues, ai.ValidationIssue{Field: "plan.constructionPriorities", Code: "unsupported", Message: fmt.Sprintf("site (%d,%d) is not in %s%s", site.X, site.Y, economySites.name, economySites.nearest(site))})
+			issues = append(
+				issues,
+				ai.ValidationIssue{Field: "plan.constructionPriorities", Code: "unsupported", Message: fmt.Sprintf("site (%d,%d) is not in %s%s", site.X, site.Y, economySites.name, economySites.nearest(site))},
+			)
 		}
 	}
 	if plan.ConstructionOrders == nil {
@@ -246,10 +259,31 @@ func validateBuildingLimits(economy ai.EconomyContext, plan controller.PlanPropo
 	}
 	var issues []ai.ValidationIssue
 	if remaining := economy.MaximumBuildings - economy.CurrentBuildings; economy.MaximumBuildings > 0 && len(orders) > remaining {
-		issues = append(issues, ai.ValidationIssue{Field: fieldConstructionOrders, Code: "limit_reached", Message: fmt.Sprintf("%d construction orders exceed the %d remaining building slots (%d of %d used); submit at most %d or use []", len(orders), max(0, remaining), economy.CurrentBuildings, economy.MaximumBuildings, max(0, remaining))})
+		issues = append(
+			issues,
+			ai.ValidationIssue{
+				Field: fieldConstructionOrders,
+				Code:  "limit_reached",
+				Message: fmt.Sprintf(
+					"%d construction orders exceed the %d remaining building slots (%d of %d used); submit at most %d or use []",
+					len(orders),
+					max(0, remaining),
+					economy.CurrentBuildings,
+					economy.MaximumBuildings,
+					max(0, remaining),
+				),
+			},
+		)
 	}
 	if remaining := economy.MaximumEconomyBuildings - economy.CurrentEconomyBuildings; economy.MaximumEconomyBuildings > 0 && economyOrders > remaining {
-		issues = append(issues, ai.ValidationIssue{Field: fieldConstructionOrders, Code: "limit_reached", Message: fmt.Sprintf("%d economy orders exceed the %d remaining economy slots (%d of %d used)", economyOrders, max(0, remaining), economy.CurrentEconomyBuildings, economy.MaximumEconomyBuildings)})
+		issues = append(
+			issues,
+			ai.ValidationIssue{
+				Field:   fieldConstructionOrders,
+				Code:    "limit_reached",
+				Message: fmt.Sprintf("%d economy orders exceed the %d remaining economy slots (%d of %d used)", economyOrders, max(0, remaining), economy.CurrentEconomyBuildings, economy.MaximumEconomyBuildings),
+			},
+		)
 	}
 	return issues
 }
@@ -270,7 +304,14 @@ func validateTrainingSources(context ai.DecisionContext, plan controller.PlanPro
 	var issues []ai.ValidationIssue
 	for _, order := range *plan.RecruitmentOrders {
 		if !hasCompatibleTrainingSource(context, order) {
-			issues = append(issues, ai.ValidationIssue{Field: fieldRecruitmentOrders, Code: "unsupported", Message: fmt.Sprintf("no legal source can train %q; choose an active building whose trains list includes this unit", order.UnitType)})
+			issues = append(
+				issues,
+				ai.ValidationIssue{
+					Field:   fieldRecruitmentOrders,
+					Code:    "unsupported",
+					Message: fmt.Sprintf("no legal source can train %q; choose an active building whose trains list includes this unit", order.UnitType),
+				},
+			)
 		}
 	}
 	return issues

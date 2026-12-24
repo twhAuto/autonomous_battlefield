@@ -1,13 +1,28 @@
 // Original replay character in metres. Rest pose faces +Z, with the soles on Y=0.
 import {
-  Bone, BufferGeometry, Color, Float32BufferAttribute, Group, MeshStandardMaterial,
-  Mesh, Skeleton, SkinnedMesh, Uint16BufferAttribute, Vector3,
+  Bone,
+  BufferGeometry,
+  Color,
+  Float32BufferAttribute,
+  Group,
+  MeshStandardMaterial,
+  Mesh,
+  Skeleton,
+  SkinnedMesh,
+  Uint16BufferAttribute,
+  Vector3,
 } from 'three'
 
 import { optimize } from './optimize.mjs'
 
-export const steel = '#a3b5c7', rim = '#d6e2e5', iron = '#50617a', dark = '#1b2333'
-export const gold = '#f0b95e', leather = '#633f2c', mail = '#8493a1', cloth = '#ffffff'
+export const steel = '#a3b5c7',
+  rim = '#d6e2e5',
+  iron = '#50617a',
+  dark = '#1b2333'
+export const gold = '#f0b95e',
+  leather = '#633f2c',
+  mail = '#8493a1',
+  cloth = '#ffffff'
 export const sides = [-1, 1]
 
 export function rig() {
@@ -25,8 +40,15 @@ export function rig() {
     joints.push(bone)
     return bone
   }
-  const positions = [], colors = [], uv = [], bones = [], weights = []
-  const armor = [], livery = [], flutter = [], accents = []
+  const positions = [],
+    colors = [],
+    uv = [],
+    bones = [],
+    weights = []
+  const armor = [],
+    livery = [],
+    flutter = [],
+    accents = []
   // The four atlas strips hold brushed steel, mail, fabric and hide respectively.
   function surface(bone, tint, columns, rows, sample) {
     const team = tint === cloth
@@ -36,12 +58,13 @@ export function rig() {
     const first = positions.length / 3
     for (let j = 0; j <= rows; j++) {
       for (let i = 0; i <= columns; i++) {
-        const u = i / columns, v = j / rows
+        const u = i / columns,
+          v = j / rows
         const [x, y, z, shade = 1, parentWeight = 0, wind] = sample(u, v, j)
         if (wind) flutter.push([positions.length, wind])
         positions.push(x, y, z)
         colors.push(color.r * shade, color.g * shade, color.b * shade)
-        uv.push(u, (strip + .02 + .96 * v) / 4)
+        uv.push(u, (strip + 0.02 + 0.96 * v) / 4)
         if (bone) {
           bones.push(joints.indexOf(bone), parentWeight ? joints.indexOf(bone.parent) : 0, 0, 0)
           weights.push(1 - parentWeight, parentWeight, 0, 0)
@@ -59,8 +82,8 @@ export function rig() {
   function loft(bone, tint, x, sections, segments = 14, sculpt) {
     surface(bone, tint, segments, sections.length - 1, (u, v, row) => {
       const [y, w, d, z = 0, shift = 0, mix = 0] = sections[row]
-      const a = (u - .5) * 2 * Math.PI
-      const p = [x + shift + w * Math.sin(a), y, z + d * Math.cos(a), .78 + .22 * v, mix]
+      const a = (u - 0.5) * 2 * Math.PI
+      const p = [x + shift + w * Math.sin(a), y, z + d * Math.cos(a), 0.78 + 0.22 * v, mix]
       sculpt?.(p, a, v)
       return p
     })
@@ -69,12 +92,12 @@ export function rig() {
   function round(bone, tint, x, y, z, w, h, d, n = 8) {
     // Small isolated features such as eyes and rivets can disappear under
     // global simplification. Author them economically and keep their faces.
-    const accent = bone && tint !== cloth && Math.max(w,h,d) <= .04
+    const accent = bone && tint !== cloth && Math.max(w, h, d) <= 0.04
     const start = armor.length
     const rows = accent ? 3 : 5
     const sections = []
     for (let i = 0; i <= rows; i++) {
-      const angle = Math.PI * (i / rows - .5)
+      const angle = Math.PI * (i / rows - 0.5)
       sections.push([y + h * Math.sin(angle), w * Math.cos(angle), d * Math.cos(angle), z])
     }
     loft(bone, tint, x, sections, accent ? 6 : n)
@@ -84,14 +107,31 @@ export function rig() {
   function band(bone, tint, x, y, z, w, h, d) {
     // Keep narrow trim outside the underlying plates, even when its bevels
     // are smaller than the surface simplification tolerance.
-    if (bone && h < .11) {
-      loft(bone, tint, x, [[y-h/2,w+.002,d+.002,z], [y+h/2,w+.002,d+.002,z]], 14)
+    if (bone && h < 0.11) {
+      loft(
+        bone,
+        tint,
+        x,
+        [
+          [y - h / 2, w + 0.002, d + 0.002, z],
+          [y + h / 2, w + 0.002, d + 0.002, z],
+        ],
+        14,
+      )
       return
     }
-    loft(bone, tint, x, [
-      [y - h / 2, w * .93, d * .93, z], [y - h * .32, w, d, z],
-      [y + h * .32, w, d, z], [y + h / 2, w * .93, d * .93, z],
-    ], 16)
+    loft(
+      bone,
+      tint,
+      x,
+      [
+        [y - h / 2, w * 0.93, d * 0.93, z],
+        [y - h * 0.32, w, d, z],
+        [y + h * 0.32, w, d, z],
+        [y + h / 2, w * 0.93, d * 0.93, z],
+      ],
+      16,
+    )
   }
 
   function finish(name) {
@@ -108,8 +148,8 @@ export function rig() {
     geometry.addGroup(armor.length, livery.length, 1)
     geometry.computeVertexNormals()
     const materials = [
-      new MeshStandardMaterial({ name: 'Harness', roughness: .51, metalness: .32, vertexColors: true }),
-      new MeshStandardMaterial({ name: 'Faction', roughness: .91, vertexColors: true }),
+      new MeshStandardMaterial({ name: 'Harness', roughness: 0.51, metalness: 0.32, vertexColors: true }),
+      new MeshStandardMaterial({ name: 'Faction', roughness: 0.91, vertexColors: true }),
     ]
     if (flutter.length) {
       const offsets = new Float32Array(positions.length)
@@ -139,22 +179,25 @@ export function rig() {
   function stroke(bone, tint, start, end, radius, tip = radius, segments = 8) {
     const origin = new Vector3(...start)
     const axis = new Vector3(...end).sub(origin)
-    const ref = Math.abs(axis.y) < .98 * axis.length() ? new Vector3(0, 1, 0) : new Vector3(1, 0, 0)
+    const ref = Math.abs(axis.y) < 0.98 * axis.length() ? new Vector3(0, 1, 0) : new Vector3(1, 0, 0)
     const right = new Vector3().crossVectors(axis, ref).normalize()
     const up = new Vector3().crossVectors(right, axis).normalize()
-    surface(bone, tint, segments, 3, (u, v, row) => {
+    surface(bone, tint, segments, 3, (u, _v, row) => {
       const a = u * Math.PI * 2 + (segments === 4 ? Math.PI / 4 : 0)
       const r = [0, radius, tip, 0][row]
       const point = origin.clone().addScaledVector(axis, row < 2 ? 0 : 1)
-      return point.addScaledVector(right, r*Math.cos(a)).addScaledVector(up, r*Math.sin(a)).toArray()
+      return point
+        .addScaledVector(right, r * Math.cos(a))
+        .addScaledVector(up, r * Math.sin(a))
+        .toArray()
     })
   }
 
   function block(bone, tint, x, y, z, w, h, d) {
-    surface(bone, tint, 4, 3, (u, v, row) => {
-      const a = u * Math.PI * 2 + Math.PI/4
-      const r = row === 1 || row === 2 ? .5 : 0
-      return [x + Math.sign(Math.sin(a))*w*r, y + (row < 2 ? -.5 : .5)*h, z + Math.sign(Math.cos(a))*d*r]
+    surface(bone, tint, 4, 3, (u, _v, row) => {
+      const a = u * Math.PI * 2 + Math.PI / 4
+      const r = row === 1 || row === 2 ? 0.5 : 0
+      return [x + Math.sign(Math.sin(a)) * w * r, y + (row < 2 ? -0.5 : 0.5) * h, z + Math.sign(Math.cos(a)) * d * r]
     })
   }
 

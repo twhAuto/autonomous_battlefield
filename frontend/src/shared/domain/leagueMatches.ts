@@ -4,10 +4,24 @@
 export type LeagueMatch = 'opening' | 'winners' | 'losers' | 'decider'
 
 /** Where a fixture sits in its league, as league and battle reads report it. */
-export interface MatchPlace { stage: string; group?: string; tie: number; match?: LeagueMatch }
+export interface MatchPlace {
+  stage: string
+  group?: string
+  tie: number
+  match?: LeagueMatch
+}
 
-const stageNames: Record<string, string> = { group: 'Group stage', quarterfinal: 'Quarterfinals', semifinal: 'Semifinals', final: 'Final' }
-const groupMatchNames: Record<Exclude<LeagueMatch, 'opening'>, string> = { winners: "Winners' match", losers: "Losers' match", decider: 'Decider' }
+const stageNames: Record<string, string> = {
+  group: 'Group stage',
+  quarterfinal: 'Quarterfinals',
+  semifinal: 'Semifinals',
+  final: 'Final',
+}
+const groupMatchNames: Record<Exclude<LeagueMatch, 'opening'>, string> = {
+  winners: "Winners' match",
+  losers: "Losers' match",
+  decider: 'Decider',
+}
 
 export function stageLabel(stage: string) {
   return stageNames[stage] ?? stage

@@ -152,7 +152,28 @@ func TestAPIRunnerFailureCategories(t *testing.T) {
 	for _, test := range []struct {
 		loop     APIRunner
 		category string
-	}{{APIRunner{Provider: errorProvider{}, Connector: errorConnector{err: want}}, "mcp_connect"}, {APIRunner{Provider: errorProvider{}, Connector: errorConnector{session: errorSession{toolsErr: want}}}, "mcp_discovery"}, {APIRunner{Provider: errorProvider{err: want}, Connector: errorConnector{session: errorSession{}}}, "provider"}, {APIRunner{Provider: errorProvider{err: providers.ErrRefusal}, Connector: errorConnector{session: errorSession{}}}, "refusal"}, {APIRunner{Provider: errorProvider{err: providers.ErrRateLimit}, Connector: errorConnector{session: errorSession{}}}, "rate_limit"}, {APIRunner{Provider: errorProvider{err: context.DeadlineExceeded}, Connector: errorConnector{session: errorSession{}}}, "timeout"}, {APIRunner{Provider: errorProvider{result: ai.ModelTurnResult{ToolCalls: []ai.ToolCall{{Name: "shell"}}}}, Connector: errorConnector{session: errorSession{}}}, "unauthorized_tool"}, {APIRunner{Provider: errorProvider{result: ai.ModelTurnResult{ToolCalls: []ai.ToolCall{{Name: "get_decision_context", Arguments: []byte(`{}`)}}}}, Connector: errorConnector{session: errorSession{callErr: want}}}, "mcp_tool"}} {
+	}{
+		{APIRunner{Provider: errorProvider{}, Connector: errorConnector{err: want}}, "mcp_connect"},
+		{APIRunner{Provider: errorProvider{}, Connector: errorConnector{session: errorSession{toolsErr: want}}}, "mcp_discovery"},
+		{APIRunner{Provider: errorProvider{err: want}, Connector: errorConnector{session: errorSession{}}}, "provider"},
+		{APIRunner{Provider: errorProvider{err: providers.ErrRefusal}, Connector: errorConnector{session: errorSession{}}}, "refusal"},
+		{APIRunner{Provider: errorProvider{err: providers.ErrRateLimit}, Connector: errorConnector{session: errorSession{}}}, "rate_limit"},
+		{APIRunner{Provider: errorProvider{err: context.DeadlineExceeded}, Connector: errorConnector{session: errorSession{}}}, "timeout"},
+		{
+			APIRunner{
+				Provider:  errorProvider{result: ai.ModelTurnResult{ToolCalls: []ai.ToolCall{{Name: "shell"}}}},
+				Connector: errorConnector{session: errorSession{}},
+			},
+			"unauthorized_tool",
+		},
+		{
+			APIRunner{
+				Provider:  errorProvider{result: ai.ModelTurnResult{ToolCalls: []ai.ToolCall{{Name: "get_decision_context", Arguments: []byte(`{}`)}}}},
+				Connector: errorConnector{session: errorSession{callErr: want}},
+			},
+			"mcp_tool",
+		},
+	} {
 		result, err := test.loop.Run(context.Background(), session)
 		if err == nil || result.ErrorCategory != test.category {
 			t.Fatalf("category=%s result=%#v err=%v", test.category, result, err)
@@ -180,9 +201,25 @@ func (p *turnProvider) NextTurn(context.Context, ai.ModelTurnRequest) (ai.ModelT
 		return ai.ModelTurnResult{Model: p.reportedModel()}, nil
 	}
 	if p.step == 1 {
-		return ai.ModelTurnResult{ToolCalls: []ai.ToolCall{{Name: "get_decision_context", Arguments: []byte(`{"requestId":"request"}`)}}, Usage: ai.Usage{InputTokens: 2, Requests: 1}, Model: p.reportedModel()}, nil
+		return ai.ModelTurnResult{
+			ToolCalls: []ai.ToolCall{{Name: "get_decision_context", Arguments: []byte(`{"requestId":"request"}`)}},
+			Usage:     ai.Usage{InputTokens: 2, Requests: 1},
+			Model:     p.reportedModel(),
+		}, nil
 	}
-	return ai.ModelTurnResult{ToolCalls: []ai.ToolCall{{Name: "submit_strategy_plan", Arguments: []byte(`{"requestId":"request","idempotencyKey":"once","expectedVersion":1,"targetTick":10,"name":"advance","actionWeights":{"attack":1200},"reserveGold":0,"spendOrder":["recruitment"],"constructionPriorities":[],"recruitmentPriorities":[]}`)}}, Usage: ai.Usage{OutputTokens: 3, Requests: 1}, Model: p.reportedModel()}, nil
+	return ai.ModelTurnResult{
+		ToolCalls: []ai.ToolCall{
+			{
+				Name: "submit_strategy_plan",
+				Arguments: []byte(
+					`{"requestId":"request","idempotencyKey":"once","expectedVersion":1,"targetTick":10,"name":"advance","actionWeights":{"attack":1200},"reserveGold":0,` +
+						`"spendOrder":["recruitment"],"constructionPriorities":[],"recruitmentPriorities":[]}`,
+				),
+			},
+		},
+		Usage: ai.Usage{OutputTokens: 3, Requests: 1},
+		Model: p.reportedModel(),
+	}, nil
 }
 
 func TestAPIRunnerRecordsTheLastReportedModel(t *testing.T) {
@@ -197,7 +234,10 @@ func TestAPIRunnerRecordsTheLastReportedModel(t *testing.T) {
 		}
 	}
 	// A failed decision still records the model that ran.
-	result, err := (APIRunner{Provider: &turnProvider{noProgress: true, models: []string{"gemini-3.8-flash-001"}}, Connector: fakeConnector{&fakeToolSession{}}}).Run(context.Background(), ai.DecisionSession{RequestID: "request", Profile: ai.ModelProfile{MaxSteps: 1}})
+	result, err := (APIRunner{Provider: &turnProvider{noProgress: true, models: []string{"gemini-3.8-flash-001"}}, Connector: fakeConnector{&fakeToolSession{}}}).Run(
+		context.Background(),
+		ai.DecisionSession{RequestID: "request", Profile: ai.ModelProfile{MaxSteps: 1}},
+	)
 	if err == nil || result.ErrorCategory != "no_progress" || ai.ResolvedModel(result.ProviderData) != "gemini-3.8-flash-001" || result.Usage.Requests != 1 {
 		t.Fatalf("result=%#v err=%v", result, err)
 	}
@@ -206,14 +246,20 @@ func TestAPIRunnerRecordsTheLastReportedModel(t *testing.T) {
 func TestAPIRunnerUsesMCPForContextAndSubmission(t *testing.T) {
 	tools := &fakeToolSession{}
 	provider := &turnProvider{}
-	result, err := (APIRunner{Provider: provider, Connector: fakeConnector{tools}}).Run(context.Background(), ai.DecisionSession{RequestID: "request", Profile: ai.ModelProfile{MaxSteps: 3, MaxOutputTokens: 100}})
+	result, err := (APIRunner{Provider: provider, Connector: fakeConnector{tools}}).Run(
+		context.Background(),
+		ai.DecisionSession{RequestID: "request", Profile: ai.ModelProfile{MaxSteps: 3, MaxOutputTokens: 100}},
+	)
 	if err != nil || !result.Accepted || !tools.submitted || result.Usage.InputTokens != 2 || result.Usage.OutputTokens != 3 {
 		t.Fatalf("result=%#v err=%v", result, err)
 	}
 }
 
 func TestAPIRunnerStopsOnNoProgress(t *testing.T) {
-	result, err := (APIRunner{Provider: &turnProvider{noProgress: true}, Connector: fakeConnector{&fakeToolSession{}}}).Run(context.Background(), ai.DecisionSession{RequestID: "request", Profile: ai.ModelProfile{MaxSteps: 1}})
+	result, err := (APIRunner{Provider: &turnProvider{noProgress: true}, Connector: fakeConnector{&fakeToolSession{}}}).Run(
+		context.Background(),
+		ai.DecisionSession{RequestID: "request", Profile: ai.ModelProfile{MaxSteps: 1}},
+	)
 	if err == nil || result.ErrorCategory != "no_progress" {
 		t.Fatalf("result=%#v err=%v", result, err)
 	}
@@ -258,7 +304,10 @@ func (p *injectionProvider) NextTurn(_ context.Context, request ai.ModelTurnRequ
 }
 
 func TestAPIRunnerKeepsObservationInstructionsUntrusted(t *testing.T) {
-	result, err := (APIRunner{Provider: &injectionProvider{}, Connector: injectionConnector{}}).Run(context.Background(), ai.DecisionSession{RequestID: "request", Profile: ai.ModelProfile{MaxSteps: 2, MaxOutputTokens: 100}})
+	result, err := (APIRunner{Provider: &injectionProvider{}, Connector: injectionConnector{}}).Run(
+		context.Background(),
+		ai.DecisionSession{RequestID: "request", Profile: ai.ModelProfile{MaxSteps: 2, MaxOutputTokens: 100}},
+	)
 	if err != nil || !result.Accepted {
 		t.Fatalf("result=%#v err=%v", result, err)
 	}
@@ -282,12 +331,18 @@ func (e *fakeExecutor) Run(_ context.Context, name string, args, environment []s
 
 func TestCLIRunnerBuildsRestrictedCodexInvocation(t *testing.T) {
 	executor := &fakeExecutor{}
-	result, err := (CLIRunner{Provider: "codex-cli", Model: "gpt-5.6-luna", Executor: executor}).Run(context.Background(), ai.DecisionSession{RequestID: "request", MCPURL: "http://mcp/mcp", CapabilityToken: "token"})
+	result, err := (CLIRunner{Provider: "codex-cli", Model: "gpt-5.6-luna", Executor: executor}).Run(
+		context.Background(),
+		ai.DecisionSession{RequestID: "request", MCPURL: "http://mcp/mcp", CapabilityToken: "token"},
+	)
 	joined := strings.Join(executor.args, " ")
 	if !strings.Contains(joined, prompts.DecisionInstructions) {
 		t.Fatal("Codex did not receive shared policy")
 	}
-	if err != nil || !result.Accepted || executor.name != "codex" || !strings.Contains(joined, "--model gpt-5.6-luna") || !strings.Contains(joined, "--disable shell_tool") || !strings.Contains(joined, "mcp_servers.battlefield") || strings.Contains(joined, "Bearer token") || !strings.Contains(strings.Join(executor.environment, " "), "BATTLEFIELD_MCP_AUTHORIZATION=Bearer token") {
+	if err != nil || !result.Accepted || executor.name != "codex" || !strings.Contains(joined, "--model gpt-5.6-luna") || !strings.Contains(joined, "--disable shell_tool") ||
+		!strings.Contains(joined, "mcp_servers.battlefield") ||
+		strings.Contains(joined, "Bearer token") ||
+		!strings.Contains(strings.Join(executor.environment, " "), "BATTLEFIELD_MCP_AUTHORIZATION=Bearer token") {
 		t.Fatalf("result=%#v err=%v command=%s %s", result, err, executor.name, joined)
 	}
 	if _, err := (CLIRunner{Provider: "unknown", Executor: executor}).Run(context.Background(), ai.DecisionSession{}); err == nil {
@@ -300,7 +355,10 @@ func TestAntigravityRunnerUsesIsolatedConfiguration(t *testing.T) {
 	started := time.Now()
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 	defer cancel()
-	result, err := (CLIRunner{Connector: errorConnector{session: contextFixtureSession{}}, Provider: "antigravity-cli", Model: "gemini-3.8-flash-medium", Executor: executor}).Run(ctx, ai.DecisionSession{RequestID: "request", MCPURL: "http://mcp/mcp", CapabilityToken: "secret-token"})
+	result, err := (CLIRunner{Connector: errorConnector{session: contextFixtureSession{}}, Provider: "antigravity-cli", Model: "gemini-3.8-flash-medium", Executor: executor}).Run(
+		ctx,
+		ai.DecisionSession{RequestID: "request", MCPURL: "http://mcp/mcp", CapabilityToken: "secret-token"},
+	)
 	if err != nil || !result.Accepted || result.Usage.InputTokens != 12 || result.Usage.OutputTokens != 4 {
 		t.Fatalf("result=%#v err=%v", result, err)
 	}
@@ -358,7 +416,8 @@ func (e *inspectAntigravityExecutor) Run(_ context.Context, name string, args, e
 		e.t.Fatal("authorized context missing from prompt")
 	}
 	e.args = joined
-	if name != "agy" || !strings.Contains(joined, "--model gemini-3.8-flash-medium") || !strings.Contains(joined, "--disable-slash-commands") || strings.Contains(joined, "skip-permissions") || strings.Contains(joined, "secret-token") {
+	if name != "agy" || !strings.Contains(joined, "--model gemini-3.8-flash-medium") || !strings.Contains(joined, "--disable-slash-commands") || strings.Contains(joined, "skip-permissions") ||
+		strings.Contains(joined, "secret-token") {
 		e.t.Fatalf("unsafe invocation: %s %v", name, args)
 	}
 	for _, v := range env {
@@ -462,14 +521,24 @@ func (submitOnlyConnector) Connect(context.Context, string, string) (DecisionToo
 func (p *recordingTurnProvider) NextTurn(_ context.Context, request ai.ModelTurnRequest) (ai.ModelTurnResult, error) {
 	p.requests = append(p.requests, request)
 	if len(p.requests) == 1 {
-		return ai.ModelTurnResult{Text: "reading", ProviderContent: []byte(`[{"type":"thinking"}]`), ToolCalls: []ai.ToolCall{{Name: "get_decision_context", Arguments: []byte(`{"requestId":"request"}`)}, {ID: "provider-id", Name: "get_unit_details", Arguments: []byte(`{"requestId":"request","unitIds":["ranger"]}`)}}}, nil
+		return ai.ModelTurnResult{
+			Text:            "reading",
+			ProviderContent: []byte(`[{"type":"thinking"}]`),
+			ToolCalls: []ai.ToolCall{
+				{Name: "get_decision_context", Arguments: []byte(`{"requestId":"request"}`)},
+				{ID: "provider-id", Name: "get_unit_details", Arguments: []byte(`{"requestId":"request","unitIds":["ranger"]}`)},
+			},
+		}, nil
 	}
 	return ai.ModelTurnResult{ToolCalls: []ai.ToolCall{{Name: "submit_strategy_plan", Arguments: []byte(`{"requestId":"request"}`)}}}, nil
 }
 
 func TestAPIRunnerKeepsToolCallsStructured(t *testing.T) {
 	provider := &recordingTurnProvider{}
-	result, err := (APIRunner{Provider: provider, Connector: submitOnlyConnector{}}).Run(context.Background(), ai.DecisionSession{RequestID: "request", Profile: ai.ModelProfile{MaxSteps: 2, MaxOutputTokens: 100}})
+	result, err := (APIRunner{Provider: provider, Connector: submitOnlyConnector{}}).Run(
+		context.Background(),
+		ai.DecisionSession{RequestID: "request", Profile: ai.ModelProfile{MaxSteps: 2, MaxOutputTokens: 100}},
+	)
 	if err != nil || !result.Accepted || len(provider.requests) != 2 {
 		t.Fatalf("result=%#v err=%v requests=%d", result, err, len(provider.requests))
 	}
@@ -477,8 +546,8 @@ func TestAPIRunnerKeepsToolCallsStructured(t *testing.T) {
 	if len(messages) != 4 {
 		t.Fatalf("messages=%+v", messages)
 	}
-	if messages[0].SharedPrefixBytes == 0 || messages[0].SharedPrefixBytes >= len(messages[0].Content) {
-		t.Fatalf("decision prompt shares no prefix: %d of %d bytes", messages[0].SharedPrefixBytes, len(messages[0].Content))
+	if len(messages[0].CacheBoundaries) != 1 || messages[0].CacheBoundaries[0] >= len(messages[0].Content) {
+		t.Fatalf("decision prompt shares no prefix: %v of %d bytes", messages[0].CacheBoundaries, len(messages[0].Content))
 	}
 	assistant, first, second := messages[1], messages[2], messages[3]
 	if assistant.Role != "assistant" || assistant.Content != "reading" || string(assistant.ProviderContent) != `[{"type":"thinking"}]` || len(assistant.ToolCalls) != 2 ||

@@ -17,7 +17,11 @@ func TestFrontierEqualBudgetMatchups(t *testing.T) {
 		name        string
 		left, right []controller.RecruitmentOrder
 	}{
-		{"support", []controller.RecruitmentOrder{{UnitType: "vanguard", Count: 2}, {UnitType: "ranger", Count: 2}}, []controller.RecruitmentOrder{{UnitType: "vanguard", Count: 1}, {UnitType: "striker", Count: 1}, {UnitType: "ranger", Count: 1}, {UnitType: "herbalist", Count: 1}}},
+		{
+			"support",
+			[]controller.RecruitmentOrder{{UnitType: "vanguard", Count: 2}, {UnitType: "ranger", Count: 2}},
+			[]controller.RecruitmentOrder{{UnitType: "vanguard", Count: 1}, {UnitType: "striker", Count: 1}, {UnitType: "ranger", Count: 1}, {UnitType: "herbalist", Count: 1}},
+		},
 		{"pikes-vs-mobile", []controller.RecruitmentOrder{{UnitType: "pikeman", Count: 5}}, []controller.RecruitmentOrder{{UnitType: "striker", Count: 6}}},
 		{"siege-escort", []controller.RecruitmentOrder{{UnitType: "vanguard", Count: 2}, {UnitType: "catapult", Count: 1}}, []controller.RecruitmentOrder{{UnitType: "vanguard", Count: 4}}},
 	}
@@ -55,7 +59,13 @@ func runBalanceProbe(t *testing.T, scenario game.Scenario, left, right []control
 	}
 	plan := func(orders []controller.RecruitmentOrder) controller.PlanProposal {
 		empty := []controller.ConstructionOrder{}
-		return controller.PlanProposal{Name: "probe", SpendOrder: []string{"recruitment"}, RecruitmentOrders: &orders, ConstructionOrders: &empty, ActionWeights: map[string]int64{"attack": 1000, "defend": 1}}
+		return controller.PlanProposal{
+			Name:               "probe",
+			SpendOrder:         []string{"recruitment"},
+			RecruitmentOrders:  &orders,
+			ConstructionOrders: &empty,
+			ActionWeights:      map[string]int64{"attack": 1000, "defend": 1},
+		}
 	}
 	_, err = m.AdvanceWithPlans(map[string]controller.PlanProposal{"a": plan(left), "b": plan(right)})
 	if err != nil {

@@ -51,7 +51,7 @@ func (h *Handler) availability(r *http.Request) (ai.ModelProfile, bool) {
 		return ai.ModelProfile{}, false
 	}
 	p, err := h.profiles.Require(h.config.ProfileID)
-	return p, err == nil && (p.Runtime == "api" || p.Runtime == "cli") && profile.ModelAllowed(r.Context(), p, ai.ConfiguredModel(p))
+	return p, err == nil && (p.Runtime == "api" || p.Runtime == "cli") && profile.ModelAllowed(r.Context(), p, p.Model)
 }
 func (h *Handler) options(w http.ResponseWriter, r *http.Request) {
 	id, ok := actor(w, r)
@@ -89,7 +89,7 @@ func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
 		apierror.Write(w, r, http.StatusBadRequest, "invalid request body")
 		return
 	}
-	input, err := body.Input.Normalized()
+	input, err := body.Normalized()
 	if err != nil {
 		apierror.Write(w, r, http.StatusBadRequest, "invalid name, doctrine, or background")
 		return

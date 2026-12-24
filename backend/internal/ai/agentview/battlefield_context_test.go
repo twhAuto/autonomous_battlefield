@@ -105,7 +105,22 @@ func TestBattlefieldContextVersionCompatibility(t *testing.T) {
 func compressionView(count int) game.View {
 	view := game.View{}
 	for i := 0; i < count; i++ {
-		view.State.Units = append(view.State.Units, game.Unit{ID: fmt.Sprint(i), FactionID: "own", Type: "ranger", Attack: int64(10 + i%3), Health: int64(i), MaxHealth: 50, ReadyAtTick: uint64(i), Position: game.Position{X: i % 25, Y: i / 25}, MovementPath: []game.Position{{X: 1, Y: 2}}, HealTargetID: "ally", AttackOutcome: "hit"})
+		view.State.Units = append(
+			view.State.Units,
+			game.Unit{
+				ID:            fmt.Sprint(i),
+				FactionID:     "own",
+				Type:          "ranger",
+				Attack:        int64(10 + i%3),
+				Health:        int64(i),
+				MaxHealth:     50,
+				ReadyAtTick:   uint64(i),
+				Position:      game.Position{X: i % 25, Y: i / 25},
+				MovementPath:  []game.Position{{X: 1, Y: 2}},
+				HealTargetID:  "ally",
+				AttackOutcome: "hit",
+			},
+		)
 	}
 	for y := 0; y < 17; y++ {
 		for x := 0; x < 25; x++ {

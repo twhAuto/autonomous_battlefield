@@ -8,11 +8,34 @@ import { AIDecisionPanel, decisionLabel } from './AIDecisionPanel'
 import type { DecisionHistory } from '../api/battles'
 
 function show(plan: DecisionHistory['resolvedPlan']) {
-  render(<AIDecisionPanel decisions={[{ requestId: 'r', factionId: 'a', targetTick: 10, status: 'accepted', controllerType: 'model', resolvedPlan: plan, usage: {}, createdAt: '' }]} participantNames={new Map([['a', 'Blue']])} message="" hasModelController />)
+  render(
+    <AIDecisionPanel
+      decisions={[
+        {
+          requestId: 'r',
+          factionId: 'a',
+          targetTick: 10,
+          status: 'accepted',
+          controllerType: 'model',
+          resolvedPlan: plan,
+          usage: {},
+          createdAt: '',
+        },
+      ]}
+      participantNames={new Map([['a', 'Blue']])}
+      message=""
+      hasModelController
+    />,
+  )
 }
 describe('explicit recruitment display', () => {
   it('shows ordered quantities', () => {
-    show({ recruitmentOrders: [{ unitType: 'ranger', count: 2 }, { unitType: 'vanguard', count: 1 }] })
+    show({
+      recruitmentOrders: [
+        { unitType: 'ranger', count: 2 },
+        { unitType: 'vanguard', count: 1 },
+      ],
+    })
     expect(screen.getByText('2 × Ranger → 1 × Vanguard')).toBeInTheDocument()
   })
   it('distinguishes no purchases from legacy priorities', () => {
@@ -29,10 +52,15 @@ it('names ordered upgrades, recruits and construction beside their icons', () =>
   show({
     upgradeOrders: ['industry_2', 'gunpowder', 'ranger_longshot'],
     recruitmentOrders: [{ unitType: 'cannon', count: 1 }],
-    constructionOrders: [{ buildingType: 'stables', position: { x: 3, y: 4 } }, { buildingType: 'economy', position: { x: 5, y: 1 } }],
+    constructionOrders: [
+      { buildingType: 'stables', position: { x: 3, y: 4 } },
+      { buildingType: 'economy', position: { x: 5, y: 1 } },
+    ],
   })
   const row = (label: string) => screen.getByText(label).nextElementSibling!
-  expect(row('Upgrades')).toHaveTextContent('Industry II → Gunpowder (unlocks Cannon, Gunner) → Ranger: Longshot (+1 range)')
+  expect(row('Upgrades')).toHaveTextContent(
+    'Industry II → Gunpowder (unlocks Cannon, Gunner) → Ranger: Longshot (+1 range)',
+  )
   expect(row('Upgrades').querySelectorAll('svg')).toHaveLength(4)
   expect(row('Recruit').querySelectorAll('svg')).toHaveLength(1)
   expect(row('Build sites')).toHaveTextContent('Stables (3,4) → Economy (5,1)')
@@ -40,12 +68,53 @@ it('names ordered upgrades, recruits and construction beside their icons', () =>
 })
 
 describe('player decision inspector', () => {
-  const participants = new Map([['a', 'Amber'], ['b', 'Blue'], ['c', 'Crimson']])
-  const decision: DecisionHistory = { requestId: 'a1', factionId: 'a', targetTick: 0, status: 'accepted', controllerType: 'model', resolvedPlan: { name: 'Opening', rationale: 'Build an economy first.' }, usage: {}, createdAt: '' }
-  const third: DecisionHistory = { ...decision, requestId: 'c1', factionId: 'c', targetTick: 10, status: 'fallback', fallbackSource: 'previous_plan', errorCategory: 'timeout', provider: 'provider', runtime: 'api', resolvedAt: '2026-09-07T00:00:10Z', createdAt: '2026-09-07T00:00:00Z', usage: { inputTokens: 100, outputTokens: 20, requests: 2 }, resolvedPlan: { name: 'Hold', rationale: 'Protect the damaged castle.', targetBonuses: { castle: 1200 }, constructionOrders: [], upgradeOrders: ['steel'] } }
+  const participants = new Map([
+    ['a', 'Amber'],
+    ['b', 'Blue'],
+    ['c', 'Crimson'],
+  ])
+  const decision: DecisionHistory = {
+    requestId: 'a1',
+    factionId: 'a',
+    targetTick: 0,
+    status: 'accepted',
+    controllerType: 'model',
+    resolvedPlan: { name: 'Opening', rationale: 'Build an economy first.' },
+    usage: {},
+    createdAt: '',
+  }
+  const third: DecisionHistory = {
+    ...decision,
+    requestId: 'c1',
+    factionId: 'c',
+    targetTick: 10,
+    status: 'fallback',
+    fallbackSource: 'previous_plan',
+    errorCategory: 'timeout',
+    provider: 'provider',
+    runtime: 'api',
+    resolvedAt: '2026-09-07T00:00:10Z',
+    createdAt: '2026-09-07T00:00:00Z',
+    usage: { inputTokens: 100, outputTokens: 20, requests: 2 },
+    resolvedPlan: {
+      name: 'Hold',
+      rationale: 'Protect the damaged castle.',
+      targetBonuses: { castle: 1200 },
+      constructionOrders: [],
+      upgradeOrders: ['steel'],
+    },
+  }
 
   it('inspects a third player and keeps fallback provenance, usage, and rationale visible', async () => {
-    render(<AIDecisionPanel decisions={[decision, third]} participantNames={participants} message="" hasModelController attempt={2} />)
+    render(
+      <AIDecisionPanel
+        decisions={[decision, third]}
+        participantNames={participants}
+        message=""
+        hasModelController
+        attempt={2}
+      />,
+    )
     await userEvent.selectOptions(screen.getByLabelText('Player'), 'c')
     const row = within(screen.getByRole('listitem'))
     expect(row.getByText('Protect the damaged castle.')).toBeVisible()
@@ -62,7 +131,18 @@ describe('player decision inspector', () => {
   })
 
   it('lets the operator expand an older decision and inspect scripted decisions by player', async () => {
-    render(<AIDecisionPanel decisions={[decision, third, { ...decision, requestId: 'b1', factionId: 'b', controllerType: 'scripted', resolvedPlan: undefined }]} participantNames={participants} message="" hasModelController />)
+    render(
+      <AIDecisionPanel
+        decisions={[
+          decision,
+          third,
+          { ...decision, requestId: 'b1', factionId: 'b', controllerType: 'scripted', resolvedPlan: undefined },
+        ]}
+        participantNames={participants}
+        message=""
+        hasModelController
+      />,
+    )
     expect(screen.getAllByRole('listitem')).toHaveLength(2)
     expect(screen.getByText('Build an economy first.')).not.toBeVisible()
     await userEvent.click(screen.getByText('OPENING'))
@@ -83,9 +163,29 @@ it('uses metadata for opaque recruitment sources and leaves freeform rationale i
   const id = '0c944652-691e-4b82-9c82-e4ee5fcf92cd'
   const entities = new Map([[id, { id, type: 'barracks', factionId: 'a' }]])
   const rationale = `Recruit a:ranger:012 from ${id}`
-  render(<AIDecisionPanel entities={entities} decisions={[{ requestId: 'r', factionId: 'a', targetTick: 1, status: 'accepted', controllerType: 'model', usage: {}, createdAt: '', resolvedPlan: {
-    rationale, recruitmentOrders: [{ unitType: 'battering_ram', count: 2, sourceBuildingId: id }],
-  } }]} participantNames={new Map([['a', 'Amber']])} message="" hasModelController />)
+  render(
+    <AIDecisionPanel
+      entities={entities}
+      decisions={[
+        {
+          requestId: 'r',
+          factionId: 'a',
+          targetTick: 1,
+          status: 'accepted',
+          controllerType: 'model',
+          usage: {},
+          createdAt: '',
+          resolvedPlan: {
+            rationale,
+            recruitmentOrders: [{ unitType: 'battering_ram', count: 2, sourceBuildingId: id }],
+          },
+        },
+      ]}
+      participantNames={new Map([['a', 'Amber']])}
+      message=""
+      hasModelController
+    />,
+  )
   expect(screen.getByText('Recruit').nextElementSibling).toHaveTextContent('2 × Battering Ram from Barracks · 0c944652')
   expect(screen.getByText('Barracks · 0c944652')).toHaveAttribute('title', id)
   expect(screen.getByText(rationale)).toBeInTheDocument()
@@ -93,21 +193,64 @@ it('uses metadata for opaque recruitment sources and leaves freeform rationale i
 
 it('shows CLI aggregate usage and a trace link without inventing model calls', () => {
   const traceUrl = 'http://localhost:13000/project/battlefield-agents/traces/abc'
-  render(<AIDecisionPanel decisions={[{ requestId: 'r', factionId: 'a', targetTick: 10, status: 'accepted', controllerType: 'model', usage: { scope: 'cli_session', tokensReported: true, inputTokens: 30000, cachedInputTokens: 25000, reasoningOutputTokens: 100, cliInvocations: 1 }, traceUrl, createdAt: '' }]} participantNames={new Map()} message="" hasModelController />)
+  render(
+    <AIDecisionPanel
+      decisions={[
+        {
+          requestId: 'r',
+          factionId: 'a',
+          targetTick: 10,
+          status: 'accepted',
+          controllerType: 'model',
+          usage: {
+            scope: 'cli_session',
+            tokensReported: true,
+            inputTokens: 30000,
+            cachedInputTokens: 25000,
+            reasoningOutputTokens: 100,
+            cliInvocations: 1,
+          },
+          traceUrl,
+          createdAt: '',
+        },
+      ]}
+      participantNames={new Map()}
+      message=""
+      hasModelController
+    />,
+  )
   expect(screen.getByText('Input total').nextElementSibling).toHaveTextContent('30000')
   expect(screen.getByText('Uncached input').nextElementSibling).toHaveTextContent('5000')
   expect(screen.getByText('Output total').nextElementSibling).toHaveTextContent('0')
   expect(screen.getByText('CLI session total')).toBeVisible()
   expect(screen.getByText('Cached input').nextElementSibling).toHaveTextContent('25000')
-  expect(screen.getByText('Cost basis').nextElementSibling).toHaveTextContent('CLI account usage; not a direct API cost')
+  expect(screen.getByText('Cost basis').nextElementSibling).toHaveTextContent(
+    'CLI account usage; not a direct API cost',
+  )
   expect(screen.getByText('Model calls').nextElementSibling).toHaveTextContent('—')
   expect(screen.getByRole('link', { name: 'View in Langfuse' })).toHaveAttribute('href', traceUrl)
   expect(screen.queryByText('Requests (legacy)')).not.toBeInTheDocument()
 })
 
 it('shows the model the provider ran beside the selected model', () => {
-  const base: DecisionHistory = { requestId: 'r', factionId: 'a', targetTick: 10, status: 'accepted', controllerType: 'model', modelIdentifier: 'opus', usage: {}, createdAt: '' }
-  const { rerender } = render(<AIDecisionPanel decisions={[{ ...base, resolvedModel: 'claude-opus-5-5' }]} participantNames={new Map()} message="" hasModelController />)
+  const base: DecisionHistory = {
+    requestId: 'r',
+    factionId: 'a',
+    targetTick: 10,
+    status: 'accepted',
+    controllerType: 'model',
+    modelIdentifier: 'opus',
+    usage: {},
+    createdAt: '',
+  }
+  const { rerender } = render(
+    <AIDecisionPanel
+      decisions={[{ ...base, resolvedModel: 'claude-opus-5-5' }]}
+      participantNames={new Map()}
+      message=""
+      hasModelController
+    />,
+  )
   expect(screen.getByText('Model').nextElementSibling).toHaveTextContent('opus')
   expect(screen.getByText('Model run').nextElementSibling).toHaveTextContent('claude-opus-5-5')
   rerender(<AIDecisionPanel decisions={[base]} participantNames={new Map()} message="" hasModelController />)
@@ -115,7 +258,24 @@ it('shows the model the provider ran beside the selected model', () => {
 })
 
 it('labels API usage as summed model calls', () => {
-  render(<AIDecisionPanel decisions={[{ requestId: 'r', factionId: 'a', targetTick: 10, status: 'accepted', controllerType: 'model', usage: { scope: 'api_calls', tokensReported: true, modelCalls: 3 }, createdAt: '' }]} participantNames={new Map()} message="" hasModelController />)
+  render(
+    <AIDecisionPanel
+      decisions={[
+        {
+          requestId: 'r',
+          factionId: 'a',
+          targetTick: 10,
+          status: 'accepted',
+          controllerType: 'model',
+          usage: { scope: 'api_calls', tokensReported: true, modelCalls: 3 },
+          createdAt: '',
+        },
+      ]}
+      participantNames={new Map()}
+      message=""
+      hasModelController
+    />,
+  )
   expect(screen.getByText('Input total').nextElementSibling).toHaveTextContent('0')
   expect(screen.getByText('Uncached input').nextElementSibling).toHaveTextContent('—')
   expect(screen.getByText('Output total').nextElementSibling).toHaveTextContent('0')
@@ -126,8 +286,15 @@ it('labels API usage as summed model calls', () => {
 })
 
 it('shows persistent selections and off orders with source names', () => {
-  show({ productionOrders: [{ buildingId: 'a:castle', unitType: 'vanguard', enabled: true }, { buildingId: 'a:barracks:1', enabled: false }] })
-  expect(screen.getByText('Production').nextElementSibling).toHaveTextContent('Castle: On (Vanguard) · Barracks #1: Off')
+  show({
+    productionOrders: [
+      { buildingId: 'a:castle', unitType: 'vanguard', enabled: true },
+      { buildingId: 'a:barracks:1', enabled: false },
+    ],
+  })
+  expect(screen.getByText('Production').nextElementSibling).toHaveTextContent(
+    'Castle: On (Vanguard) · Barracks #1: Off',
+  )
 })
 
 it('shows an empty production decision as unchanged settings', () => {

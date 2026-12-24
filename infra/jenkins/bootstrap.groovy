@@ -21,10 +21,6 @@ import org.jenkinsci.plugins.github_branch_source.GitHubAppCredentials
 import hudson.util.Secret
 import javaposse.jobdsl.plugin.JenkinsJobManagement
 import javaposse.jobdsl.dsl.DslScriptLoader
-import hudson.plugins.sonar.SonarGlobalConfiguration
-import hudson.plugins.sonar.SonarInstallation
-import hudson.plugins.sonar.SonarRunnerInstallation
-import hudson.plugins.sonar.model.TriggersConfig
 import java.nio.file.Files
 import java.nio.file.attribute.PosixFilePermissions
 
@@ -59,8 +55,7 @@ def expected = [
     'battlefield-cosign-public-key': FileCredentialsImpl,
     'battlefield-production-kubeconfig': FileCredentialsImpl,
     'battlefield-production-access-service-token': FileCredentialsImpl,
-    'battlefield-production-application-env': FileCredentialsImpl,
-    'sonarqube-battlefield-token': StringCredentialsImpl
+    'battlefield-production-application-env': FileCredentialsImpl
 ]
 def globalStore = SystemCredentialsProvider.getInstance().getStore()
 def makeCredential = { String id, Map data ->
@@ -75,13 +70,11 @@ def makeCredential = { String id, Map data ->
 expected.each { id, type ->
     def current = globalStore.getCredentials(Domain.global()).find { it.id == id }
     if (current == null) {
-        def value = id == 'sonarqube-battlefield-token' ? (configuration.sonarToken != null ? [type: 'string', value: configuration.sonarToken] : null) : configuration.credentials?.get(id)
+        def value = configuration.credentials?.get(id)
         if (value == null) { throw new IllegalStateException('Missing declared CI credential: ' + id) }
         globalStore.addCredentials(Domain.global(), makeCredential(id, value))
     } else if (!type.isInstance(current)) {
         throw new IllegalStateException('Existing CI credential has a different type: ' + id)
-    } else if (id == 'sonarqube-battlefield-token' && configuration.sonarToken != null && current.secret.plainText != configuration.sonarToken) {
-        throw new IllegalStateException('Imported Sonar token differs from existing Jenkins credential; no rotation performed')
     }
 }
 def folder = j.getItem('battlefield-platform')
@@ -124,18 +117,6 @@ if (node.remoteFS != configuration.home + '/jenkins-agent' || node.numExecutors 
     throw new IllegalStateException('Existing agent differs from registered shared-host layout')
 }
 savePrivate('battlefield-agent-secret', node.toComputer().jnlpMac)
-// Merge only our named integrations; preserve other Sonar servers and tool installations.
-def sonar = j.getDescriptorByType(SonarGlobalConfiguration)
-def integrations = sonar.installations.findAll { it.name != 'battlefield-sonarqube' }
-integrations.add(new SonarInstallation('battlefield-sonarqube', 'http://127.0.0.1:9000', 'sonarqube-battlefield-token', null, null, '', '', '', null))
-sonar.setInstallations(integrations as SonarInstallation[])
-sonar.setBuildWrapperEnabled(true)
-sonar.save()
-def tools = j.getDescriptorByType(SonarRunnerInstallation.DescriptorImpl)
-def scanners = tools.installations.findAll { it.name != 'SonarScanner' }
-scanners.add(new SonarRunnerInstallation('SonarScanner', configuration.scannerHome, []))
-tools.setInstallations(scanners as SonarRunnerInstallation[])
-tools.save()
 // Job DSL runs only for missing top-level jobs. Existing multibranch properties,
 // folder credentials, history, trigger state and discovery traits are untouched.
 def manager = new JenkinsJobManagement(System.out, [:], new File('/opt/battlefield-ci'))

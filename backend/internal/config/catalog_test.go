@@ -1,6 +1,7 @@
 package config
 
 import (
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -13,7 +14,7 @@ func TestCatalogProfilesPreserveRuntimeSettingsAndInlineProfiles(t *testing.T) {
 	inline := ai.ModelProfile{ID: "custom", Provider: "codex-cli", Runtime: "cli", Model: "private-model"}
 	configured := []ai.ModelProfile{
 		{ID: "custom-claude", Provider: "claude-cli", Runtime: "cli", CatalogProfile: "claude", Enabled: false, MaxSteps: 7},
-		{ID: "custom-api", Provider: "openai", Runtime: "api", CatalogProfile: "openai-api", ModelEnvironmentVariable: "MY_MODEL"},
+		{ID: "custom-api", Provider: "openai", Runtime: "api", CatalogProfile: "openai-api", CredentialEnvironmentVariable: "MY_KEY"},
 		inline,
 	}
 	profiles, err := resolveCatalogProfiles(configured)
@@ -27,7 +28,7 @@ func TestCatalogProfilesPreserveRuntimeSettingsAndInlineProfiles(t *testing.T) {
 	if got := ai.CanonicalModel(cli, "sonnet"); got == "sonnet" || !ai.HasModelOption(cli, got) {
 		t.Errorf("alias resolved to %q", got)
 	}
-	if api.Model != "" || api.ModelEnvironmentVariable != "MY_MODEL" || len(api.ModelOptions) == 0 {
+	if api.CredentialEnvironmentVariable != "MY_KEY" || api.Model == "" || !ai.HasModelOption(api, api.Model) {
 		t.Fatalf("resolved API = %+v", api)
 	}
 	if profiles[2].Model != inline.Model || profiles[2].ModelOptions != nil || configured[0].Model != "" {
@@ -55,39 +56,62 @@ func TestInvalidCatalogReferencesFailAtStartup(t *testing.T) {
 	}
 }
 
-func TestCatalogRequiresOptionsAndListedCLIDefault(t *testing.T) {
-	p := ai.ModelProfile{Provider: "codex-cli", Runtime: "cli"}
-	entry := catalogEntry{Provider: p.Provider, Runtime: p.Runtime, Model: "missing"}
-	if err := entry.apply(&p); err == nil {
-		t.Fatal("accepted an empty catalog")
-	}
-	entry.ModelOptions = []ai.ModelOption{{ID: "other"}}
-	if err := entry.apply(&p); err == nil {
-		t.Fatal("accepted an unlisted default")
+func TestCatalogRequiresOptionsAndListedDefault(t *testing.T) {
+	for _, p := range []ai.ModelProfile{{Provider: "codex-cli", Runtime: "cli"}, {Provider: "openai", Runtime: "api"}} {
+		entry := catalogEntry{Provider: p.Provider, Runtime: p.Runtime, Model: "missing"}
+		if err := entry.apply(&p); err == nil {
+			t.Fatalf("%s: accepted an empty catalog", p.Runtime)
+		}
+		entry.ModelOptions = []ai.ModelOption{{ID: "other"}}
+		if err := entry.apply(&p); err == nil {
+			t.Fatalf("%s: accepted an unlisted default", p.Runtime)
+		}
 	}
 }
 
-func TestWorkerTemplateResolvesTheSameCatalogAsTheAPI(t *testing.T) {
-	raw, err := decode(filepath.Join("..", "..", "..", "infra", "deploy", "agent-vm", "config.yaml"))
+func shippedProfiles(t *testing.T, path string) []ai.ModelProfile {
+	t.Helper()
+	raw, err := decode(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	vm, err := parseModels(raw, false)
+	models, err := parseModels(raw, false)
 	if err != nil {
 		t.Fatal(err)
 	}
-	raw, err = decode(baseConfigMapFile(t))
-	if err != nil {
-		t.Fatal(err)
+	return models.Profiles
+}
+
+// A rollback restores images alone, so the cluster manifests keep the variables that older
+// images read their default API model from. Remove this with modelEnvironmentVariable.
+func TestClusterKeepsModelVariablesForRollbackTargets(t *testing.T) {
+	for _, workload := range []string{"api", "agent"} {
+		manifest, err := os.ReadFile(filepath.Join("..", "..", "..", "infra", "deploy", "base", "application", workload+"-deployment.yaml"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, p := range shippedProfiles(t, baseConfigMapFile(t)) {
+			variable := p.LegacyModelEnvironmentVariable
+			if p.Runtime == "api" && (variable == "" || !strings.Contains(string(manifest), "name: "+variable)) {
+				t.Errorf("%s: a rollback target would have no default model for %q", workload, p.ID)
+			}
+		}
 	}
-	api, err := parseModels(raw, false)
-	if err != nil {
-		t.Fatal(err)
+}
+
+// The cluster's API validates a selection that a local process or the CLI worker runs, so
+// each shipped configuration must give a profile the same catalog entry.
+func TestShippedConfigurationsShareCatalogEntries(t *testing.T) {
+	cluster := shippedProfiles(t, baseConfigMapFile(t))
+	local := shippedProfiles(t, filepath.Join("..", "..", "config.yaml"))
+	vm := shippedProfiles(t, filepath.Join("..", "..", "..", "infra", "deploy", "agent-vm", "config.yaml"))
+	if len(local) != len(cluster) {
+		t.Errorf("%d local profiles, %d in the cluster", len(local), len(cluster))
 	}
-	for _, p := range vm.Profiles {
-		i := slices.IndexFunc(api.Profiles, func(other ai.ModelProfile) bool { return other.ID == p.ID })
-		if i < 0 || p.CatalogProfile == "" || p.CatalogProfile != api.Profiles[i].CatalogProfile || p.Model != api.Profiles[i].Model {
-			t.Errorf("profile %q has inconsistent VM and API choices", p.ID)
+	for _, p := range slices.Concat(local, vm) {
+		i := slices.IndexFunc(cluster, func(other ai.ModelProfile) bool { return other.ID == p.ID })
+		if i < 0 || p.CatalogProfile == "" || p.CatalogProfile != cluster[i].CatalogProfile {
+			t.Errorf("profile %q does not share the cluster's catalog entry", p.ID)
 		}
 	}
 }

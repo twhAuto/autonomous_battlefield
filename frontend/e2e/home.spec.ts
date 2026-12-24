@@ -29,17 +29,22 @@ test('main menu cards support keyboard navigation to every destination', async (
 })
 
 test('guest main menu fits every width without a staging card', async ({ page }) => {
-  await page.route('**/v1/auth/session', route => route.fulfill({ json: {
-    enabled: true, authenticated: true, mode: 'cloudflare', actor: { id: 'guest', role: 'guest' },
-  } }))
+  await page.route('**/v1/auth/session', route =>
+    route.fulfill({
+      json: {
+        enabled: true,
+        authenticated: true,
+        mode: 'cloudflare',
+        actor: { id: 'guest', role: 'guest' },
+      },
+    }),
+  )
   for (const width of [320, 768, 1024, 1440]) {
     await page.setViewportSize({ width, height: 900 })
     await page.goto('/')
     const menu = page.getByRole('region', { name: 'Main menu' })
     await expect(menu).toBeVisible({ timeout: 15_000 })
-    await expect(menu.getByRole('link')).toHaveText([
-      /Factions/, /Battle history/, /Leagues/, /Statistics/,
-    ])
+    await expect(menu.getByRole('link')).toHaveText([/Factions/, /Battle history/, /Leagues/, /Statistics/])
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
   }
 })

@@ -26,6 +26,7 @@ spec:
           env:
             - {name: BATTLEFIELD_ENVIRONMENT, value: production}
             - {name: BATTLEFIELD_AGENT_SECRET, valueFrom: {secretKeyRef: {name: battlefield-ai, key: BATTLEFIELD_AGENT_SECRET}}}
+            # The *_MODEL variables serve older rollback targets; current binaries ignore them.
             - {name: OPENAI_API_KEY, valueFrom: {secretKeyRef: {name: battlefield-ai, key: OPENAI_API_KEY}}}
             - {name: OPENAI_MODEL, valueFrom: {secretKeyRef: {name: battlefield-ai, key: OPENAI_MODEL}}}
             - {name: OPENAI_PROFILE_AVAILABLE, valueFrom: {secretKeyRef: {name: battlefield-ai, key: OPENAI_PROFILE_AVAILABLE}}}

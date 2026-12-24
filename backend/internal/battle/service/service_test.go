@@ -184,10 +184,24 @@ func TestCreateBattlePersistsAllowedModelProfile(t *testing.T) {
 	ids := [2]string{"4db8d152-1e04-4d10-8824-859c6ed72878", "41ac3a2f-3371-4de1-b0f6-70600fcd9052"}
 	identities := [2]FactionIdentity{{ID: ids[0], Name: "A"}, {ID: ids[1], Name: "B"}}
 	factions := &battleFactionRepo{factions: map[string]*faction.Faction{ids[0]: {ID: ids[0], Name: "A"}, ids[1]: {ID: ids[1], Name: "B"}}}
-	registry := profile.NewRegistry("cluster", []ai.ModelProfile{{ID: "gemini", DisplayName: "Gemini", Provider: "gemini", Runtime: "api", Scope: "cluster", Enabled: true, MaxSteps: 3, MaxOutputTokens: 100}})
+	registry := profile.NewRegistry(
+		"cluster",
+		[]ai.ModelProfile{{ID: "gemini", DisplayName: "Gemini", Provider: "gemini", Runtime: "api", Scope: "cluster", Enabled: true, MaxSteps: 3, MaxOutputTokens: 100}},
+	)
 	repository := &fakeBattleRepo{}
 	service := NewService(repository, factions, &fakeScenarioCatalog{resolved: serviceTestScenario(identities)}, 10_000, Options{Profiles: registry})
-	_, err := service.CreateBattle(authn.WithActor(context.Background(), authn.Actor{ID: "test-admin", Role: authn.Admin}), CreateBattleInput{ID: "7f22e693-bacd-46bb-b942-64fa613cd388", ScenarioID: "castle-siege-v1", TickCount: 10, Participants: []ParticipantInput{{FactionID: ids[0], Controller: game.ControllerConfig{Type: "model", ProfileID: "gemini"}}, {FactionID: ids[1], Controller: game.ControllerConfig{Type: "scripted"}}}})
+	_, err := service.CreateBattle(
+		authn.WithActor(context.Background(), authn.Actor{ID: "test-admin", Role: authn.Admin}),
+		CreateBattleInput{
+			ID:         "7f22e693-bacd-46bb-b942-64fa613cd388",
+			ScenarioID: "castle-siege-v1",
+			TickCount:  10,
+			Participants: []ParticipantInput{
+				{FactionID: ids[0], Controller: game.ControllerConfig{Type: "model", ProfileID: "gemini"}},
+				{FactionID: ids[1], Controller: game.ControllerConfig{Type: "scripted"}},
+			},
+		},
+	)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -198,7 +212,15 @@ func TestCreateBattlePersistsAllowedModelProfile(t *testing.T) {
 	if len(service.(ModelProfileService).ListModelProfiles()) != 1 {
 		t.Fatal("profile list missing")
 	}
-	bad := CreateBattleInput{ID: "8f22e693-bacd-46bb-b942-64fa613cd388", ScenarioID: "castle-siege-v1", TickCount: 10, Participants: []ParticipantInput{{FactionID: ids[0], Controller: game.ControllerConfig{Type: "model", ProfileID: "unknown"}}, {FactionID: ids[1], Controller: game.ControllerConfig{Type: "scripted"}}}}
+	bad := CreateBattleInput{
+		ID:         "8f22e693-bacd-46bb-b942-64fa613cd388",
+		ScenarioID: "castle-siege-v1",
+		TickCount:  10,
+		Participants: []ParticipantInput{
+			{FactionID: ids[0], Controller: game.ControllerConfig{Type: "model", ProfileID: "unknown"}},
+			{FactionID: ids[1], Controller: game.ControllerConfig{Type: "scripted"}},
+		},
+	}
 	if _, err := service.CreateBattle(authn.WithActor(context.Background(), authn.Actor{ID: "test-admin", Role: authn.Admin}), bad); !errors.Is(err, ErrModelProfileUnavailable) {
 		t.Fatal(err)
 	}
@@ -334,7 +356,18 @@ func (r *historyBattleRepo) ListBattleDecisions(context.Context, string, int) ([
 
 func TestDecisionHistoryIsSafeAndValidated(t *testing.T) {
 	repository := &historyBattleRepo{fakeBattleRepo: &fakeBattleRepo{}, records: []ai.DecisionRecord{
-		{ID: "request", FactionID: "faction", TargetTick: 10, Status: "accepted", ProfileID: "profile", Provider: "claude-cli", Runtime: "cli", ModelIdentifier: "opus", ProviderMetadata: map[string]any{"contextDelivery": "prefetch", ai.ResolvedModelKey: "claude-opus-5"}, Usage: ai.Usage{Requests: 1}},
+		{
+			ID:               "request",
+			FactionID:        "faction",
+			TargetTick:       10,
+			Status:           "accepted",
+			ProfileID:        "profile",
+			Provider:         "claude-cli",
+			Runtime:          "cli",
+			ModelIdentifier:  "opus",
+			ProviderMetadata: map[string]any{"contextDelivery": "prefetch", ai.ResolvedModelKey: "claude-opus-5"},
+			Usage:            ai.Usage{Requests: 1},
+		},
 		{ID: "malformed", FactionID: "faction", TargetTick: 20, Status: "accepted", ProviderMetadata: map[string]any{ai.ResolvedModelKey: "claude opus <b>"}},
 	}}
 	service := NewService(repository, &battleFactionRepo{}, &fakeScenarioCatalog{}, 10_000, Options{}).(DecisionHistoryService)
@@ -356,8 +389,14 @@ func TestDecisionHistoryIsSafeAndValidated(t *testing.T) {
 
 func TestFactionViewShowsAllPersistedEntities(t *testing.T) {
 	validID := "7f22e693-bacd-46bb-b942-64fa613cd388"
-	state := game.State{Factions: []game.FactionState{{FactionID: "a"}, {FactionID: "b"}}, Units: []game.Unit{{ID: "a-unit", FactionID: "a", Position: game.Position{X: 1, Y: 1}, Health: 10, Vision: 1}, {ID: "b-unit", FactionID: "b", Position: game.Position{X: 12, Y: 9}, Health: 10}}, Buildings: []game.Building{{ID: "b-castle", FactionID: "b", Type: game.BuildingCastle, Position: game.Position{X: 13, Y: 5}, Health: 300}}}
-	repository := &fakeBattleRepo{run: &BattleRun{ID: validID, ScenarioSnapshot: game.Scenario{Map: serviceTestScenario([2]FactionIdentity{{ID: "a", Name: "A"}, {ID: "b", Name: "B"}}).Map}, CurrentState: state}}
+	state := game.State{
+		Factions:  []game.FactionState{{FactionID: "a"}, {FactionID: "b"}},
+		Units:     []game.Unit{{ID: "a-unit", FactionID: "a", Position: game.Position{X: 1, Y: 1}, Health: 10, Vision: 1}, {ID: "b-unit", FactionID: "b", Position: game.Position{X: 12, Y: 9}, Health: 10}},
+		Buildings: []game.Building{{ID: "b-castle", FactionID: "b", Type: game.BuildingCastle, Position: game.Position{X: 13, Y: 5}, Health: 300}},
+	}
+	repository := &fakeBattleRepo{
+		run: &BattleRun{ID: validID, ScenarioSnapshot: game.Scenario{Map: serviceTestScenario([2]FactionIdentity{{ID: "a", Name: "A"}, {ID: "b", Name: "B"}}).Map}, CurrentState: state},
+	}
 	service := NewService(repository, &battleFactionRepo{}, &fakeScenarioCatalog{}, 10_000, Options{}).(*battleService)
 	view, err := service.GetFactionView(authn.WithActor(context.Background(), authn.Actor{ID: "test-admin", Role: authn.Admin}), validID, "a")
 	if err != nil {
@@ -590,8 +629,47 @@ func (r *fakeBattleRepo) ListBattleEvents(_ context.Context, _ string, attempt i
 func serviceTestScenario(identities [2]FactionIdentity) game.Scenario {
 	plan := controller.PlanProposal{Name: "attack", ActionWeights: map[string]int64{game.ActionAttack: 1000}}
 	blueprint := game.Blueprint{Units: []game.UnitSelection{{Type: "vanguard", Count: 1}}, RecruitmentPriority: []string{"vanguard"}}
-	ruleset := game.Ruleset{ID: "castle-siege-v1", Version: "1", DesignBudget: 120, StartingGold: 60, Units: []game.UnitType{{ID: "vanguard", Cost: 35, Health: 70, Attack: 9, Defense: 7, Speed: 4, Movement: 1, Range: 1, Vision: 2}}, Upgrades: []game.Upgrade{{ID: "arsenal", Cost: 20, AttackBonus: 2}}, Buildings: game.BuildingRules{CastleHealth: 300, CastleDefense: 8, CastleVision: 4, CastleIncome: 10, EconomyCost: 50, EconomyHealth: 60, EconomyDefense: 2, EconomyVision: 2, EconomyIncome: 10, MaximumEconomyCount: 2}, Combat: game.CombatRules{MinimumDamage: 1, DefendAttackPercent: 80, DefendDamageTakenPercent: 70, LootPercent: 50}}
-	gameMap := game.Map{Kind: "authored", Width: 15, Height: 11, Rows: []string{"...............", ".......#.......", "..b....#....b..", "...............", ".......#.......", "...............", ".......#.......", "...............", "..b....#....b..", ".......#.......", "..............."}, CastleSpawns: [2]game.Position{{X: 1, Y: 5}, {X: 13, Y: 5}}, EconomySites: [2][]game.Position{{{X: 2, Y: 2}, {X: 2, Y: 8}}, {{X: 12, Y: 2}, {X: 12, Y: 8}}}}
+	ruleset := game.Ruleset{
+		ID:           "castle-siege-v1",
+		Version:      "1",
+		DesignBudget: 120,
+		StartingGold: 60,
+		Units:        []game.UnitType{{ID: "vanguard", Cost: 35, Health: 70, Attack: 9, Defense: 7, Speed: 4, Movement: 1, Range: 1, Vision: 2}},
+		Upgrades:     []game.Upgrade{{ID: "arsenal", Cost: 20, AttackBonus: 2}},
+		Buildings: game.BuildingRules{
+			CastleHealth:        300,
+			CastleDefense:       8,
+			CastleVision:        4,
+			CastleIncome:        10,
+			EconomyCost:         50,
+			EconomyHealth:       60,
+			EconomyDefense:      2,
+			EconomyVision:       2,
+			EconomyIncome:       10,
+			MaximumEconomyCount: 2,
+		},
+		Combat: game.CombatRules{MinimumDamage: 1, DefendAttackPercent: 80, DefendDamageTakenPercent: 70, LootPercent: 50},
+	}
+	gameMap := game.Map{
+		Kind:   "authored",
+		Width:  15,
+		Height: 11,
+		Rows: []string{
+			"...............",
+			".......#.......",
+			"..b....#....b..",
+			"...............",
+			".......#.......",
+			"...............",
+			".......#.......",
+			"...............",
+			"..b....#....b..",
+			".......#.......",
+			"...............",
+		},
+		CastleSpawns: [2]game.Position{{X: 1, Y: 5}, {X: 13, Y: 5}},
+		EconomySites: [2][]game.Position{{{X: 2, Y: 2}, {X: 2, Y: 8}}, {{X: 12, Y: 2}, {X: 12, Y: 8}}},
+	}
 	factions := make([]game.FactionSetup, 2)
 	for index, identity := range identities {
 		factions[index] = game.FactionSetup{ID: identity.ID, Name: identity.Name, Blueprint: blueprint, FallbackPlan: plan, ScriptedPlans: []controller.PlanProposal{plan}}
@@ -643,7 +721,23 @@ func checkBattleOwnership(t *testing.T, role authn.Role, owner, operation string
 
 func TestControllerSelectionFreezesModelAndEffort(t *testing.T) {
 	t.Setenv("SELECTION_CLI_AVAILABLE", "true")
-	registry := profile.NewCatalog("cluster", []ai.ModelProfile{{ID: "cli", DisplayName: "CLI", Provider: "codex-cli", Runtime: "cli", Scope: "local", Enabled: true, Model: "fast", SupportedVersionPrefix: "codex-cli 0.155.", AvailabilityEnvironmentVariable: "SELECTION_CLI_AVAILABLE", ModelOptions: []ai.ModelOption{{ID: "fast", ReasoningEfforts: []string{"low"}}, {ID: "deep", ReasoningEfforts: []string{"high"}}}}})
+	registry := profile.NewCatalog(
+		"cluster",
+		[]ai.ModelProfile{
+			{
+				ID:                              "cli",
+				DisplayName:                     "CLI",
+				Provider:                        "codex-cli",
+				Runtime:                         "cli",
+				Scope:                           "local",
+				Enabled:                         true,
+				Model:                           "fast",
+				SupportedVersionPrefix:          "codex-cli 0.155.",
+				AvailabilityEnvironmentVariable: "SELECTION_CLI_AVAILABLE",
+				ModelOptions:                    []ai.ModelOption{{ID: "fast", ReasoningEfforts: []string{"low"}}, {ID: "deep", ReasoningEfforts: []string{"high"}}},
+			},
+		},
+	)
 	s := &battleService{profiles: registry}
 	selected, err := s.resolveController(context.Background(), game.ControllerConfig{Type: "model", ProfileID: "cli", ModelIdentifier: "deep", ReasoningEffort: "high"})
 	if err != nil || selected.ModelIdentifier != "deep" || selected.ReasoningEffort != "high" || selected.Provider != "codex-cli" {
@@ -678,7 +772,13 @@ func TestModelRolesGateBattleSelection(t *testing.T) {
 		"opus": {AllowedRoles: []string{"tester"}},
 	}}}}
 	repository := &fakeBattleRepo{}
-	service := NewService(repository, factions, &fakeScenarioCatalog{resolved: serviceTestScenario(identities)}, 10_000, Options{Profiles: base.WithAccessPolicy(func() (profile.AccessPolicy, error) { return policy, nil })})
+	service := NewService(
+		repository,
+		factions,
+		&fakeScenarioCatalog{resolved: serviceTestScenario(identities)},
+		10_000,
+		Options{Profiles: base.WithAccessPolicy(func() (profile.AccessPolicy, error) { return policy, nil })},
+	)
 	input := func(model string) CreateBattleInput {
 		return CreateBattleInput{ID: "7f22e693-bacd-46bb-b942-64fa613cd388", ScenarioID: "castle-siege-v1", TickCount: 10, Participants: []ParticipantInput{
 			{FactionID: ids[0], Controller: game.ControllerConfig{Type: ai.ControllerModel, ProfileID: "cli", ModelIdentifier: model}},

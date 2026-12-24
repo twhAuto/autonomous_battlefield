@@ -1,5 +1,6 @@
 .git
 .gitignore
+.golangci.yml
 Dockerfile
 bin/
 coverage/

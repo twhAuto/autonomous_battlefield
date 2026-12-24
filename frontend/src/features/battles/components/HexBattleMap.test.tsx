@@ -7,18 +7,68 @@ import { HexBattleMap } from './HexBattleMap'
 import type { BattleBuilding, BattleMap, BattleState } from '../api/battles'
 
 const map: BattleMap = {
-  kind: 'authored' as const, width: 2, height: 2, rows: ['..', 'b#'],
-  castleSpawns: [{ x: 0, y: 0 }, { x: 1, y: 0 }],
+  kind: 'authored' as const,
+  width: 2,
+  height: 2,
+  rows: ['..', 'b#'],
+  castleSpawns: [
+    { x: 0, y: 0 },
+    { x: 1, y: 0 },
+  ],
   economySites: [[{ x: 0, y: 1 }], []],
 }
 const state = {
-  battleId: 'battle', tick: 3,
+  battleId: 'battle',
+  tick: 3,
   factions: [{ factionId: 'a', gold: 40, goldEarned: 20, goldSpent: 50, goldLooted: 0 }],
   units: [
-    { id: 'a:ranger:1', factionId: 'a', type: 'ranger', position: { x: 0, y: 1 }, health: 20, maxHealth: 30, attack: 11, defense: 2, speed: 6, movement: 1, range: 3, vision: 4, readyAtTick: 0, movedFrom: { x: 1, y: 1 }, attackTargetId: 'a:castle', attackTargetPosition: { x: 0, y: 0 } },
-    { id: 'a:striker:dead', factionId: 'a', type: 'striker', position: { x: 1, y: 0 }, health: 0, maxHealth: 42, attack: 14, defense: 3, speed: 8, movement: 2, range: 1, vision: 3, readyAtTick: 0 },
+    {
+      id: 'a:ranger:1',
+      factionId: 'a',
+      type: 'ranger',
+      position: { x: 0, y: 1 },
+      health: 20,
+      maxHealth: 30,
+      attack: 11,
+      defense: 2,
+      speed: 6,
+      movement: 1,
+      range: 3,
+      vision: 4,
+      readyAtTick: 0,
+      movedFrom: { x: 1, y: 1 },
+      attackTargetId: 'a:castle',
+      attackTargetPosition: { x: 0, y: 0 },
+    },
+    {
+      id: 'a:striker:dead',
+      factionId: 'a',
+      type: 'striker',
+      position: { x: 1, y: 0 },
+      health: 0,
+      maxHealth: 42,
+      attack: 14,
+      defense: 3,
+      speed: 8,
+      movement: 2,
+      range: 1,
+      vision: 3,
+      readyAtTick: 0,
+    },
   ],
-  buildings: [{ id: 'a:castle', factionId: 'a', type: 'castle' as const, position: { x: 0, y: 0 }, health: 250, maxHealth: 300, defense: 8, vision: 4, income: 10 }],
+  buildings: [
+    {
+      id: 'a:castle',
+      factionId: 'a',
+      type: 'castle' as const,
+      position: { x: 0, y: 0 },
+      health: 250,
+      maxHealth: 300,
+      defense: 8,
+      vision: 4,
+      income: 10,
+    },
+  ],
 }
 
 describe('HexBattleMap', () => {
@@ -29,8 +79,12 @@ describe('HexBattleMap', () => {
       observe = observe
       disconnect = disconnect
     }
-    const showModal = vi.fn(function (this: HTMLDialogElement) { this.setAttribute('open', '') })
-    const close = vi.fn(function (this: HTMLDialogElement) { this.removeAttribute('open') })
+    const showModal = vi.fn(function (this: HTMLDialogElement) {
+      this.setAttribute('open', '')
+    })
+    const close = vi.fn(function (this: HTMLDialogElement) {
+      this.removeAttribute('open')
+    })
     const originalShowModal = Object.getOwnPropertyDescriptor(HTMLDialogElement.prototype, 'showModal')
     const originalClose = Object.getOwnPropertyDescriptor(HTMLDialogElement.prototype, 'close')
     vi.stubGlobal('ResizeObserver', ResizeObserverMock)
@@ -106,14 +160,29 @@ describe('HexBattleMap', () => {
 it('renders distinct tactical artwork and readable labels, with separate keyboard selection', async () => {
   const unitTypes = ['vanguard', 'striker', 'ranger', 'catapult', 'battering_ram', 'pikeman', 'herbalist', 'new_scout']
   const buildingTypes = ['castle', 'economy', 'defense_tower', 'watchtower', 'barracks'] as const
-  const snapshot = { ...state,
-    units: unitTypes.map((type, index) => ({ ...state.units[0], id: `a:${type}:${index + 1}`, type, movedFrom: undefined, attackTargetPosition: undefined })),
-    buildings: buildingTypes.map((type, index) => ({ ...state.buildings[0], id: type === 'castle' ? 'a:castle' : `a:${type}:${index + 1}`, type })),
+  const snapshot = {
+    ...state,
+    units: unitTypes.map((type, index) => ({
+      ...state.units[0],
+      id: `a:${type}:${index + 1}`,
+      type,
+      movedFrom: undefined,
+      attackTargetPosition: undefined,
+    })),
+    buildings: buildingTypes.map((type, index) => ({
+      ...state.buildings[0],
+      id: type === 'castle' ? 'a:castle' : `a:${type}:${index + 1}`,
+      type,
+    })),
   }
-  const { container, rerender } = render(<HexBattleMap map={map} state={snapshot} factionNames={new Map([['a', 'Northwind']])} />)
+  const { container, rerender } = render(
+    <HexBattleMap map={map} state={snapshot} factionNames={new Map([['a', 'Northwind']])} />,
+  )
   const markers = container.querySelectorAll('.map-entity')
   expect(markers).toHaveLength(13)
-  expect(new Set([...markers].map((marker) => marker.querySelector('.entity-glyph path')?.getAttribute('d'))).size).toBe(13)
+  expect(new Set([...markers].map(marker => marker.querySelector('.entity-glyph path')?.getAttribute('d'))).size).toBe(
+    13,
+  )
   expect(container.querySelectorAll('.map-entity text')).toHaveLength(0)
   const scout = screen.getByRole('button', { name: 'Northwind · New Scout #8' })
   expect(scout).toHaveAttribute('aria-pressed', 'false')
@@ -128,17 +197,22 @@ it('renders distinct tactical artwork and readable labels, with separate keyboar
   expect(screen.getByText('Defense Tower', { exact: true })).toBeVisible()
   expect(screen.getByText('New Scout', { exact: true })).toBeVisible()
   // Polling reorders living units and changes HP without changing selection/names.
-  rerender(<HexBattleMap map={map} state={{ ...snapshot, units: [...snapshot.units].reverse().map((unit) => ({ ...unit, health: 10 })) }} factionNames={new Map([['a', 'Northwind']])} />)
+  rerender(
+    <HexBattleMap
+      map={map}
+      state={{ ...snapshot, units: [...snapshot.units].reverse().map(unit => ({ ...unit, health: 10 })) }}
+      factionNames={new Map([['a', 'Northwind']])}
+    />,
+  )
   expect(screen.getByRole('button', { name: 'Northwind · New Scout #8' })).toHaveAttribute('aria-pressed', 'true')
   expect(container.querySelector('.entity-details')).toHaveTextContent('HP 10/30')
 })
-
 
 it('clears adjacent icons and removes decorative tracers when actions end', () => {
   const { container, rerender } = render(<HexBattleMap map={map} state={state} factionNames={new Map()} />)
   const movement = container.querySelector('.unit-direction--movement')!
   const attack = container.querySelector('.unit-direction--attack')!
-  const coordinates = (line: Element) => ['x1', 'y1', 'x2', 'y2'].map((name) => Number(line.getAttribute(name)))
+  const coordinates = (line: Element) => ['x1', 'y1', 'x2', 'y2'].map(name => Number(line.getAttribute(name)))
   const [mx1, my1, mx2, my2] = movement.getAttribute('points')!.split(/[ ,]/).map(Number)
   expect(mx1).toBeGreaterThan(mx2)
   expect(my1).toBe(my2)
@@ -156,19 +230,36 @@ it('clears adjacent icons and removes decorative tracers when actions end', () =
     const id = arrow.getAttribute('marker-end')!.slice(5, -1)
     expect(document.getElementById(id)).toHaveAttribute('markerUnits', 'userSpaceOnUse')
   }
-  rerender(<HexBattleMap map={map} state={{ ...state, units: state.units.map((unit) => ({ ...unit, movedFrom: undefined, attackTargetPosition: undefined })) }} factionNames={new Map()} />)
+  rerender(
+    <HexBattleMap
+      map={map}
+      state={{
+        ...state,
+        units: state.units.map(unit => ({ ...unit, movedFrom: undefined, attackTargetPosition: undefined })),
+      }}
+      factionNames={new Map()}
+    />,
+  )
   expect(container.querySelector('.unit-direction, .attack-tracer')).toBeNull()
 })
 
 it('omits zero-length and overlapping arrows without reversing short paths', () => {
   const unit = state.units[0]
   for (const target of [unit.position, { x: unit.position.x + 0.1, y: unit.position.y }]) {
-    const { container, unmount } = render(<HexBattleMap map={map} state={{ ...state, units: [{ ...unit, movedFrom: target, attackTargetId: undefined, attackTargetPosition: target }] }} factionNames={new Map()} />)
+    const { container, unmount } = render(
+      <HexBattleMap
+        map={map}
+        state={{
+          ...state,
+          units: [{ ...unit, movedFrom: target, attackTargetId: undefined, attackTargetPosition: target }],
+        }}
+        factionNames={new Map()}
+      />,
+    )
     expect(container.querySelector('.unit-direction, .attack-tracer')).toBeNull()
     unmount()
   }
 })
-
 
 it('keeps a persistent red damage layer beneath current HP through damage and healing', () => {
   const props = { map, factionNames: new Map<string, string>() }
@@ -188,12 +279,14 @@ it('keeps a persistent red damage layer beneath current HP through damage and he
   }
 })
 
-
 it('animates recorded bends once, preserves selection, and honors reduced motion', async () => {
   const cancel = vi.fn()
   const animate = vi.fn(() => ({ cancel }))
   const preference = { matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }
-  vi.stubGlobal('matchMedia', vi.fn(() => preference))
+  vi.stubGlobal(
+    'matchMedia',
+    vi.fn(() => preference),
+  )
   const original = Object.getOwnPropertyDescriptor(SVGElement.prototype, 'animate')
   Object.defineProperty(SVGElement.prototype, 'animate', { configurable: true, value: animate })
   try {
@@ -201,28 +294,58 @@ it('animates recorded bends once, preserves selection, and honors reduced motion
     const bend = { x: 1, y: 1 }
     const end = { x: 1, y: 0 }
     const props = { map, factionNames: new Map<string, string>() }
-    const snapshot = { ...state, units: [{ ...state.units[0], position: start, movedFrom: undefined, attackTargetId: undefined, attackTargetPosition: undefined }] }
+    const snapshot = {
+      ...state,
+      units: [
+        {
+          ...state.units[0],
+          position: start,
+          movedFrom: undefined,
+          attackTargetId: undefined,
+          attackTargetPosition: undefined,
+        },
+      ],
+    }
     const { container, rerender, unmount } = render(<HexBattleMap {...props} state={snapshot} />)
     expect(animate).not.toHaveBeenCalled()
     const ranger = screen.getByRole('button', { name: /Ranger/ })
     await userEvent.click(ranger)
-    const moved = { ...snapshot, tick: 4, units: [{ ...snapshot.units[0], position: end, movedFrom: start, movementPath: [start, bend, end] }] }
+    const moved = {
+      ...snapshot,
+      tick: 4,
+      units: [{ ...snapshot.units[0], position: end, movedFrom: start, movementPath: [start, bend, end] }],
+    }
     rerender(<HexBattleMap {...props} state={moved} />)
     expect(animate).toHaveBeenCalledTimes(1)
-    expect(animate).toHaveBeenLastCalledWith([
-      { transform: `translate(${Math.sqrt(3) * 24 * .5}px, 36px)` },
-      { transform: `translate(${Math.sqrt(3) * 24 * 1.5}px, 36px)` },
-      { transform: `translate(${Math.sqrt(3) * 24}px, 0px)` },
-    ], { duration: 440, easing: 'linear' })
+    expect(animate).toHaveBeenLastCalledWith(
+      [
+        { transform: `translate(${Math.sqrt(3) * 24 * 0.5}px, 36px)` },
+        { transform: `translate(${Math.sqrt(3) * 24 * 1.5}px, 36px)` },
+        { transform: `translate(${Math.sqrt(3) * 24}px, 0px)` },
+      ],
+      { duration: 440, easing: 'linear' },
+    )
     expect(ranger).toHaveAttribute('aria-pressed', 'true')
-    expect(container.querySelector('.unit-direction--movement')).toHaveAttribute('points', expect.stringContaining(`${Math.sqrt(3) * 24 * 1.5},36`))
+    expect(container.querySelector('.unit-direction--movement')).toHaveAttribute(
+      'points',
+      expect.stringContaining(`${Math.sqrt(3) * 24 * 1.5},36`),
+    )
     rerender(<HexBattleMap {...props} state={{ ...moved }} />)
     await userEvent.click(screen.getByRole('button', { name: 'Zoom in' }))
     expect(animate).toHaveBeenCalledTimes(1)
     preference.matches = true
     preference.addEventListener.mock.calls.forEach(([, callback]) => callback())
     expect(cancel).toHaveBeenCalled()
-    rerender(<HexBattleMap {...props} state={{ ...snapshot, tick: 5, units: [{ ...snapshot.units[0], movedFrom: end, movementPath: [end, bend, start] }] }} />)
+    rerender(
+      <HexBattleMap
+        {...props}
+        state={{
+          ...snapshot,
+          tick: 5,
+          units: [{ ...snapshot.units[0], movedFrom: end, movementPath: [end, bend, start] }],
+        }}
+      />,
+    )
     expect(animate).toHaveBeenCalledTimes(1)
     unmount()
     expect(preference.removeEventListener).toHaveBeenCalled()
@@ -234,19 +357,46 @@ it('animates recorded bends once, preserves selection, and honors reduced motion
 })
 
 it('tracks current target coordinates while fixed shots show distinct misses and destroyed-target impacts', () => {
-  const attacker = { ...state.units[0], position: { x: 0, y: 0 }, movedFrom: undefined, attackTargetId: 'target', attackTargetPosition: { x: 1, y: 0 } }
-  const target = { ...state.units[0], id: 'target', position: { x: 2, y: 0 }, movedFrom: undefined, attackTargetId: undefined, attackTargetPosition: undefined }
+  const attacker = {
+    ...state.units[0],
+    position: { x: 0, y: 0 },
+    movedFrom: undefined,
+    attackTargetId: 'target',
+    attackTargetPosition: { x: 1, y: 0 },
+  }
+  const target = {
+    ...state.units[0],
+    id: 'target',
+    position: { x: 2, y: 0 },
+    movedFrom: undefined,
+    attackTargetId: undefined,
+    attackTargetPosition: undefined,
+  }
   const props = { map, factionNames: new Map<string, string>() }
   const snapshot = { ...state, buildings: [], units: [attacker, target] }
   const { container, rerender } = render(<HexBattleMap {...props} state={snapshot} />)
-  expect(Number(container.querySelector('.unit-direction--attack')!.getAttribute('x2'))).toBeCloseTo(Math.sqrt(3) * 48 - 17)
+  expect(Number(container.querySelector('.unit-direction--attack')!.getAttribute('x2'))).toBeCloseTo(
+    Math.sqrt(3) * 48 - 17,
+  )
   expect(container.querySelector('.attack-impact')).toBeNull()
-  rerender(<HexBattleMap {...props} state={{ ...snapshot, tick: 4, units: [{ ...attacker, attackMode: 'position', attackOutcome: 'miss' }, target] }} />)
-  expect(Number(container.querySelector('.unit-direction--attack')!.getAttribute('x2'))).toBeCloseTo(Math.sqrt(3) * 24 - 5)
+  rerender(
+    <HexBattleMap
+      {...props}
+      state={{ ...snapshot, tick: 4, units: [{ ...attacker, attackMode: 'position', attackOutcome: 'miss' }, target] }}
+    />,
+  )
+  expect(Number(container.querySelector('.unit-direction--attack')!.getAttribute('x2'))).toBeCloseTo(
+    Math.sqrt(3) * 24 - 5,
+  )
   const impact = container.querySelector('.attack-impact--miss')!
   expect(impact).toHaveTextContent('missed hex 1, 0')
   expect(container.querySelector('.attack-tracer')).toBeNull()
-  rerender(<HexBattleMap {...props} state={{ ...snapshot, tick: 4, units: [{ ...attacker, attackMode: 'position', attackOutcome: 'miss' }, target] }} />)
+  rerender(
+    <HexBattleMap
+      {...props}
+      state={{ ...snapshot, tick: 4, units: [{ ...attacker, attackMode: 'position', attackOutcome: 'miss' }, target] }}
+    />,
+  )
   expect(container.querySelector('.attack-impact--miss')).toBe(impact)
   rerender(<HexBattleMap {...props} state={{ ...snapshot, tick: 5, units: [{ ...attacker, attackOutcome: 'hit' }] }} />)
   expect(container.querySelector('.attack-impact--hit')).toHaveTextContent('hit')
@@ -257,18 +407,28 @@ it('nudges attackers once per tick, leaves towers still, and cancels for reduced
   const cancel = vi.fn()
   const animate = vi.fn(() => ({ cancel }))
   const preference = { matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }
-  vi.stubGlobal('matchMedia', vi.fn(() => preference))
+  vi.stubGlobal(
+    'matchMedia',
+    vi.fn(() => preference),
+  )
   const original = Object.getOwnPropertyDescriptor(SVGElement.prototype, 'animate')
   Object.defineProperty(SVGElement.prototype, 'animate', { configurable: true, value: animate })
   try {
     const props = { map, factionNames: new Map<string, string>() }
-    const snapshot = { ...state, buildings: [{ ...state.buildings[0], attackTargetId: state.units[0].id, attackTargetPosition: state.units[0].position }] }
+    const snapshot = {
+      ...state,
+      buildings: [
+        { ...state.buildings[0], attackTargetId: state.units[0].id, attackTargetPosition: state.units[0].position },
+      ],
+    }
     const { rerender } = render(<HexBattleMap {...props} state={snapshot} />)
     expect(animate).toHaveBeenCalledTimes(1)
     const [frames, options] = animate.mock.calls[0] as unknown as [Keyframe[], KeyframeAnimationOptions]
     expect(options.duration).toBe(200)
-    const offset = String(frames[1].transform).match(/-?\d+(?:\.\d+)?/g)!.map(Number)
-    expect(Math.hypot(...offset)).toBeCloseTo(.75)
+    const offset = String(frames[1].transform)
+      .match(/-?\d+(?:\.\d+)?/g)!
+      .map(Number)
+    expect(Math.hypot(...offset)).toBeCloseTo(0.75)
     expect(frames[0].transform).toBe(frames[2].transform)
     await userEvent.click(screen.getByRole('button', { name: /Ranger/ }))
     await userEvent.click(screen.getByRole('button', { name: 'Zoom in' }))
@@ -290,19 +450,48 @@ it('nudges attackers once per tick, leaves towers still, and cancels for reduced
 
 it('updates tracking arrows from intermediate SVG walking transforms', () => {
   let callback: FrameRequestCallback = () => {}
-  vi.stubGlobal('requestAnimationFrame', vi.fn((next: FrameRequestCallback) => { callback = next; return 1 }))
+  vi.stubGlobal(
+    'requestAnimationFrame',
+    vi.fn((next: FrameRequestCallback) => {
+      callback = next
+      return 1
+    }),
+  )
   vi.stubGlobal('cancelAnimationFrame', vi.fn())
   const original = Object.getOwnPropertyDescriptor(SVGElement.prototype, 'getCTM')
   let targetX = 65
-  Object.defineProperty(SVGElement.prototype, 'getCTM', { configurable: true, value: function(this: SVGElement) {
-    if (this.classList.contains('map-layer')) return { a: 2, d: 2, e: 24, f: 30 }
-    const isTarget = this.querySelector('[aria-label*="Striker"]')
-    return { a: 2, d: 2, e: 24 + (isTarget ? targetX * 2 : 0), f: 30 }
-  } })
+  Object.defineProperty(SVGElement.prototype, 'getCTM', {
+    configurable: true,
+    value: function (this: SVGElement) {
+      if (this.classList.contains('map-layer')) return { a: 2, d: 2, e: 24, f: 30 }
+      const isTarget = this.querySelector('[aria-label*="Striker"]')
+      return { a: 2, d: 2, e: 24 + (isTarget ? targetX * 2 : 0), f: 30 }
+    },
+  })
   try {
-    const attacker = { ...state.units[0], position: { x: 0, y: 0 }, movedFrom: undefined, attackTargetId: 'target', attackTargetPosition: { x: 1, y: 0 } }
-    const target = { ...state.units[0], id: 'target', type: 'striker', position: { x: 2, y: 0 }, movedFrom: undefined, attackTargetId: undefined, attackTargetPosition: undefined }
-    const { container, unmount } = render(<HexBattleMap map={map} state={{ ...state, buildings: [], units: [attacker, target] }} factionNames={new Map()} />)
+    const attacker = {
+      ...state.units[0],
+      position: { x: 0, y: 0 },
+      movedFrom: undefined,
+      attackTargetId: 'target',
+      attackTargetPosition: { x: 1, y: 0 },
+    }
+    const target = {
+      ...state.units[0],
+      id: 'target',
+      type: 'striker',
+      position: { x: 2, y: 0 },
+      movedFrom: undefined,
+      attackTargetId: undefined,
+      attackTargetPosition: undefined,
+    }
+    const { container, unmount } = render(
+      <HexBattleMap
+        map={map}
+        state={{ ...state, buildings: [], units: [attacker, target] }}
+        factionNames={new Map()}
+      />,
+    )
     callback(0)
     const arrow = container.querySelector('.unit-direction--attack')!
     expect(Number(arrow.getAttribute('x2'))).toBeCloseTo(48)
@@ -318,7 +507,6 @@ it('updates tracking arrows from intermediate SVG walking transforms', () => {
     vi.unstubAllGlobals()
   }
 })
-
 
 it('shows confirmed deaths once per snapshot and never infers deaths from missing units', () => {
   const props = { map, factionNames: new Map<string, string>() }
@@ -338,12 +526,19 @@ it('shows confirmed deaths once per snapshot and never infers deaths from missin
   expect(container.querySelector('.unit-death')).toBeNull()
 })
 
-
 it('colors movement, attacks, tower fire, and arrowheads by the acting faction', () => {
-  const factions = ['a', 'b'].map((factionId) => ({ ...state.factions[0], factionId }))
-  const units = ['a', 'b', 'unknown'].map((factionId, index) => ({ ...state.units[0], id: `${factionId}:ranger:1`, factionId, movedFrom: { x: index + 1, y: 1 }, position: { x: index, y: 1 } }))
+  const factions = ['a', 'b'].map(factionId => ({ ...state.factions[0], factionId }))
+  const units = ['a', 'b', 'unknown'].map((factionId, index) => ({
+    ...state.units[0],
+    id: `${factionId}:ranger:1`,
+    factionId,
+    movedFrom: { x: index + 1, y: 1 },
+    position: { x: index, y: 1 },
+  }))
   const buildings = [{ ...state.buildings[0], attackTargetId: units[1].id, attackTargetPosition: { x: 1, y: 1 } }]
-  const { container } = render(<HexBattleMap map={map} state={{ ...state, factions, units, buildings }} factionNames={new Map()} />)
+  const { container } = render(
+    <HexBattleMap map={map} state={{ ...state, factions, units, buildings }} factionNames={new Map()} />,
+  )
   const expected = ['#69d2ff', '#ff6b55', '#f2c94c']
   for (const selector of ['.unit-direction--movement', '.unit-direction--attack']) {
     const arrows = [...container.querySelectorAll<SVGElement>(selector)]
@@ -357,17 +552,29 @@ it('colors movement, attacks, tower fire, and arrowheads by the acting faction',
   }
 })
 
-
-it('keeps each faction\'s color when state lists only one faction', () => {
-  const units = ['b', 'a'].map((factionId, index) => ({ ...state.units[0], id: `${factionId}:ranger:1`, factionId, movedFrom: { x: index + 1, y: 1 }, position: { x: index, y: 1 } }))
-  const names = new Map([['b', 'Southreach'], ['a', 'Northwind']])
+it("keeps each faction's color when state lists only one faction", () => {
+  const units = ['b', 'a'].map((factionId, index) => ({
+    ...state.units[0],
+    id: `${factionId}:ranger:1`,
+    factionId,
+    movedFrom: { x: index + 1, y: 1 },
+    position: { x: index, y: 1 },
+  }))
+  const names = new Map([
+    ['b', 'Southreach'],
+    ['a', 'Northwind'],
+  ])
   const colorsFor = (factions: typeof state.factions) => {
-    const { container, unmount } = render(<HexBattleMap map={map} state={{ ...state, factions, units, buildings: [] }} factionNames={names} />)
-    const strokes = [...container.querySelectorAll<SVGElement>('.unit-direction--movement')].map((arrow) => arrow.style.stroke)
+    const { container, unmount } = render(
+      <HexBattleMap map={map} state={{ ...state, factions, units, buildings: [] }} factionNames={names} />,
+    )
+    const strokes = [...container.querySelectorAll<SVGElement>('.unit-direction--movement')].map(
+      arrow => arrow.style.stroke,
+    )
     unmount()
     return strokes
   }
-  const spectator = colorsFor(['a', 'b'].map((factionId) => ({ ...state.factions[0], factionId })))
+  const spectator = colorsFor(['a', 'b'].map(factionId => ({ ...state.factions[0], factionId })))
   expect(spectator).toHaveLength(2)
   for (const own of ['a', 'b']) {
     expect(colorsFor([{ ...state.factions[0], factionId: own }])).toEqual(spectator)
@@ -378,10 +585,17 @@ it('shows special terrain, building reach and a sequential training queue withou
   const user = userEvent.setup()
   const specialMap = { ...map, rows: ['fg', '..'] }
   const trainingState: BattleState = structuredClone(state)
-  trainingState.buildings![0] = { ...trainingState.buildings![0], type: 'archery_range', id: 'a:archery_range:1', trains: ['ranger', 'crossbowman'], buildRange: 4, trainingQueue: [
-    { unitType: 'ranger', remainingTicks: 1, trainingTicks: 3, queuedAtTick: 0 },
-    { unitType: 'crossbowman', remainingTicks: 8, trainingTicks: 8, queuedAtTick: 0 },
-  ] }
+  trainingState.buildings![0] = {
+    ...trainingState.buildings![0],
+    type: 'archery_range',
+    id: 'a:archery_range:1',
+    trains: ['ranger', 'crossbowman'],
+    buildRange: 4,
+    trainingQueue: [
+      { unitType: 'ranger', remainingTicks: 1, trainingTicks: 3, queuedAtTick: 0 },
+      { unitType: 'crossbowman', remainingTicks: 8, trainingTicks: 8, queuedAtTick: 0 },
+    ],
+  }
   const props = { map: specialMap, state: trainingState, factionNames: new Map([['a', 'Northwind']]) }
   const { container, rerender } = render(<HexBattleMap {...props} />)
   expect(container.querySelectorAll('.hex-tile--fog')).toHaveLength(0)
@@ -407,7 +621,12 @@ it('shows special terrain, building reach and a sequential training queue withou
 
 it('removes destroyed buildings, queues and selected range from the battlefield', async () => {
   const current: BattleState = structuredClone(state)
-  current.buildings![0] = { ...current.buildings![0], type: 'barracks', trains: ['vanguard'], trainingQueue: [{ unitType: 'vanguard', trainingTicks: 4, remainingTicks: 2, queuedAtTick: 0 }] }
+  current.buildings![0] = {
+    ...current.buildings![0],
+    type: 'barracks',
+    trains: ['vanguard'],
+    trainingQueue: [{ unitType: 'vanguard', trainingTicks: 4, remainingTicks: 2, queuedAtTick: 0 }],
+  }
   const props = { map, state: current, factionNames: new Map() }
   const { container, rerender } = render(<HexBattleMap {...props} />)
   await userEvent.click(screen.getByRole('button', { name: /Barracks/ }))
@@ -426,9 +645,20 @@ it('preserves the display of historical castles without a training roster', asyn
   expect(screen.queryByText(/Training queue/)).not.toBeInTheDocument()
 })
 
-
 it('shows castle training, attack range and tower fire together', async () => {
-  const castleState: BattleState = { ...state, buildings: [{ ...state.buildings[0], trains: ['vanguard', 'striker', 'pikeman'], attack: 15, range: 3, attackTargetId: state.units[0].id, attackTargetPosition: state.units[0].position }] }
+  const castleState: BattleState = {
+    ...state,
+    buildings: [
+      {
+        ...state.buildings[0],
+        trains: ['vanguard', 'striker', 'pikeman'],
+        attack: 15,
+        range: 3,
+        attackTargetId: state.units[0].id,
+        attackTargetPosition: state.units[0].position,
+      },
+    ],
+  }
   render(<HexBattleMap map={map} state={castleState} factionNames={new Map()} />)
   await userEvent.click(screen.getByRole('button', { name: /Castle/ }))
   expect(screen.getByText('Training queue empty')).toBeInTheDocument()
@@ -438,26 +668,74 @@ it('shows castle training, attack range and tower fire together', async () => {
   expect(document.querySelector('.unit-direction--tower')).toBeInTheDocument()
 })
 
-it('tints each faction\'s whole territory and marks contested ground', async () => {
-  const area: BattleMap = { kind: 'authored', width: 13, height: 3, rows: ['...g.........', '.............', 'f..#.........'], castleSpawns: [{ x: 1, y: 1 }, { x: 6, y: 1 }], economySites: [[], []] }
-  const building = (id: string, factionId: string, x: number, y: number, extra: Partial<BattleBuilding> = {}): BattleBuilding => ({ id, factionId, type: 'castle', position: { x, y }, health: 100, maxHealth: 100, defense: 1, vision: 1, income: 0, buildRange: 3, ...extra })
+it("tints each faction's whole territory and marks contested ground", async () => {
+  const area: BattleMap = {
+    kind: 'authored',
+    width: 13,
+    height: 3,
+    rows: ['...g.........', '.............', 'f..#.........'],
+    castleSpawns: [
+      { x: 1, y: 1 },
+      { x: 6, y: 1 },
+    ],
+    economySites: [[], []],
+  }
+  const building = (
+    id: string,
+    factionId: string,
+    x: number,
+    y: number,
+    extra: Partial<BattleBuilding> = {},
+  ): BattleBuilding => ({
+    id,
+    factionId,
+    type: 'castle',
+    position: { x, y },
+    health: 100,
+    maxHealth: 100,
+    defense: 1,
+    vision: 1,
+    income: 0,
+    buildRange: 3,
+    ...extra,
+  })
   const buildings = [
-    building('a:castle', 'a', 1, 1, { buildRange: 2 }), building('b:castle', 'b', 6, 1),
+    building('a:castle', 'a', 1, 1, { buildRange: 2 }),
+    building('b:castle', 'b', 6, 1),
     // Inactive until tick 9 and destroyed buildings claim nothing.
     building('a:outpost:1', 'a', 10, 1, { type: 'outpost', buildRange: 5, readyAtTick: 9 }),
     building('a:economy:2', 'a', 11, 2, { type: 'economy', health: 0 }),
   ]
-  const props = { map: area, state: { battleId: 'x', tick: 4, factions: [], units: [], buildings }, factionNames: new Map([['a', 'Amber'], ['b', 'Blue']]) }
+  const props = {
+    map: area,
+    state: { battleId: 'x', tick: 4, factions: [], units: [], buildings },
+    factionNames: new Map([
+      ['a', 'Amber'],
+      ['b', 'Blue'],
+    ]),
+  }
   const { container, rerender } = render(<HexBattleMap {...props} contestedTerritory />)
-  const tile = (x: number, y: number) => container.querySelectorAll('.hex-tile')[y * area.width + x].querySelector('title')!.textContent
+  const tile = (x: number, y: number) =>
+    container.querySelectorAll('.hex-tile')[y * area.width + x].querySelector('title')!.textContent
   expect(container.querySelectorAll('.territory')).toHaveLength(3)
   expect(container.querySelectorAll('.territory--contested')).toHaveLength(1)
-  expect(tile(0, 0)).toBe('Ground: build within friendly range, leaving one hex between buildings · (0, 0) · Amber territory')
+  expect(tile(0, 0)).toBe(
+    'Ground: build within friendly range, leaving one hex between buildings · (0, 0) · Amber territory',
+  )
   // Territory covers buildings and every terrain, with no gaps around them.
-  for (const [x, y] of [[1, 1], [0, 2], [3, 0]]) expect(tile(x, y)).toMatch(/· Amber territory$/)
+  for (const [x, y] of [
+    [1, 1],
+    [0, 2],
+    [3, 0],
+  ])
+    expect(tile(x, y)).toMatch(/· Amber territory$/)
   expect(tile(3, 1)).toMatch(/· Contested by Amber and Blue: no construction$/)
   expect(tile(9, 0)).toMatch(/\) · Blue territory$/)
-  for (const [x, y] of [[12, 1], [11, 2]]) expect(tile(x, y)).toMatch(/\(\d+, \d\)$/)
+  for (const [x, y] of [
+    [12, 1],
+    [11, 2],
+  ])
+    expect(tile(x, y)).toMatch(/\(\d+, \d\)$/)
   await userEvent.click(screen.getByText('Map legend'))
   expect(screen.getByText(/Contested · no construction/)).toBeInTheDocument()
   // Without the rule, overlapping territory is shared, not closed.
@@ -469,10 +747,30 @@ it('tints each faction\'s whole territory and marks contested ground', async () 
 
 it('adds page actions to the toolbar outside the expanded dialog', async () => {
   const dialog = HTMLDialogElement.prototype
-  const original = { showModal: Object.getOwnPropertyDescriptor(dialog, 'showModal'), close: Object.getOwnPropertyDescriptor(dialog, 'close') }
-  Object.defineProperty(dialog, 'showModal', { configurable: true, value: function (this: HTMLDialogElement) { this.setAttribute('open', '') } })
-  Object.defineProperty(dialog, 'close', { configurable: true, value: function (this: HTMLDialogElement) { this.removeAttribute('open') } })
-  const view = render(<HexBattleMap map={map} state={state} factionNames={new Map()} actions={<button type="button">Show results</button>} />)
+  const original = {
+    showModal: Object.getOwnPropertyDescriptor(dialog, 'showModal'),
+    close: Object.getOwnPropertyDescriptor(dialog, 'close'),
+  }
+  Object.defineProperty(dialog, 'showModal', {
+    configurable: true,
+    value: function (this: HTMLDialogElement) {
+      this.setAttribute('open', '')
+    },
+  })
+  Object.defineProperty(dialog, 'close', {
+    configurable: true,
+    value: function (this: HTMLDialogElement) {
+      this.removeAttribute('open')
+    },
+  })
+  const view = render(
+    <HexBattleMap
+      map={map}
+      state={state}
+      factionNames={new Map()}
+      actions={<button type="button">Show results</button>}
+    />,
+  )
   try {
     expect(screen.getByRole('button', { name: 'Show results' })).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Fullscreen' }))
@@ -519,9 +817,22 @@ it('clears the selection from empty ground or the details, but not when a pan en
 
 it('makes only the inline map inert while covered, never an open dialog', async () => {
   const dialog = HTMLDialogElement.prototype
-  const original = { showModal: Object.getOwnPropertyDescriptor(dialog, 'showModal'), close: Object.getOwnPropertyDescriptor(dialog, 'close') }
-  Object.defineProperty(dialog, 'showModal', { configurable: true, value: function (this: HTMLDialogElement) { this.setAttribute('open', '') } })
-  Object.defineProperty(dialog, 'close', { configurable: true, value: function (this: HTMLDialogElement) { this.removeAttribute('open') } })
+  const original = {
+    showModal: Object.getOwnPropertyDescriptor(dialog, 'showModal'),
+    close: Object.getOwnPropertyDescriptor(dialog, 'close'),
+  }
+  Object.defineProperty(dialog, 'showModal', {
+    configurable: true,
+    value: function (this: HTMLDialogElement) {
+      this.setAttribute('open', '')
+    },
+  })
+  Object.defineProperty(dialog, 'close', {
+    configurable: true,
+    value: function (this: HTMLDialogElement) {
+      this.removeAttribute('open')
+    },
+  })
   const view = render(<HexBattleMap map={map} state={state} factionNames={new Map()} />)
   try {
     const panel = () => view.container.querySelector('.map-panel')!
@@ -543,23 +854,44 @@ it('makes only the inline map inert while covered, never an open dialog', async 
   }
 })
 
-it('shows each gold mine\'s gold left, depleted mines and the mine under an economy building', async () => {
+it("shows each gold mine's gold left, depleted mines and the mine under an economy building", async () => {
   const mineMap = { ...map, rows: ['g.', 'g#'] }
-  const mineState: BattleState = { ...state, goldMines: [
-    { position: { x: 0, y: 0 }, reserve: 800, remaining: 120 },
-    { position: { x: 0, y: 1 }, reserve: 800, remaining: 0 },
-  ], units: [], buildings: [{ id: 'a:economy:1', factionId: 'a', type: 'economy', position: { x: 0, y: 0 }, health: 60, maxHealth: 60, defense: 2, vision: 2, income: 15 }] }
+  const mineState: BattleState = {
+    ...state,
+    goldMines: [
+      { position: { x: 0, y: 0 }, reserve: 800, remaining: 120 },
+      { position: { x: 0, y: 1 }, reserve: 800, remaining: 0 },
+    ],
+    units: [],
+    buildings: [
+      {
+        id: 'a:economy:1',
+        factionId: 'a',
+        type: 'economy',
+        position: { x: 0, y: 0 },
+        health: 60,
+        maxHealth: 60,
+        defense: 2,
+        vision: 2,
+        income: 15,
+      },
+    ],
+  }
   const { container } = render(<HexBattleMap map={mineMap} state={mineState} factionNames={new Map()} />)
   // The tile and its badge both describe the mine; only the tile names its territory.
-  expect(screen.getAllByText(/^Gold mine: 120 of 800 gold left; economy buildings only, none beside it · \(0, 0\)/)).toHaveLength(2)
+  expect(
+    screen.getAllByText(/^Gold mine: 120 of 800 gold left; economy buildings only, none beside it · \(0, 0\)/),
+  ).toHaveLength(2)
   expect(screen.getAllByText(/^Depleted gold mine: no gold left; no construction · \(0, 1\)/)).toHaveLength(2)
   expect(container.querySelectorAll('.gold-mine--depleted')).toHaveLength(1)
   // Badges over the entities show the gold left, with a bar of the reserve's share.
   const badges = [...container.querySelectorAll('.mine-reserve')]
-  expect(badges.map((badge) => badge.querySelector('text')!.textContent)).toEqual(['120', '0'])
+  expect(badges.map(badge => badge.querySelector('text')!.textContent)).toEqual(['120', '0'])
   expect(Number(badges[0].querySelector('.mine-reserve__value')!.getAttribute('width'))).toBeCloseTo(3.6)
   expect(badges[1]).toHaveClass('mine-reserve--depleted')
-  expect(badges[0].compareDocumentPosition(container.querySelector('.map-entity')!) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy()
+  expect(
+    badges[0].compareDocumentPosition(container.querySelector('.map-entity')!) & Node.DOCUMENT_POSITION_PRECEDING,
+  ).toBeTruthy()
   await userEvent.click(screen.getByText('Map legend'))
   expect(screen.getByText(/Gold mine · economy only, none beside it; finite gold/)).toBeInTheDocument()
   await userEvent.click(screen.getByRole('button', { name: /Economy/ }))

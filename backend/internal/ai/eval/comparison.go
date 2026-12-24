@@ -91,7 +91,11 @@ func (r Runner) Compare(ctx context.Context, cases []Case, variants []Comparison
 		return ComparisonReport{}, err
 	}
 	report := ComparisonReport{SchemaVersion: "battlefield.ai-comparison.v1", PromptVersion: prompts.Version, CorpusVersion: r.CorpusVersion, Options: options, Passed: true}
-	if len(cases) == 0 || len(cases) > 20 || len(variants) < 1 || len(variants) > 8 || options.Repetitions < 1 || options.Repetitions > 10 || options.MaxSteps < 1 || options.MaxSteps > 16 || options.MaxTokens < 1 || options.MaxTokens > 65536 || options.Timeout <= 0 || options.Timeout > 5*time.Minute {
+	if len(cases) == 0 || len(cases) > 20 || len(variants) < 1 || len(variants) > 8 || options.Repetitions < 1 || options.Repetitions > 10 || options.MaxSteps < 1 || options.MaxSteps > 16 ||
+		options.MaxTokens < 1 ||
+		options.MaxTokens > 65536 ||
+		options.Timeout <= 0 ||
+		options.Timeout > 5*time.Minute {
 		return report, errors.New("comparison requires bounded cases, variants, repetitions, steps, tokens and timeout")
 	}
 
@@ -127,7 +131,20 @@ func comparisonVariantReports(variants []ComparisonVariant) ([]VariantReport, er
 		if v.Runtime == "cli" {
 			enforcement = "per-sample deadline and three submission rejections; CLI internal turns/tokens are not host-enforced"
 		}
-		reports = append(reports, VariantReport{ID: v.ID, Provider: v.Provider, Model: v.Model, Runtime: v.Runtime, ReasoningEffort: v.ReasoningEffort, PrefetchContext: v.PrefetchContext, WithoutMemory: v.WithoutMemory, WithoutKnowledge: v.WithoutKnowledge, BudgetEnforcement: enforcement})
+		reports = append(
+			reports,
+			VariantReport{
+				ID:                v.ID,
+				Provider:          v.Provider,
+				Model:             v.Model,
+				Runtime:           v.Runtime,
+				ReasoningEffort:   v.ReasoningEffort,
+				PrefetchContext:   v.PrefetchContext,
+				WithoutMemory:     v.WithoutMemory,
+				WithoutKnowledge:  v.WithoutKnowledge,
+				BudgetEnforcement: enforcement,
+			},
+		)
 	}
 	return reports, nil
 }
@@ -151,7 +168,10 @@ func caseObservation(c Case, limits ai.KnowledgeLimits) (ai.DecisionContext, err
 	var envelope struct {
 		Context ai.DecisionContext `json:"context"`
 	}
-	if len(c.ContextJSON) > 64<<10 || json.Unmarshal([]byte(c.ContextJSON), &envelope) != nil || envelope.Context.RequestID != c.RequestID || (envelope.Context.TargetTick == 0 && !envelope.Context.Opening) || envelope.Context.ExpectedVersion != 1 || len(envelope.Context.Legal.ActionKinds) == 0 {
+	if len(c.ContextJSON) > 64<<10 || json.Unmarshal([]byte(c.ContextJSON), &envelope) != nil || envelope.Context.RequestID != c.RequestID ||
+		(envelope.Context.TargetTick == 0 && !envelope.Context.Opening) ||
+		envelope.Context.ExpectedVersion != 1 ||
+		len(envelope.Context.Legal.ActionKinds) == 0 {
 		return ai.DecisionContext{}, fmt.Errorf("case %s needs a complete decision context with version 1", c.ID)
 	}
 	observation := envelope.Context
@@ -202,7 +222,9 @@ func comparisonMetrics(samples []ComparisonSample) ReportMetrics {
 func (r Runner) compareSample(ctx context.Context, c Case, observation ai.DecisionContext, variant ComparisonVariant, options ComparisonOptions, repetition int) (ComparisonSample, error) {
 	ctx, cancel := context.WithTimeout(ctx, options.Timeout)
 	defer cancel()
-	repository := &comparisonRepository{record: ai.DecisionRecord{ID: c.RequestID, Version: 1, TargetTick: observation.TargetTick, Status: "running", Runtime: variant.Runtime, Observation: observation, ProviderMetadata: map[string]any{}}}
+	repository := &comparisonRepository{
+		record: ai.DecisionRecord{ID: c.RequestID, Version: 1, TargetTick: observation.TargetTick, Status: "running", Runtime: variant.Runtime, Observation: observation, ProviderMetadata: map[string]any{}},
+	}
 	secret := rand.Text()
 	reads := &referenceReadCounter{}
 	handler := mcpserver.NewWithLogger(repository, secret, nil, slog.New(reads)).Handler()
@@ -215,7 +237,15 @@ func (r Runner) compareSample(ctx context.Context, c Case, observation ai.Decisi
 	defer server.Close()
 	token, _ := capability.Mint(secret, c.RequestID, time.Now().Add(options.Timeout+time.Second))
 	started := time.Now()
-	result, runErr := variant.NewRunner().Run(ctx, ai.DecisionSession{Doctrine: observation.Doctrine, FactionName: observation.FactionName, Background: observation.Background, RequestID: c.RequestID, MCPURL: "http://" + listener.Addr().String(), CapabilityToken: token, Profile: ai.ModelProfile{MaxSteps: options.MaxSteps, MaxOutputTokens: options.MaxTokens}})
+	result, runErr := variant.NewRunner().Run(ctx, ai.DecisionSession{
+		Doctrine:        observation.Doctrine,
+		FactionName:     observation.FactionName,
+		Background:      observation.Background,
+		RequestID:       c.RequestID,
+		MCPURL:          "http://" + listener.Addr().String(),
+		CapabilityToken: token,
+		Profile:         ai.ModelProfile{MaxSteps: options.MaxSteps, MaxOutputTokens: options.MaxTokens},
+	})
 	repository.mu.Lock()
 	defer repository.mu.Unlock()
 	accepted := repository.record.Status == "accepted"
@@ -224,7 +254,24 @@ func (r Runner) compareSample(ctx context.Context, c Case, observation ai.Decisi
 		category = "missing_submission"
 	}
 	hash, _ := decision.ObservationHash(observation)
-	entry := CaseReport{Usage: &result.Usage, ID: c.ID, Category: c.Category, Profile: variant.ID, Model: variant.Model, PromptVersion: prompts.Version, ToolSchemaVersion: ai.ToolSchema, RulesVersion: c.RulesVersion, Passed: accepted && runErr == nil, Accepted: accepted, ErrorCategory: category, DurationMS: time.Since(started).Milliseconds(), InputTokens: result.Usage.InputTokens, OutputTokens: result.Usage.OutputTokens, Requests: result.Usage.Requests, ToolCalls: append([]string(nil), repository.calls...)}
+	entry := CaseReport{
+		Usage:             &result.Usage,
+		ID:                c.ID,
+		Category:          c.Category,
+		Profile:           variant.ID,
+		Model:             variant.Model,
+		PromptVersion:     prompts.Version,
+		ToolSchemaVersion: ai.ToolSchema,
+		RulesVersion:      c.RulesVersion,
+		Passed:            accepted && runErr == nil,
+		Accepted:          accepted,
+		ErrorCategory:     category,
+		DurationMS:        time.Since(started).Milliseconds(),
+		InputTokens:       result.Usage.InputTokens,
+		OutputTokens:      result.Usage.OutputTokens,
+		Requests:          result.Usage.Requests,
+		ToolCalls:         append([]string(nil), repository.calls...),
+	}
 	entry.UnitDetailCalls = int(reads.calls.Load())
 	payload, _ := json.Marshal(map[string]any{"context": agentview.Observation(observation)})
 	entry.ContextBytes = len(payload)

@@ -31,13 +31,22 @@ func NewPostgres(db postgres.Pool) *Postgres {
 // makes two owners wait for each other.
 const factionOwnerLock = 741928330
 
-const selectFaction = `SELECT id, name, COALESCE(ruleset_id, ''), blueprint, doctrine, background, owner_id, emblem FROM factions`
+const factionColumns = `id, name, COALESCE(ruleset_id, ''), blueprint, doctrine, background, owner_id, emblem`
 
-// scanFaction decodes one selectFaction row; older factions also carry a blueprint.
-func scanFaction(row pgx.Row) (faction.Faction, error) {
+// listFactionsSQL returns one page. $1/$2 cursor (NULL for the first page), $3 limit.
+// The sentinels keep the cursor one row comparison, as in the battle history query.
+const listFactionsSQL = `SELECT ` + factionColumns + `, created_at FROM factions
+  WHERE (created_at, id) > (COALESCE($1::timestamptz, '-infinity'), COALESCE($2::uuid, '00000000-0000-0000-0000-000000000000'))
+  ORDER BY created_at ASC, id ASC
+  LIMIT $3`
+
+// scanFaction decodes one row of factionColumns, plus any further columns into extra;
+// older factions also carry a blueprint.
+func scanFaction(row pgx.Row, extra ...any) (faction.Faction, error) {
 	var stored faction.Faction
 	var blueprint []byte
-	if err := row.Scan(&stored.ID, &stored.Name, &stored.RulesetID, &blueprint, &stored.Doctrine, &stored.Background, &stored.OwnerID, &stored.Emblem); err != nil {
+	columns := append([]any{&stored.ID, &stored.Name, &stored.RulesetID, &blueprint, &stored.Doctrine, &stored.Background, &stored.OwnerID, &stored.Emblem}, extra...)
+	if err := row.Scan(columns...); err != nil {
 		return faction.Faction{}, err
 	}
 	if len(blueprint) > 0 {
@@ -49,7 +58,7 @@ func scanFaction(row pgx.Row) (faction.Faction, error) {
 }
 
 func (r *Postgres) GetFaction(ctx context.Context, id string) (*faction.Faction, error) {
-	stored, err := scanFaction(r.db.QueryRow(ctx, selectFaction+` WHERE id = $1`, id))
+	stored, err := scanFaction(r.db.QueryRow(ctx, `SELECT `+factionColumns+` FROM factions WHERE id = $1`, id))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, factionservice.ErrFactionNotFound
 	}
@@ -59,20 +68,24 @@ func (r *Postgres) GetFaction(ctx context.Context, id string) (*faction.Faction,
 	return &stored, nil
 }
 
-func (r *Postgres) ListFactions(ctx context.Context) ([]faction.Faction, error) {
-	rows, err := r.db.Query(ctx, selectFaction+` ORDER BY created_at ASC, id ASC`)
+func (r *Postgres) ListFactions(ctx context.Context, query factionservice.ListQuery) ([]factionservice.ListedFaction, error) {
+	var afterTime, afterID any
+	if query.After != nil {
+		afterTime, afterID = query.After.CreatedAt, query.After.ID
+	}
+	rows, err := r.db.Query(ctx, listFactionsSQL, afterTime, afterID, query.Limit)
 	if err != nil {
 		return nil, fmt.Errorf("list factions: %w", err)
 	}
 	defer rows.Close()
 
-	factions := make([]faction.Faction, 0)
+	factions := make([]factionservice.ListedFaction, 0)
 	for rows.Next() {
-		stored, err := scanFaction(rows)
-		if err != nil {
+		var listed factionservice.ListedFaction
+		if listed.Faction, err = scanFaction(rows, &listed.CreatedAt); err != nil {
 			return nil, fmt.Errorf("scan faction: %w", err)
 		}
-		factions = append(factions, stored)
+		factions = append(factions, listed)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("iterate factions: %w", err)
@@ -141,7 +154,15 @@ func (r *Postgres) DeleteFaction(ctx context.Context, id string) error {
 }
 
 func (r *Postgres) UpdateFaction(ctx context.Context, stored faction.Faction) error {
-	tag, err := r.db.Exec(ctx, `UPDATE factions SET name=$2, doctrine=$3, background=$4, emblem=COALESCE(NULLIF($5, ''), emblem) WHERE id=$1`, stored.ID, stored.Name, stored.Doctrine, stored.Background, stored.Emblem)
+	tag, err := r.db.Exec(
+		ctx,
+		`UPDATE factions SET name=$2, doctrine=$3, background=$4, emblem=COALESCE(NULLIF($5, ''), emblem) WHERE id=$1`,
+		stored.ID,
+		stored.Name,
+		stored.Doctrine,
+		stored.Background,
+		stored.Emblem,
+	)
 	if err != nil {
 		return fmt.Errorf("update faction: %w", err)
 	}

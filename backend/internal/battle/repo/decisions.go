@@ -41,7 +41,9 @@ func (r *Postgres) CreateOrReuseDecision(ctx context.Context, params ai.CreateDe
           AND prompt_version=$5 AND tool_schema_version=$6 AND profile_id=$7
           AND provider=$8 AND runtime=$9 AND model_identifier=$10 AND reasoning_effort=$11
 		ORDER BY attempt DESC LIMIT 1
-	`, params.BattleID, params.FactionID, params.TargetTick, params.ObservationHash, params.PromptVersion, params.ToolSchemaVersion, params.ProfileID, params.Provider, params.Runtime, params.ModelIdentifier, params.ReasoningEffort).Scan(&previousPlan, &previousSource)
+	`, params.BattleID, params.FactionID, params.TargetTick, params.ObservationHash,
+		params.PromptVersion, params.ToolSchemaVersion, params.ProfileID, params.Provider, params.Runtime,
+		params.ModelIdentifier, params.ReasoningEffort).Scan(&previousPlan, &previousSource)
 	if previousErr != nil && !errors.Is(previousErr, pgx.ErrNoRows) {
 		return ai.DecisionRecord{}, fmt.Errorf("find reusable decision: %w", previousErr)
 	}
@@ -216,14 +218,23 @@ func (r *Postgres) FinishDecisionFailure(ctx context.Context, id, category strin
 	usageJSON, _ := json.Marshal(usage)
 	metadataJSON, _ := json.Marshal(metadata)
 	_, err := r.db.Exec(ctx, `UPDATE battle_decisions SET status=CASE WHEN status='running' THEN 'failed' ELSE status END, error_category=$2, usage=$3,
-		provider_metadata=provider_metadata || $4::jsonb, resolved_at=COALESCE(resolved_at, now()), runner_completed_at=CASE WHEN $4::jsonb ? 'runnerDurationMs' THEN COALESCE(runner_completed_at, now()) ELSE runner_completed_at END, lease_owner=NULL, lease_expires_at=NULL WHERE id=$1 AND status IN ('running','accepted','fallback')`, id, category, usageJSON, metadataJSON)
+		provider_metadata=provider_metadata || $4::jsonb, resolved_at=COALESCE(resolved_at, now()),
+		runner_completed_at=CASE WHEN $4::jsonb ? 'runnerDurationMs' THEN COALESCE(runner_completed_at, now()) ELSE runner_completed_at END,
+		lease_owner=NULL, lease_expires_at=NULL
+		WHERE id=$1 AND status IN ('running','accepted','fallback')`, id, category, usageJSON, metadataJSON)
 	return err
 }
 
 func (r *Postgres) RecordDecisionUsage(ctx context.Context, id string, usage ai.Usage, metadata map[string]any) error {
 	usageJSON, _ := json.Marshal(usage)
 	metadataJSON, _ := json.Marshal(metadata)
-	_, err := r.db.Exec(ctx, `UPDATE battle_decisions SET runner_completed_at=COALESCE(runner_completed_at, now()), usage=$2, provider_metadata=provider_metadata || $3::jsonb WHERE id=$1 AND status IN ('accepted','fallback')`, id, usageJSON, metadataJSON)
+	_, err := r.db.Exec(
+		ctx,
+		`UPDATE battle_decisions SET runner_completed_at=COALESCE(runner_completed_at, now()), usage=$2, provider_metadata=provider_metadata || $3::jsonb WHERE id=$1 AND status IN ('accepted','fallback')`,
+		id,
+		usageJSON,
+		metadataJSON,
+	)
 	return err
 }
 

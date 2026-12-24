@@ -2,28 +2,72 @@ import { battleId, expect, test } from './fixtures'
 
 test('replays Elo and carries the rating pool into battle results', async ({ page }) => {
   const controllers = [
-    { type: 'model', profileId: 'claude-subscription-local', runtime: 'cli', modelIdentifier: 'opus', reasoningEffort: 'medium' },
+    {
+      type: 'model',
+      profileId: 'claude-subscription-local',
+      runtime: 'cli',
+      modelIdentifier: 'opus',
+      reasoningEffort: 'medium',
+    },
     { type: 'scripted' },
-    { type: 'model', profileId: 'gemini-subscription-local', runtime: 'cli', modelIdentifier: 'gemini-3.8-flash-medium' },
+    {
+      type: 'model',
+      profileId: 'gemini-subscription-local',
+      runtime: 'cli',
+      modelIdentifier: 'gemini-3.8-flash-medium',
+    },
   ]
-  const clean = { battleId: 'earlier', rulesVersion: '3', score: 1, fallback: false, sides: [
-    { controller: 0, before: 1500, after: 1516 }, { controller: 1, before: 1500, after: 1484 },
-  ] }
-  const fallback = { battleId, rulesVersion: '3', score: 0, fallback: true, sides: [
-    { controller: 0, before: 1516, after: 1499.26 }, { controller: 2, before: 1500, after: 1516.74 },
-  ] }
+  const clean = {
+    battleId: 'earlier',
+    rulesVersion: '3',
+    score: 1,
+    fallback: false,
+    sides: [
+      { controller: 0, before: 1500, after: 1516 },
+      { controller: 1, before: 1500, after: 1484 },
+    ],
+  }
+  const fallback = {
+    battleId,
+    rulesVersion: '3',
+    score: 0,
+    fallback: true,
+    sides: [
+      { controller: 0, before: 1516, after: 1499.26 },
+      { controller: 2, before: 1500, after: 1516.74 },
+    ],
+  }
   await page.route('**/v1/leagues', route => route.fulfill({ json: { leagues: [] } }))
-  await page.route(/\/v1\/analytics(\?|$)/, route => route.fulfill({ json: {
-    battles: 2, rulesVersion: '3', battlesWithFallback: 1, excludedForFallback: 0, sidesWithUnitStats: 0,
-    models: [], factions: [], headToHead: [], units: [], upgrades: [], maps: [],
-  } }))
+  await page.route(/\/v1\/analytics(\?|$)/, route =>
+    route.fulfill({
+      json: {
+        battles: 2,
+        rulesVersion: '3',
+        battlesWithFallback: 1,
+        excludedForFallback: 0,
+        sidesWithUnitStats: 0,
+        models: [],
+        factions: [],
+        headToHead: [],
+        units: [],
+        upgrades: [],
+        maps: [],
+      },
+    }),
+  )
   await page.route('**/v1/analytics/elo*', route => {
     const params = new URL(route.request().url()).searchParams
     const include = params.get('excludeFallback') === 'false'
     const matches = include ? [clean, fallback] : [clean]
     const id = params.get('battleId')
-    return route.fulfill({ json: { controllers, selfPlay: 0, excludedForFallback: include ? 0 : 1,
-      matches: id ? matches.filter(match => match.battleId === id) : matches } })
+    return route.fulfill({
+      json: {
+        controllers,
+        selfPlay: 0,
+        excludedForFallback: include ? 0 : 1,
+        matches: id ? matches.filter(match => match.battleId === id) : matches,
+      },
+    })
   })
   await page.goto('/analytics?rulesVersion=all')
   const board = page.getByRole('region', { name: 'Elo leaderboard' })

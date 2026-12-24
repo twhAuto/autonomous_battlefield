@@ -41,16 +41,15 @@ func TestGenerationUsageDoesNotDoubleCountCache(t *testing.T) {
 	}
 }
 
-// Traces name the model a run used: a frozen API option, otherwise the environment model.
+// Traces name the model a run used.
 func TestGenerationSpanNamesTheModelThatRan(t *testing.T) {
 	recorder := tracetest.NewSpanRecorder()
 	provider := sdk.NewTracerProvider(sdk.WithSpanProcessor(recorder))
 	old := otel.GetTracerProvider()
 	otel.SetTracerProvider(provider)
 	t.Cleanup(func() { otel.SetTracerProvider(old); _ = provider.Shutdown(context.Background()) })
-	t.Setenv("TRACE_API_MODEL", "environment-model")
-	for index, test := range []struct{ model, want string }{{"chosen-option", "chosen-option"}, {"", "environment-model"}} {
-		profile := ai.ModelProfile{Runtime: "api", ModelEnvironmentVariable: "TRACE_API_MODEL", Model: test.model}
+	for index, runtime := range []string{"api", "cli"} {
+		profile := ai.ModelProfile{Runtime: runtime, Model: "chosen-model"}
 		_, span := generationSpan(context.Background(), ai.DecisionSession{Profile: profile}, "api_turn")
 		span.End()
 		name := ""
@@ -59,8 +58,8 @@ func TestGenerationSpanNamesTheModelThatRan(t *testing.T) {
 				name = attr.Value.AsString()
 			}
 		}
-		if name != test.want {
-			t.Fatalf("model name = %q, want %q", name, test.want)
+		if name != "chosen-model" {
+			t.Fatalf("%s: model name = %q", runtime, name)
 		}
 	}
 }

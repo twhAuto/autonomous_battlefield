@@ -44,18 +44,29 @@ func checkDoctrineProfileRoundTrip(t *testing.T, ctx context.Context, db *pgxpoo
 	if err != nil || stored.Doctrine != "Defend" || stored.Name != "B" {
 		t.Fatalf("profile=%+v %v", stored, err)
 	}
-	list, err := profiles.ListFactions(ctx)
-	if err != nil {
-		t.Fatal(err)
+	if got := listedDoctrine(t, ctx, profiles, id); got != stored.Doctrine {
+		t.Fatalf("listed doctrine = %q, want %q", got, stored.Doctrine)
 	}
-	found := false
-	for _, p := range list {
-		if p.ID == id {
-			found = p.Doctrine == stored.Doctrine
+}
+
+// listedDoctrine finds a faction in the paged list, which other tests' factions share.
+func listedDoctrine(t *testing.T, ctx context.Context, profiles factionservice.Service, id string) string {
+	t.Helper()
+	input := factionservice.ListInput{Limit: 100}
+	for {
+		page, err := profiles.ListFactions(ctx, input)
+		if err != nil {
+			t.Fatal(err)
 		}
-	}
-	if !found {
-		t.Fatal("doctrine missing in list")
+		for _, p := range page.Factions {
+			if p.ID == id {
+				return p.Doctrine
+			}
+		}
+		if page.NextCursor == nil {
+			t.Fatalf("faction %s is not listed", id)
+		}
+		input.Cursor = *page.NextCursor
 	}
 }
 
@@ -83,7 +94,18 @@ func checkOpeningDecisionIsAcceptedOnce(t *testing.T, ctx context.Context, repo 
 	job := createAndClaimBattle(t, ctx, repo, battleID)
 	orders := []controller.RecruitmentOrder{}
 	plan := controller.PlanProposal{Name: "save", RecruitmentOrders: &orders}
-	params := ai.CreateDecisionParams{ID: randomUUID(t), BattleID: battleID, Attempt: job.Lease.Attempt, FactionID: factionID, TargetTick: 0, ControllerType: ai.ControllerScripted, Observation: ai.DecisionContext{Opening: true, Doctrine: "Scout"}, ObservationHash: "opening", PromptVersion: prompts.Version, ToolSchemaVersion: ai.ToolSchema}
+	params := ai.CreateDecisionParams{
+		ID:                randomUUID(t),
+		BattleID:          battleID,
+		Attempt:           job.Lease.Attempt,
+		FactionID:         factionID,
+		TargetTick:        0,
+		ControllerType:    ai.ControllerScripted,
+		Observation:       ai.DecisionContext{Opening: true, Doctrine: "Scout"},
+		ObservationHash:   "opening",
+		PromptVersion:     prompts.Version,
+		ToolSchemaVersion: ai.ToolSchema,
+	}
 	record, err := repo.CreateOrReuseDecision(ctx, params)
 	if err != nil {
 		t.Fatal(err)

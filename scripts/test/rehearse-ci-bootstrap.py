@@ -78,8 +78,6 @@ def prepare():
         values[name] = {'type': 'file', 'value': '$ANSIBLE_VAULT;1.1;AES256\nfixture-only\n' if name == 'host-inputs' else SECRET}
     (PRIVATE / 'plain-inputs.json').write_text(json.dumps({'bootstrap_inputs': {
         'ci_admin_password': base64.b64encode((SECRET + '\n').encode()).decode(),
-        'ci_sonar_admin_password': base64.b64encode(SECRET.encode()).decode(),
-        'ci_database_password': base64.b64encode(SECRET.encode()).decode(),
         'ci_credentials': base64.b64encode(json.dumps(values).encode()).decode(),
     }}))
     binary = run(str(ROOT / 'scripts/infra/server.sh'), 'tools') + '/ansible-vault'
@@ -129,19 +127,11 @@ def probe_job():
     api = client()
     script = """node('battlefield-production') {
   deleteDir()
-  writeFile file: 'hello.py', text: 'def greet(name):\\n    return "Hello " + name\\n'
   withCredentials([file(credentialsId: 'battlefield-cosign-key', variable: 'KEY_FILE')]) {
     sh 'set +x; test -s "$KEY_FILE"; go version; node --version; docker info >/dev/null; docker buildx version; kubectl version --client'
   }
   writeFile file: 'manifest-probe/kustomization.yaml', text: 'apiVersion: kustomize.config.k8s.io/v1beta1\\nkind: Kustomization\\nresources: []\\n'
   sh 'kubectl kustomize manifest-probe'
-  def scanner = tool 'SonarScanner'
-  withSonarQubeEnv('battlefield-sonarqube') {
-    withEnv(['PATH+SCANNER=' + scanner + '/bin']) {
-      sh 'set +x; export SONAR_TOKEN="$SONAR_AUTH_TOKEN"; sonar-scanner -Dsonar.projectKey=ab127-ci-fixture -Dsonar.sources=. -Dsonar.host.url="$SONAR_HOST_URL" -Dsonar.qualitygate.wait=true'
-    }
-  }
-  archiveArtifacts artifacts: '.scannerwork/report-task.txt'
 }
 """
     job = ET.Element('flow-definition')
@@ -212,7 +202,6 @@ println 'created unmanaged fixture'
     evidence = json.loads((EVIDENCE / 'acceptance.json').read_text())
     evidence['restored_adoption_preserves_unmanaged_history'] = True
     evidence['legacy_hpi_normalized'] = True
-    evidence['sonar_analysis_pipeline'] = True
     (EVIDENCE / 'acceptance.json').write_text(json.dumps(evidence) + '\n')
 
 
@@ -228,14 +217,8 @@ def exercise():
         pass
     else:
         raise ValueError('Anonymous Jenkins access is enabled')
-    try:
-        default_valid = runtime.API(runtime.SONAR, 'admin', 'admin').call('api/authentication/validate').get('valid')
-    except runtime.Failure:
-        default_valid = False
-    if default_valid:
-        raise ValueError('Sonar default password remains active')
     bootstrap = json.loads(run('sudo', 'cat', '/etc/battlefield-ci/bootstrap.json'))
-    if set(bootstrap) != {'admin', 'home', 'mode', 'scannerHome'}:
+    if set(bootstrap) != {'admin', 'home', 'mode'}:
         raise ValueError('Temporary bootstrap credentials were retained after initialization')
     probe_job()
     before = snapshot()
@@ -257,18 +240,18 @@ def exercise():
         raise ValueError('Backup failure left the unchanged controller unavailable')
     run('sudo', 'test', '!', '-e', '/var/lib/battlefield-ci/maintenance.json')
     run('sudo', 'chmod', '0700', '/var/backups/battlefield-ci')
-    run('sudo', 'docker', 'stop', 'sonarqube-sonarqube-1', 'sonarqube-database-1')
+    run('sudo', 'systemctl', 'stop', 'jenkins')
     plan = server('ci-plan')
     fixture.assert_recap(plan, changed=0)
     if '"needs_maintenance": true' not in plan:
-        raise ValueError('Stopped CI services were incorrectly considered converged')
+        raise ValueError('A stopped controller was incorrectly considered converged')
     server('ci-apply')
     if snapshot() != before:
-        raise ValueError('Repairing stopped services changed credential identity')
+        raise ValueError('Repairing a stopped controller changed credential identity')
     fixture.assert_recap(server('ci-apply'), changed=0)
     (EVIDENCE / 'identity.json').write_text(json.dumps(before, indent=2) + '\n')
     (EVIDENCE / 'acceptance.json').write_text(json.dumps({'fresh_install': True, 'repeat_no_changes': True,
-        'plan_read_only': True, 'service_verify': True, 'stopped_services_repaired': True,
+        'plan_read_only': True, 'service_verify': True, 'stopped_controller_repaired': True,
         'administrator_password_file': True, 'bootstrap_secrets_removed': True,
         'backup_failure_resumes_controller': True}) + '\n')
 
@@ -276,7 +259,7 @@ def exercise():
 def after_reboot():
     for _ in range(60):
         try:
-            if not client().call('computer/battlefield-local/api/json?tree=offline')['offline'] and runtime.API(runtime.SONAR, '', '').call('api/system/status').get('status') == 'UP':
+            if not client().call('computer/battlefield-local/api/json?tree=offline')['offline']:
                 break
         except runtime.Failure:
             pass

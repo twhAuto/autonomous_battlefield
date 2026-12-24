@@ -23,7 +23,8 @@ func TestClonePlanProposalsIsolatesMutableFields(t *testing.T) {
 	cloned[0].ConstructionPriorities[0].X = 9
 	cloned[0].RecruitmentPriorities[0] = "other"
 	plan := original[0]
-	if plan.Name != "plan" || plan.ActionWeights["attack"] != 1000 || plan.TargetBonuses["enemy"] != 3 || plan.SpendOrder[0] != "construction" || plan.ConstructionPriorities[0].X != 1 || plan.RecruitmentPriorities[0] != "unit" {
+	if plan.Name != "plan" || plan.ActionWeights["attack"] != 1000 || plan.TargetBonuses["enemy"] != 3 || plan.SpendOrder[0] != "construction" || plan.ConstructionPriorities[0].X != 1 ||
+		plan.RecruitmentPriorities[0] != "unit" {
 		t.Fatalf("mutating clone changed source: %#v", plan)
 	}
 }

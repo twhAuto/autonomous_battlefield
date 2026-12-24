@@ -88,8 +88,17 @@ func runComparison(configPath, casesPath, jsonPath, corpus string, prices aieval
 }
 
 func makeComparisonVariant(v comparisonVariantConfig, prices aieval.PriceBook) (aieval.ComparisonVariant, error) {
-	result := aieval.ComparisonVariant{ID: v.ID, Provider: v.Provider, Model: v.Model, ReasoningEffort: v.ReasoningEffort, PrefetchContext: v.PrefetchContext, WithoutMemory: v.WithoutMemory, WithoutKnowledge: v.WithoutKnowledge, Runtime: "api"}
-	if err := validateComparisonCLIOptions(v); err != nil {
+	result := aieval.ComparisonVariant{
+		ID:               v.ID,
+		Provider:         v.Provider,
+		Model:            v.Model,
+		ReasoningEffort:  v.ReasoningEffort,
+		PrefetchContext:  v.PrefetchContext,
+		WithoutMemory:    v.WithoutMemory,
+		WithoutKnowledge: v.WithoutKnowledge,
+		Runtime:          "api",
+	}
+	if err := validateComparisonOptions(v); err != nil {
 		return result, err
 	}
 	if v.Provider == "scripted" {
@@ -137,22 +146,23 @@ func makeAPIComparisonVariant(v comparisonVariantConfig, prices aieval.PriceBook
 		if v.Provider == "gemini" {
 			provider = &providers.Gemini{APIKey: key, Model: v.Model}
 		}
-		return runner.APIRunner{Provider: provider}
+		return runner.APIRunner{Provider: provider, PrefetchContext: v.PrefetchContext}
 	}
 	return result, nil
 }
 
-func validateComparisonCLIOptions(v comparisonVariantConfig) error {
-	if v.ReasoningEffort == "" && !v.PrefetchContext {
-		return nil
-	}
-	switch v.Provider {
-	case cliisolation.ProviderCodex, cliisolation.ProviderClaude, cliisolation.ProviderAntigravity:
-	default:
-		return errors.New("reasoningEffort and prefetchContext require a CLI comparison provider")
+// validateComparisonOptions accepts prefetchContext on live API and CLI variants,
+// and reasoningEffort only on CLI variants.
+func validateComparisonOptions(v comparisonVariantConfig) error {
+	cli := v.Provider == cliisolation.ProviderCodex || v.Provider == cliisolation.ProviderClaude || v.Provider == cliisolation.ProviderAntigravity
+	if v.PrefetchContext && !cli && v.Provider != "openai" && v.Provider != "gemini" {
+		return errors.New("prefetchContext requires a live API or CLI comparison provider")
 	}
 	if v.ReasoningEffort == "" {
 		return nil
+	}
+	if !cli {
+		return errors.New("reasoningEffort requires a CLI comparison provider")
 	}
 	return ai.ValidateModelOptions(ai.ModelProfile{ID: v.ID, Runtime: "cli", Provider: v.Provider, ModelOptions: []ai.ModelOption{{ID: v.Model, ReasoningEfforts: []string{v.ReasoningEffort}}}})
 }
@@ -188,6 +198,21 @@ func (p *comparisonBaseline) NextTurn(_ context.Context, request ai.ModelTurnReq
 		return ai.ModelTurnResult{}, errors.New("baseline requires legal context")
 	}
 	c := envelope.Context
-	args, _ := json.Marshal(map[string]any{"requestId": c.RequestID, "idempotencyKey": "baseline", "expectedVersion": c.ExpectedVersion, "targetTick": c.TargetTick, "name": "baseline", "rationale": "Use a legal action from the visible context.", "actionWeights": map[string]int64{c.Legal.ActionKinds[0]: 1000}, "reserveGold": 0, "spendOrder": []string{}, "constructionPriorities": []any{}, "recruitmentPriorities": []string{}, "recruitmentOrders": []any{}})
+	args, _ := json.Marshal(
+		map[string]any{
+			"requestId":              c.RequestID,
+			"idempotencyKey":         "baseline",
+			"expectedVersion":        c.ExpectedVersion,
+			"targetTick":             c.TargetTick,
+			"name":                   "baseline",
+			"rationale":              "Use a legal action from the visible context.",
+			"actionWeights":          map[string]int64{c.Legal.ActionKinds[0]: 1000},
+			"reserveGold":            0,
+			"spendOrder":             []string{},
+			"constructionPriorities": []any{},
+			"recruitmentPriorities":  []string{},
+			"recruitmentOrders":      []any{},
+		},
+	)
 	return ai.ModelTurnResult{ToolCalls: []ai.ToolCall{{Name: "submit_strategy_plan", Arguments: args}}, Usage: ai.Usage{Requests: 1}}, nil
 }

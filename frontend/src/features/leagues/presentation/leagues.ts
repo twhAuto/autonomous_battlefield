@@ -58,7 +58,10 @@ function waves(entrants: 8 | 16, atOnce: number) {
 }
 
 /** Estimates a league from its settings and the capacity its battles run in. */
-export function estimateLeague(settings: LeagueSettingsDraft, scheduling: LeagueScheduling = oneAtATime): LeagueEstimate {
+export function estimateLeague(
+  settings: LeagueSettingsDraft,
+  scheduling: LeagueScheduling = oneAtATime,
+): LeagueEstimate {
   const { entrants, modelEntrants, cliEntrants, ticks, tickSeconds, interval } = settings
   const battles = totalFixtures(entrants)
   const windows = Math.floor(ticks / Math.max(1, interval)) + 1
@@ -66,11 +69,20 @@ export function estimateLeague(settings: LeagueSettingsDraft, scheduling: League
   const minutes = (wait: number) => (ticks * tickSeconds + windows * wait) / 60
   const battleMinutes = { low: minutes(waits.low), high: minutes(waits.high) }
   const cliPerBattle = Math.min(2, cliEntrants)
-  const fewest = cliPerBattle > 0 ? Math.max(1, Math.min(scheduling.battleSlots, Math.floor(scheduling.cliSlots / cliPerBattle))) : scheduling.battleSlots
+  const fewest =
+    cliPerBattle > 0
+      ? Math.max(1, Math.min(scheduling.battleSlots, Math.floor(scheduling.cliSlots / cliPerBattle)))
+      : scheduling.battleSlots
   return {
-    battles, battlesAtOnce: { low: fewest, high: scheduling.battleSlots }, decisionsPerModelSide: windows,
-    modelDecisions: modelSideBattles(entrants, modelEntrants) * windows, battleMinutes,
-    leagueHours: { low: (waves(entrants, scheduling.battleSlots) * battleMinutes.low) / 60, high: (waves(entrants, fewest) * battleMinutes.high) / 60 },
+    battles,
+    battlesAtOnce: { low: fewest, high: scheduling.battleSlots },
+    decisionsPerModelSide: windows,
+    modelDecisions: modelSideBattles(entrants, modelEntrants) * windows,
+    battleMinutes,
+    leagueHours: {
+      low: (waves(entrants, scheduling.battleSlots) * battleMinutes.low) / 60,
+      high: (waves(entrants, fewest) * battleMinutes.high) / 60,
+    },
   }
 }
 

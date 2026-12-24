@@ -91,8 +91,10 @@ regexes = [
   '''^9\.9\-185\.va_6c6b_3348b_c3$''',
 ]
 
+# The original CI rehearsal named its disposable analysis project "ab127-ci-fixture".
+# Keep this history-only exception exact and restricted to that test/rule.
 [[rules.allowlists]]
-description = "Non-secret Sonar project identifier in the isolated CI fixture"
+description = "Non-secret project identifier in the original CI rehearsal history"
 condition = "AND"
 paths = ['''(^|/)scripts/test/rehearse-ci-bootstrap\.py$''']
 regexTarget = "secret"

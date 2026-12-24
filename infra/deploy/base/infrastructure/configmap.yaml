@@ -67,6 +67,8 @@ data:
       decisionTimeout: 3m
       capabilitySecretEnvironmentVariable: BATTLEFIELD_MCP_CAPABILITY_SECRET
       allowedOrigins: []
+      # modelEnvironmentVariable is retired: current binaries ignore it and use the catalog
+      # default. Older rollback targets still read their default model through it.
       profiles:
         - id: openai-api-balanced
           displayName: OpenAI API

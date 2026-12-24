@@ -228,7 +228,34 @@ func (s *battleService) ListDecisionHistory(ctx context.Context, battleID string
 		if id, ok := record.ProviderMetadata["aiTraceId"].(string); ok && id == tracing.DecisionTraceID(record.ID) {
 			traceURL = tracing.DecisionTraceURL(record.ID)
 		}
-		result = append(result, DecisionHistory{ContextDelivery: ai.ContextDelivery(record.ProviderMetadata), CLIProcessStartMS: ai.MetadataMilliseconds(record.ProviderMetadata, "cliProcessStartMs"), ReasoningEffort: record.ReasoningEffort, ClaimedAt: record.ClaimedAt, ContextServedAt: record.ContextServedAt, RunnerCompletedAt: record.RunnerCompletedAt, TraceURL: traceURL, RequestID: record.ID, FactionID: record.FactionID, TargetTick: record.TargetTick, Status: record.Status, ControllerType: record.ControllerType, ProfileID: record.ProfileID, Provider: record.Provider, Runtime: record.Runtime, ModelIdentifier: record.ModelIdentifier, ResolvedModel: ai.ResolvedModel(record.ProviderMetadata), FallbackSource: record.FallbackSource, ErrorCategory: record.ErrorCategory, ResolvedPlan: record.ResolvedPlan, Usage: record.Usage, CreatedAt: record.CreatedAt, ResolvedAt: record.ResolvedAt})
+		result = append(
+			result,
+			DecisionHistory{
+				ContextDelivery:   ai.ContextDelivery(record.ProviderMetadata),
+				CLIProcessStartMS: ai.MetadataMilliseconds(record.ProviderMetadata, "cliProcessStartMs"),
+				ReasoningEffort:   record.ReasoningEffort,
+				ClaimedAt:         record.ClaimedAt,
+				ContextServedAt:   record.ContextServedAt,
+				RunnerCompletedAt: record.RunnerCompletedAt,
+				TraceURL:          traceURL,
+				RequestID:         record.ID,
+				FactionID:         record.FactionID,
+				TargetTick:        record.TargetTick,
+				Status:            record.Status,
+				ControllerType:    record.ControllerType,
+				ProfileID:         record.ProfileID,
+				Provider:          record.Provider,
+				Runtime:           record.Runtime,
+				ModelIdentifier:   record.ModelIdentifier,
+				ResolvedModel:     ai.ResolvedModel(record.ProviderMetadata),
+				FallbackSource:    record.FallbackSource,
+				ErrorCategory:     record.ErrorCategory,
+				ResolvedPlan:      record.ResolvedPlan,
+				Usage:             record.Usage,
+				CreatedAt:         record.CreatedAt,
+				ResolvedAt:        record.ResolvedAt,
+			},
+		)
 	}
 	return result, nil
 }
@@ -365,7 +392,14 @@ func (s *battleService) resolveParticipants(ctx context.Context, participants []
 			return identities, controllers, err
 		}
 		controllers[index] = controller
-		identities[index] = FactionIdentity{ID: storedFaction.ID, Name: storedFaction.Name, Doctrine: storedFaction.Doctrine, Background: storedFaction.Background, RulesetID: storedFaction.RulesetID, Blueprint: game.CloneBlueprint(storedFaction.Blueprint)}
+		identities[index] = FactionIdentity{
+			ID:         storedFaction.ID,
+			Name:       storedFaction.Name,
+			Doctrine:   storedFaction.Doctrine,
+			Background: storedFaction.Background,
+			RulesetID:  storedFaction.RulesetID,
+			Blueprint:  game.CloneBlueprint(storedFaction.Blueprint),
+		}
 	}
 	return identities, controllers, nil
 }

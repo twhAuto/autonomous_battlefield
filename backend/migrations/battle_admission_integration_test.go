@@ -36,7 +36,12 @@ func insertBattleWith(db *pgxpool.Pool, n int, owner, flag string) error {
 	if flag != "" {
 		columns, values = ","+flag, ",true"
 	}
-	_, err := db.Exec(context.Background(), `INSERT INTO battle_runs(id,scenario_id,scenario_digest,scenario_snapshot,requested_ticks,owner_id,initial_state,current_state`+columns+`) VALUES($1,'s','d','{}',10,$2,'{}','{}'`+values+`)`, fmt.Sprintf("00000000-0000-4000-8000-%012d", n), owner)
+	_, err := db.Exec(
+		context.Background(),
+		`INSERT INTO battle_runs(id,scenario_id,scenario_digest,scenario_snapshot,requested_ticks,owner_id,initial_state,current_state`+columns+`) VALUES($1,'s','d','{}',10,$2,'{}','{}'`+values+`)`,
+		fmt.Sprintf("00000000-0000-4000-8000-%012d", n),
+		owner,
+	)
 	return err
 }
 

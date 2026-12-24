@@ -11,16 +11,23 @@ export const maxReasonLength = 200
 
 // Entrants that can still win and are not yet disqualified, by group in table order.
 function candidates(league: League) {
-  return league.groups.map(({ group, standings }) => ({
-    group,
-    entrants: standings.flatMap(({ entrant: index }) => {
-      const entrant = league.entrants[index]
-      return entrant && !entrant.eliminated && !entrant.disqualification ? [entrant] : []
-    }),
-  })).filter(({ entrants }) => entrants.length > 0)
+  return league.groups
+    .map(({ group, standings }) => ({
+      group,
+      entrants: standings.flatMap(({ entrant: index }) => {
+        const entrant = league.entrants[index]
+        return entrant && !entrant.eliminated && !entrant.disqualification ? [entrant] : []
+      }),
+    }))
+    .filter(({ entrants }) => entrants.length > 0)
 }
 
-export function DisqualifyEntrant({ id, league, onDone, onClose }: Readonly<{ id: string; league: League; onDone: (league: League) => void; onClose: () => void }>) {
+export function DisqualifyEntrant({
+  id,
+  league,
+  onDone,
+  onClose,
+}: Readonly<{ id: string; league: League; onDone: (league: League) => void; onClose: () => void }>) {
   const [picked, setPicked] = useState('')
   const [reason, setReason] = useState('')
   const [error, setError] = useState('')
@@ -44,19 +51,62 @@ export function DisqualifyEntrant({ id, league, onDone, onClose }: Readonly<{ id
 
   return (
     <form id={id} className="league-disqualify" aria-label="Disqualify an entrant" onSubmit={submit}>
-      <label>Entrant<select value={chosen === null ? '' : String(chosen)} required onChange={event => { setPicked(event.target.value); setError('') }}>
-        <option value="" disabled>Choose an entrant</option>
-        {groups.map(({ group, entrants }) => <optgroup key={group} label={`Group ${group}`}>
-          {entrants.map(({ index, controller }) => <option key={index} value={index}>{entrantName(league, index)} ({controllerName(controller)})</option>)}
-        </optgroup>)}
-      </select></label>
-      <label>Reason (optional)<input type="text" value={reason} maxLength={maxReasonLength} onChange={event => setReason(event.target.value)} /></label>
-      <p>{chosen === null ? 'Choose the entrant to disqualify.' : <>Disqualify <strong>{entrantName(league, chosen)}</strong>?</>} It loses the match it is playing, and every match it would play later goes to its opponent.</p>
+      <label>
+        Entrant{' '}
+        <select
+          value={chosen === null ? '' : String(chosen)}
+          required
+          onChange={event => {
+            setPicked(event.target.value)
+            setError('')
+          }}
+        >
+          <option value="" disabled>
+            Choose an entrant
+          </option>
+          {groups.map(({ group, entrants }) => (
+            <optgroup key={group} label={`Group ${group}`}>
+              {entrants.map(({ index, controller }) => (
+                <option key={index} value={index}>
+                  {entrantName(league, index)} ({controllerName(controller)})
+                </option>
+              ))}
+            </optgroup>
+          ))}
+        </select>
+      </label>
+      <label>
+        Reason (optional){' '}
+        <input
+          type="text"
+          value={reason}
+          maxLength={maxReasonLength}
+          onChange={event => setReason(event.target.value)}
+        />
+      </label>
+      <p>
+        {chosen === null ? (
+          'Choose the entrant to disqualify.'
+        ) : (
+          <>
+            Disqualify <strong>{entrantName(league, chosen)}</strong>?
+          </>
+        )}{' '}
+        It loses the match it is playing, and every match it would play later goes to its opponent.
+      </p>
       <div className="league-actions">
-        <button className="compact-action compact-action--danger" type="submit" disabled={busy || chosen === null}>CONFIRM DISQUALIFY</button>
-        <button className="compact-action" type="button" onClick={onClose}>KEEP IN LEAGUE</button>
+        <button className="compact-action compact-action--danger" type="submit" disabled={busy || chosen === null}>
+          CONFIRM DISQUALIFY
+        </button>
+        <button className="compact-action" type="button" onClick={onClose}>
+          KEEP IN LEAGUE
+        </button>
       </div>
-      {error && <p className="field-error" role="alert">{error}</p>}
+      {error && (
+        <p className="field-error" role="alert">
+          {error}
+        </p>
+      )}
     </form>
   )
 }

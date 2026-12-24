@@ -10,35 +10,78 @@ import { listBattles, listRulesVersions, type BattleSummary } from '../api/battl
 import { BattleHeader } from '../components/BattlePresentation'
 import type { BattleRun } from '../api/battles'
 
-vi.mock('../api/battles', async (original) => ({ ...await original<typeof import('../api/battles')>(), listBattles: vi.fn(), listRulesVersions: vi.fn() }))
+vi.mock('../api/battles', async original => ({
+  ...(await original<typeof import('../api/battles')>()),
+  listBattles: vi.fn(),
+  listRulesVersions: vi.fn(),
+}))
 const summary: BattleSummary = {
-  id: '00000000-0000-0000-0000-000000000001', scenarioId: 'siege', rulesVersion: '13',
-  participants: [{ id: 'north', name: 'North' }, { id: 'south', name: 'South' }],
-  status: 'completed', paused: false, requestedTicks: 25, currentTick: 20,
-  createdAt: '2026-09-07T00:00:00Z', startedAt: null, completedAt: null,
+  id: '00000000-0000-0000-0000-000000000001',
+  scenarioId: 'siege',
+  rulesVersion: '13',
+  participants: [
+    { id: 'north', name: 'North' },
+    { id: 'south', name: 'South' },
+  ],
+  status: 'completed',
+  paused: false,
+  requestedTicks: 25,
+  currentTick: 20,
+  createdAt: '2026-09-07T00:00:00Z',
+  startedAt: null,
+  completedAt: null,
   outcome: { winnerFactionId: 'north', reason: 'castle_destroyed' },
 }
 function LocationProbe() {
   const location = useLocation()
   const navigate = useNavigate()
-  return <><output data-testid="location">{location.pathname + location.search}</output><button onClick={() => navigate(-1)}>Browser back</button></>
+  return (
+    <>
+      <output data-testid="location">{location.pathname + location.search}</output>
+      <button type="button" onClick={() => navigate(-1)}>
+        Browser back
+      </button>
+    </>
+  )
 }
 function renderHistory(path = '/battles') {
-  return render(<MemoryRouter initialEntries={[path]}>
-    <LocationProbe />
-    <Routes>
-      <Route path="/battles" element={<BattleHistoryPage />} />
-      <Route path="/battles/:id" element={<BattleHeader battle={{ ...summary, attempt: 1 } as unknown as BattleRun} battleTitle="North vs South" connection="settled" connectionMessage="" retryConnection={() => {}} />} />
-    </Routes>
-  </MemoryRouter>)
+  return render(
+    <MemoryRouter initialEntries={[path]}>
+      <LocationProbe />
+      <Routes>
+        <Route path="/battles" element={<BattleHistoryPage />} />
+        <Route
+          path="/battles/:id"
+          element={
+            <BattleHeader
+              battle={{ ...summary, attempt: 1 } as unknown as BattleRun}
+              battleTitle="North vs South"
+              connection="settled"
+              connectionMessage=""
+              retryConnection={() => {}}
+            />
+          }
+        />
+      </Routes>
+    </MemoryRouter>,
+  )
 }
 beforeEach(() => {
   vi.mocked(listBattles).mockReset()
-  vi.mocked(listRulesVersions).mockReset().mockResolvedValue({ current: '13', versions: ['13', '12'] })
+  vi.mocked(listRulesVersions)
+    .mockReset()
+    .mockResolvedValue({ current: '13', versions: ['13', '12'] })
 })
 
 it('names who started each battle when the name is known', async () => {
-  vi.mocked(listBattles).mockResolvedValue({ battles: [{ ...summary, ownerName: 'Admin' }, { ...summary, id: 'named', ownerName: 'Iron Duke' }, { ...summary, id: 'unknown' }], nextCursor: null })
+  vi.mocked(listBattles).mockResolvedValue({
+    battles: [
+      { ...summary, ownerName: 'Admin' },
+      { ...summary, id: 'named', ownerName: 'Iron Duke' },
+      { ...summary, id: 'unknown' },
+    ],
+    nextCursor: null,
+  })
   renderHistory()
   expect(await screen.findByText('Started by Admin')).toBeInTheDocument()
   expect(screen.getByText('Started by Iron Duke')).toBeInTheDocument()
@@ -46,15 +89,18 @@ it('names who started each battle when the name is known', async () => {
 })
 
 it('renders summaries and distinguishes a draw from absent outcomes', async () => {
-  vi.mocked(listBattles).mockResolvedValue({ battles: [
-    summary,
-    { ...summary, id: 'draw', outcome: { winnerFactionId: null, reason: 'tick_limit' } },
-    { ...summary, id: 'unknown-winner', outcome: { winnerFactionId: 'old-id', reason: 'castle_destroyed' } },
-    { ...summary, id: 'missing', outcome: null },
-    { ...summary, id: 'failed', status: 'failed', outcome: null },
-    { ...summary, id: 'stopped', status: 'stopped', outcome: null },
-    { ...summary, id: 'paused', status: 'running', paused: true, outcome: null },
-  ], nextCursor: null })
+  vi.mocked(listBattles).mockResolvedValue({
+    battles: [
+      summary,
+      { ...summary, id: 'draw', outcome: { winnerFactionId: null, reason: 'tick_limit' } },
+      { ...summary, id: 'unknown-winner', outcome: { winnerFactionId: 'old-id', reason: 'castle_destroyed' } },
+      { ...summary, id: 'missing', outcome: null },
+      { ...summary, id: 'failed', status: 'failed', outcome: null },
+      { ...summary, id: 'stopped', status: 'stopped', outcome: null },
+      { ...summary, id: 'paused', status: 'running', paused: true, outcome: null },
+    ],
+    nextCursor: null,
+  })
   renderHistory()
   expect(await screen.findByText('North wins')).toBeInTheDocument()
   expect(screen.getAllByText('Draw')).toHaveLength(1)
@@ -68,42 +114,73 @@ it('renders summaries and distinguishes a draw from absent outcomes', async () =
 
 it('paginates and restores earlier cursors', async () => {
   const user = userEvent.setup()
-  vi.mocked(listBattles).mockImplementation(async ({ cursor }) => ({ battles: [{ ...summary, id: cursor || 'first' }], nextCursor: cursor === 'third' ? null : cursor === 'second' ? 'third' : 'second' }))
+  vi.mocked(listBattles).mockImplementation(async ({ cursor }) => ({
+    battles: [{ ...summary, id: cursor || 'first' }],
+    nextCursor: cursor === 'third' ? null : cursor === 'second' ? 'third' : 'second',
+  }))
   renderHistory('/battles?status=completed')
-  await waitFor(() => expect(screen.getByRole('link', { name: 'Open battle →' })).toHaveAttribute('href', '/battles/first'))
+  await waitFor(() =>
+    expect(screen.getByRole('link', { name: 'Open battle →' })).toHaveAttribute('href', '/battles/first'),
+  )
   await user.click(screen.getByRole('button', { name: /next/i }))
-  await waitFor(() => expect(screen.getByRole('link', { name: 'Open battle →' })).toHaveAttribute('href', '/battles/second'))
+  await waitFor(() =>
+    expect(screen.getByRole('link', { name: 'Open battle →' })).toHaveAttribute('href', '/battles/second'),
+  )
   expect(screen.getByTestId('location')).toHaveTextContent('status=completed&previous=&cursor=second')
   await user.click(screen.getByRole('button', { name: /next/i }))
-  await waitFor(() => expect(screen.getByRole('link', { name: 'Open battle →' })).toHaveAttribute('href', '/battles/third'))
+  await waitFor(() =>
+    expect(screen.getByRole('link', { name: 'Open battle →' })).toHaveAttribute('href', '/battles/third'),
+  )
   await user.click(screen.getByRole('button', { name: /previous/i }))
-  await waitFor(() => expect(screen.getByRole('link', { name: 'Open battle →' })).toHaveAttribute('href', '/battles/second'))
+  await waitFor(() =>
+    expect(screen.getByRole('link', { name: 'Open battle →' })).toHaveAttribute('href', '/battles/second'),
+  )
   await user.click(screen.getByRole('button', { name: /previous/i }))
-  await waitFor(() => expect(screen.getByRole('link', { name: 'Open battle →' })).toHaveAttribute('href', '/battles/first'))
+  await waitFor(() =>
+    expect(screen.getByRole('link', { name: 'Open battle →' })).toHaveAttribute('href', '/battles/first'),
+  )
   expect(screen.getByTestId('location').textContent).toBe('/battles?status=completed')
 })
 
 it('restores the previous page through browser back', async () => {
   const user = userEvent.setup()
-  vi.mocked(listBattles).mockImplementation(async ({ cursor }) => ({ battles: [{ ...summary, id: cursor || 'first' }], nextCursor: cursor ? null : 'second' }))
+  vi.mocked(listBattles).mockImplementation(async ({ cursor }) => ({
+    battles: [{ ...summary, id: cursor || 'first' }],
+    nextCursor: cursor ? null : 'second',
+  }))
   renderHistory('/battles?status=completed')
-  await waitFor(() => expect(screen.getByRole('link', { name: 'Open battle →' })).toHaveAttribute('href', '/battles/first'))
+  await waitFor(() =>
+    expect(screen.getByRole('link', { name: 'Open battle →' })).toHaveAttribute('href', '/battles/first'),
+  )
   await user.click(screen.getByRole('button', { name: /next/i }))
-  await waitFor(() => expect(screen.getByRole('link', { name: 'Open battle →' })).toHaveAttribute('href', '/battles/second'))
+  await waitFor(() =>
+    expect(screen.getByRole('link', { name: 'Open battle →' })).toHaveAttribute('href', '/battles/second'),
+  )
   await user.click(screen.getByRole('button', { name: 'Browser back' }))
-  await waitFor(() => expect(screen.getByRole('link', { name: 'Open battle →' })).toHaveAttribute('href', '/battles/first'))
+  await waitFor(() =>
+    expect(screen.getByRole('link', { name: 'Open battle →' })).toHaveAttribute('href', '/battles/first'),
+  )
   expect(screen.getByTestId('location').textContent).toBe('/battles?status=completed')
 })
 
 it('refreshes an older page back to the newest results', async () => {
   const user = userEvent.setup()
-  vi.mocked(listBattles).mockImplementation(async ({ cursor }) => ({ battles: [{ ...summary, id: cursor || 'first' }], nextCursor: cursor ? null : 'second' }))
+  vi.mocked(listBattles).mockImplementation(async ({ cursor }) => ({
+    battles: [{ ...summary, id: cursor || 'first' }],
+    nextCursor: cursor ? null : 'second',
+  }))
   renderHistory('/battles?status=completed')
-  await waitFor(() => expect(screen.getByRole('link', { name: 'Open battle →' })).toHaveAttribute('href', '/battles/first'))
+  await waitFor(() =>
+    expect(screen.getByRole('link', { name: 'Open battle →' })).toHaveAttribute('href', '/battles/first'),
+  )
   await user.click(screen.getByRole('button', { name: /next/i }))
-  await waitFor(() => expect(screen.getByRole('link', { name: 'Open battle →' })).toHaveAttribute('href', '/battles/second'))
+  await waitFor(() =>
+    expect(screen.getByRole('link', { name: 'Open battle →' })).toHaveAttribute('href', '/battles/second'),
+  )
   await user.click(screen.getByRole('button', { name: /refresh/i }))
-  await waitFor(() => expect(screen.getByRole('link', { name: 'Open battle →' })).toHaveAttribute('href', '/battles/first'))
+  await waitFor(() =>
+    expect(screen.getByRole('link', { name: 'Open battle →' })).toHaveAttribute('href', '/battles/first'),
+  )
   expect(screen.getByTestId('location').textContent).toBe('/battles?status=completed')
 })
 
@@ -113,7 +190,12 @@ it('resets pagination when filtering and distinguishes filtered empty results', 
   renderHistory('/battles?cursor=old')
   await screen.findByText('No matching battles')
   await user.selectOptions(screen.getByRole('combobox', { name: 'Status' }), 'paused')
-  await waitFor(() => expect(listBattles).toHaveBeenLastCalledWith({ status: 'paused', rulesVersion: '', cursor: '' }, expect.any(AbortSignal)))
+  await waitFor(() =>
+    expect(listBattles).toHaveBeenLastCalledWith(
+      { status: 'paused', rulesVersion: '', cursor: '' },
+      expect.any(AbortSignal),
+    ),
+  )
   expect(screen.getByTestId('location').textContent).toBe('/battles?status=paused')
   await user.selectOptions(screen.getByRole('combobox', { name: 'Status' }), '')
   await screen.findByText('No battles yet')
@@ -122,7 +204,9 @@ it('resets pagination when filtering and distinguishes filtered empty results', 
 
 it('supports loading, errors, retry, and refresh on the first page', async () => {
   const user = userEvent.setup()
-  vi.mocked(listBattles).mockRejectedValueOnce(new Error('Unavailable')).mockResolvedValue({ battles: [], nextCursor: null })
+  vi.mocked(listBattles)
+    .mockRejectedValueOnce(new Error('Unavailable'))
+    .mockResolvedValue({ battles: [], nextCursor: null })
   renderHistory()
   expect(await screen.findByRole('alert')).toHaveTextContent('Unavailable')
   await user.click(screen.getByRole('button', { name: 'RETRY' }))
@@ -137,8 +221,18 @@ it('does not display stale successful or failed requests after changing filters'
   let resolveFirst!: (value: Awaited<ReturnType<typeof listBattles>>) => void
   let rejectSecond!: (error: unknown) => void
   vi.mocked(listBattles)
-    .mockImplementationOnce(() => new Promise((resolve) => { resolveFirst = resolve }))
-    .mockImplementationOnce(() => new Promise((_resolve, reject) => { rejectSecond = reject }))
+    .mockImplementationOnce(
+      () =>
+        new Promise(resolve => {
+          resolveFirst = resolve
+        }),
+    )
+    .mockImplementationOnce(
+      () =>
+        new Promise((_resolve, reject) => {
+          rejectSecond = reject
+        }),
+    )
     .mockResolvedValue({ battles: [], nextCursor: null })
   renderHistory()
   expect(screen.getByText('Loading battle history…')).toHaveRole('status')
@@ -176,7 +270,10 @@ it('opens details, and browser back returns to the filtered page', async () => {
   expect(screen.getByRole('heading', { name: 'North vs South' })).toBeInTheDocument()
   await user.click(screen.getByRole('button', { name: 'Browser back' }))
   await screen.findByRole('table')
-  expect(listBattles).toHaveBeenLastCalledWith({ status: 'completed', rulesVersion: '', cursor: 'page2' }, expect.any(AbortSignal))
+  expect(listBattles).toHaveBeenLastCalledWith(
+    { status: 'completed', rulesVersion: '', cursor: 'page2' },
+    expect.any(AbortSignal),
+  )
 })
 
 it('restores the first page from a directly loaded cursor without prior cursors', async () => {
@@ -196,7 +293,12 @@ it('shows the rules version of each battle and filters by one alongside the stat
   const rules = screen.getByRole('combobox', { name: 'Rules' })
   expect(await screen.findByRole('option', { name: 'v13 (current)' })).toBeInTheDocument()
   await user.selectOptions(rules, '12')
-  await waitFor(() => expect(listBattles).toHaveBeenLastCalledWith({ status: 'completed', rulesVersion: '12', cursor: '' }, expect.any(AbortSignal)))
+  await waitFor(() =>
+    expect(listBattles).toHaveBeenLastCalledWith(
+      { status: 'completed', rulesVersion: '12', cursor: '' },
+      expect.any(AbortSignal),
+    ),
+  )
   expect(screen.getByTestId('location').textContent).toBe('/battles?status=completed&rulesVersion=12')
   await user.selectOptions(screen.getByRole('combobox', { name: 'Status' }), '')
   expect(screen.getByTestId('location').textContent).toBe('/battles?rulesVersion=12')

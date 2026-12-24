@@ -16,8 +16,21 @@ func TestCompactLookupEvaluation(t *testing.T) {
 	r := game.Ruleset{ID: "test", Version: "1", Units: []game.UnitType{{ID: "ranger", Cost: 10, Attack: 20}}}
 	c := ai.DecisionContext{SchemaVersion: ai.ContextSchema, RequestID: "sample", Legal: ai.LegalChoices{Units: r.Units}}
 	payload, _ := json.Marshal(map[string]any{"context": c})
-	fixture := Case{ID: "compact", RequestID: "sample", ContextJSON: string(payload), KnowledgeRuleset: &r, MaxSteps: 3, MaxTokens: 100, Submission: Submission{Accepted: true}, Expected: Expected{Accepted: true, MaximumToolCalls: 3}}
-	for i, call := range []ScriptCall{{Name: "get_decision_context", Arguments: `{"requestId":"sample"}`}, {Name: "get_unit_details", Arguments: `{"requestId":"sample","unitIds":["ranger"]}`}, {Name: "submit_strategy_plan", Arguments: `{"requestId":"sample"}`}} {
+	fixture := Case{
+		ID:               "compact",
+		RequestID:        "sample",
+		ContextJSON:      string(payload),
+		KnowledgeRuleset: &r,
+		MaxSteps:         3,
+		MaxTokens:        100,
+		Submission:       Submission{Accepted: true},
+		Expected:         Expected{Accepted: true, MaximumToolCalls: 3},
+	}
+	for i, call := range []ScriptCall{
+		{Name: "get_decision_context", Arguments: `{"requestId":"sample"}`},
+		{Name: "get_unit_details", Arguments: `{"requestId":"sample","unitIds":["ranger"]}`},
+		{Name: "submit_strategy_plan", Arguments: `{"requestId":"sample"}`},
+	} {
 		fixture.Turns = append(fixture.Turns, ScriptTurn{ToolCalls: []ScriptCall{call}, Usage: ai.Usage{InputTokens: int64(10 * (i + 1))}})
 	}
 	report := (Runner{}).Run(context.Background(), []Case{fixture})

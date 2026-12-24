@@ -731,19 +731,6 @@
       "requires_core": "2.504.1",
       "dependencies": {}
     },
-    "sonar": {
-      "version": "2.19.0",
-      "url": "https://updates.jenkins.io/download/plugins/sonar/2.19.0/sonar.hpi",
-      "sha256": "e7cd7acb4a56f7706fd533d229c15b182a97d5872697ee3ecdeb8da614a83ed8",
-      "requires_core": "2.479.3",
-      "dependencies": {
-        "caffeine-api": "3.1.8-133.v17b_1ff2e0599",
-        "commons-lang3-api": "3.17.0-84.vb_b_938040b_078",
-        "okhttp-api": "4.11.0-183.va_87fc7a_89810",
-        "credentials": "1405.vb_cda_74a_f8974",
-        "plain-credentials": "183.va_de8f1dd5a_2b_"
-      }
-    },
     "ssh-credentials": {
       "version": "372.va_250881b_08cd",
       "url": "https://updates.jenkins.io/download/plugins/ssh-credentials/372.va_250881b_08cd/ssh-credentials.hpi",
@@ -961,13 +948,6 @@
     "version": "24.17.0",
     "url": "https://nodejs.org/dist/v24.17.0/node-v24.17.0-linux-x64.tar.xz",
     "sha256": "ab343a1b747c7cbf3630dfd7dbf818c5423fab2eb4f5ad1afc896f6bd121a917"
-  },
-  "sonarqube": "sonarqube:26.8.0.126808-community@sha256:9026624a61cd25542a402a9e7213dd7dbb39724ac9597e331e6b85362558c079",
-  "postgres": "postgres:17-alpine@sha256:18cfe3ef5e6815560c98237d6216d1e5119702fb0f3894c8785dd58b8bbe5d73",
-  "scanner": {
-    "version": "8.1.0.6389",
-    "url": "https://binaries.sonarsource.com/Distribution/sonar-scanner-cli/sonar-scanner-cli-8.1.0.6389-linux-x64.zip",
-    "sha256": "bb8f709f9cb73352f8d1260a3b3c506c0f41146754bc630762c126d795499d0b"
   },
   "kubectl": {
     "version": "1.36.4",

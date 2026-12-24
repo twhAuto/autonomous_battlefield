@@ -60,8 +60,15 @@ func (r Runner) runCase(ctx context.Context, value Case, now func() time.Time) C
 	session := &scriptedSession{value: value}
 	connector := scriptedConnector{secret: secret, requestID: value.RequestID, now: started, session: session}
 	result, _ := (airunner.APIRunner{Provider: provider, Connector: connector}).Run(ctx, ai.DecisionSession{
-		FactionName: caseIdentity(value).FactionName, Background: caseIdentity(value).Background, Doctrine: caseIdentity(value).Doctrine, RequestID: value.RequestID, CapabilityToken: token, MCPURL: "memory://evaluation",
-		Profile: ai.ModelProfile{ID: value.Profile, ModelLabel: value.Model, MaxSteps: value.MaxSteps, MaxOutputTokens: value.MaxTokens},
+		FactionName: caseIdentity(
+			value,
+		).FactionName,
+		Background:      caseIdentity(value).Background,
+		Doctrine:        caseIdentity(value).Doctrine,
+		RequestID:       value.RequestID,
+		CapabilityToken: token,
+		MCPURL:          "memory://evaluation",
+		Profile:         ai.ModelProfile{ID: value.Profile, ModelLabel: value.Model, MaxSteps: value.MaxSteps, MaxOutputTokens: value.MaxTokens},
 	})
 	entry := CaseReport{Usage: &result.Usage,
 		ID: value.ID, Category: value.Category, Profile: value.Profile, Model: value.Model,
@@ -159,8 +166,15 @@ func (r Runner) runProviderCase(ctx context.Context, value Case, options provide
 	session := &scriptedSession{value: value}
 	recorder := &recordingProvider{inner: options.provider}
 	result, runErr := (airunner.APIRunner{Provider: recorder, Connector: scriptedConnector{secret: secret, requestID: value.RequestID, now: caseStarted, session: session}}).Run(ctx, ai.DecisionSession{
-		FactionName: caseIdentity(value).FactionName, Background: caseIdentity(value).Background, Doctrine: caseIdentity(value).Doctrine, RequestID: value.RequestID, CapabilityToken: token, MCPURL: "memory://evaluation",
-		Profile: ai.ModelProfile{ID: options.profile, ModelLabel: options.model, MaxSteps: options.maxSteps, MaxOutputTokens: options.maxTokens},
+		FactionName: caseIdentity(
+			value,
+		).FactionName,
+		Background:      caseIdentity(value).Background,
+		Doctrine:        caseIdentity(value).Doctrine,
+		RequestID:       value.RequestID,
+		CapabilityToken: token,
+		MCPURL:          "memory://evaluation",
+		Profile:         ai.ModelProfile{ID: options.profile, ModelLabel: options.model, MaxSteps: options.maxSteps, MaxOutputTokens: options.maxTokens},
 	})
 	entry := CaseReport{Usage: &result.Usage, ID: value.ID, Category: value.Category, Profile: options.profile, Model: options.model,
 		PromptVersion: prompts.Version, ToolSchemaVersion: ai.ToolSchema, RulesVersion: value.RulesVersion,
@@ -319,9 +333,24 @@ type scriptedSession struct {
 
 func (s *scriptedSession) Tools(context.Context) ([]ai.ToolDefinition, error) {
 	contextSchema := json.RawMessage(`{"type":"object","additionalProperties":false,"required":["requestId"],"properties":{"requestId":{"type":"string"}}}`)
-	planSchema := json.RawMessage(`{"type":"object","additionalProperties":false,"required":["requestId","idempotencyKey","expectedVersion","targetTick","name","rationale","actionWeights","reserveGold","spendOrder","constructionPriorities","recruitmentPriorities"],"properties":{"requestId":{"type":"string"},"idempotencyKey":{"type":"string"},"expectedVersion":{"type":"integer"},"targetTick":{"type":"integer","minimum":0},"name":{"type":"string"},"rationale":{"type":"string"},"actionWeights":{"type":"object","additionalProperties":{"type":"integer"}},"targetBonuses":{"type":"object","additionalProperties":{"type":"integer"}},"reserveGold":{"type":"integer","minimum":0},"spendOrder":{"type":"array","items":{"type":"string"}},"constructionPriorities":{"type":"array","items":{"type":"object","required":["x","y"],"properties":{"x":{"type":"integer"},"y":{"type":"integer"}}}},"recruitmentPriorities":{"type":"array","items":{"type":"string"}}}}`)
+	planSchema := json.RawMessage(
+		`{"type":"object","additionalProperties":false,"required":["requestId","idempotencyKey","expectedVersion","targetTick","name","rationale",` +
+			`"actionWeights","reserveGold","spendOrder","constructionPriorities","recruitmentPriorities"],"properties":{"requestId":{"type":"string"},` +
+			`"idempotencyKey":{"type":"string"},"expectedVersion":{"type":"integer"},"targetTick":{"type":"integer","minimum":0},"name":{"type":"string"},` +
+			`"rationale":{"type":"string"},"actionWeights":{"type":"object","additionalProperties":{"type":"integer"}},"targetBonuses":{"type":"object",` +
+			`"additionalProperties":{"type":"integer"}},"reserveGold":{"type":"integer","minimum":0},"spendOrder":{"type":"array","items":{"type":"string"}},` +
+			`"constructionPriorities":{"type":"array","items":{"type":"object","required":["x","y"],"properties":{"x":{"type":"integer"},` +
+			`"y":{"type":"integer"}}}},"recruitmentPriorities":{"type":"array","items":{"type":"string"}}}}`,
+	)
 	return []ai.ToolDefinition{
-		{Name: "get_unit_details", Description: "Read frozen base stats for 1–4 distinct legal or visible types.", InputSchema: json.RawMessage(`{"type":"object","additionalProperties":false,"required":["requestId","unitIds"],"properties":{"guidanceOffset":{"type":"integer","minimum":0},"requestId":{"type":"string"},"unitIds":{"type":"array","minItems":1,"maxItems":4,"uniqueItems":true,"items":{"type":"string","minLength":1}}}}`)},
+		{
+			Name:        "get_unit_details",
+			Description: "Read frozen base stats for 1–4 distinct legal or visible types.",
+			InputSchema: json.RawMessage(
+				`{"type":"object","additionalProperties":false,"required":["requestId","unitIds"],"properties":{"guidanceOffset":{"type":"integer","minimum":0},` +
+					`"requestId":{"type":"string"},"unitIds":{"type":"array","minItems":1,"maxItems":4,"uniqueItems":true,"items":{"type":"string","minLength":1}}}}`,
+			),
+		},
 		{Name: "get_decision_context", Description: "Read the bounded context for this request.", InputSchema: contextSchema},
 		{Name: "submit_strategy_plan", Description: "Submit one validated strategy plan for this request.", InputSchema: planSchema},
 	}, nil

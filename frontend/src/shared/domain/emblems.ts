@@ -14,7 +14,7 @@ export const factionEmblems = [
   { id: 'moon', name: 'Moon' },
 ] as const
 
-export type FactionEmblem = typeof factionEmblems[number]['id']
+export type FactionEmblem = (typeof factionEmblems)[number]['id']
 
 export function resolveEmblem(value?: string): FactionEmblem {
   return factionEmblems.find(emblem => emblem.id === value)?.id ?? 'star'

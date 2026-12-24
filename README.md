@@ -19,12 +19,12 @@ of a production service.
 | Distributed workflow | API, engine, AI gateway and decision agent run as separate processes coordinated through PostgreSQL leases and `LISTEN/NOTIFY`, so any of them can restart: an interrupted battle is reclaimed and rerun deterministically from tick 0 ([system architecture](docs/architecture/system-architecture.md)). |
 | AI integration | OpenAI, Gemini and Claude APIs and the Codex, Claude and Antigravity CLIs share one MCP tool surface with request-scoped signed capabilities, battlefield data handled as untrusted prompt input, and an offline evaluation harness. |
 | Testing | Go unit and PostgreSQL integration tests, React component tests and Playwright browser tests behind an 80% coverage gate, plus k6 load runs and ZAP scans ([contributor CI](docs/developer/ci.md)). |
-| Delivery and supply chain | A Jenkins pipeline with SonarQube, gitleaks and Trivy builds images with SBOMs, SLSA provenance and Cosign signatures; Kyverno admits only signed, attested image digests ([deployment](docs/operations/deployment.md)). |
+| Delivery and supply chain | A Jenkins pipeline scans with gitleaks and Trivy and builds images with SBOMs, SLSA provenance and Cosign signatures; Kyverno admits only signed, attested image digests ([deployment](docs/operations/deployment.md)). |
 | Operations | Ansible host bootstrap, libvirt VMs, K3s behind Cloudflare Tunnel and Access, Prometheus and Grafana metrics, OpenTelemetry traces in Tempo, and release and recovery runbooks ([observability](docs/architecture/observability.md)). |
 
 **Stack:** Go (standard `net/http`, pgx, goose, OpenTelemetry, MCP Go SDK), PostgreSQL,
 React with TypeScript and Vite, Vitest, Playwright, Kubernetes (Kind locally, K3s in
-production), Jenkins and SonarQube.
+production) and Jenkins.
 
 ## Features
 
@@ -126,7 +126,7 @@ requests from branches of this repository.
 ```bash
 ./scripts/ci/lint-go.sh
 ./scripts/test/with-test-postgres.sh ./scripts/test/test-go-coverage.sh
-(cd frontend && npm ci --ignore-scripts && npm test -- --coverage && npm run build)
+(cd frontend && npm ci --ignore-scripts && npm run format:check && npm run lint && npm test -- --coverage && npm run build)
 (cd frontend && npx playwright install chromium && npm run test:e2e)
 ```
 

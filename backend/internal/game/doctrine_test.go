@@ -112,7 +112,9 @@ func TestOpeningUpgradeEffectsAndRepeatPurchases(t *testing.T) {
 func TestUpgradeBudgetOrderAndExistingEconomy(t *testing.T) {
 	m := doctrineMatch(t)
 	id := m.FactionIDs()[0]
-	m.AdvanceWithPlans(map[string]controller.PlanProposal{id: noPurchases(), m.FactionIDs()[1]: noPurchases()})
+	if _, err := m.AdvanceWithPlans(map[string]controller.PlanProposal{id: noPurchases(), m.FactionIDs()[1]: noPurchases()}); err != nil {
+		t.Fatal(err)
+	}
 	m.buildEconomyBuildingAt(id, m.scenario.Map.EconomySites[0][0], 0)
 	m.factionState(id).Gold = 35
 	plan := controller.PlanProposal{UpgradeOrders: []string{"industry", "arsenal"}, ReserveGold: 10}

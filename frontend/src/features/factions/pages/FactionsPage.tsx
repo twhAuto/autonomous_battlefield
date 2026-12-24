@@ -4,12 +4,12 @@
 import { usePermissions } from '../../auth/SessionContext'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Faction, FactionApiError, listFactions } from '../api/factions'
+import { type Faction, FactionApiError, listFactions } from '../api/factions'
 import { Emblem } from '../../../shared/components/Emblem'
 import { factionLimitMessage } from '../limits'
 
 export function FactionsPage() {
- const permissions = usePermissions()
+  const permissions = usePermissions()
   const [factions, setFactions] = useState<Faction[]>([])
   const [status, setStatus] = useState<'loading' | 'success' | 'error'>('loading')
   const [message, setMessage] = useState('')
@@ -20,16 +20,14 @@ export function FactionsPage() {
     setStatus('loading')
     setMessage('')
     listFactions(controller.signal)
-      .then((result) => {
+      .then(result => {
         setFactions(result)
         setStatus('success')
       })
-      .catch((error) => {
+      .catch(error => {
         if (controller.signal.aborted) return
         setStatus('error')
-        setMessage(error instanceof FactionApiError
-          ? error.message
-          : 'The faction registry could not be loaded.')
+        setMessage(error instanceof FactionApiError ? error.message : 'The faction registry could not be loaded.')
       })
     return () => controller.abort()
   }, [requestVersion])
@@ -41,15 +39,27 @@ export function FactionsPage() {
   return (
     <>
       <section className="page-header page-header--directory">
-        <Link className="back-link" to="/">← MAIN MENU</Link>
-        <div className="hero__eyebrow"><span>02</span> ACTIVE REGISTRY</div>
+        <Link className="back-link" to="/">
+          ← MAIN MENU
+        </Link>
+        <div className="hero__eyebrow">
+          <span>02</span> ACTIVE REGISTRY
+        </div>
         <div className="directory-title">
           <div>
             <h1>Factions</h1>
             <p>Every banner registered in OrdinalFrontier.</p>
           </div>
-          {canCreate && <Link className="compact-action" to="/factions/new">+ CREATE FACTION</Link>}
-          {atLimit && <p className="faction-limit" role="note">{factionLimitMessage}</p>}
+          {canCreate && (
+            <Link className="compact-action" to="/factions/new">
+              + CREATE FACTION
+            </Link>
+          )}
+          {atLimit && (
+            <p className="faction-limit" role="note">
+              {factionLimitMessage}
+            </p>
+          )}
         </div>
       </section>
 
@@ -58,7 +68,6 @@ export function FactionsPage() {
           <span>FACTION DIRECTORY</span>
           <span>{status === 'success' ? factions.length.toString().padStart(2, '0') : '--'}</span>
         </div>
-
 
         {status === 'loading' && (
           <div className="directory-state">
@@ -73,7 +82,9 @@ export function FactionsPage() {
             <span className="directory-state__code">CONNECTION INTERRUPTED</span>
             <h2>Registry unavailable</h2>
             <p>{message}</p>
-            <button className="compact-action" type="button" onClick={() => setRequestVersion((value) => value + 1)}>RETRY CONNECTION</button>
+            <button className="compact-action" type="button" onClick={() => setRequestVersion(value => value + 1)}>
+              RETRY CONNECTION
+            </button>
           </div>
         )}
 
@@ -81,8 +92,16 @@ export function FactionsPage() {
           <div className="directory-state">
             <span className="directory-state__code">NO RECORDS FOUND</span>
             <h2>The frontier is unclaimed</h2>
-            <p>{permissions.play ? 'Create the first faction and establish a presence.' : 'No factions have been registered yet.'}</p>
-            {permissions.play && <Link className="compact-action" to="/factions/new">CREATE FIRST FACTION →</Link>}
+            <p>
+              {permissions.play
+                ? 'Create the first faction and establish a presence.'
+                : 'No factions have been registered yet.'}
+            </p>
+            {permissions.play && (
+              <Link className="compact-action" to="/factions/new">
+                CREATE FIRST FACTION →
+              </Link>
+            )}
           </div>
         )}
 
@@ -98,9 +117,13 @@ export function FactionsPage() {
                   {faction.ownerName && <p className="registry-card__owner">Created by {faction.ownerName}</p>}
                   <p style={{ whiteSpace: 'pre-wrap' }}>{faction.doctrine}</p>
                   {faction.background && <p style={{ whiteSpace: 'pre-wrap' }}>{faction.background}</p>}
-                  {permissions.canManage(faction.ownerId) && <Link to={`/factions/${faction.id}/edit`}>Edit faction</Link>}
+                  {permissions.canManage(faction.ownerId) && (
+                    <Link to={`/factions/${faction.id}/edit`}>Edit faction</Link>
+                  )}
                 </div>
-                <div className="registry-card__status"><span className="status-dot" /> ACTIVE</div>
+                <div className="registry-card__status">
+                  <span className="status-dot" /> ACTIVE
+                </div>
               </article>
             ))}
           </div>

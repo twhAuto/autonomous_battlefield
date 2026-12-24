@@ -1,6 +1,18 @@
 import {
-  AnimationMixer, LoopOnce, Mesh, MeshStandardMaterial, Plane, Quaternion, SkinnedMesh, Texture, Vector3,
-  type AnimationAction, type Object3D, type Skeleton, type PerspectiveCamera, type Scene,
+  AnimationMixer,
+  LoopOnce,
+  Mesh,
+  type MeshStandardMaterial,
+  Plane,
+  Quaternion,
+  SkinnedMesh,
+  Texture,
+  Vector3,
+  type AnimationAction,
+  type Object3D,
+  type Skeleton,
+  type PerspectiveCamera,
+  type Scene,
 } from 'three'
 import { GLTFLoader, type GLTF } from 'three/addons/loaders/GLTFLoader.js'
 import { clone } from 'three/addons/utils/SkeletonUtils.js'
@@ -8,7 +20,7 @@ import type { BuildingPose } from './construction'
 import { buildingUrls, modelUrls, unitSettings, type UnitDetail } from './settings'
 
 const clips = ['Idle', 'Walk', 'Run', 'Combat', 'Death'] as const
-export type Motion = typeof clips[number]
+export type Motion = (typeof clips)[number]
 export type ModelStatus = 'loading' | 'ready' | { failed: string[] }
 
 // Decode embedded images directly. The frontend's content policy disallows
@@ -19,7 +31,9 @@ export async function parseModel(bytes: ArrayBuffer, building = false) {
     async loadTexture(index) {
       const image = parser.json.images[parser.json.textures[index].source]
       const data = await parser.getDependency('bufferView', image.bufferView)
-      const bitmap = await createImageBitmap(new Blob([data], { type: image.mimeType }), { colorSpaceConversion: 'none' })
+      const bitmap = await createImageBitmap(new Blob([data], { type: image.mimeType }), {
+        colorSpaceConversion: 'none',
+      })
       const texture = new Texture(bitmap)
       texture.flipY = false
       texture.needsUpdate = true
@@ -29,7 +43,8 @@ export async function parseModel(bytes: ArrayBuffer, building = false) {
   const model = await loader.parseAsync(bytes, '')
   let hasCloth = false
   model.scene.traverse(node => {
-    if (node instanceof Mesh && (building || node instanceof SkinnedMesh) && node.material.name === 'Faction') hasCloth = true
+    if (node instanceof Mesh && (building || node instanceof SkinnedMesh) && node.material.name === 'Faction')
+      hasCloth = true
     if (node instanceof SkinnedMesh) {
       // Share the rest bounds rather than skinning every vertex for each
       // clone's first frame. Allow room for outstretched limbs and falls.
@@ -85,7 +100,7 @@ function instance(model: GLTF, type: string, building: boolean, animations: Retu
   const cloth: MeshStandardMaterial[] = []
   const masonry: MeshStandardMaterial[] = []
   const flags: Array<{ weights: number[]; index: number }> = []
-  const ceiling = building ? new Plane(new Vector3(0,-1,0),100) : undefined
+  const ceiling = building ? new Plane(new Vector3(0, -1, 0), 100) : undefined
   root.traverse(node => {
     if (!(node instanceof Mesh)) return
     if (node instanceof SkinnedMesh) {
@@ -112,15 +127,18 @@ function instance(model: GLTF, type: string, building: boolean, animations: Retu
   const base = new Quaternion()
   let reacting = false
   let current: AnimationAction | undefined
+  function poseBuilding(plane: Plane, pose: BuildingPose | undefined) {
+    plane.constant = root.position.y + (pose?.ceiling ?? 100)
+    root.rotation.x = pose?.tilt ?? 0
+    for (const flag of flags) flag.weights[flag.index] = pose?.flutter ?? 0
+    for (const material of masonry) material.color.setScalar(1 - 0.57 * (pose?.soot ?? 0))
+  }
   return {
     root,
     sample(motion: Motion | BuildingPose | undefined, phase: number, color: string, reaction = 0) {
       for (const panel of cloth) panel.color.set(color)
       if (ceiling && typeof motion !== 'string') {
-        ceiling.constant = root.position.y + (motion?.ceiling ?? 100)
-        root.rotation.x = motion?.tilt ?? 0
-        for (const flag of flags) flag.weights[flag.index] = motion?.flutter ?? 0
-        for (const material of masonry) material.color.setScalar(1 - .57 * (motion?.soot ?? 0))
+        poseBuilding(ceiling, motion)
         return
       }
       if (typeof motion !== 'string' || !mixer) return
@@ -140,8 +158,8 @@ function instance(model: GLTF, type: string, building: boolean, animations: Retu
       reacting = reaction > 0
       if (chest && reacting) {
         base.copy(chest.quaternion)
-        chest.rotateX(-.29 * reaction)
-        chest.rotateZ(.13 * reaction)
+        chest.rotateX(-0.29 * reaction)
+        chest.rotateZ(0.13 * reaction)
       }
     },
     dispose() {
@@ -217,15 +235,25 @@ export function modelLayer(scene: Scene, redraw: () => void, status: (value: Mod
         pool.used = 0
       }
     },
-    place(type: string, [x, y, z]: [number, number, number], yaw: number, color: string, motion?: Motion | BuildingPose, phase = 0, reaction = 0) {
+    place(
+      type: string,
+      [x, y, z]: [number, number, number],
+      yaw: number,
+      color: string,
+      motion?: Motion | BuildingPose,
+      phase = 0,
+      reaction = 0,
+    ) {
       const building = typeof motion !== 'string'
       const url = (building ? buildingUrls : modelUrls).get(type)
       if (!url || detail === 'low') return false
-      point.set(x, y + .8, z).applyMatrix4(camera.matrixWorldInverse)
+      point.set(x, y + 0.8, z).applyMatrix4(camera.matrixWorldInverse)
       const depth = -point.z
       // High keeps one representation at every zoom. Preload the roster
       // for pans, but only instantiate and animate actors in camera range.
-      const outside = depth < -1 || Math.abs(point.x) > depth / camera.projectionMatrix.elements[0] + 2 ||
+      const outside =
+        depth < -1 ||
+        Math.abs(point.x) > depth / camera.projectionMatrix.elements[0] + 2 ||
         Math.abs(point.y) > depth / camera.projectionMatrix.elements[5] + 2
       const pool = poolFor(type, url, building)
       if (outside) return true

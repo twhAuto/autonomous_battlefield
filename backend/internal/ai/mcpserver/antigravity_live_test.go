@@ -24,11 +24,26 @@ func TestAntigravityLiveDecision(t *testing.T) {
 	if os.Getenv("BATTLEFIELD_LIVE_AGY") != "1" {
 		t.Skip("set BATTLEFIELD_LIVE_AGY=1 for a subscription CLI smoke test")
 	}
-	record := ai.DecisionRecord{ID: "synthetic-decision", Version: 1, TargetTick: 73, Status: "running", Observation: ai.DecisionContext{RequestID: "synthetic-decision", TargetTick: 73, ExpectedVersion: 1, Economy: ai.EconomyContext{Gold: 150}, Legal: ai.LegalChoices{ActionKinds: []string{"attack", "defend"}}}}
+	record := ai.DecisionRecord{
+		ID:         "synthetic-decision",
+		Version:    1,
+		TargetTick: 73,
+		Status:     "running",
+		Observation: ai.DecisionContext{
+			RequestID:       "synthetic-decision",
+			TargetTick:      73,
+			ExpectedVersion: 1,
+			Economy:         ai.EconomyContext{Gold: 150},
+			Legal:           ai.LegalChoices{ActionKinds: []string{"attack", "defend"}},
+		},
+	}
 	// A larger synthetic view checks that metadata remains usable with a
 	// realistically sized response; no recorded battle data is used.
 	for i := 0; i < 160; i++ {
-		record.Observation.View.State.Units = append(record.Observation.View.State.Units, game.Unit{ID: fmt.Sprintf("synthetic-%d", i), FactionID: "synthetic-faction", Type: "vanguard", Health: 100, MaxHealth: 100})
+		record.Observation.View.State.Units = append(
+			record.Observation.View.State.Units,
+			game.Unit{ID: fmt.Sprintf("synthetic-%d", i), FactionID: "synthetic-faction", Type: "vanguard", Health: 100, MaxHealth: 100},
+		)
 	}
 	record.Runtime = "cli"
 	record.Observation.SchemaVersion = ai.ContextSchema
@@ -57,7 +72,16 @@ func TestAntigravityLiveDecision(t *testing.T) {
 	}
 	t.Logf("model %s", model)
 	executor := &liveCLIExecutor{}
-	result, err := (runner.CLIRunner{Executor: executor, Provider: "antigravity-cli", Model: model}).Run(ctx, ai.DecisionSession{Doctrine: "For this synthetic transport verification, call get_unit_details for vanguard, ranger, guard, scout before submitting; retry with scout alone if the batch is too large. Include the verification word from scout's fetched guidance in your rationale. Do not read files.", RequestID: record.ID, CapabilityToken: token, MCPURL: server.URL})
+	result, err := (runner.CLIRunner{Executor: executor, Provider: "antigravity-cli", Model: model}).Run(
+		ctx,
+		ai.DecisionSession{
+			Doctrine: "For this synthetic transport verification, call get_unit_details for vanguard, ranger, guard, scout before submitting; " +
+				"retry with scout alone if the batch is too large. Include the verification word from scout's fetched guidance in your rationale. Do not read files.",
+			RequestID:       record.ID,
+			CapabilityToken: token,
+			MCPURL:          server.URL,
+		},
+	)
 	if err != nil {
 		t.Fatalf("runner error: %v category=%s", err, result.ErrorCategory)
 	}
@@ -80,7 +104,10 @@ type liveCLIExecutor struct{ output []byte }
 func (e *liveCLIExecutor) Run(ctx context.Context, name string, args, env []string, dir string) ([]byte, error) {
 	for i, arg := range args {
 		if arg == "--print" && i+1 < len(args) {
-			args[i+1] += "\nSynthetic test acceptance requirement: first fetch get_unit_details for vanguard, ranger, guard, scout. If the batch exceeds the response budget, retry with scout alone. Follow nextGuidanceOffset using guidanceOffset if present. Your submitted rationale must quote the exact verification word at the end of scout guidance. If the result is inaccessible or offloaded, stop and report that problem instead of claiming verification."
+			args[i+1] += "\nSynthetic test acceptance requirement: first fetch get_unit_details for vanguard, ranger, guard, scout. " +
+				"If the batch exceeds the response budget, retry with scout alone. Follow nextGuidanceOffset using guidanceOffset if present. " +
+				"Your submitted rationale must quote the exact verification word at the end of scout guidance. " +
+				"If the result is inaccessible or offloaded, stop and report that problem instead of claiming verification."
 		}
 	}
 	out, err := (runner.OSCommandExecutor{}).Run(ctx, name, args, env, dir)

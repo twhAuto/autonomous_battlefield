@@ -7,6 +7,7 @@ import (
 	"crypto/sha256"
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -24,20 +25,46 @@ func TestVersionedSystemPromptIsEmbedded(t *testing.T) {
 	}
 }
 
-// The shared prefix must be identical for every faction and request, and end before
+// Cached prefixes must be identical for every faction and request, and end before
 // either appears, or a cached prefix would leak one decision's data into another.
-func TestSessionDecisionSharedPrefixExcludesFactionAndRequest(t *testing.T) {
+func TestSessionDecisionCacheBoundariesExcludeFactionAndRequest(t *testing.T) {
 	a := ai.DecisionSession{RequestID: "request-a", FactionName: "North", Doctrine: "hold"}
 	b := ai.DecisionSession{RequestID: "request-b", FactionName: "South", Doctrine: "raid"}
-	n := SessionDecisionSharedBytes(a)
-	first, second := SessionDecision(a, nil), SessionDecision(b, nil)
-	if n != SessionDecisionSharedBytes(b) || first[:n] != DecisionInstructions+"\n" || second[:n] != first[:n] {
-		t.Fatalf("shared prefix differs between decisions: %d bytes", n)
+	inline := func(request string, tick int) []byte {
+		return fmt.Appendf(
+			nil,
+			`{"context":{"schemaVersion":"v4","knowledge":{"mechanics":"rules"},"legal":{"units":["ranger"],"economySites":[[%d,2]]},"view":{"map":{"width":3}},`+
+				`"requestId":%q,"targetTick":%d,"expectedVersion":1}}`,
+			tick,
+			request,
+			tick,
+		)
 	}
-	if strings.Contains(first[:n], "North") || strings.Contains(first[:n], "request-a") {
-		t.Fatal("shared prefix contains faction or request data")
+	for name, test := range map[string]struct {
+		first, second []byte
+		boundaries    int
+	}{"tool": {nil, nil, 1}, "split blocks": {inline("request-a", 10), inline("request-b", 20), 2}} {
+		first, second := SessionDecisionMessage(a, test.first), SessionDecisionMessage(b, test.second)
+		if first.Role != "user" || first.Content != SessionDecision(a, test.first) || len(first.CacheBoundaries) != test.boundaries || !slices.Equal(first.CacheBoundaries, second.CacheBoundaries) {
+			t.Fatalf("%s: boundaries %v and %v", name, first.CacheBoundaries, second.CacheBoundaries)
+		}
+		cached := first.CacheBoundaries[len(first.CacheBoundaries)-1]
+		if first.Content[:cached] != second.Content[:cached] {
+			t.Fatalf("%s: cached prefix differs between decisions", name)
+		}
+		for _, private := range []string{"North", "request-a", "[[10,2]]", `"targetTick"`} {
+			if strings.Contains(first.Content[:cached], private) {
+				t.Fatalf("%s: cached prefix contains %s", name, private)
+			}
+		}
 	}
-	if SessionDecisionSharedBytes(ai.DecisionSession{JobType: "faction_background"}) != 0 {
+	split := SessionDecisionMessage(a, inline("request-a", 10))
+	policy, reference := split.Content[:split.CacheBoundaries[0]], split.Content[split.CacheBoundaries[0]:split.CacheBoundaries[1]]
+	if !strings.HasSuffix(policy, strings.TrimSpace(inlineBlocksTemplate)+"\n") || !strings.HasPrefix(reference, "BEGIN_BATTLEFIELD_REFERENCE\n") ||
+		!strings.HasSuffix(reference, "END_BATTLEFIELD_REFERENCE\n") {
+		t.Fatalf("boundaries do not end the policy and the reference block: %v", split.CacheBoundaries)
+	}
+	if background := SessionDecisionMessage(ai.DecisionSession{JobType: "faction_background"}, nil); background.CacheBoundaries != nil {
 		t.Fatal("background generation has no shared decision prefix")
 	}
 }
@@ -94,7 +121,17 @@ func commonPrefix(a, b string) string {
 }
 
 func TestSharedPromptExplainsCompleteToolArguments(t *testing.T) {
-	for _, required := range []string{"single flat arguments object", "idempotencyKey", "actionWeights", "reserveGold", "spendOrder", "constructionPriorities", "recruitmentPriorities", "never omit them or send null", "accepted=true"} {
+	for _, required := range []string{
+		"single flat arguments object",
+		"idempotencyKey",
+		"actionWeights",
+		"reserveGold",
+		"spendOrder",
+		"constructionPriorities",
+		"recruitmentPriorities",
+		"never omit them or send null",
+		"accepted=true",
+	} {
 		if !strings.Contains(DecisionInstructions, required) {
 			t.Fatalf("missing submission guidance %q", required)
 		}

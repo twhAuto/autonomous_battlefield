@@ -106,7 +106,23 @@ func (c *Catalog) Summaries() []battleservice.ScenarioSummary {
 		// Summaries report the effective gold per mine, including a ruleset default.
 		summaryMap := game.CloneMap(value.Map)
 		summaryMap.GoldMineReserve = game.GoldMineReserveFor(value.Map, shared.Buildings)
-		result = append(result, battleservice.ScenarioSummary{AllowedUnits: unitIDs(shared), AllowedUpgrades: upgradeIDs(shared), AllowedBuildings: buildingIDs(shared), ID: value.ID, RulesVersion: value.RulesVersion, RulesetID: value.RulesetID, MaximumTicks: value.MaximumTicks, TickDuration: value.TickDuration, DecisionIntervalTicks: value.DecisionIntervalTicks, MapWidth: value.Map.Width, MapHeight: value.Map.Height, Map: summaryMap})
+		result = append(
+			result,
+			battleservice.ScenarioSummary{
+				AllowedUnits:          unitIDs(shared),
+				AllowedUpgrades:       upgradeIDs(shared),
+				AllowedBuildings:      buildingIDs(shared),
+				ID:                    value.ID,
+				RulesVersion:          value.RulesVersion,
+				RulesetID:             value.RulesetID,
+				MaximumTicks:          value.MaximumTicks,
+				TickDuration:          value.TickDuration,
+				DecisionIntervalTicks: value.DecisionIntervalTicks,
+				MapWidth:              value.Map.Width,
+				MapHeight:             value.Map.Height,
+				Map:                   summaryMap,
+			},
+		)
 	}
 	return result
 }
@@ -140,11 +156,29 @@ func (c *Catalog) Resolve(id string, identities [2]battleservice.FactionIdentity
 	factions := make([]game.FactionSetup, 2)
 	for index, identity := range identities {
 
-		factions[index] = game.FactionSetup{ID: identity.ID, Name: identity.Name, Doctrine: identity.Doctrine, Background: identity.Background, FallbackPlan: controller.ClonePlanProposal(tmpl.FallbackPlan), ScriptedPlans: controller.ClonePlanProposals(tmpl.ScriptedPlans)}
+		factions[index] = game.FactionSetup{
+			ID:            identity.ID,
+			Name:          identity.Name,
+			Doctrine:      identity.Doctrine,
+			Background:    identity.Background,
+			FallbackPlan:  controller.ClonePlanProposal(tmpl.FallbackPlan),
+			ScriptedPlans: controller.ClonePlanProposals(tmpl.ScriptedPlans),
+		}
 	}
 	// validateTemplateTiming already parsed every loaded template's duration.
 	duration, _ := time.ParseDuration(tmpl.TickDuration)
-	resolved := game.Scenario{SnapshotVersion: game.DoctrineSnapshotVersion, ID: tmpl.ID, RulesVersion: tmpl.RulesVersion, RulesetID: tmpl.RulesetID, MaximumTicks: tmpl.MaximumTicks, TickDuration: duration, DecisionIntervalTicks: tmpl.DecisionIntervalTicks, Map: game.CloneMap(tmpl.Map), Ruleset: cloneRuleset(ruleset), Factions: factions}
+	resolved := game.Scenario{
+		SnapshotVersion:       game.DoctrineSnapshotVersion,
+		ID:                    tmpl.ID,
+		RulesVersion:          tmpl.RulesVersion,
+		RulesetID:             tmpl.RulesetID,
+		MaximumTicks:          tmpl.MaximumTicks,
+		TickDuration:          duration,
+		DecisionIntervalTicks: tmpl.DecisionIntervalTicks,
+		Map:                   game.CloneMap(tmpl.Map),
+		Ruleset:               cloneRuleset(ruleset),
+		Factions:              factions,
+	}
 	if _, err := game.NewMatch("scenario-validation", resolved, 1); err != nil {
 		return game.Scenario{}, fmt.Errorf("%w: scenario %q: %v", ErrInvalidScenario, id, err)
 	}

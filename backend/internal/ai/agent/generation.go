@@ -8,7 +8,6 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
-	"os"
 	"time"
 
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai"
@@ -38,11 +37,7 @@ func (e *Executor) runGeneration(parent context.Context, job job) {
 		profile.MaxOutputTokens = min(1200, max(1, profile.MaxOutputTokens))
 		metadata["provider"] = profile.Provider
 		metadata["runtime"] = profile.Runtime
-		model := profile.Model
-		if profile.Runtime == "api" {
-			model = os.Getenv(profile.ModelEnvironmentVariable)
-		}
-		metadata["modelIdentifier"] = model
+		metadata["modelIdentifier"] = profile.Model
 		metadata["promptVersion"] = prompts.GenerationVersion
 		result, category = e.executeGeneration(ctx, job, profile, duration)
 	}

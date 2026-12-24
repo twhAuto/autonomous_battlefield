@@ -22,7 +22,12 @@ import (
 )
 
 func compactRecord() ai.DecisionRecord {
-	rules := game.Ruleset{ID: "rules", Version: "1", Units: []game.UnitType{{ID: "ranger", Cost: 10, Attack: 23}}, Knowledge: &game.RulesKnowledge{Mechanics: "Combat", Cards: []game.UnitCard{{UnitID: "ranger", Role: "ranged", Guidance: "keep-distance-marker"}}}}
+	rules := game.Ruleset{
+		ID:        "rules",
+		Version:   "1",
+		Units:     []game.UnitType{{ID: "ranger", Cost: 10, Attack: 23}},
+		Knowledge: &game.RulesKnowledge{Mechanics: "Combat", Cards: []game.UnitCard{{UnitID: "ranger", Role: "ranged", Guidance: "keep-distance-marker"}}},
+	}
 	c := ai.DecisionContext{SchemaVersion: ai.ContextSchema, RequestID: "sample", TargetTick: 20, ExpectedVersion: 1, Legal: ai.LegalChoices{Units: rules.Units, ActionKinds: []string{"attack"}}}
 	c.UnitReference = agentview.FreezeUnitReference(rules, c)
 	return ai.DecisionRecord{ID: "sample", Version: 1, TargetTick: 20, Status: "running", Observation: c}
@@ -55,7 +60,9 @@ func (p *compactProvider) NextTurn(_ context.Context, request ai.ModelTurnReques
 	}
 	if (p.turn == 2 && !p.lookup) || p.turn == 3 {
 		name = "submit_strategy_plan"
-		args = `{"requestId":"sample","idempotencyKey":"one","expectedVersion":1,"targetTick":20,"name":"Defend","rationale":"Visible pressure warrants defense.","actionWeights":{"attack":1000},"reserveGold":0,"spendOrder":[],"constructionPriorities":[],"recruitmentPriorities":[],"recruitmentOrders":[],"upgradeOrders":[]}`
+		args = `{"requestId":"sample","idempotencyKey":"one","expectedVersion":1,"targetTick":20,"name":"Defend","rationale":"Visible pressure warrants defense.",` +
+			`"actionWeights":{"attack":1000},"reserveGold":0,"spendOrder":[],"constructionPriorities":[],"recruitmentPriorities":[],"recruitmentOrders":[],` +
+			`"upgradeOrders":[]}`
 	}
 	return ai.ModelTurnResult{ToolCalls: []ai.ToolCall{{Name: name, Arguments: json.RawMessage(args)}}, Usage: ai.Usage{InputTokens: 10}}, nil
 }
@@ -140,7 +147,11 @@ func TestUnitDetailsToolAuthorizationAndErrors(t *testing.T) {
 		t.Fatal(string(payload), err)
 	}
 	repo.err = errors.New("storage failed")
-	if payload, _, err := client.Call(context.Background(), ai.ToolCall{Name: "get_unit_details", Arguments: []byte(`{"requestId":"sample","unitIds":["ranger"]}`)}); err == nil && !strings.Contains(string(payload), `"error"`) {
+	if payload, _, err := client.Call(
+		context.Background(),
+		ai.ToolCall{Name: "get_unit_details", Arguments: []byte(`{"requestId":"sample","unitIds":["ranger"]}`)},
+	); err == nil &&
+		!strings.Contains(string(payload), `"error"`) {
 		t.Fatal("storage error ignored")
 	}
 }

@@ -43,7 +43,13 @@ func TestSubmissionSchemaFailuresAreLoggedWithoutPayload(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer session.Close()
-	result, err := session.CallTool(context.Background(), &mcp.CallToolParams{Name: "submit_strategy_plan", Arguments: map[string]any{"requestId": "untrusted-secret-id", "plan": map[string]any{"rationale": "private-payload-marker", "actionWeights": map[string]int{"attack": 1000}}}})
+	result, err := session.CallTool(
+		context.Background(),
+		&mcp.CallToolParams{
+			Name:      "submit_strategy_plan",
+			Arguments: map[string]any{"requestId": "untrusted-secret-id", "plan": map[string]any{"rationale": "private-payload-marker", "actionWeights": map[string]int{"attack": 1000}}},
+		},
+	)
 	if err == nil && (result == nil || !result.IsError) {
 		t.Fatal("malformed arguments accepted")
 	}
@@ -79,13 +85,14 @@ func TestSubmissionSpanRecordsRejectedRulesAndPlanShape(t *testing.T) {
 	for _, kv := range recorder.Ended()[0].Attributes() {
 		attributes[kv.Key] = kv.Value
 	}
-	if attributes["battlefield.submission.accepted"].AsBool() || attributes["battlefield.plan.construction_orders"].AsInt64() != 1 || attributes["battlefield.plan.construction_priorities"].AsInt64() != 1 ||
+	if attributes["battlefield.submission.accepted"].AsBool() || attributes["battlefield.plan.construction_orders"].AsInt64() != 1 ||
+		attributes["battlefield.plan.construction_priorities"].AsInt64() != 1 ||
 		!slices.Equal(attributes["battlefield.validation.fields"].AsStringSlice(), []string{"plan", "plan.spendOrder"}) ||
 		!slices.Equal(attributes["battlefield.validation.codes"].AsStringSlice(), []string{"invalid", "unsupported"}) {
 		t.Fatalf("attributes = %v", attributes)
 	}
 	for _, kv := range recorder.Ended()[0].Attributes() {
-		if strings.Contains(kv.Value.Emit(), "private-detail") || strings.Contains(kv.Value.Emit(), "defense_tower") {
+		if strings.Contains(kv.Value.String(), "private-detail") || strings.Contains(kv.Value.String(), "defense_tower") {
 			t.Fatal("span recorded a submitted value")
 		}
 	}

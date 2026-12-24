@@ -25,6 +25,12 @@ func TestComparisonContextDeliveryAndEffort(t *testing.T) {
 			t.Fatal("comparison silently changed delivery or reasoning settings")
 		}
 	}
+	t.Setenv("AI_EVAL_ALLOW_PAID", "1")
+	t.Setenv("OPENAI_API_KEY", "key")
+	v, err := makeComparisonVariant(comparisonVariantConfig{ID: "api-prefetch", Provider: "openai", Model: "test", PrefetchContext: true}, aieval.PriceBook{Models: []aieval.ModelPrice{{Model: "test"}}})
+	if err != nil || !v.NewRunner().(runner.APIRunner).PrefetchContext || !v.PrefetchContext {
+		t.Fatalf("API comparison dropped context prefetch: %v", err)
+	}
 	for _, v := range []comparisonVariantConfig{
 		{Provider: "scripted", PrefetchContext: true},
 		{Provider: "openai", ReasoningEffort: "low"},
@@ -40,7 +46,22 @@ func TestComparisonContextDeliveryAndEffort(t *testing.T) {
 func TestFreeComparisonCommand(t *testing.T) {
 	root := filepath.Join("..", "..", "evals")
 	output := filepath.Join(t.TempDir(), "comparison.json")
-	err := run([]string{"-mode", "compare", "-cases", filepath.Join(root, "comparison-cases"), "-comparison-config", filepath.Join(root, "comparison.yaml"), "-pricing", filepath.Join(root, "pricing.yaml"), "-repetitions", "2", "-json", output})
+	err := run(
+		[]string{
+			"-mode",
+			"compare",
+			"-cases",
+			filepath.Join(root, "comparison-cases"),
+			"-comparison-config",
+			filepath.Join(root, "comparison.yaml"),
+			"-pricing",
+			filepath.Join(root, "pricing.yaml"),
+			"-repetitions",
+			"2",
+			"-json",
+			output,
+		},
+	)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -100,7 +121,22 @@ func TestComparisonLiveGatesAndFactories(t *testing.T) {
 
 func TestComparisonKnowledgeAblation(t *testing.T) {
 	output := filepath.Join(t.TempDir(), "comparison.json")
-	if err := run([]string{"-mode", "compare", "-cases", "../../evals/comparison-cases", "-comparison-config", "../../evals/comparison.yaml", "-pricing", "../../evals/pricing.yaml", "-repetitions", "1", "-json", output}); err != nil {
+	if err := run(
+		[]string{
+			"-mode",
+			"compare",
+			"-cases",
+			"../../evals/comparison-cases",
+			"-comparison-config",
+			"../../evals/comparison.yaml",
+			"-pricing",
+			"../../evals/pricing.yaml",
+			"-repetitions",
+			"1",
+			"-json",
+			output,
+		},
+	); err != nil {
 		t.Fatal(err)
 	}
 	data, err := os.ReadFile(output)

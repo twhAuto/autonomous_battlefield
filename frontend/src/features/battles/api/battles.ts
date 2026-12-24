@@ -31,8 +31,20 @@ export interface CreateBattleInput {
   decisionIntervalTicks?: number
 }
 
-export interface BattleController { type: 'scripted' | 'model'; profileId?: string; provider?: string; runtime?: string; reasoningEffort?: string; modelIdentifier?: string }
-export interface BattleParticipantInput { factionId: string; controller: { type: 'scripted' } | { type: 'model'; profileId: string; modelIdentifier?: string; reasoningEffort?: string } }
+export interface BattleController {
+  type: 'scripted' | 'model'
+  profileId?: string
+  provider?: string
+  runtime?: string
+  reasoningEffort?: string
+  modelIdentifier?: string
+}
+export interface BattleParticipantInput {
+  factionId: string
+  controller:
+    | { type: 'scripted' }
+    | { type: 'model'; profileId: string; modelIdentifier?: string; reasoningEffort?: string }
+}
 
 export type BattleStatus = 'queued' | 'running' | 'completed' | 'failed' | 'stopped'
 
@@ -69,29 +81,64 @@ export interface FactionStatistics {
 /** Kills and buildingsDestroyed count destroying blows; goldSpent is the price paid to queue the type. */
 export interface UnitTypeStatistics {
   unitType: string
-  started: number; recruited: number; lost: number; kills: number; buildingsDestroyed: number
-  damageDealt: number; damageTaken: number; healthRestored: number; goldSpent: number
+  started: number
+  recruited: number
+  lost: number
+  kills: number
+  buildingsDestroyed: number
+  damageDealt: number
+  damageTaken: number
+  healthRestored: number
+  goldSpent: number
 }
 export interface BuildingTypeStatistics {
   buildingType: string
-  constructed: number; lost: number; kills: number; damageDealt: number; damageTaken: number; goldSpent: number
+  constructed: number
+  lost: number
+  kills: number
+  damageDealt: number
+  damageTaken: number
+  goldSpent: number
 }
-export interface UpgradePurchase { upgradeId: string; tick: number }
+export interface UpgradePurchase {
+  upgradeId: string
+  tick: number
+}
 
-export interface HexPosition { x: number; y: number }
+export interface HexPosition {
+  x: number
+  y: number
+}
 export interface BattleMap {
-  kind: 'authored'; width: number; height: number; rows: string[]
+  kind: 'authored'
+  width: number
+  height: number
+  rows: string[]
   castleSpawns: [HexPosition, HexPosition]
   economySites: [HexPosition[], HexPosition[]]
   /** Gold per mine on this map; absent maps use the ruleset default. */
   goldMineReserve?: number
 }
 /** A gold deposit's remaining gold; present only for rulesets with finite gold mines. */
-export interface GoldMine { position: HexPosition; reserve: number; remaining: number }
+export interface GoldMine {
+  position: HexPosition
+  reserve: number
+  remaining: number
+}
 export interface BattleUnit extends UnitCapabilities {
-  id: string; factionId: string; type: string; position: HexPosition
-  health: number; maxHealth: number; attack: number; defense: number
-  speed: number; movement: number; range: number; vision: number; readyAtTick: number
+  id: string
+  factionId: string
+  type: string
+  position: HexPosition
+  health: number
+  maxHealth: number
+  attack: number
+  defense: number
+  speed: number
+  movement: number
+  range: number
+  vision: number
+  readyAtTick: number
   healTargetId?: string
   healTargetPosition?: HexPosition
   movementPath?: HexPosition[]
@@ -101,29 +148,73 @@ export interface BattleUnit extends UnitCapabilities {
   attackTargetPosition?: HexPosition
 }
 export interface BattleBuilding {
-  production?: { configured?: boolean; unitType?: string; enabled: boolean; waitingForGold?: boolean; waitingForUnitLimit?: boolean; waitingForUpgrade?: boolean }
+  production?: {
+    configured?: boolean
+    unitType?: string
+    enabled: boolean
+    waitingForGold?: boolean
+    waitingForUnitLimit?: boolean
+    waitingForUpgrade?: boolean
+  }
   trains?: string[]
   buildRange?: number
   trainingBlocked?: boolean
-  trainingQueue?: { unitType: string; remainingTicks: number; trainingTicks: number; queuedAtTick: number; opening?: boolean }[]
-  attack?: number; range?: number; readyAtTick?: number
+  trainingQueue?: {
+    unitType: string
+    remainingTicks: number
+    trainingTicks: number
+    queuedAtTick: number
+    opening?: boolean
+  }[]
+  attack?: number
+  range?: number
+  readyAtTick?: number
   attackOutcome?: 'hit' | 'miss'
-  attackTargetId?: string; attackTargetPosition?: HexPosition
-  id: string; factionId: string; type: 'castle' | 'economy' | 'defense_tower' | 'watchtower' | 'outpost' | 'barracks' | 'archery_range' | 'stables' | 'siege_workshop' | 'infirmary'; position: HexPosition
-  health: number; maxHealth: number; defense: number; vision: number; income: number
+  attackTargetId?: string
+  attackTargetPosition?: HexPosition
+  id: string
+  factionId: string
+  type:
+    | 'castle'
+    | 'economy'
+    | 'defense_tower'
+    | 'watchtower'
+    | 'outpost'
+    | 'barracks'
+    | 'archery_range'
+    | 'stables'
+    | 'siege_workshop'
+    | 'infirmary'
+  position: HexPosition
+  health: number
+  maxHealth: number
+  defense: number
+  vision: number
+  income: number
 }
 export interface BattleFactionState {
   ownedUpgradeIds?: string[]
-  factionId: string; gold: number; goldEarned: number; goldSpent: number; goldLooted: number
+  factionId: string
+  gold: number
+  goldEarned: number
+  goldSpent: number
+  goldLooted: number
 }
 export interface BattleState {
   goldMines?: GoldMine[]
   unitDeaths?: { id: string; factionId: string; type: string; position: HexPosition }[]
   openingComplete?: boolean
-  battleId: string; tick: number; factions: BattleFactionState[] | null
-  units: BattleUnit[] | null; buildings: BattleBuilding[] | null
+  battleId: string
+  tick: number
+  factions: BattleFactionState[] | null
+  units: BattleUnit[] | null
+  buildings: BattleBuilding[] | null
 }
-export interface BattleView { map: BattleMap; state: BattleState; visiblePositions: HexPosition[] }
+export interface BattleView {
+  map: BattleMap
+  state: BattleState
+  visiblePositions: HexPosition[]
+}
 
 export interface BattleResult {
   winnerFactionId: string | null
@@ -133,10 +224,18 @@ export interface BattleResult {
 }
 
 /** `opening` marks the one-time purchase before tick 1 (nextTick 0). */
-export interface ProductionSchedule { nextTick: number; opening: boolean }
+export interface ProductionSchedule {
+  nextTick: number
+  opening: boolean
+}
 
 /** Places a league battle in its league; absent for other battles. */
-export interface BattleLeague extends MatchPlace { id: string; name: string; fixtureId: string; round: number }
+export interface BattleLeague extends MatchPlace {
+  id: string
+  name: string
+  fixtureId: string
+  round: number
+}
 
 export interface BattleRun {
   ownerId?: string
@@ -188,25 +287,44 @@ export interface BattleEventPage {
 
 /** An event re-created for a replay frame; Players receive an empty `data` object. */
 export type ReplayEvent = Pick<BattleEvent, 'sequence' | 'tick' | 'type' | 'data'>
-export interface ReplayFrame { tick: number; state: BattleState; events: ReplayEvent[] }
+export interface ReplayFrame {
+  tick: number
+  state: BattleState
+  events: ReplayEvent[]
+}
 /** One segment: a checkpoint tick and the ticks before the next decision window. */
 export interface BattleReplay {
-  battleId: string; attempt: number; finalTick: number
-  fromTick: number; toTick: number; nextTick: number | null
+  battleId: string
+  attempt: number
+  finalTick: number
+  fromTick: number
+  toTick: number
+  nextTick: number | null
   frames: ReplayFrame[]
 }
 
 // Players receive only the request, faction, tick, status, controller type, plan and times.
 export interface DecisionHistory {
   contextDelivery?: 'tool' | 'prefetch'
-  cliProcessStartMs?: number; reasoningEffort?: string; claimedAt?: string; contextServedAt?: string; runnerCompletedAt?: string
-  requestId: string; factionId: string; targetTick: number; status: 'pending' | 'running' | 'accepted' | 'fallback' | 'failed'
+  cliProcessStartMs?: number
+  reasoningEffort?: string
+  claimedAt?: string
+  contextServedAt?: string
+  runnerCompletedAt?: string
+  requestId: string
+  factionId: string
+  targetTick: number
+  status: 'pending' | 'running' | 'accepted' | 'fallback' | 'failed'
   controllerType: 'scripted' | 'model'
-  profileId?: string; provider?: string; runtime?: string; modelIdentifier?: string
+  profileId?: string
+  provider?: string
+  runtime?: string
+  modelIdentifier?: string
   // The model the provider reported running, when it named one; an alias selection
   // such as `opus` shows here as its full model ID.
   resolvedModel?: string
-  fallbackSource?: string; errorCategory?: string
+  fallbackSource?: string
+  errorCategory?: string
   resolvedPlan?: {
     name?: string
     rationale?: string
@@ -222,31 +340,95 @@ export interface DecisionHistory {
     recruitmentOrders?: { unitType: string; count: number; sourceBuildingId?: string }[] | null
   }
   traceUrl?: string
-  usage: { inputTokens?: number; outputTokens?: number; requests?: number; scope?: string; tokensReported?: boolean; cachedInputTokens?: number; reasoningOutputTokens?: number; modelCalls?: number; cliInvocations?: number }
-  createdAt: string; resolvedAt?: string
+  usage: {
+    inputTokens?: number
+    outputTokens?: number
+    requests?: number
+    scope?: string
+    tokensReported?: boolean
+    cachedInputTokens?: number
+    reasoningOutputTokens?: number
+    modelCalls?: number
+    cliInvocations?: number
+  }
+  createdAt: string
+  resolvedAt?: string
 }
 
 // Saved public observation; never substitutes the live spectator state.
 export interface SavedDecisionContext {
   initialContext?: JsonValue
   availableUnitDetails?: JsonValue
-  requestId: string; battleId: string; factionId: string; attempt: number
-  targetTick: number; observationTick: number
+  requestId: string
+  battleId: string
+  factionId: string
+  attempt: number
+  targetTick: number
+  observationTick: number
   context: {
-    factionName?: string; background?: string; doctrine?: string; opening: boolean
+    factionName?: string
+    background?: string
+    doctrine?: string
+    opening: boolean
     ownedUpgradeIds: string[] | null
-    economy: { gold: number; projectedIncome: number; economyBuildingCost: number; economyBuildingIncome: number; currentEconomyBuildings: number; maximumEconomyBuildings: number; maximumBuildings?: number; currentBuildings?: number; maximumUnits?: number; currentUnits?: number }
+    economy: {
+      gold: number
+      projectedIncome: number
+      economyBuildingCost: number
+      economyBuildingIncome: number
+      currentEconomyBuildings: number
+      maximumEconomyBuildings: number
+      maximumBuildings?: number
+      currentBuildings?: number
+      maximumUnits?: number
+      currentUnits?: number
+    }
     view: BattleView
-    legal: { actionKinds: string[] | null; units: { id: string; cost: number }[] | null; economySites: HexPosition[] | null; goldMineSites?: HexPosition[]; buildings?: { id: string; cost: number }[] | null; upgrades?: { id: string; cost: number; track?: string; level?: number; requiresUpgradeId?: string; targetUnit?: string; targetClass?: string; exclusiveGroup?: string; movementBonus?: number; rangeBonus?: number; healAmountBonus?: number; healRangeBonus?: number; buildingDamageBonus?: number; attackBonus?: number; defenseBonus?: number; economyIncomeBonus?: number }[] | null; recruitmentSources?: string[] | null }
+    legal: {
+      actionKinds: string[] | null
+      units: { id: string; cost: number }[] | null
+      economySites: HexPosition[] | null
+      goldMineSites?: HexPosition[]
+      buildings?: { id: string; cost: number }[] | null
+      upgrades?:
+        | {
+            id: string
+            cost: number
+            track?: string
+            level?: number
+            requiresUpgradeId?: string
+            targetUnit?: string
+            targetClass?: string
+            exclusiveGroup?: string
+            movementBonus?: number
+            rangeBonus?: number
+            healAmountBonus?: number
+            healRangeBonus?: number
+            buildingDamageBonus?: number
+            attackBonus?: number
+            defenseBonus?: number
+            economyIncomeBonus?: number
+          }[]
+        | null
+      recruitmentSources?: string[] | null
+    }
     activePlan: DecisionHistory['resolvedPlan']
     memory?: JsonValue
     knowledge?: JsonValue
   } | null
 }
 
-export async function getDecisionContext(id: string, requestId: string, attempt: number, signal?: AbortSignal): Promise<SavedDecisionContext> {
-  const response = await battlefieldFetch(`/v1/battles/${encodeURIComponent(id)}/decisions/${encodeURIComponent(requestId)}/context?attempt=${attempt}`, { signal })
-  if (response.ok) return await response.json() as SavedDecisionContext
+export async function getDecisionContext(
+  id: string,
+  requestId: string,
+  attempt: number,
+  signal?: AbortSignal,
+): Promise<SavedDecisionContext> {
+  const response = await battlefieldFetch(
+    `/v1/battles/${encodeURIComponent(id)}/decisions/${encodeURIComponent(requestId)}/context?attempt=${attempt}`,
+    { signal },
+  )
+  if (response.ok) return (await response.json()) as SavedDecisionContext
   if (response.status === 404) throw new BattleApiError('Saved context is unavailable for this decision.', 404)
   throw new BattleApiError('Decision context could not be loaded.', response.status)
 }
@@ -319,7 +501,10 @@ export async function createBattle(input: CreateBattleInput): Promise<{ id: stri
     throw new BattleApiError('Both factions must use the scenario ruleset.', 422)
   }
   if (response.status === 429) {
-    throw new BattleApiError('Battle allowance reached. Queued, running, and paused battles count toward active limits. Check Battle history to resume or stop an unfinished battle, or try later if the daily allowance has been used.', 429)
+    throw new BattleApiError(
+      'Battle allowance reached. Queued, running, and paused battles count toward active limits. Check Battle history to resume or stop an unfinished battle, or try later if the daily allowance has been used.',
+      429,
+    )
   }
   throw new BattleApiError('The battle could not be queued. Please try again.', response.status)
 }
@@ -366,10 +551,9 @@ export async function listBattleEvents(
     limit: String(options.limit ?? 50),
   })
   if (options.latest) query.set('latest', 'true')
-  const response = await battlefieldFetch(
-    `/v1/battles/${encodeURIComponent(id)}/events?${query.toString()}`,
-    { signal },
-  )
+  const response = await battlefieldFetch(`/v1/battles/${encodeURIComponent(id)}/events?${query.toString()}`, {
+    signal,
+  })
   if (response.ok) return (await response.json()) as BattleEventPage
   if (response.status === 404) throw new BattleApiError('This battle could not be found.', 404)
   if (response.status === 400) throw new BattleApiError('That battle attempt or event cursor is invalid.', 400)
@@ -380,20 +564,30 @@ export async function getSpectatorFrames(id: string, attempt: number, fromTick: 
   const query = new URLSearchParams({ attempt: String(attempt), fromTick: String(fromTick) })
   const response = await battlefieldFetch(`/v1/battles/${encodeURIComponent(id)}/spectator?${query}`, { signal })
   if (!response.ok) throw new BattleApiError('Spectator frames unavailable.', response.status)
-  return await response.json() as { battleId: string; attempt: number; states: BattleState[] }
+  return (await response.json()) as { battleId: string; attempt: number; states: BattleState[] }
 }
 
 export async function getBattleReplay(id: string, tick: number, signal?: AbortSignal): Promise<BattleReplay> {
   const response = await battlefieldFetch(`/v1/battles/${encodeURIComponent(id)}/replay?tick=${tick}`, { signal })
   if (response.ok) return (await response.json()) as BattleReplay
-  if (response.status === 409) throw new BattleApiError('No replay was recorded for this part of the battle. Battles that finished before replays were added cannot be replayed.', 409)
+  if (response.status === 409)
+    throw new BattleApiError(
+      'No replay was recorded for this part of the battle. Battles that finished before replays were added cannot be replayed.',
+      409,
+    )
   if (response.status === 404) throw new BattleApiError('This battle could not be found.', 404)
   throw new BattleApiError('The battle replay could not be loaded.', response.status)
 }
 
-export async function listDecisionHistory(id: string, attempt: number, signal?: AbortSignal): Promise<DecisionHistory[]> {
+export async function listDecisionHistory(
+  id: string,
+  attempt: number,
+  signal?: AbortSignal,
+): Promise<DecisionHistory[]> {
   if (attempt < 1) return []
-  const response = await battlefieldFetch(`/v1/battles/${encodeURIComponent(id)}/decisions?attempt=${attempt}`, { signal })
+  const response = await battlefieldFetch(`/v1/battles/${encodeURIComponent(id)}/decisions?attempt=${attempt}`, {
+    signal,
+  })
   if (!response.ok) throw new BattleApiError('Decision history could not be loaded.', response.status)
   return ((await response.json()) as { decisions: DecisionHistory[] }).decisions
 }
@@ -419,21 +613,31 @@ export interface BattleHistoryPage {
   battles: BattleSummary[]
   nextCursor: string | null
 }
-export async function listBattles(query: { status?: string; rulesVersion?: string; cursor?: string; limit?: number }, signal?: AbortSignal): Promise<BattleHistoryPage> {
+export async function listBattles(
+  query: { status?: string; rulesVersion?: string; cursor?: string; limit?: number },
+  signal?: AbortSignal,
+): Promise<BattleHistoryPage> {
   const params = new URLSearchParams()
   if (query.status) params.set('status', query.status)
   if (query.rulesVersion) params.set('rulesVersion', query.rulesVersion)
   if (query.cursor) params.set('cursor', query.cursor)
   params.set('limit', String(query.limit ?? 25))
   const response = await battlefieldFetch(`/v1/battles?${params}`, { signal })
-  if (!response.ok) throw new BattleApiError(response.status === 400 ? 'That battle history query is invalid.' : 'Battle history could not be loaded.', response.status)
-  return await response.json() as BattleHistoryPage
+  if (!response.ok)
+    throw new BattleApiError(
+      response.status === 400 ? 'That battle history query is invalid.' : 'Battle history could not be loaded.',
+      response.status,
+    )
+  return (await response.json()) as BattleHistoryPage
 }
 
 /** Every rules version a battle recorded, and current, the version new battles use; newest first. */
-export interface RulesVersions { current: string; versions: string[] }
+export interface RulesVersions {
+  current: string
+  versions: string[]
+}
 export async function listRulesVersions(signal?: AbortSignal): Promise<RulesVersions> {
   const response = await battlefieldFetch('/v1/battles/rules-versions', { signal })
   if (!response.ok) throw new BattleApiError('Rules versions could not be loaded.', response.status)
-  return await response.json() as RulesVersions
+  return (await response.json()) as RulesVersions
 }

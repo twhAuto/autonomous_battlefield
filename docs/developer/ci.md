@@ -13,14 +13,12 @@ agent. A public Jenkins installation can use a GitHub webhook instead.
 Pull request targeting dev or main
           |
           `--> lint, test with coverage, publish a GitHub Coverage check,
-               pass the SonarQube quality gate, render, build immutable
-               images, and scan
+               render, build immutable images, and scan
 
 Merge into main
           |
-          `--> regenerate coverage, pass the SonarQube quality gate,
-               rebuild and scan the exact merge SHA, migrate, deploy,
-               smoke test, and rollback on failure
+          `--> regenerate coverage, rebuild and scan the exact merge SHA,
+               migrate, deploy, smoke test, and rollback on failure
 ```
 
 The diagram summarizes the branch split; [pull-request verification](#pull-request-verification) and [production delivery](../operations/jenkins.md#production-delivery)
@@ -65,12 +63,10 @@ For a pull request targeting `dev` or `main`, the pipeline performs:
 
 1. Clean checkout of the exact GitHub commit.
 2. Parallel Go lint, isolated PostgreSQL-backed tests (coverage and race checks),
-   frontend coverage/build, source security and policy validation, fuzz smoke,
-   deterministic AI evaluation, and deployment-script checks.
+   frontend format check, lint, coverage and build, source security and policy
+   validation, fuzz smoke, deterministic AI evaluation, and deployment-script checks.
 3. Publication of the GitHub `Coverage` check.
-4. SonarQube preview-project analysis and quality-gate enforcement for the exact
-   PR checkout.
-5. Local image builds, frontend container startup/static-asset verification and
+4. Local image builds, frontend container startup/static-asset verification and
    vulnerability scans, without publication or production credentials.
 
 Step 2 runs for one build at a time; see
@@ -168,6 +164,17 @@ images, source metadata and invalid input. `test-docker-context.sh` builds
 synthetic scratch contexts to check that each component excludes local environment
 files while keeping source and examples. PR and `main` builds run both.
 
+### Go lint
+
+`scripts/ci/lint-go.sh` runs gofmt, `go vet`, golangci-lint and gocognit in that
+order and stops at the first that fails. It pins the golangci-lint and gocognit
+versions and holds the cognitive-complexity limit, which covers test files too.
+[`backend/.golangci.yml`](../../backend/.golangci.yml) selects the analysers for
+unchecked errors, ineffective assignments, unused code and common mistakes, sets the
+line-length limit for source and test files, and gives the reason for each exception.
+gofmt does not wrap lines, so split a long call or literal into one item per line and
+a long string into joined parts.
+
 ### Source security
 
 The source-security stage archives Go vulnerability findings in `govulncheck.json`
@@ -198,12 +205,21 @@ seconds (`frontend/src/test/setup.ts`). That gives DOM tests headroom while othe
 builds share the agent; every assertion and the 80% coverage gates still apply.
 
 Both frontend stages install the lockfile-matched Chromium with
-`npx playwright install chromium` and run `npm run test:e2e` after coverage and
+`npx playwright install chromium` and run the browser suite after coverage and
 build. The suite starts a Vite server on port 4173, intercepts every API route with
 deterministic fixtures, and covers desktop and mobile Chromium with one worker in
 CI; it needs no shared database or live AI. Each stage then asserts
 `test -s playwright-report/index.html`, so a run without a report fails in the
 stage.
+
+The stages start the suite with
+[`run-e2e.sh`](../../scripts/test/run-e2e.sh), which uses bubblewrap to give it a
+network of its own with only a loopback interface. Containers that start or stop on
+the agent change the host's network interfaces, and Chromium would otherwise drop
+its open requests with `ERR_NETWORK_CHANGED`, even those to `127.0.0.1`. A browser
+test therefore cannot reach the internet or a service on the host. To see the
+failure and the isolation side by side, run
+`../scripts/test/rehearse-e2e-network.sh` from `frontend/`.
 
 An always-run post step archives `frontend/test-results/**/*`, including failure
 screenshots and traces, and allows an empty archive because those paths depend on
@@ -263,7 +279,7 @@ committing the intended source so the worktree is clean:
 ```bash
 ./scripts/ci/lint-go.sh
 ./scripts/test/with-test-postgres.sh ./scripts/test/test-go-coverage.sh
-(cd frontend && npm ci --ignore-scripts && npm test -- --coverage && npm run build)
+(cd frontend && npm ci --ignore-scripts && npm run format:check && npm run lint && npm test -- --coverage && npm run build)
 BUILD_NUMBER=1 ./scripts/ci/build-images.sh
 ./scripts/ci/scan-images.sh "$(git rev-parse HEAD)"
 ROLLBACK_ON_FAILURE=1 ./scripts/cd/deploy.sh "$(git rev-parse HEAD)"
@@ -322,30 +338,6 @@ harness-provided database; a plain Go test run is not equivalent evidence.
 The source-security stage logs each failed check and its report path. Inspect the
 matching file under the build's archived `artifacts/security/` directory to
 separate dependency findings from rendered-manifest or workload-policy failures.
-
-## Local SonarQube
-
-The repository includes a SonarQube Community Build and PostgreSQL Compose stack
-for local analysis. It is separate from the application database and from the
-registered server's [managed deployment](../operations/jenkins.md#sonarqube-server),
-and it does not configure Jenkins.
-
-```bash
-docker compose -f infra/sonarqube/compose.yaml up -d
-curl --fail http://localhost:9000/api/system/status
-```
-
-On a fresh instance, sign in as `admin` / `admin`, change the password, and create
-a private analysis token; keep it out of Git. The containers use `unless-stopped`,
-so they restart with Docker. Data lives in named volumes; stop the stack without
-losing it, and resume it with `up -d`:
-
-```bash
-docker compose -f infra/sonarqube/compose.yaml stop
-```
-
-Do not run `docker compose down -v` unless you intend to erase the SonarQube
-database and configuration.
 
 ## Observability rule checks
 

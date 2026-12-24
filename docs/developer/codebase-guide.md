@@ -38,6 +38,8 @@ autonomous_battlefield/
 │   │   ├── members/            # Player membership and reconciliation
 │   │   ├── generation/         # Faction background generation jobs and quotas
 │   │   ├── apierror/           # Stable JSON error envelope and codes for /v1
+│   │   ├── pagination/         # Cursors for lists ordered by creation time and ID
+│   │   ├── signedtoken/        # HMAC signing for capability tokens and local session cookies
 │   │   ├── observability/      # logging, metrics, tracing, requestid, redact (leaf packages)
 │   │   └── ...                 # app, authn, config, httpapi, postgres
 │   ├── test/                   # Cross-package tests and fixtures; no runtime code
@@ -63,7 +65,6 @@ autonomous_battlefield/
 │   ├── k3s/                   # Cluster settings and pinned platform assets
 │   ├── jenkins/               # Auxiliary pipelines, job definitions and plugin pins
 │   ├── local/                 # Standalone PostgreSQL, optional Redis and DBHub
-│   ├── sonarqube/             # Local analysis service
 │   └── aws/                   # AWS provisioning with Terraform
 ├── scripts/
 │   ├── infra/                  # Server registration, inspection and Ansible entry point
@@ -118,7 +119,7 @@ lists their helpers, offline tests and disposable rehearsals.
 | Area | Entry point | Jenkins job | Runbook |
 | --- | --- | --- | --- |
 | Ubuntu host foundation | [`scripts/infra/server.sh`](../../scripts/infra/server.sh) → `infra/ansible/site.yml` | `battlefield-platform/host` (`infra/jenkins/Jenkinsfile.platform`) | [Server bootstrap](../operations/server-bootstrap.md), [platform jobs](../operations/platform-jobs.md) |
-| Jenkins and SonarQube | `server.sh ci-*` → `scripts/infra/ci-bootstrap.py`, `infra/ansible/ci.yml` | None; runs outside Jenkins | [CI bootstrap](../operations/ci-bootstrap.md) |
+| Jenkins | `server.sh ci-*` → `scripts/infra/ci-bootstrap.py`, `infra/ansible/ci.yml` | None; runs outside Jenkins | [CI bootstrap](../operations/ci-bootstrap.md) |
 | K3s VM | `scripts/infra/vm.py` → `infra/libvirt` (Terraform) | `battlefield-platform/vm` (`Jenkinsfile.vm`) | [K3s VM](../operations/k3s-vm.md) |
 | K3s platform | `scripts/infra/k3s.py` → `infra/ansible/k3s.yml`, `infra/k3s/` | `battlefield-platform/k3s` (`Jenkinsfile.k3s`) | [K3s platform](../operations/k3s-platform.md) |
 | Application delivery | `scripts/cd/deploy.sh`, `smoke-test.sh`, `rollback.sh` | Main pipeline (`Jenkinsfile`) | [Deployment](../operations/deployment.md), [K3s delivery](../operations/k3s-delivery.md) |
@@ -218,7 +219,7 @@ commit subjects and PR title. Docs describe current behavior with one owning doc
 per topic; the rules and owners are in
 [`AGENTS.md`](../../AGENTS.md#documentation-maintenance).
 
-For a PR stack, each PR's review and Sonar preview use its actual target branch.
-Jenkins verifies only PRs targeting `dev` or `main`, so a stacked PR needs
-verification after it is retargeted to `dev`. CI evidence names both the tested
-head and target commit; a pass for an older pair does not verify the current tree.
+For a PR stack, each PR's review uses its actual target branch. Jenkins verifies
+only PRs targeting `dev` or `main`, so a stacked PR needs verification after it is
+retargeted to `dev`. CI evidence names both the tested head and target commit; a
+pass for an older pair does not verify the current tree.

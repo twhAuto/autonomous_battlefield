@@ -17,7 +17,12 @@ import (
 
 // insertBattle queues a minimal battle owned by owner; the admission triggers apply.
 func insertBattle(p *Postgres, n int, owner string) error {
-	_, err := p.db.Exec(context.Background(), `INSERT INTO battle_runs(id,scenario_id,scenario_digest,scenario_snapshot,requested_ticks,owner_id,initial_state,current_state) VALUES($1,'s','d','{}',10,$2,'{}','{}')`, fmt.Sprintf("00000000-0000-4000-8000-%012d", n), owner)
+	_, err := p.db.Exec(
+		context.Background(),
+		`INSERT INTO battle_runs(id,scenario_id,scenario_digest,scenario_snapshot,requested_ticks,owner_id,initial_state,current_state) VALUES($1,'s','d','{}',10,$2,'{}','{}')`,
+		fmt.Sprintf("00000000-0000-4000-8000-%012d", n),
+		owner,
+	)
 	return err
 }
 
@@ -64,7 +69,15 @@ func TestDecisionExecutionBudgetAndSharedGenerationSlot(t *testing.T) {
 	sqlExec(t, p, "UPDATE runtime_policy SET decision_executions=1")
 	const battleID = "00000000-0000-4000-8000-000000000001"
 	for n := 1; n <= 2; n++ {
-		sqlExec(t, p, `INSERT INTO battle_decisions(id,battle_id,attempt,faction_id,target_tick,status,controller_type,profile_id,runtime,prompt_version,tool_schema_version,observation,observation_hash) VALUES($1,$2,1,$1,1,'pending','model','cli','cli','v','v','{}','h')`, fmt.Sprintf("10000000-0000-4000-8000-%012d", n), battleID)
+		sqlExec(
+			t,
+			p,
+			`INSERT INTO battle_decisions(id,battle_id,attempt,faction_id,target_tick,status,controller_type,profile_id,runtime,
+				prompt_version,tool_schema_version,observation,observation_hash)
+				VALUES($1,$2,1,$1,1,'pending','model','cli','cli','v','v','{}','h')`,
+			fmt.Sprintf("10000000-0000-4000-8000-%012d", n),
+			battleID,
+		)
 	}
 	claim := func(id string) string {
 		var status string
@@ -106,7 +119,14 @@ func TestFourSharedCLISlotsAcrossConcurrentClaims(t *testing.T) {
 		t.Fatal(err)
 	}
 	const decision = "10000000-0000-4000-8000-000000000001"
-	sqlExec(t, p, `INSERT INTO battle_decisions(id,battle_id,attempt,faction_id,target_tick,status,controller_type,profile_id,runtime,prompt_version,tool_schema_version,observation,observation_hash) VALUES($1,'00000000-0000-4000-8000-000000000001',1,$1,1,'pending','model','cli','cli','v','v','{}','h')`, decision)
+	sqlExec(
+		t,
+		p,
+		`INSERT INTO battle_decisions(id,battle_id,attempt,faction_id,target_tick,status,controller_type,profile_id,runtime,
+			prompt_version,tool_schema_version,observation,observation_hash)
+			VALUES($1,'00000000-0000-4000-8000-000000000001',1,$1,1,'pending','model','cli','cli','v','v','{}','h')`,
+		decision,
+	)
 	sqlExec(t, p, `UPDATE battle_decisions SET status='running',lease_owner='vm',lease_expires_at=now()+interval '1 minute' WHERE id=$1`, decision)
 	for i := range 6 {
 		admit(t, p, fmt.Sprintf("actor-%d", i), "a", c)

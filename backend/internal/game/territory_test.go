@@ -14,7 +14,10 @@ func contestedMatch(t *testing.T) *Match {
 	m := goldMineMatch(t)
 	m.scenario.Ruleset.Buildings.ContestedTerritory = true
 	m.castle("faction-a").BuildRange = 3
-	m.state.Buildings = append(m.state.Buildings, Building{ID: "faction-b:outpost:900", FactionID: "faction-b", Type: BuildingOutpost, Position: Position{X: 7, Y: 5}, Health: 50, MaxHealth: 50, BuildRange: 5})
+	m.state.Buildings = append(
+		m.state.Buildings,
+		Building{ID: "faction-b:outpost:900", FactionID: "faction-b", Type: BuildingOutpost, Position: Position{X: 7, Y: 5}, Health: 50, MaxHealth: 50, BuildRange: 5},
+	)
 	return m
 }
 

@@ -28,7 +28,8 @@ type OutcomeEvent struct {
 func BuildFactionMemory(records []ai.DecisionRecord, events []OutcomeEvent, battleID string, attempt int, factionID string, beforeTick uint64) []ai.FactionMemoryEntry {
 	var entries []ai.FactionMemoryEntry
 	for _, record := range records {
-		if record.BattleID != battleID || record.Attempt != attempt || record.FactionID != factionID || record.TargetTick >= beforeTick || record.ResolvedPlan == nil || (record.Status != "accepted" && record.Status != "fallback") {
+		if record.BattleID != battleID || record.Attempt != attempt || record.FactionID != factionID || record.TargetTick >= beforeTick || record.ResolvedPlan == nil ||
+			(record.Status != "accepted" && record.Status != "fallback") {
 			continue
 		}
 		entry := summarizeFactionDecision(record)
@@ -101,7 +102,13 @@ func planOutcome(events []OutcomeEvent, factionID string, from, until uint64) ai
 }
 
 func summarizeFactionDecision(record ai.DecisionRecord) ai.FactionMemoryEntry {
-	entry := ai.FactionMemoryEntry{ObservationTick: record.Observation.View.State.Tick, TargetTick: record.TargetTick, Status: record.Status, Economy: record.Observation.Economy, Plan: *record.ResolvedPlan}
+	entry := ai.FactionMemoryEntry{
+		ObservationTick: record.Observation.View.State.Tick,
+		TargetTick:      record.TargetTick,
+		Status:          record.Status,
+		Economy:         record.Observation.Economy,
+		Plan:            *record.ResolvedPlan,
+	}
 	for _, unit := range record.Observation.View.State.Units {
 		if unit.FactionID == record.FactionID {
 			entry.OwnUnits++

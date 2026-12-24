@@ -13,6 +13,8 @@
       - python3-venv
       # Production deliveries encrypt their pre-migration database dumps with age.
       - age
+      # Browser tests run in their own network namespace.
+      - bubblewrap
       # Ubuntu 26.04 moved sg/newgrp from login into util-linux-extra.
       - "{{ 'util-linux-extra' if ansible_facts['distribution_version'] == '26.04' else 'login' }}"
       - xvfb
@@ -87,7 +89,7 @@
     append: true
 - name: Check the agent launcher before beginning controller maintenance
   ansible.builtin.import_tasks: agent-launcher.yml
-- name: Prepare private CI ownership and captured database inputs
+- name: Prepare private CI ownership
   ansible.builtin.command:
     argv: [python3, -c, "{{ ci_runtime }}", prepare]
     stdin: "{{ ci_payload | to_json }}"
@@ -95,10 +97,10 @@
   changed_when: true
   register: ci_prepare
   failed_when: false
-- name: Require prepared CI ownership and captured inputs
+- name: Require prepared CI ownership
   ansible.builtin.assert:
     that: ci_prepare.rc == 0
-    fail_msg: "{{ (ci_prepare.stdout | default('{}', true) | from_json).error | default('CI input preparation failed') }}"
+    fail_msg: "{{ (ci_prepare.stdout | default('{}', true) | from_json).error | default('CI ownership preparation failed') }}"
 - name: Permit only Jenkins to traverse its bootstrap configuration
   ansible.builtin.file:
     path: /etc/battlefield-ci
@@ -139,7 +141,7 @@
     dest: "/var/cache/battlefield-ci/{{ item.value.url | basename }}"
     checksum: "sha256:{{ item.value.sha256 }}"
     mode: '0644'
-  loop: "{{ {'go': ci_lock.go, 'node': ci_lock.node, 'scanner': ci_lock.scanner} | dict2items }}"
+  loop: "{{ {'go': ci_lock.go, 'node': ci_lock.node} | dict2items }}"
   loop_control:
     label: "{{ item.key }}@{{ item.value.version }}"
 - name: Download the pinned Kubernetes client
@@ -177,7 +179,7 @@
     name: jenkins
     state: stopped
   when: ci_observed.controller_running
-- name: Preserve controller identity, history and a consistent Sonar database dump
+- name: Preserve controller identity and history
   ansible.builtin.command:
     argv: [python3, -c, "{{ ci_runtime }}", backup]
     stdin: "{{ ci_payload | to_json }}"
@@ -239,7 +241,7 @@
     remote_src: true
     owner: root
     group: root
-  loop: "{{ [ci_lock.go, ci_lock.node, ci_lock.scanner] }}"
+  loop: "{{ [ci_lock.go, ci_lock.node] }}"
   loop_control:
     label: "{{ item.url | basename }}"
 - name: Install the verified Kubernetes client for manifest rendering
@@ -265,53 +267,18 @@
     argv: [update-ca-certificates]
   when: ci_ca is changed
   changed_when: true
-- name: Read the existing mmap limit without lowering it
+- name: Stage private Jenkins inputs
   ansible.builtin.command:
-    argv: [sysctl, -n, vm.max_map_count]
-  register: ci_mmap
-  changed_when: false
-- name: Persist sufficient mmap capacity for Sonar search
-  ansible.builtin.copy:
-    content: "vm.max_map_count = {{ [1048576, ci_mmap.stdout | int] | max }}\n"
-    dest: /etc/sysctl.d/91-battlefield-ci.conf
-    owner: root
-    group: root
-    mode: '0644'
-- name: Apply the Sonar mmap setting
-  ansible.builtin.command:
-    argv: [sysctl, -p, /etc/sysctl.d/91-battlefield-ci.conf]
-  changed_when: false
-- name: Install the pinned Sonar Compose definition
-  ansible.builtin.template:
-    src: sonar-compose.yaml.j2
-    dest: /etc/battlefield-ci/sonar-compose.yaml
-    owner: root
-    group: root
-    mode: '0600'
-- name: Converge Sonar without deleting named volumes
-  ansible.builtin.command:
-    argv: [python3, -c, "{{ ci_runtime }}", compose]
+    argv: [python3, -c, "{{ ci_runtime }}", stage-inputs]
     stdin: "{{ ci_payload | to_json }}"
-  no_log: true
-  changed_when: true
-  register: ci_compose
-  failed_when: false
-- name: Require ready Sonar containers
-  ansible.builtin.assert:
-    that: ci_compose.rc == 0
-    fail_msg: "{{ (ci_compose.stdout | default('{}', true) | from_json).error | default('Sonar Compose reconciliation failed') }}"
-- name: Configure Sonar through its API and stage private Jenkins inputs
-  ansible.builtin.command:
-    argv: [python3, -c, "{{ ci_runtime }}", sonar]
-    stdin: "{{ ci_payload | to_json }}"
-  register: ci_sonar
+  register: ci_staged
   no_log: true
   changed_when: true
   failed_when: false
-- name: Require configured Sonar authentication and gate
+- name: Require staged Jenkins inputs
   ansible.builtin.assert:
-    that: ci_sonar.rc == 0
-    fail_msg: "{{ (ci_sonar.stdout | default('{}', true) | from_json).error | default('Sonar initialization failed') }}"
+    that: ci_staged.rc == 0
+    fail_msg: "{{ (ci_staged.stdout | default('{}', true) | from_json).error | default('CI input staging failed') }}"
 - name: Install the scoped Configuration as Code definition
   ansible.builtin.template:
     src: jenkins.yaml.j2

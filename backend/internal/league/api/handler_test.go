@@ -157,7 +157,8 @@ func TestListLeaguesRouteShowsChampions(t *testing.T) {
 	list := h.do(authn.Tester, http.MethodGet, "/v1/leagues?limit=5&rulesVersion=13", "")
 	body := decode(t, list)
 	item := body["leagues"].([]any)[0].(map[string]any)
-	if list.Code != http.StatusOK || item["entrantCount"] != 8.0 || item["champion"].(map[string]any)["factionName"] != "Faction" || h.repo.listQuery != (leagueservice.ListQuery{Limit: 5, RulesVersion: "13"}) {
+	if list.Code != http.StatusOK || item["entrantCount"] != 8.0 || item["champion"].(map[string]any)["factionName"] != "Faction" ||
+		h.repo.listQuery != (leagueservice.ListQuery{Limit: 5, RulesVersion: "13"}) {
 		t.Fatalf("list = %d %s", list.Code, list.Body.String())
 	}
 	if versions, ok := item["rulesVersions"].([]any); !ok || len(versions) != 0 {

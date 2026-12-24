@@ -14,18 +14,41 @@ export interface CreateFactionInput {
 }
 
 export interface UnitRule extends UnitCapabilities {
-  id: string; cost: number; health: number; attack: number; defense: number
-  speed: number; movement: number; range: number; vision: number; trainingTicks?: number
+  id: string
+  cost: number
+  health: number
+  attack: number
+  defense: number
+  speed: number
+  movement: number
+  range: number
+  vision: number
+  trainingTicks?: number
 }
 export interface UpgradeRule {
-  track?: string; level?: number; requiresUpgradeId?: string
-  targetUnit?: string; targetClass?: string; exclusiveGroup?: string
-  movementBonus?: number; rangeBonus?: number; healAmountBonus?: number; healRangeBonus?: number; buildingDamageBonus?: number
-  id: string; cost: number; attackBonus: number; defenseBonus: number; economyIncomeBonus: number
+  track?: string
+  level?: number
+  requiresUpgradeId?: string
+  targetUnit?: string
+  targetClass?: string
+  exclusiveGroup?: string
+  movementBonus?: number
+  rangeBonus?: number
+  healAmountBonus?: number
+  healRangeBonus?: number
+  buildingDamageBonus?: number
+  id: string
+  cost: number
+  attackBonus: number
+  defenseBonus: number
+  economyIncomeBonus: number
 }
 export interface FactionRuleset {
-  id: string; version: string; startingGold: number
-  units: UnitRule[]; upgrades: UpgradeRule[]
+  id: string
+  version: string
+  startingGold: number
+  units: UnitRule[]
+  upgrades: UpgradeRule[]
 }
 
 export interface Faction {
@@ -60,28 +83,34 @@ export class FactionApiError extends Error {
 
 const factionFetch = createApiClient(FactionApiError)
 
+// Follows every page, so callers can list and pick from all factions.
 export async function listFactions(signal?: AbortSignal): Promise<Faction[]> {
-  const response = await factionFetch(`/v1/factions`, { signal })
+  const factions: Faction[] = []
+  let cursor: string | null = null
+  do {
+    const query: string = new URLSearchParams({ limit: '100', ...(cursor && { cursor }) }).toString()
+    const response = await factionFetch(`/v1/factions?${query}`, { signal })
 
-  if (!response.ok) {
-    throw new FactionApiError(
-      'The faction registry could not be loaded. Please try again in a moment.',
-      response.status,
-    )
-  }
+    if (!response.ok) {
+      throw new FactionApiError(
+        'The faction registry could not be loaded. Please try again in a moment.',
+        response.status,
+      )
+    }
 
-  const body = (await response.json()) as { factions: Faction[] }
-  return body.factions
+    const page = (await response.json()) as { factions: Faction[]; nextCursor: string | null }
+    factions.push(...page.factions)
+    cursor = page.nextCursor
+  } while (cursor)
+  return factions
 }
 
-export async function createFaction(
-  faction: CreateFactionInput,
-): Promise<void> {
+export async function createFaction(faction: CreateFactionInput): Promise<void> {
   const response = await factionFetch(`/v1/factions`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(faction),
-    })
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(faction),
+  })
 
   if (response.ok) return
 
@@ -105,34 +134,40 @@ export async function createFaction(
 
   if (response.status === 422) {
     const detail = await errorMessage(response)
-    throw new FactionApiError(
-      detail || 'These faction details are invalid.',
-      response.status,
-    )
+    throw new FactionApiError(detail || 'These faction details are invalid.', response.status)
   }
 
-  throw new FactionApiError(
-    'The faction could not be created. Please try again in a moment.',
-    response.status,
-  )
+  throw new FactionApiError('The faction could not be created. Please try again in a moment.', response.status)
 }
 
 export async function deleteFaction(id: string): Promise<void> {
-	const response = await factionFetch(`/v1/factions/${encodeURIComponent(id)}`, { method: 'DELETE' })
-	if (response.ok) return
-	if (response.status === 404) {
-		throw new FactionApiError('That faction no longer exists.', response.status)
-	}
-	if (response.status === 400) {
-		throw new FactionApiError('The faction identifier is invalid.', response.status)
-	}
-	throw new FactionApiError('The faction could not be deleted. Please try again.', response.status)
+  const response = await factionFetch(`/v1/factions/${encodeURIComponent(id)}`, { method: 'DELETE' })
+  if (response.ok) return
+  if (response.status === 404) {
+    throw new FactionApiError('That faction no longer exists.', response.status)
+  }
+  if (response.status === 400) {
+    throw new FactionApiError('The faction identifier is invalid.', response.status)
+  }
+  throw new FactionApiError('The faction could not be deleted. Please try again.', response.status)
 }
 
 export async function updateFaction(faction: CreateFactionInput): Promise<void> {
- const response = await factionFetch(`/v1/factions/${encodeURIComponent(faction.id)}`, {
- method: 'PUT', headers: { 'Content-Type': 'application/json' },
- body: JSON.stringify({ name: faction.name, doctrine: faction.doctrine, background: faction.background ?? '', emblem: faction.emblem }),
- })
- if (!response.ok) throw new FactionApiError(response.status === 404 ? 'Faction not found.' : 'The faction could not be updated. Check the name and doctrine and try again.', response.status)
+  const response = await factionFetch(`/v1/factions/${encodeURIComponent(faction.id)}`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      name: faction.name,
+      doctrine: faction.doctrine,
+      background: faction.background ?? '',
+      emblem: faction.emblem,
+    }),
+  })
+  if (!response.ok)
+    throw new FactionApiError(
+      response.status === 404
+        ? 'Faction not found.'
+        : 'The faction could not be updated. Check the name and doctrine and try again.',
+      response.status,
+    )
 }

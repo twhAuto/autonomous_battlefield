@@ -352,7 +352,10 @@ func (e *Executor) runJob(parent context.Context, job job) {
 		e.reportJobFailure(parent, logger, started, job.RequestID, "provider_unavailable", "provider_unavailable", ai.DecisionResult{})
 		return
 	}
-	result, err := decisionRunner.Run(ctx, ai.DecisionSession{Doctrine: job.Doctrine, FactionName: job.FactionName, Background: job.Background, RequestID: job.RequestID, CapabilityToken: token, MCPURL: e.MCPURL, Profile: profile})
+	result, err := decisionRunner.Run(
+		ctx,
+		ai.DecisionSession{Doctrine: job.Doctrine, FactionName: job.FactionName, Background: job.Background, RequestID: job.RequestID, CapabilityToken: token, MCPURL: e.MCPURL, Profile: profile},
+	)
 	if result.ProviderData == nil {
 		result.ProviderData = map[string]any{}
 	}
@@ -363,14 +366,10 @@ func (e *Executor) runJob(parent context.Context, job job) {
 	e.finishJob(parent, ctx, jobRun{logger: logger, started: started, requestID: job.RequestID, profile: profile}, result, err)
 }
 
-// resolveJobProfile applies frozen model options. An API job with no effort whose
-// model is not an option, such as the previous environment model after rotation,
-// runs the environment model the agent has now.
+// resolveJobProfile applies the job's frozen model choice. It fails when the profile no
+// longer lists the model, rather than running another one.
 func resolveJobProfile(profile ai.ModelProfile, job job) (ai.ModelProfile, error) {
 	if job.ModelIdentifier == "" && job.ReasoningEffort == "" {
-		return profile, nil
-	}
-	if profile.Runtime != "cli" && job.ReasoningEffort == "" && !ai.HasModelOption(profile, job.ModelIdentifier) {
 		return profile, nil
 	}
 	model, _, err := ai.ResolveModelSelection(profile, job.ModelIdentifier, job.ReasoningEffort)
@@ -416,7 +415,22 @@ func (e *Executor) finishJob(parent, runContext context.Context, run jobRun, res
 		}
 		return
 	}
-	run.logger.InfoContext(parent, "decision_runner_completed", "provider", run.profile.Provider, "runtime", run.profile.Runtime, "duration_ms", time.Since(run.started).Milliseconds(), "input_tokens", result.Usage.InputTokens, "output_tokens", result.Usage.OutputTokens, "provider_requests", result.Usage.Requests)
+	run.logger.InfoContext(
+		parent,
+		"decision_runner_completed",
+		"provider",
+		run.profile.Provider,
+		"runtime",
+		run.profile.Runtime,
+		"duration_ms",
+		time.Since(run.started).Milliseconds(),
+		"input_tokens",
+		result.Usage.InputTokens,
+		"output_tokens",
+		result.Usage.OutputTokens,
+		"provider_requests",
+		result.Usage.Requests,
+	)
 }
 
 func (e *Executor) reportJobFailure(ctx context.Context, logger *slog.Logger, started time.Time, requestID, category, outcome string, result ai.DecisionResult) {
@@ -455,9 +469,6 @@ func defaultRunner(profile ai.ModelProfile) (ai.DecisionRunner, error) {
 		return runner.CLIRunner{Provider: profile.Provider, Model: profile.Model, ReasoningEffort: profile.ReasoningEffort, PrefetchContext: profile.PrefetchesContext()}, nil
 	}
 	key, model := os.Getenv(profile.CredentialEnvironmentVariable), profile.Model
-	if model == "" {
-		model = os.Getenv(profile.ModelEnvironmentVariable)
-	}
 	var provider ai.TurnProvider
 	switch profile.Provider {
 	case "openai":
@@ -469,7 +480,7 @@ func defaultRunner(profile ai.ModelProfile) (ai.DecisionRunner, error) {
 	default:
 		return nil, fmt.Errorf("unsupported provider %q", profile.Provider)
 	}
-	return runner.APIRunner{Provider: provider}, nil
+	return runner.APIRunner{Provider: provider, PrefetchContext: profile.PrefetchesContext()}, nil
 }
 
 // reportContext detaches a job's outcome report from the job's cancellation, so a job

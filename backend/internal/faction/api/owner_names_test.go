@@ -74,7 +74,7 @@ func TestListFactionsOmitsOwnerNamesWhenUnavailable(t *testing.T) {
 		}
 	}
 	owners := &fakeOwnerNames{}
-	if body := listFactionsAs(t, NewHandler(&fakeFactionService{}).WithOwnerNames(owners), authn.Player).Body.String(); body != `{"factions":[]}` || len(owners.calls) != 0 {
+	if body := listFactionsAs(t, NewHandler(&fakeFactionService{}).WithOwnerNames(owners), authn.Player).Body.String(); body != `{"factions":[],"nextCursor":null}` || len(owners.calls) != 0 {
 		t.Fatalf("empty registry: %s after %d lookups", body, len(owners.calls))
 	}
 }

@@ -204,18 +204,31 @@ paths:
       tags: [Factions]
       operationId: listFactions
       summary: List factions in stable creation order
+      description: |
+        Ordered by creation time ascending, then ID ascending. Factions created while
+        a client pages appear on a later page.
+      parameters:
+        - name: limit
+          in: query
+          schema: {type: integer, minimum: 1, maximum: 100, default: 25}
+        - name: cursor
+          in: query
+          description: Opaque `nextCursor` from a previous page.
+          schema: {type: string}
       responses:
         '200':
-          description: All factions.
+          description: One page of factions.
           content:
             application/json:
               schema:
                 type: object
-                required: [factions]
+                required: [factions, nextCursor]
                 properties:
                   factions:
                     type: array
                     items: {$ref: '#/components/schemas/Faction'}
+                  nextCursor: {type: [string, 'null'], description: '`null` on the last page.'}
+        '400': {$ref: '#/components/responses/InvalidRequest'}
         '401': {$ref: '#/components/responses/AuthenticationRequired'}
         '403': {$ref: '#/components/responses/PermissionDenied'}
         '500': {$ref: '#/components/responses/Internal'}
@@ -2797,7 +2810,7 @@ components:
         claimedAt: {type: string, format: date-time, description: Latest claim; absent for historical or never-claimed decisions.}
         contextServedAt: {type: string, format: date-time}
         runnerCompletedAt: {type: string, format: date-time, description: "Gateway receipt of worker completion, separate from plan acceptance."}
-        contextDelivery: {type: string, enum: [tool, prefetch], description: "CLI context-delivery mode; omitted for historical records without this metadata."}
+        contextDelivery: {type: string, enum: [tool, prefetch], description: "How the decision received its context; omitted for historical records without this metadata."}
         cliProcessStartMs: {type: integer, minimum: 0, description: OS process creation only; does not measure CLI readiness.}
 
     StrategyPlan:

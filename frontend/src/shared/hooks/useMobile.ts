@@ -2,7 +2,9 @@ import { useEffect, useState } from 'react'
 
 /** Keep responsive behavior aligned with the shared CSS breakpoint. */
 export function useMobile() {
-  const [mobile, setMobile] = useState(() => typeof matchMedia !== 'undefined' && matchMedia('(max-width: 780px)').matches)
+  const [mobile, setMobile] = useState(
+    () => typeof matchMedia !== 'undefined' && matchMedia('(max-width: 780px)').matches,
+  )
   useEffect(() => {
     if (typeof matchMedia === 'undefined') return
     const query = matchMedia('(max-width: 780px)')

@@ -1,10 +1,10 @@
-# Jenkins and SonarQube bootstrap
+# Jenkins bootstrap
 
-`server.sh ci-*` recreates the CI services on Ubuntu 24.04/26.04 x86_64 or adopts
-an existing/restored controller. Run it from WSL over the registered SSH connection,
-or in an operator terminal on the server with `--local`. It requires sudo. It must
-run outside Jenkins: controller maintenance drains builds and can stop Jenkins.
-Normal `main` delivery does not invoke this playbook.
+`server.sh ci-*` recreates the Jenkins controller and agent on Ubuntu 24.04/26.04
+x86_64 or adopts an existing/restored controller. Run it from WSL over the
+registered SSH connection, or in an operator terminal on the server with `--local`.
+It requires sudo. It must run outside Jenkins: controller maintenance drains builds
+and can stop Jenkins. Normal `main` delivery does not invoke this playbook.
 
 The agent launcher requires `/usr/bin/sg` to enter the Docker group without
 restarting the operator's entire user manager. The role installs its Ubuntu package
@@ -12,9 +12,9 @@ restarting the operator's entire user manager. The role installs its Ubuntu pack
 operator before draining Jenkins. A missing or unusable launcher stops the apply
 before controller maintenance. See the [Ubuntu 26.04 package reference](https://manpages.ubuntu.com/manpages/resolute/man1/sg.1.html).
 
-Promotion and a reviewed production adoption are
-separate from disposable-host testing; merging this code does not change the
-current controller, Sonar containers, agent or their data.
+Promotion and a reviewed production adoption are separate from disposable-host
+testing; merging this code does not change the current controller, agent or their
+data.
 
 ## Existing server
 
@@ -24,21 +24,20 @@ administrator API token in `~/.config/jenkins/token`, owned by your user with mo
 chat or commit it. The default administrator login is the registered Jenkins
 administrator ([registered facts](server-rebuild-contract.md#registered-facts)).
 
-Before registration, confirm the server is the supported native Jenkins plus
-Sonar Compose layout:
+Before registration, confirm the server is the supported native Jenkins layout:
 
-1. Compare its installed Jenkins core, installed required plugins, and
-   Sonar/PostgreSQL image digests with `infra/jenkins/controller-lock.json`.
-   Missing required plugins can be installed by this role; existing required
-   plugins must already match their pins. Additional unrelated plugins remain.
-2. Ensure the seven global credentials listed under
-   [clean installation inputs](#clean-installation-inputs), the Jenkins Sonar token,
-   the owned `battlefield-platform` folder and its four credentials already exist. Use the existing
-   [platform seeder](platform-jobs.md) for that folder and
+1. Compare its installed Jenkins core and installed required plugins with
+   `infra/jenkins/controller-lock.json`. Missing required plugins can be installed
+   by this role; existing required plugins must already match their pins. Additional
+   unrelated plugins remain.
+2. Ensure the global credentials listed under
+   [clean installation inputs](#clean-installation-inputs), the owned
+   `battlefield-platform` folder and its four credentials already exist. Use the
+   existing [platform seeder](platform-jobs.md) for that folder and
    [Jenkins credential setup](jenkins.md) for missing external identities.
 3. For a restored controller, restore the complete matching home, including keys,
-   users and credentials, and its matching Sonar Compose containers/volumes first.
-   Use `--ci-install` only for a clean host with no existing controller/agent.
+   users and credentials, first. Use `--ci-install` only for a clean host with no
+   existing controller/agent.
 
 If versions differ, stop before apply. This command does not upgrade or downgrade
 an existing release. Prepare a separate reviewed update to the lock and service
@@ -67,11 +66,8 @@ automated callers may pass private non-executable password files with
 
 The plan performs read-only identity, plugin and credential checks. Its
 `needs_maintenance` and `changes` fields describe the intended operation; it does
-not download packages or run the configuration tasks in check mode. For adoption,
-use an administrator token: the helper privately reads the existing Sonar string
-credential through Jenkins's authenticated script API, and verifies it with Sonar.
-It also captures the matching Sonar/PostgreSQL password from the existing Docker
-containers. Neither value is printed or rotated. No Sonar UI export is required.
+not download packages or run the configuration tasks in check mode. Adoption needs
+an administrator token, because the plan reads credential types through Jenkins's API.
 
 Review the plan, host identity, URL, pinned release and maintenance scope. Then,
 from the same external terminal:
@@ -98,16 +94,14 @@ human-readable maintenance scope.
 | Controller | Native Jenkins Debian service, `/var/lib/jenkins`, Java 21; checksum-pinned core and complete plugin dependency closure in `infra/jenkins/controller-lock.json` |
 | Configuration as Code | Built-in executors set to zero and the registered root URL; no replacement lists for users, security realms, nodes, jobs or credentials |
 | Agent | Existing `battlefield-local` identity, four executors, `battlefield-production`/`local-kind` labels, operator user service and persistent workspace; enrollment is automatic |
-| Toolchain | Pinned Go, Node, kubectl and SonarScanner under `/opt/battlefield-ci/tools`; Docker/Buildx/Compose, Java, `age` for encrypted migration dumps and Chromium OS libraries; Playwright's browser version remains owned by the frontend lockfile |
-| Jenkins integration | Scoped Sonar server and scanner configuration; preserve other installations; reuse `seed-platform.py` and its owned `host`, `vm` and `k3s` definitions |
-| Sonar | Digest-pinned Compose images, existing `sonarqube` project and named volumes, private database credentials, loopback port 9000, API initialization and project-scoped Sonar way gate; preserve the instance-wide default |
+| Toolchain | Pinned Go, Node and kubectl under `/opt/battlefield-ci/tools`; Docker/Buildx/Compose, Java, `age` for encrypted migration dumps and Chromium OS libraries; Playwright's browser version remains owned by the frontend lockfile |
+| Platform jobs | Reuse `seed-platform.py` and its owned `host`, `vm` and `k3s` definitions |
 | Certificates | Inventory's public CA certificates enter Ubuntu/Java trust; no global TLS-verification bypass |
 
 Adoption preserves the security realm, administrator, credential values, node
 secret, unrelated jobs, repository folder properties and build history. Missing
-required credentials, a foreign platform folder, incompatible plugins, changed
-agent registration, a different Sonar image/layout or database password mismatch
-stop reconciliation. Restored Jenkins homes must include their matching
+required credentials, a foreign platform folder, incompatible plugins or a changed
+agent registration stop reconciliation. Restored Jenkins homes must include their matching
 `secrets/`, `master.key`, users and credential stores. Do not restore XML alone.
 
 Fresh repository/assurance jobs are created with Job DSL and **disabled** until
@@ -117,7 +111,7 @@ and runs only on demand. Existing jobs keep their current trigger and
 disabled state. Seeding itself never starts a build. Existing platform jobs stay
 manual plan/apply/verify jobs; controller maintenance has no Jenkins job.
 
-Jenkins state, Docker/Sonar volumes and the agent workspace retain their existing
+Jenkins state, Docker volumes and the agent workspace retain their existing
 locations. This command does not move them to the 500 GB data filesystem, alter
 K3s/Kind, install CLI workers, change Cloudflare or introduce scheduled backups.
 Application database storage continues to use the registered K3s data disk.
@@ -125,8 +119,8 @@ Application database storage continues to use the registered K3s data disk.
 ## Clean installation inputs
 
 On a registered clean Ubuntu host, use `ci-register --ci-install`. Registration
-generates three random password files beside `ci.json` and a `ci-files.json`
-manifest. Supply the fourth file, `ci-credentials.json`, with the existing external
+generates a random administrator password file beside `ci.json` and a `ci-files.json`
+manifest. Supply the other file, `ci-credentials.json`, with the existing external
 identities needed for repository builds, image publication and deployment. Seal
 these files with the same `seal` command above before `ci-plan`/`ci-apply`.
 
@@ -151,20 +145,18 @@ Earlier releases also required `battlefield-local-secret-env` and
 copies from **Manage Jenkins > Credentials**. Adoption ignores them.
 
 Fresh Jenkins starts with authentication required, signup disabled and the chosen
-administrator. Sonar's initial `admin` password is replaced through its API and a
-user token is generated privately for Jenkins and preview-project administration.
-After controller initialization succeeds, the temporary plaintext bootstrap JSON
-is replaced with metadata only (administrator name, home, mode and scanner path).
+administrator. After controller initialization succeeds, the temporary plaintext
+bootstrap JSON is replaced with metadata only (administrator name, home and mode).
 Credentials then remain in Jenkins's credential store and the encrypted operator
 inputs. If initialization fails before that checkpoint, its private staging file
-remains for diagnosis/recovery and must be handled as secret material. The local
-Sonar database password/token and agent/bootstrap API token still require private
-service files; maintenance archives can contain these, plus Jenkins decryption
-keys, and therefore remain root-only.
+remains for diagnosis/recovery and must be handled as secret material. The agent
+secret and bootstrap API token still require private service files; maintenance
+archives can contain these, plus Jenkins decryption keys, and therefore remain
+root-only.
 
 The resulting identities persist across repeats/reboots. `ci-verify` checks local
 service, plugin and agent readiness; the first real repository PR also needs green
-Jenkins/GitHub checks and a Sonar gate before production adoption is complete.
+Jenkins/GitHub checks before production adoption is complete.
 
 ## Maintenance backup and failure recovery
 
@@ -174,16 +166,15 @@ aborts them. If a build is waiting for the same host lock, this bounded drain ca
 time out; let that build finish and retry. A pre-existing quiet mode belongs to
 its original operator and is not claimed by this command.
 
-After draining, the command keeps quiet mode across the controller restart and
-stops Jenkins for a consistent private archive. It preserves jobs/history,
-credentials and encryption keys, while excluding disposable workspaces/caches.
-It checks space for the estimated controller/database size, 20% headroom and
-2 GiB of remaining free space before writing the backup. It takes a PostgreSQL
-custom-format dump of Sonar's database. Backups go to
-`/srv/battlefield-data/maintenance` when that filesystem is mounted, otherwise
-`/var/backups/battlefield-ci`. Both are root-only. The exact completed directory is
-recorded in `/var/lib/battlefield-ci/last-backup`. This is a local pre-maintenance
-copy, not a scheduled backup policy or whole-server-loss recovery copy.
+After draining, the command keeps quiet mode across the controller restart and stops
+Jenkins for a consistent private archive. It preserves jobs/history, credentials and
+encryption keys, while excluding disposable workspaces/caches. It checks space for
+the estimated controller size, 20% headroom and 2 GiB of remaining free space before
+writing the backup. Backups go to `/srv/battlefield-data/maintenance` when that
+filesystem is mounted, otherwise `/var/backups/battlefield-ci`. Both are root-only.
+The exact completed directory is recorded in `/var/lib/battlefield-ci/last-backup`.
+This is a local pre-maintenance copy, not a scheduled backup policy or
+whole-server-loss recovery copy.
 
 If drain fails, the helper releases only its own quiet mode. A backup failure
 before configuration changes automatically restarts an originally running
@@ -203,17 +194,14 @@ installing the dependency alone does not complete acceptance or resume builds.
 Review and finish the original service acceptance before clearing maintenance;
 a blind repeat is deliberately rejected while its receipt remains.
 
-If configuration
-fails after services begin changing, it keeps the maintenance receipt/quiet state
-and reports that recovery is required. Inspect `systemctl status jenkins`, its
-journal and `docker compose` status locally; do not paste full private logs or
-configuration into chat. Fix the reported cause before trying again.
+If configuration fails after services begin changing, it keeps the maintenance
+receipt/quiet state and reports that recovery is required. Inspect
+`systemctl status jenkins` and its journal locally; do not paste full private logs
+or configuration into chat. Fix the reported cause before trying again.
 
 For a failed adoption, keep the original completed backup. Stop Jenkins, restore
 its archived home **with matching keys and ownership**, restore the prior service
-configuration, and start that matching release. Restore the Sonar dump only if its
-database was changed and rollback requires it; ordinary configuration failures do
-not justify overwriting a healthy database. Verify local authentication, existing
+configuration, and start that matching release. Verify local authentication, existing
 jobs and agent connectivity before clearing `battlefield-maintenance` in Jenkins
 home and `/var/lib/battlefield-ci/maintenance.json`, then explicitly cancel Jenkins
 quiet mode. Do not clear the receipt merely to bypass a failed preflight.
@@ -231,17 +219,17 @@ python3 scripts/test/run-ci-bootstrap-rehearsal.py \
 ```
 
 The secret scan retains its default detectors. `.gitleaks.toml` enumerates only
-known public dependency version strings in the controller lock and the isolated
-Sonar project identifier, each scoped to its source file. Review those exact
+known public dependency version strings in the controller lock and a rehearsal
+identifier in the repository history, each scoped to its source file. Review those exact
 entries when updating plugin dependencies; do not exclude the whole lock file.
 
 The opt-in rehearsal uses an isolated 8 GB / 40 GB disposable Ubuntu VM and the
 existing NAT network. It validates fresh installation, no-change repeat, service
-readiness, temporary credential cleanup, safe restart after a backup guard fails,
-a credential-bound Sonar analysis/quality gate, restored-controller
-adoption with unmanaged history, and reboot identity/agent reconnection, then removes its own UUID-bound
-VM and pool. It never uses production input credentials.
+readiness, temporary credential cleanup, safe restart after a backup guard fails, a
+credential-bound pipeline, restored-controller adoption with unmanaged history, and
+reboot identity/agent reconnection, then removes its own UUID-bound VM and pool. It
+never uses production input credentials.
 
-References: [Jenkins Configuration as Code](https://plugins.jenkins.io/configuration-as-code/),
-[Jenkins backup guidance](https://www.jenkins.io/doc/book/system-administration/backing-up/),
-[Sonar Web API](https://docs.sonarsource.com/sonarqube-community-build/extension-guide/web-api).
+References:
+[Jenkins Configuration as Code](https://plugins.jenkins.io/configuration-as-code/),
+[Jenkins backup guidance](https://www.jenkins.io/doc/book/system-administration/backing-up/).

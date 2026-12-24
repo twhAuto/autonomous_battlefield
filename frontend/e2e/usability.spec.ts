@@ -14,7 +14,14 @@ test('navigation, focus, responsive forms and logout', async ({ page, isMobile }
     await expect(page.getByRole('button', { name: 'Menu', exact: true })).toBeFocused()
     await page.getByRole('button', { name: 'Menu', exact: true }).click()
   }
-  await expect(page.getByRole('navigation').getByRole('link')).toHaveText(['Stage battle', 'Factions', 'Battle history', 'Leagues', 'Statistics', 'Admin'])
+  await expect(page.getByRole('navigation').getByRole('link')).toHaveText([
+    'Stage battle',
+    'Factions',
+    'Battle history',
+    'Leagues',
+    'Statistics',
+    'Admin',
+  ])
   await page.getByRole('navigation').getByRole('link', { name: 'Factions', exact: true }).click()
   await page.getByRole('link', { name: '+ CREATE FACTION' }).click()
   await expect(page.getByLabel('Faction name', { exact: true })).toBeInViewport()
@@ -55,9 +62,13 @@ test('failed logout stays visible and can be retried', async ({ page, isMobile }
   expect(errors).toEqual([])
 })
 
-for (const [width, height] of [[15, 11], [25, 17]]) {
+for (const [width, height] of [
+  [15, 11],
+  [25, 17],
+]) {
   test(`map ${width}x${height}, expansion, focus and result clarity`, async ({ page, api, isMobile }) => {
-    api.width = width; api.height = height
+    api.width = width
+    api.height = height
     await page.goto(`/battles/${battleId}`)
     await expect(page.getByText('Tick 89 of 500 maximum', { exact: true })).toBeVisible()
     await expect(page.getByRole('button', { name: 'PLAY', exact: true })).toHaveCount(0)
@@ -111,7 +122,10 @@ for (const [width, height] of [[15, 11], [25, 17]]) {
     await expect.poll(() => dialog.evaluate(node => node.contains(document.activeElement))).toBe(true)
     await page.keyboard.press('Tab')
     await expect(dialog.getByRole('button', { name: 'Pan map with arrow keys' })).toBeFocused()
-    await expect(dialog.getByRole('button', { name: 'Amber · Castle', exact: true })).toHaveAttribute('aria-pressed', 'true')
+    await expect(dialog.getByRole('button', { name: 'Amber · Castle', exact: true })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    )
     await dialog.getByRole('button', { name: 'Zoom in' }).click()
     await dialog.getByRole('button', { name: 'Pan map with arrow keys' }).focus()
     const layer = dialog.locator('.map-layer')
@@ -168,7 +182,12 @@ test('a settled battle replays inside the command center', async ({ page, isMobi
 })
 
 test('a battle that settles while the map is expanded keeps the dialog usable', async ({ page }) => {
-  const battle = { ...battleFixture(), status: 'running', currentTick: 80, result: null as ReturnType<typeof battleFixture>['result'] | null }
+  const battle = {
+    ...battleFixture(),
+    status: 'running',
+    currentTick: 80,
+    result: null as ReturnType<typeof battleFixture>['result'] | null,
+  }
   await page.route(`**/v1/battles/${battleId}`, route => route.fulfill({ json: battle }))
   await page.goto(`/battles/${battleId}`)
   await page.getByRole('button', { name: 'Fullscreen' }).click()
@@ -187,7 +206,10 @@ test('the full map stays available without faction-view requests', async ({ page
   liveBattle.state.buildings[1].health = 100
   await page.route(`**/v1/battles/${battleId}`, route => route.fulfill({ json: liveBattle }))
   let viewRequests = 0
-  await page.route('**/view', route => { viewRequests += 1; return route.abort('failed') })
+  await page.route('**/view', route => {
+    viewRequests += 1
+    return route.abort('failed')
+  })
   await page.goto(`/battles/${battleId}`)
   await page.getByRole('button', { name: 'Show map' }).click()
   await expect(page.getByRole('button', { name: 'Amber · Castle', exact: true })).toBeVisible()
@@ -207,7 +229,10 @@ test('key events, all events and details preserve loaded history', async ({ page
   await expect(page.getByLabel('Event group')).toHaveValue('key')
   const rows = page.locator('.event-list > li')
   await expect(rows).toHaveCount(isMobile ? 10 : 12)
-  if (isMobile) { await page.getByRole('button', { name: 'Show more events' }).click(); await expect(rows).toHaveCount(12) }
+  if (isMobile) {
+    await page.getByRole('button', { name: 'Show more events' }).click()
+    await expect(rows).toHaveCount(12)
+  }
   await page.getByLabel('Event group').selectOption('all')
   if (isMobile) await page.getByRole('button', { name: 'Show more events' }).click()
   await expect(rows).toHaveCount(14)
@@ -258,7 +283,9 @@ test('failed availability reads can be retried without inventing configuration a
   await page.unroute(endpoint)
   api.generation = { ...api.generation, reason: '' }
   await page.getByRole('button', { name: 'Check availability', exact: true }).click()
-  await expect(page.getByText('Background writer availability could not be established. You can still write a background.')).toBeVisible()
+  await expect(
+    page.getByText('Background writer availability could not be established. You can still write a background.'),
+  ).toBeVisible()
   await expect(page.getByText(/generations left today/)).toHaveCount(0)
   await expect(page.getByLabel('Background (optional)')).toHaveValue('Manual background remains editable.')
 })
@@ -279,13 +306,23 @@ test('terrain icons, specialized production and destroyed buildings on the map',
   battle.map.rows[3] = '..fg#..........'
   const types = ['barracks', 'archery_range', 'stables', 'siege_workshop', 'infirmary']
   const units = ['vanguard', 'ranger', 'scout', 'catapult', 'herbalist']
-  battle.state.buildings.push(...types.map((type, index) => ({ ...battle.state.buildings[0], id: `${factionId}:${type}:1`, type, position: { x: 2 + index * 2, y: 5 }, income: 0, trains: [units[index]] })))
+  battle.state.buildings.push(
+    ...types.map((type, index) => ({
+      ...battle.state.buildings[0],
+      id: `${factionId}:${type}:1`,
+      type,
+      position: { x: 2 + index * 2, y: 5 },
+      income: 0,
+      trains: [units[index]],
+    })),
+  )
   Object.assign(battle.state.buildings[0], { trains: ['vanguard', 'striker', 'pikeman'], attack: 15, range: 3 })
   await page.route(`**/v1/battles/${battleId}`, route => route.fulfill({ json: battle }))
   await page.goto(`/battles/${battleId}`)
   await page.getByRole('button', { name: 'Show map' }).click()
   const map = page.getByRole('region', { name: 'Castle siege map', exact: true })
-  for (const terrain of ['forest', 'gold', 'rock']) await expect(map.locator(`.terrain-glyph--${terrain}`)).toHaveCount(1)
+  for (const terrain of ['forest', 'gold', 'rock'])
+    await expect(map.locator(`.terrain-glyph--${terrain}`)).toHaveCount(1)
   await expect(map.getByRole('button', { name: 'Azure · Castle' })).toHaveCount(0)
   for (const label of ['Barracks', 'Archery Range', 'Stables', 'Siege Workshop', 'Infirmary']) {
     await map.getByRole('button', { name: `Amber · ${label} #1` }).click()
@@ -300,10 +337,26 @@ test('terrain icons, specialized production and destroyed buildings on the map',
 
 test('players can see continuous production progress and pauses without controls', async ({ page }) => {
   const battle = battleFixture()
-  Object.assign(battle.state.buildings[0], { trains: ['vanguard'], production: { unitType: 'striker', enabled: false }, trainingQueue: [{ unitType: 'vanguard', remainingTicks: 2, trainingTicks: 4, queuedAtTick: 0 }] })
-  battle.state.buildings.push({ ...battle.state.buildings[0], id: `${factionId}:barracks:1`, type: 'barracks', position: { x: 4, y: 5 } })
-  Object.assign(battle.state.buildings.at(-1)!, { production: { unitType: 'vanguard', enabled: true, waitingForGold: true }, trainingQueue: [] })
-  await page.route('**/v1/auth/session', route => route.fulfill({ json: { enabled: true, authenticated: true, actor: { id: 'viewer', role: 'player', displayName: 'Viewer' } } }))
+  Object.assign(battle.state.buildings[0], {
+    trains: ['vanguard'],
+    production: { unitType: 'striker', enabled: false },
+    trainingQueue: [{ unitType: 'vanguard', remainingTicks: 2, trainingTicks: 4, queuedAtTick: 0 }],
+  })
+  battle.state.buildings.push({
+    ...battle.state.buildings[0],
+    id: `${factionId}:barracks:1`,
+    type: 'barracks',
+    position: { x: 4, y: 5 },
+  })
+  Object.assign(battle.state.buildings.at(-1)!, {
+    production: { unitType: 'vanguard', enabled: true, waitingForGold: true },
+    trainingQueue: [],
+  })
+  await page.route('**/v1/auth/session', route =>
+    route.fulfill({
+      json: { enabled: true, authenticated: true, actor: { id: 'viewer', role: 'player', displayName: 'Viewer' } },
+    }),
+  )
   await page.route(`**/v1/battles/${battleId}`, route => route.fulfill({ json: battle }))
   await page.goto(`/battles/${battleId}`)
   const panel = page.getByRole('list', { name: 'Amber production', exact: true })
@@ -324,11 +377,36 @@ test('players can see continuous production progress and pauses without controls
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBeTruthy()
 })
 
-test('players can read researched upgrades from their icons by hover, touch or keyboard', async ({ page, isMobile }) => {
+test('players can read researched upgrades from their icons by hover, touch or keyboard', async ({
+  page,
+  isMobile,
+}) => {
   const battle = battleFixture()
-  Object.assign(battle.state.factions[0], { ownedUpgradeIds: ['arsenal', 'industry', 'arsenal_2', 'plating', 'industry_2', 'industry_3', 'gunpowder', 'knighthood', 'vanguard_bulwark', 'ranger_skirmish', 'herbalist_potency', 'siege_breach'] })
-  Object.assign(battle.state.buildings[0], { trains: ['vanguard'], production: { unitType: 'vanguard', enabled: true } })
-  await page.route('**/v1/auth/session', route => route.fulfill({ json: { enabled: true, authenticated: true, actor: { id: 'viewer', role: 'player', displayName: 'Viewer' } } }))
+  Object.assign(battle.state.factions[0], {
+    ownedUpgradeIds: [
+      'arsenal',
+      'industry',
+      'arsenal_2',
+      'plating',
+      'industry_2',
+      'industry_3',
+      'gunpowder',
+      'knighthood',
+      'vanguard_bulwark',
+      'ranger_skirmish',
+      'herbalist_potency',
+      'siege_breach',
+    ],
+  })
+  Object.assign(battle.state.buildings[0], {
+    trains: ['vanguard'],
+    production: { unitType: 'vanguard', enabled: true },
+  })
+  await page.route('**/v1/auth/session', route =>
+    route.fulfill({
+      json: { enabled: true, authenticated: true, actor: { id: 'viewer', role: 'player', displayName: 'Viewer' } },
+    }),
+  )
   await page.route(`**/v1/battles/${battleId}`, route => route.fulfill({ json: battle }))
   await page.goto(`/battles/${battleId}`)
   const upgrades = page.getByRole('group', { name: 'Amber upgrades', exact: true })
@@ -345,7 +423,9 @@ test('players can read researched upgrades from their icons by hover, touch or k
     await expect(tooltip(0)).toHaveText('Arsenal II+4 attack for every attacking unit')
     await items.last().hover()
     await expect(tooltip(0)).toBeHidden()
-    await expect(tooltip(-1)).toHaveText('Siege: Breach (+8 building damage)Catapults, Battering Rams and Cannons deal 8 more damage to buildings')
+    await expect(tooltip(-1)).toHaveText(
+      'Siege: Breach (+8 building damage)Catapults, Battering Rams and Cannons deal 8 more damage to buildings',
+    )
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBeTruthy()
   }
   const detail = upgrades.locator('.upgrade-chips__detail')
@@ -364,19 +444,42 @@ test('players can read researched upgrades from their icons by hover, touch or k
 test('faction strip controls share one height', async ({ page }) => {
   const battle = battleFixture()
   Object.assign(battle.state.factions[0], { ownedUpgradeIds: ['arsenal', 'arsenal_2', 'plating', 'gunpowder'] })
-  Object.assign(battle.state.buildings[0], { trains: ['vanguard'], production: { unitType: 'vanguard', enabled: true, waitingForGold: true } })
+  Object.assign(battle.state.buildings[0], {
+    trains: ['vanguard'],
+    production: { unitType: 'vanguard', enabled: true, waitingForGold: true },
+  })
   await page.route(`**/v1/battles/${battleId}`, route => route.fulfill({ json: battle }))
   await page.goto(`/battles/${battleId}`)
   const strips = page.getByRole('region', { name: 'Faction summaries' })
   await expect(strips.getByRole('group', { name: 'Amber upgrades', exact: true })).toBeVisible()
-  const heights = await strips.locator('.production-chip, .upgrade-chips, .faction-summary__plan > summary').evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect().height))
+  const heights = await strips
+    .locator('.production-chip, .upgrade-chips, .faction-summary__plan > summary')
+    .evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect().height))
   expect(heights).toHaveLength(4)
   expect(new Set(heights)).toEqual(new Set([44]))
 })
 
 test('a fully upgraded faction wraps its upgrade icons inside narrow strips', async ({ page }) => {
   const battle = battleFixture()
-  Object.assign(battle.state.factions[0], { ownedUpgradeIds: ['arsenal', 'arsenal_2', 'arsenal_3', 'plating', 'plating_2', 'plating_3', 'industry', 'industry_2', 'industry_3', 'gunpowder', 'knighthood', 'vanguard_bulwark', 'ranger_skirmish', 'herbalist_potency', 'siege_breach'] })
+  Object.assign(battle.state.factions[0], {
+    ownedUpgradeIds: [
+      'arsenal',
+      'arsenal_2',
+      'arsenal_3',
+      'plating',
+      'plating_2',
+      'plating_3',
+      'industry',
+      'industry_2',
+      'industry_3',
+      'gunpowder',
+      'knighthood',
+      'vanguard_bulwark',
+      'ranger_skirmish',
+      'herbalist_potency',
+      'siege_breach',
+    ],
+  })
   await page.route(`**/v1/battles/${battleId}`, route => route.fulfill({ json: battle }))
   // A phone, and a desktop strip narrowed by the inspector beside its plan disclosure.
   for (const width of [320, 1100]) {
@@ -388,7 +491,12 @@ test('a fully upgraded faction wraps its upgrade icons inside narrow strips', as
       const box = node.getBoundingClientRect()
       const strip = node.closest('.faction-summary')!.getBoundingClientRect()
       const items = [...node.querySelectorAll('.upgrade-chips__item')].map(item => item.getBoundingClientRect().right)
-      return { items: items.length, itemsInside: Math.max(...items) <= box.right, groupInside: box.right <= strip.right, height: box.height }
+      return {
+        items: items.length,
+        itemsInside: Math.max(...items) <= box.right,
+        groupInside: box.right <= strip.right,
+        height: box.height,
+      }
     })
     expect(fit).toMatchObject({ items: 9, itemsInside: true, groupInside: true })
     expect(fit.height).toBeGreaterThanOrEqual(44)
@@ -397,7 +505,9 @@ test('a fully upgraded faction wraps its upgrade icons inside narrow strips', as
 
 test('shows the complete failure reason for a failed battle', async ({ page }) => {
   const reason = `Engine halted: ${'worker lease lost while persisting the snapshot; '.repeat(8)}end of reason.`
-  await page.route(`**/v1/battles/${battleId}`, route => route.fulfill({ json: { ...battleFixture(), status: 'failed', result: null, errorMessage: reason } }))
+  await page.route(`**/v1/battles/${battleId}`, route =>
+    route.fulfill({ json: { ...battleFixture(), status: 'failed', result: null, errorMessage: reason } }),
+  )
   await page.goto(`/battles/${battleId}`)
   const message = page.getByRole('complementary', { name: 'Battle result' }).getByText(reason)
   await expect(message).toBeVisible()
@@ -406,8 +516,19 @@ test('shows the complete failure reason for a failed battle', async ({ page }) =
 })
 
 test('a Player who owns a faction is told why creation is unavailable', async ({ page }) => {
-  await page.route('**/v1/auth/session', route => route.fulfill({ json: { enabled: true, authenticated: true, mode: 'cloudflare', actor: { id: 'viewer', role: 'player', displayName: 'Viewer' } } }))
-  await page.route('**/v1/factions', route => route.fulfill({ json: { factions: [{ ...factions[0], ownerId: 'viewer' }, factions[1]] } }))
+  await page.route('**/v1/auth/session', route =>
+    route.fulfill({
+      json: {
+        enabled: true,
+        authenticated: true,
+        mode: 'cloudflare',
+        actor: { id: 'viewer', role: 'player', displayName: 'Viewer' },
+      },
+    }),
+  )
+  await page.route('**/v1/factions**', route =>
+    route.fulfill({ json: { factions: [{ ...factions[0], ownerId: 'viewer' }, factions[1]] } }),
+  )
   const reason = 'Players can own one faction at a time. Delete your faction to create a new one.'
   await page.goto('/factions')
   await expect(page.getByRole('note')).toHaveText(reason)

@@ -22,8 +22,15 @@ func TestCatalogLoadsRulesetAndResolvesBlueprints(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	blueprint := game.Blueprint{Units: []game.UnitSelection{{Type: "vanguard", Count: 1}, {Type: "striker", Count: 1}, {Type: "ranger", Count: 1}}, UpgradeIDs: []string{"arsenal"}, RecruitmentPriority: []string{"vanguard", "striker", "ranger"}}
-	identities := [2]battleservice.FactionIdentity{{ID: "faction-a", Name: "A", RulesetID: "castle-siege", Blueprint: blueprint}, {ID: "faction-b", Name: "B", RulesetID: "castle-siege", Blueprint: blueprint}}
+	blueprint := game.Blueprint{
+		Units:               []game.UnitSelection{{Type: "vanguard", Count: 1}, {Type: "striker", Count: 1}, {Type: "ranger", Count: 1}},
+		UpgradeIDs:          []string{"arsenal"},
+		RecruitmentPriority: []string{"vanguard", "striker", "ranger"},
+	}
+	identities := [2]battleservice.FactionIdentity{
+		{ID: "faction-a", Name: "A", RulesetID: "castle-siege", Blueprint: blueprint},
+		{ID: "faction-b", Name: "B", RulesetID: "castle-siege", Blueprint: blueprint},
+	}
 	first, err := catalog.Resolve("castle-siege", identities)
 	if err != nil {
 		t.Fatal(err)

@@ -289,20 +289,30 @@ func TestParseModelsDefaultsProfilesAndValidation(t *testing.T) {
 		var raw fileConfig
 		raw.AI.Environment = "cluster"
 		raw.AI.DecisionTimeout = "2s"
-		raw.AI.Profiles = []ai.ModelProfile{{ID: "profile", DisplayName: "Profile", Provider: "openai", Runtime: "api", Scope: "cluster", MaxSteps: 3, MaxOutputTokens: 100}}
+		raw.AI.Profiles = []ai.ModelProfile{
+			{ID: "profile", DisplayName: "Profile", Provider: "openai", Runtime: "api", Scope: "cluster", Model: "model-x", ModelOptions: []ai.ModelOption{{ID: "model-x"}}, MaxSteps: 3, MaxOutputTokens: 100},
+		}
 		return raw
 	}
 	if parsed, err := parseModels(valid(), false); err != nil || len(parsed.Profiles) != 1 {
 		t.Fatal(err)
 	}
-	for _, mutate := range []func(*fileConfig){func(raw *fileConfig) { raw.AI.Environment = "remote" }, func(raw *fileConfig) { raw.AI.DecisionTimeout = "bad" }, func(raw *fileConfig) { raw.AI.Profiles[0].MaxSteps = 0 }, func(raw *fileConfig) { raw.AI.Profiles[0].MaxOutputTokens = 0 }, func(raw *fileConfig) { raw.AI.Profiles = append(raw.AI.Profiles, raw.AI.Profiles[0]) }, func(raw *fileConfig) {
-		raw.AI.Profiles[0].Runtime = "cli"
-		raw.AI.Profiles[0].SupportedVersionPrefix = ""
-	}, func(raw *fileConfig) {
-		raw.AI.Profiles[0].Runtime = "cli"
-		raw.AI.Profiles[0].SupportedVersionPrefix = "codex-cli 0.152."
-		raw.AI.Profiles[0].Model = ""
-	}} {
+	for _, mutate := range []func(*fileConfig){
+		func(raw *fileConfig) { raw.AI.Environment = "remote" },
+		func(raw *fileConfig) { raw.AI.DecisionTimeout = "bad" },
+		func(raw *fileConfig) { raw.AI.Profiles[0].MaxSteps = 0 },
+		func(raw *fileConfig) { raw.AI.Profiles[0].MaxOutputTokens = 0 },
+		func(raw *fileConfig) { raw.AI.Profiles = append(raw.AI.Profiles, raw.AI.Profiles[0]) },
+		func(raw *fileConfig) {
+			raw.AI.Profiles[0].Runtime = "cli"
+			raw.AI.Profiles[0].SupportedVersionPrefix = ""
+		},
+		func(raw *fileConfig) {
+			raw.AI.Profiles[0].Runtime = "cli"
+			raw.AI.Profiles[0].SupportedVersionPrefix = "codex-cli 0.152."
+			raw.AI.Profiles[0].Model = ""
+		},
+	} {
 		raw := valid()
 		mutate(&raw)
 		if _, err := parseModels(raw, false); err == nil {
@@ -535,7 +545,9 @@ func TestBackgroundGenerationConfiguration(t *testing.T) {
 	if !g.Enabled || g.ProfileID != "codex-subscription-local" || g.DailyAllowance != 10 || g.Cooldown != 30*time.Second || g.QueueTimeout != 5*time.Minute || g.ExecutionTimeout != 2*time.Minute {
 		t.Fatal(g)
 	}
-	c, err = LoadAPI(writeConfigFile(t, base+"ai:\n  backgroundGeneration:\n    enabled: false\n    profileId: custom-writer\n    dailyAllowance: 7\n    cooldown: 45s\n    queueTimeout: 3m\n    executionTimeout: 1m\n"))
+	c, err = LoadAPI(
+		writeConfigFile(t, base+"ai:\n  backgroundGeneration:\n    enabled: false\n    profileId: custom-writer\n    dailyAllowance: 7\n    cooldown: 45s\n    queueTimeout: 3m\n    executionTimeout: 1m\n"),
+	)
 	if err != nil {
 		t.Fatal(err)
 	}

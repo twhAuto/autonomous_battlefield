@@ -66,13 +66,13 @@ func claudeResult(output []byte) (ai.DecisionResult, error) {
 	var event claudeEvent
 	if json.Unmarshal(output, &event) != nil || event.Type != "result" {
 		result.ErrorCategory = "cli"
-		return result, fmt.Errorf("Claude returned no terminal result")
+		return result, fmt.Errorf("no terminal result from Claude")
 	}
 	applyClaudeUsage(&result.Usage, event.Usage)
 	result.RecordResolvedModel(claudeMainModel(event.ModelUsage))
 	if len(event.Denials) > 0 {
 		result.ErrorCategory = "cli_permission"
-		return result, fmt.Errorf("Claude denied a required tool action")
+		return result, fmt.Errorf("required tool action denied by Claude")
 	}
 	// An error result's text is the CLI's error message, never the model's answer.
 	if event.IsError && event.Result != "" {
@@ -82,7 +82,7 @@ func claudeResult(output []byte) (ai.DecisionResult, error) {
 	}
 	if event.IsError || event.Subtype != "success" {
 		result.ErrorCategory = "cli"
-		return result, fmt.Errorf("Claude returned an unsuccessful terminal result")
+		return result, fmt.Errorf("unsuccessful terminal result from Claude")
 	}
 	result.Accepted = true
 	return result, nil

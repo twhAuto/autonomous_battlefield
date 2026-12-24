@@ -3,18 +3,45 @@ import { test, expect, battleId, battleFixture, factionId, rivalId } from './fix
 test('3D shares playback and restores the current 2D tick on context loss', async ({ page, api, isMobile }) => {
   const battle = battleFixture()
   const frames = Array.from({ length: 90 }, (_, tick) => {
-    const position = { x: 2 + tick % 3, y: 3 }
+    const position = { x: 2 + (tick % 3), y: 3 }
     const unit = { type: 'vanguard', factionId, id: 'a', position, health: 50, maxHealth: 70, range: 1 }
     const target = { x: 6, y: 3 }
-    return { tick, state: { ...battle.state, tick, units: [
-      { ...unit, movedFrom: { x: position.x - 1, y: 3 } },
-      { ...unit, id: 'b', factionId: rivalId, type: 'ranger', position: target,
-        range: 3, attackTargetId: 'a', attackOutcome: 'hit', attackTargetPosition: position },
-    ] }, events: [] }
+    return {
+      tick,
+      state: {
+        ...battle.state,
+        tick,
+        units: [
+          { ...unit, movedFrom: { x: position.x - 1, y: 3 } },
+          {
+            ...unit,
+            id: 'b',
+            factionId: rivalId,
+            type: 'ranger',
+            position: target,
+            range: 3,
+            attackTargetId: 'a',
+            attackOutcome: 'hit',
+            attackTargetPosition: position,
+          },
+        ],
+      },
+      events: [],
+    }
   })
-  await page.route('**/replay?tick=*', route => route.fulfill({ json: {
-    battleId, attempt: 1, fromTick: 0, toTick: 89, nextTick: null, finalTick: 89, frames,
-  } }))
+  await page.route('**/replay?tick=*', route =>
+    route.fulfill({
+      json: {
+        battleId,
+        attempt: 1,
+        fromTick: 0,
+        toTick: 89,
+        nextTick: null,
+        finalTick: 89,
+        frames,
+      },
+    }),
+  )
   await page.goto(`/battles/${battleId}`)
   const button = (name: string) => page.getByRole('button', { name, exact: true })
   await button('WATCH REPLAY').click()

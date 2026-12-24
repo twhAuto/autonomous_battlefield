@@ -77,7 +77,10 @@ func TestAgentControlPlane(t *testing.T) {
 	if response.Code != http.StatusOK {
 		t.Fatal(response.Code)
 	}
-	for path, body := range map[string]string{"/fail": `{"requestId":"request","category":"provider","metadata":{"runnerOutcome":"deadline_exceeded"}}`, "/usage": `{"requestId":"request","usage":{"requests":1}}`} {
+	for path, body := range map[string]string{
+		"/fail":  `{"requestId":"request","category":"provider","metadata":{"runnerOutcome":"deadline_exceeded"}}`,
+		"/usage": `{"requestId":"request","usage":{"requests":1}}`,
+	} {
 		request := httptest.NewRequest(http.MethodPost, path, strings.NewReader(body))
 		request.Header.Set("Authorization", "Bearer worker-secret")
 		recorder := httptest.NewRecorder()
@@ -113,7 +116,11 @@ func TestAgentClaimLongPollWakesWhenDecisionArrives(t *testing.T) {
 		return ai.DecisionRecord{ID: "request", ProfileID: profiles[0]}, nil
 	}}
 	service := New(repository, "secret", nil)
-	request := httptest.NewRequest(http.MethodPost, "/claim", strings.NewReader(`{"selectionVersion":1,"workerId":"host-agent","leaseSeconds":5,"waitSeconds":2,"profileIds":["codex-subscription-local"]}`))
+	request := httptest.NewRequest(
+		http.MethodPost,
+		"/claim",
+		strings.NewReader(`{"selectionVersion":1,"workerId":"host-agent","leaseSeconds":5,"waitSeconds":2,"profileIds":["codex-subscription-local"]}`),
+	)
 	request.Header.Set("Authorization", "Bearer worker-secret")
 	response := httptest.NewRecorder()
 	done := make(chan struct{})
@@ -252,11 +259,14 @@ func TestAgentDispatchSurfacesRepositoryFailures(t *testing.T) {
 		path, body string
 		status     int
 	}{
-		"claim query fails":       {&fakeRepository{claimErr: errors.New("database down")}, "/claim", claim, http.StatusInternalServerError},
-		"claim without deadline":  {&fakeRepository{noDeadline: true}, "/claim", claim, http.StatusServiceUnavailable},
-		"failure report fails":    {&fakeRepository{failErr: errors.New("database down")}, "/fail", `{"requestId":"request"}`, http.StatusInternalServerError},
-		"usage lookup fails":      {&fakeRepository{err: errors.New("database down")}, "/usage", `{"requestId":"request"}`, http.StatusInternalServerError},
-		"usage write fails":       {&fakeRepository{record: ai.DecisionRecord{Status: "accepted"}, usageErr: errors.New("database down")}, "/usage", `{"requestId":"request"}`, http.StatusInternalServerError},
+		"claim query fails":      {&fakeRepository{claimErr: errors.New("database down")}, "/claim", claim, http.StatusInternalServerError},
+		"claim without deadline": {&fakeRepository{noDeadline: true}, "/claim", claim, http.StatusServiceUnavailable},
+		"failure report fails":   {&fakeRepository{failErr: errors.New("database down")}, "/fail", `{"requestId":"request"}`, http.StatusInternalServerError},
+		"usage lookup fails":     {&fakeRepository{err: errors.New("database down")}, "/usage", `{"requestId":"request"}`, http.StatusInternalServerError},
+		"usage write fails": {
+			&fakeRepository{record: ai.DecisionRecord{Status: "accepted"}, usageErr: errors.New("database down")},
+			"/usage", `{"requestId":"request"}`, http.StatusInternalServerError,
+		},
 		"usage without plan":      {&fakeRepository{record: ai.DecisionRecord{Status: "fallback"}}, "/usage", `{"requestId":"request"}`, http.StatusConflict},
 		"failure report succeeds": {&fakeRepository{}, "/fail", `{"requestId":"request"}`, http.StatusNoContent},
 	} {
@@ -296,7 +306,11 @@ func TestMixedClaimFallsBackToBattleLongPoll(t *testing.T) {
 		return ai.DecisionRecord{ID: "battle", ProfileID: "battle-profile"}, nil
 	}}
 	service := New(found, "secret", nil).WithGenerations(drafts).WithAgentSecret("worker-secret")
-	if response := serveAgent(service.AgentHandler(found), agentRequest(http.MethodPost, "/claim", body)); response.Code != http.StatusOK || !strings.Contains(response.Body.String(), `"requestId":"battle"`) {
+	if response := serveAgent(
+		service.AgentHandler(found),
+		agentRequest(http.MethodPost, "/claim", body),
+	); response.Code != http.StatusOK ||
+		!strings.Contains(response.Body.String(), `"requestId":"battle"`) {
 		t.Fatalf("battle job after empty draft queue: %d %s", response.Code, response.Body.String())
 	}
 	calls.Store(0)

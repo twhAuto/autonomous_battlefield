@@ -2,8 +2,8 @@
 // and updates from battle controls.
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { BattleApiError, BattleRun, getBattle } from '../api/battles'
-import { type ConnectionState } from '../types'
+import { BattleApiError, type BattleRun, getBattle } from '../api/battles'
+import type { ConnectionState } from '../types'
 
 export const battlePollMilliseconds = 1000
 
@@ -61,7 +61,7 @@ export function useBattleStatus(id: string) {
     return cancel
   }, [id, retryVersion])
 
-  const retryConnection = useCallback(() => setRetryVersion((value) => value + 1), [])
+  const retryConnection = useCallback(() => setRetryVersion(value => value + 1), [])
   const applyBattle = useCallback((current: BattleRun) => {
     if (current.status !== 'queued' && current.status !== 'running') stopPolling.current()
     setBattle(current)

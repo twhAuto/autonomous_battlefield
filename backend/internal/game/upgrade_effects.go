@@ -7,7 +7,13 @@ func validSpecialist(u UnitType) bool {
 		return false
 	}
 	if u.RepairAmount > 0 {
-		return u.Class == "support" && u.Attack == 0 && u.HealAmount == 0 && u.RepairCost > 0 && u.RepairCharges > 0 && !u.Scout && u.ArmorPiercing == 0 && u.PreferredTargetClass == "" && u.HealRange == 0 && !u.BuildingPriority && u.BuildingDamageBonus == 0 && u.ClassDamageBonus == 0 && u.BonusAgainstClass == "" && u.MinimumRange == 0
+		return u.Class == "support" && u.Attack == 0 && u.HealAmount == 0 && u.RepairCost > 0 && u.RepairCharges > 0 && !u.Scout && u.ArmorPiercing == 0 && u.PreferredTargetClass == "" &&
+			u.HealRange == 0 &&
+			!u.BuildingPriority &&
+			u.BuildingDamageBonus == 0 &&
+			u.ClassDamageBonus == 0 &&
+			u.BonusAgainstClass == "" &&
+			u.MinimumRange == 0
 	}
 	return u.RepairCost == 0 && u.RepairCharges == 0 && (u.HealRange == 0 || u.HealAmount > 0)
 }

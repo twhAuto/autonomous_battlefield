@@ -15,8 +15,27 @@ func TestFactionGroupingPreservesEveryEntity(t *testing.T) {
 		if i%2 == 1 {
 			owner = "visible-other"
 		}
-		state.Units = append(state.Units, game.Unit{ID: fmt.Sprintf("%s:u%d", owner, i), FactionID: owner, Type: "ranger", Health: int64(i), ReadyAtTick: 51, AttackTargetID: "own:u0", Position: game.Position{X: i, Y: 2}})
-		state.Buildings = append(state.Buildings, game.Building{ID: fmt.Sprintf("%s:b%d", owner, i), FactionID: owner, Type: "tower", MaxHealth: 100, Health: int64(80 + i), Defense: int64(i % 2), Income: 12, Attack: 9, Range: 3, ReadyAtTick: 50, AttackOutcome: "hit", AttackTargetID: "own:u0"})
+		state.Units = append(
+			state.Units,
+			game.Unit{ID: fmt.Sprintf("%s:u%d", owner, i), FactionID: owner, Type: "ranger", Health: int64(i), ReadyAtTick: 51, AttackTargetID: "own:u0", Position: game.Position{X: i, Y: 2}},
+		)
+		state.Buildings = append(
+			state.Buildings,
+			game.Building{
+				ID:             fmt.Sprintf("%s:b%d", owner, i),
+				FactionID:      owner,
+				Type:           "tower",
+				MaxHealth:      100,
+				Health:         int64(80 + i),
+				Defense:        int64(i % 2),
+				Income:         12,
+				Attack:         9,
+				Range:          3,
+				ReadyAtTick:    50,
+				AttackOutcome:  "hit",
+				AttackTargetID: "own:u0",
+			},
+		)
 	}
 	original := contextObject(map[string]any{"view": game.View{State: state}})
 	before := string(contextJSON(original))
