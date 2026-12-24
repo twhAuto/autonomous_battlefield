@@ -48,7 +48,7 @@ while IFS= read -r -d '' changed_file; do
       ;;
     infra/ansible/*|infra/jenkins/*|infra/libvirt/*|infra/k3s/*|scripts/infra/*|scripts/ci/run-platform.sh|scripts/ci/run-vm.sh|scripts/ci/run-k3s.sh)
       ;;
-    infra/local/*|infra/sonarqube/*|sonar-project.properties)
+    infra/local/*)
       ;;
     scripts/test/*|backend/test/*)
       ;;

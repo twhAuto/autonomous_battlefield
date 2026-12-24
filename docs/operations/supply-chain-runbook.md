@@ -64,14 +64,13 @@ Kubernetes manifests are pinned by digest. A moved upstream tag, or an image
 retagged in the shared Jenkins agent's Docker cache by another build, therefore
 cannot change what they run, and rebuilding an old revision uses the same content.
 Images that the Langfuse Helm chart selects (`infra/deploy/langfuse/values.yaml`)
-and the local Compose files (`infra/local/compose.yaml`, `infra/sonarqube/compose.yaml`)
-are referenced by tag and are not covered:
+and the local Compose file (`infra/local/compose.yaml`) are referenced by tag and
+are not covered:
 
 - Every `FROM` in `backend/Dockerfile` and `frontend/Dockerfile` names its base
   image by digest only (`name@sha256:<digest>`). The line above records the tag the
   digest was resolved from, as `# Base image: name:tag`. Tag and digest are not
-  combined on the `FROM` line: Docker ignores the tag there, and SonarQube's
-  `docker:S8431` rejects it.
+  combined on the `FROM` line, because Docker ignores the tag there.
 - Every `*_IMAGE` in `scripts/ci/tool-versions.env` and every third-party `image:`
   in the `infra/deploy` manifests is `name:tag@sha256:<digest>`. The tool images
   include Cosign, Syft, ORAS and Crane, which receive the signing key and registry

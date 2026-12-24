@@ -74,8 +74,8 @@ configuring, deploying, observing and recovering environments.
 | [K3s delivery](operations/k3s-delivery.md) | Application delivery, data cutover and recovery |
 | [Cloudflare platform](operations/cloudflare-platform.md) | Tunnel, DNS and Access resource ownership |
 | [Local HTTPS](operations/local-https-platform.md) | Private TLS trust, routes and restoration |
-| [Jenkins operations](operations/jenkins.md) | CI administration, SonarQube and delivery diagnostics |
-| [CI bootstrap](operations/ci-bootstrap.md) | Jenkins, agent and SonarQube adoption or reconstruction |
+| [Jenkins operations](operations/jenkins.md) | CI administration and delivery diagnostics |
+| [CI bootstrap](operations/ci-bootstrap.md) | Jenkins and agent adoption or reconstruction |
 | [Platform jobs](operations/platform-jobs.md) | Auxiliary Jenkins job setup and approved execution |
 | [CLI VM platform](operations/cli-vm-platform.md) | Isolated worker VM creation and adoption |
 | [CLI bootstrap](operations/cli-bootstrap.md) | Worker service, proxy and firewall configuration |

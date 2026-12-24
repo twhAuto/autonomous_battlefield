@@ -281,7 +281,7 @@ folder rule. Multiple changed paths contribute the union of their components;
 | Any `*.md`, `LICENSE`, `LICENSE.*`, or root `.gitignore` | `none` | None |
 | `infra/jenkins/Jenkinsfile.assurance` | `all` | Backend and frontend images |
 | `infra/ansible/**`, other `infra/jenkins/**`, `infra/libvirt/**`, `infra/k3s/**`, `scripts/infra/**`, `scripts/ci/run-platform.sh`, `scripts/ci/run-vm.sh`, or `scripts/ci/run-k3s.sh` (explicit platform provisioning) | `none` | None |
-| `infra/local/**`, `infra/sonarqube/**` or `sonar-project.properties` | `none` | None |
+| `infra/local/**` | `none` | None |
 | `scripts/test/**` and `backend/test/**` | `none` | None |
 | Go `backend/**/*_test.go`, frontend `src/**/*.test.ts`, `src/**/*.test.tsx`, or `src/test/**` | `none` | None |
 | `scripts/ci/lint-go.sh`, `backend/.golangci.yml` or `scripts/ci/coverage-check-summary.sh` | `none` | None |

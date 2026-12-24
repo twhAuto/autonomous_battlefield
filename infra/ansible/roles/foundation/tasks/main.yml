@@ -96,7 +96,7 @@
 - name: Explain preserved service boundaries
   ansible.builtin.debug:
     msg: >-
-      Host foundation configured. Existing Jenkins, SonarQube, application profiles,
+      Host foundation configured. Existing Jenkins, application profiles,
       libvirt domains/networks and CLI proxy/firewall configuration were preserved.
       This role does not enable CLI profiles, provision a VM, configure Cloudflare,
       or activate backups. Input files are staged privately for subsequent service roles.

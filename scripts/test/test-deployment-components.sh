@@ -161,7 +161,6 @@ assert_detection "observability" "infra/deploy/overlays/k3s/observability/kustom
 assert_detection "observability" "infra/deploy/overlays/k3s/logging-collector/kustomization.yaml"
 assert_detection "gateway" "infra/deploy/overlays/k3s/gateway/kustomization.yaml"
 assert_detection "none" "docs/architecture.md"
-assert_detection "none" "infra/sonarqube/rules.properties"
 assert_detection "none" "infra/local/compose.yaml"
 assert_detection "all" "infra/deploy/policy/kubernetes/workload.rego"
 assert_detection "none" "backend/test/performance/query-plans/seed.sql"

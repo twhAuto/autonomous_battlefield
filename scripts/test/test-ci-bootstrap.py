@@ -85,9 +85,8 @@ class CredentialTests(unittest.TestCase):
     def test_generated_password_file_newline_is_not_part_of_the_login_password(self):
         values = inputs()
         values['ci_admin_password'] = 'Synthetic-password-123!\n'
-        data = runtime.controller_inputs(dict(profile(), mode='install'), values, 'token', {'scanner': {'version': '8.1.0.6389'}})
+        data = runtime.controller_inputs(dict(profile(), mode='install'), values)
         self.assertEqual(data['adminPassword'], 'Synthetic-password-123!')
-        self.assertTrue(data['scannerHome'].endswith('sonar-scanner-8.1.0.6389-linux-x64'))
         self.assertEqual(data['credentials']['battlefield-cosign-key']['value'], 'canary-secret')
 
     def test_invalid_encrypted_input_errors_never_contain_values(self):
@@ -98,24 +97,17 @@ class CredentialTests(unittest.TestCase):
         self.assertEqual(runtime.decode_inputs({'ci_admin_password': base64.b64encode(b'canary-value').decode(), 'unrelated': 'ignored'}),
                          {'ci_admin_password': 'canary-value'})
 
-    def test_adoption_refuses_database_password_rotation(self):
-        containers = {'database': {'Config': {'Env': ['POSTGRES_PASSWORD=existing']}},
-                      'sonarqube': {'Config': {'Env': ['SONAR_JDBC_PASSWORD=existing']}}}
-        self.assertEqual(runtime.database_password(containers, {}), 'existing')
-        with self.assertRaisesRegex(runtime.Failure, 'never rotates'):
-            runtime.database_password(containers, {'ci_database_password': 'different'})
-        containers['sonarqube']['Config']['Env'] = ['SONAR_JDBC_PASSWORD=different']
-        with self.assertRaisesRegex(runtime.Failure, 'disagree'):
-            runtime.database_password(containers, {})
-
-    def test_adoption_imports_existing_sonar_credential_without_rotation(self):
-        api = Mock()
-        api.call.return_value = b'squ_existingcanarytoken0123456789'
-        with patch.object(runtime, 'active', return_value=True), patch.object(runtime, 'jenkins', return_value=api):
-            self.assertEqual(runtime.sonar_token(profile(), {}), api.call.return_value.decode())
-            with self.assertRaisesRegex(runtime.Failure, 'does not rotate'):
-                runtime.sonar_token(profile(), {'ci_sonar_token': 'a-different-token-value'})
-        self.assertNotIn('print(', api.call.call_args.kwargs.get('path', ''))
+    def test_adoption_stages_no_credentials_and_ignores_undeclared_inputs(self):
+        encoded = {name: base64.b64encode(b'canary-secret-value').decode() for name in ('ci_jenkins_api_token', 'ci_undeclared_token')}
+        with tempfile.TemporaryDirectory() as work, patch.object(runtime, 'CONFIG', Path(work)):
+            writer = runtime.private
+            with patch.object(runtime, 'private', side_effect=lambda target, content, **kwargs: writer(target, content)):
+                runtime.stage_inputs({'config': profile(), 'inputs': encoded})
+            staged = Path(work) / 'bootstrap.json'
+            self.assertNotIn('canary', staged.read_text())
+            self.assertEqual(json.loads(staged.read_text()), {'admin': 'admin', 'home': '/home/operator', 'mode': 'adopt',
+                                                             'adminPassword': '', 'credentials': {}})
+            self.assertEqual(staged.stat().st_mode & 0o777, 0o600)
 
     def test_api_errors_suppress_sensitive_response_bodies(self):
         api = runtime.API('http://127.0.0.1:1/', 'admin', 'canary-token')
@@ -129,7 +121,7 @@ class CredentialTests(unittest.TestCase):
         api = runtime.API('http://127.0.0.1:1/', 'admin', 'canary-token')
         api.opener.open = Mock(side_effect=ConnectionResetError('canary-body'))
         with self.assertRaisesRegex(runtime.Failure, 'unavailable') as caught:
-            api.call('api/system/status')
+            api.call('whoAmI/api/json')
         self.assertNotIn('canary', str(caught.exception))
 
     def test_redirects_are_not_followed_with_authentication(self):
@@ -249,6 +241,17 @@ class LifecycleTests(unittest.TestCase):
                 self.assertIn('jenkins/jobs/build.xml', archive.getnames())
                 self.assertNotIn('jenkins/workspace/cache', archive.getnames())
 
+    def test_preparation_only_claims_its_own_directories(self):
+        with tempfile.TemporaryDirectory() as work:
+            state, config = Path(work) / 'state', Path(work) / 'config'
+            with patch.object(runtime, 'STATE', state), patch.object(runtime, 'CONFIG', config), \
+                 patch.object(runtime.subprocess, 'run', side_effect=AssertionError('Touched a host service')):
+                self.assertEqual(runtime.prepare({'config': profile(), 'inputs': {}, 'lock': {}}), {'prepared': True})
+            for root in (state, config):
+                self.assertEqual([path.name for path in root.iterdir()], ['machine-id'])
+                self.assertEqual((root / 'machine-id').read_text().strip(), profile()['machine_id'])
+                self.assertEqual(root.stat().st_mode & 0o777, 0o700)
+
     def test_backup_requires_a_stopped_controller(self):
         with patch.object(runtime, 'active', return_value=True):
             with self.assertRaisesRegex(runtime.Failure, 'stopped'):
@@ -324,8 +327,8 @@ class ReviewRegressionTests(unittest.TestCase):
     def test_completed_bootstrap_removes_all_temporary_secrets(self):
         with tempfile.TemporaryDirectory() as work, patch.object(runtime, 'CONFIG', Path(work)):
             path = Path(work) / 'bootstrap.json'
-            metadata = {'admin': 'operator', 'home': '/home/operator', 'mode': 'install', 'scannerHome': '/opt/scanner'}
-            path.write_text(json.dumps(dict(metadata, adminPassword='sensitive', credentials={'key': 'private'}, sonarToken='token')))
+            metadata = {'admin': 'operator', 'home': '/home/operator', 'mode': 'install'}
+            path.write_text(json.dumps(dict(metadata, adminPassword='sensitive', credentials={'key': 'private'})))
             writer = runtime.private
             with patch.object(runtime, 'private', side_effect=lambda target, content, **kwargs: writer(target, content)):
                 runtime.scrub_inputs({})
@@ -336,31 +339,18 @@ class ReviewRegressionTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as work:
             root = Path(work)
             prefix = root / 'prefix'
-            (prefix / 'tools/scanner/cache').mkdir(parents=True)
+            (prefix / 'tools/go/cache').mkdir(parents=True)
             (prefix / 'scripts').mkdir()
             managed = prefix / 'scripts/seed.py'
             managed.write_text('managed source')
             with patch.object(runtime, 'CONFIG', root / 'config'), patch.object(runtime, 'JHOME', root / 'jenkins'):
                 before = runtime.managed_fingerprints(prefix)
-                (prefix / 'tools/scanner/cache/generated').write_text('vendor cache')
+                (prefix / 'tools/go/cache/generated').write_text('vendor cache')
                 (prefix / 'scripts/__pycache__').mkdir()
                 (prefix / 'scripts/__pycache__/seed.pyc').write_bytes(b'generated bytecode')
                 self.assertEqual(runtime.managed_fingerprints(prefix), before)
                 managed.write_text('changed source')
                 self.assertNotEqual(runtime.managed_fingerprints(prefix), before)
-
-    def test_project_gate_selection_preserves_the_instance_default(self):
-        api = Mock()
-        api.call.side_effect = [{'qualitygates': [{'name': 'Sonar way', 'isDefault': False}]},
-                               {'qualityGate': {'name': 'custom default'}}, {}]
-        runtime.configure_quality_gate(api, created=True)
-        api.call.assert_called_with('api/qualitygates/select', {'projectKey': 'autonomous-battlefield', 'gateName': 'Sonar way'}, raw=True)
-        self.assertFalse(any('set_as_default' in call.args[0] for call in api.call.call_args_list))
-        api.reset_mock()
-        api.call.side_effect = [{'qualitygates': [{'name': 'Sonar way'}]}, {'qualityGate': {'name': 'existing custom gate'}}]
-        with self.assertRaisesRegex(runtime.Failure, 'different quality gate'):
-            runtime.configure_quality_gate(api, created=False)
-        self.assertEqual(api.call.call_count, 2)
 
     def test_removed_package_is_not_treated_as_an_installed_version(self):
         lock = {'core': {'version': '2.568.3'}}
@@ -381,20 +371,17 @@ class OfflineAnsibleTests(unittest.TestCase):
             directory = Path(work)
             tasks = [{'ansible.builtin.template': {'src': str(path), 'dest': str(directory / path.stem)}}
                      for path in sorted(templates.glob('*.j2'))]
-            for name, variable in [('jenkins.yaml', 'rendered_jenkins'), ('sonar-compose.yaml', 'rendered_sonar')]:
-                tasks.append({'ansible.builtin.include_vars': {'file': str(directory / name), 'name': variable}})
+            tasks.append({'ansible.builtin.include_vars': {'file': str(directory / 'jenkins.yaml'), 'name': 'rendered_jenkins'}})
             tasks.append({'ansible.builtin.assert': {'that': [
                 'rendered_jenkins.jenkins.numExecutors == 0',
-                'rendered_jenkins.unclassified.location.url == ci_config.jenkins_url',
-                'rendered_sonar.services.database.image == ci_lock.postgres',
-                'rendered_sonar.services.sonarqube.image == ci_lock.sonarqube']}})
+                'rendered_jenkins.unclassified.location.url == ci_config.jenkins_url']}})
             play = [{'hosts': 'all', 'gather_facts': False, 'connection': 'local',
                      'vars': {'ci_config': profile(), 'ci_lock': lock}, 'tasks': tasks}]
             path = directory / 'render.json'; path.write_text(json.dumps(play))
             result = subprocess.run([os.environ['BATTLEFIELD_TEST_ANSIBLE_BIN'] + '/ansible-playbook', '-i', 'localhost,', str(path)],
                                     capture_output=True, text=True, timeout=60, env=dict(os.environ, ANSIBLE_CONFIG=str(ROOT / 'infra/ansible/ansible.cfg')))
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-            self.assertEqual(len(list(templates.glob('*.j2'))), 5)
+            self.assertEqual(len(list(templates.glob('*.j2'))), 4)
             security = ET.parse(directory / 'fresh-config.xml').getroot()
             self.assertEqual(security.findtext('useSecurity'), 'true')
             self.assertEqual(security.findtext('authorizationStrategy/denyAnonymousReadAccess'), 'true')

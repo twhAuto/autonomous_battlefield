@@ -13,14 +13,12 @@ agent. A public Jenkins installation can use a GitHub webhook instead.
 Pull request targeting dev or main
           |
           `--> lint, test with coverage, publish a GitHub Coverage check,
-               pass the SonarQube quality gate, render, build immutable
-               images, and scan
+               render, build immutable images, and scan
 
 Merge into main
           |
-          `--> regenerate coverage, pass the SonarQube quality gate,
-               rebuild and scan the exact merge SHA, migrate, deploy,
-               smoke test, and rollback on failure
+          `--> regenerate coverage, rebuild and scan the exact merge SHA,
+               migrate, deploy, smoke test, and rollback on failure
 ```
 
 The diagram summarizes the branch split; [pull-request verification](#pull-request-verification) and [production delivery](../operations/jenkins.md#production-delivery)
@@ -68,9 +66,7 @@ For a pull request targeting `dev` or `main`, the pipeline performs:
    frontend format check, lint, coverage and build, source security and policy
    validation, fuzz smoke, deterministic AI evaluation, and deployment-script checks.
 3. Publication of the GitHub `Coverage` check.
-4. SonarQube preview-project analysis and quality-gate enforcement for the exact
-   PR checkout.
-5. Local image builds, frontend container startup/static-asset verification and
+4. Local image builds, frontend container startup/static-asset verification and
    vulnerability scans, without publication or production credentials.
 
 Step 2 runs for one build at a time; see
@@ -172,7 +168,7 @@ files while keeping source and examples. PR and `main` builds run both.
 
 `scripts/ci/lint-go.sh` runs gofmt, `go vet`, golangci-lint and gocognit in that
 order and stops at the first that fails. It pins the golangci-lint and gocognit
-versions and holds the cognitive-complexity limit, which matches SonarQube's.
+versions and holds the cognitive-complexity limit, which covers test files too.
 [`backend/.golangci.yml`](../../backend/.golangci.yml) selects the analysers for
 unchecked errors, ineffective assignments, unused code and common mistakes, sets the
 line-length limit for source and test files, and gives the reason for each exception.
@@ -342,30 +338,6 @@ harness-provided database; a plain Go test run is not equivalent evidence.
 The source-security stage logs each failed check and its report path. Inspect the
 matching file under the build's archived `artifacts/security/` directory to
 separate dependency findings from rendered-manifest or workload-policy failures.
-
-## Local SonarQube
-
-The repository includes a SonarQube Community Build and PostgreSQL Compose stack
-for local analysis. It is separate from the application database and from the
-registered server's [managed deployment](../operations/jenkins.md#sonarqube-server),
-and it does not configure Jenkins.
-
-```bash
-docker compose -f infra/sonarqube/compose.yaml up -d
-curl --fail http://localhost:9000/api/system/status
-```
-
-On a fresh instance, sign in as `admin` / `admin`, change the password, and create
-a private analysis token; keep it out of Git. The containers use `unless-stopped`,
-so they restart with Docker. Data lives in named volumes; stop the stack without
-losing it, and resume it with `up -d`:
-
-```bash
-docker compose -f infra/sonarqube/compose.yaml stop
-```
-
-Do not run `docker compose down -v` unless you intend to erase the SonarQube
-database and configuration.
 
 ## Observability rule checks
 

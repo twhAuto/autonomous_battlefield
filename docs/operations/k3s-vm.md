@@ -30,12 +30,13 @@ The reviewed defaults in [`infra/libvirt/vm.json`](../../infra/libvirt/vm.json) 
 | Data disk | 250 GiB, retained across OS/domain replacement |
 | Host reserve | 64 GiB plus 4 GiB allowance for the base image |
 
-Images live under the [host storage contract](server-bootstrap.md#terraform-and-guest-storage-contract)
-at `/srv/battlefield-data/libvirt/images`.
-The guard verifies the actual mount UUID before planning and again before apply.
-There is no fallback to the root filesystem. The storage pool uses the prepared
-directory without building, formatting or deleting it. Ubuntu/Jenkins/SonarQube
-and current Docker storage keep their existing locations.
+Images live under the
+[host storage contract](server-bootstrap.md#terraform-and-guest-storage-contract) at
+`/srv/battlefield-data/libvirt/images`. The guard verifies the actual mount UUID
+before planning and again before apply. There is no fallback to the root filesystem.
+The storage pool uses the prepared directory without building, formatting or
+deleting it. Ubuntu, Jenkins and current Docker storage keep their existing
+locations.
 
 The disks use sparse qcow2 allocation, but preflight budgets their full virtual
 capacity plus reserve. It also checks network overlap, CPU count and available

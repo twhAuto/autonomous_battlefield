@@ -5,7 +5,7 @@ The host-local Ansible workflow manages native `caddy.service` on
 CLI VM's `battlefield-mcp-proxy.service`. Both proxies use `/usr/bin/caddy`;
 this workflow neither upgrades that shared binary nor replaces either unit.
 
-The four local HTTPS names route to these destinations. Route changes take effect
+The three local HTTPS names route to these destinations. Route changes take effect
 only through a reviewed `apply --mode migrate`, never when code merges or ordinary
 `main` delivery runs:
 
@@ -14,7 +14,6 @@ only through a reviewed `apply --mode migrate`, never when code merges or ordina
 | `battlefield.home.arpa` | HTTP 307 to the registered production `BF_URL`, currently `https://play.ordinalfrontier.com`, preserving path/query and Cloudflare Access login |
 | `grafana.home.arpa` | Registered K3s private NodePort 30080, Host `grafana.localhost` |
 | `kibana.home.arpa` | Same K3s gateway, Host `kibana.localhost` |
-| `sonarqube.home.arpa` | Existing `127.0.0.1:9000` |
 
 No local application authentication fallback or Cloudflare bypass is added. The
 workflow never deletes or scales a cluster or workload.
@@ -28,7 +27,7 @@ executable selected by the host bootstrap. Jenkins is not needed for this step.
 
 Capture requires the existing native Caddy service active/enabled, its packaged
 unit without overrides, and an exact match between active configuration and
-`/etc/caddy/Caddyfile`. Supported configuration is deliberately narrow: four
+`/etc/caddy/Caddyfile`. Supported configuration is deliberately narrow: three
 owned routes plus self-contained internal-TLS loopback proxy routes. Unknown
 directives, imports, external key paths, foreign units and configuration drift
 stop before adoption; retain them for explicit review instead of deleting them.
@@ -85,13 +84,12 @@ python3 scripts/infra/https.py plan --mode migrate --k3s-routes \
 ```
 
 `--k3s-routes` reads the existing production registration; it verifies the live
-cluster UID, ready single-node identity and private Envoy gateway, and derives
-the gateway address and public origin. It does not copy Kubernetes credentials
-into the HTTPS capture. Review `changes`, `routes`, `ca_sha256`, current `tls`
-and `target_upstreams`. A retired upstream can show 503; the desired application
-must be the public redirect, with Grafana and Kibana
-using the registered K3s address. SonarQube and extra supported local routes
-must remain unchanged.
+cluster UID, ready single-node identity and private Envoy gateway, and derives the
+gateway address and public origin. It does not copy Kubernetes credentials into the
+HTTPS capture. Review `changes`, `routes`, `ca_sha256`, current `tls` and
+`target_upstreams`. A retired upstream can show 503; the desired application must be
+the public redirect, with Grafana and Kibana using the registered K3s address. Extra
+supported local routes must remain unchanged.
 
 Within 30 minutes, apply that exact plan:
 
@@ -198,12 +196,12 @@ new review instead of silently accepting a different cluster or capture.
 
 ## Workstation trust and DNS
 
-Each workstation must resolve the four names to the Ubuntu server's LAN address
+Each workstation must resolve the three names to the Ubuntu server's LAN address
 (`<host>`; see [registered facts](server-rebuild-contract.md#registered-facts))
 through its existing local DNS or hosts file. This workflow does not replace
 workstation or network DNS. Confirm resolution with
-`getent hosts battlefield.home.arpa grafana.home.arpa kibana.home.arpa sonarqube.home.arpa`.
-The public application hostname continues to use normal public DNS.
+`getent hosts battlefield.home.arpa grafana.home.arpa kibana.home.arpa`. The public
+application hostname continues to use normal public DNS.
 
 Retain the existing trusted Caddy root in the OS/browser. A new workstation can
 import the exported **public** `.root.crt` after independently comparing its

@@ -98,7 +98,7 @@ lists entry points and runbooks.
 | Workflow | Key helpers | Offline tests | Disposable rehearsal |
 | --- | --- | --- | --- |
 | Host foundation | `scripts/infra/server.py`, `control-tools.py`, `inspect-host.py`; `infra/ansible/site.yml` | `test-server-bootstrap.sh`, `test-data-storage.py` | `scripts/infra/rehearse-server.py` with `scripts/test/rehearse-server-guest.py`; `rehearse-data-storage.py` |
-| Jenkins and SonarQube | `scripts/infra/ci-bootstrap.py`, `ci-runtime.py`; `infra/ansible/ci.yml`; `infra/jenkins/` lock, JCasC and Job DSL | `test-ci-bootstrap.py` | `scripts/test/run-ci-bootstrap-rehearsal.py` |
+| Jenkins | `scripts/infra/ci-bootstrap.py`, `ci-runtime.py`; `infra/ansible/ci.yml`; `infra/jenkins/` lock, JCasC and Job DSL | `test-ci-bootstrap.py` | `scripts/test/run-ci-bootstrap-rehearsal.py` |
 | Platform jobs | `scripts/infra/platform.py`, `operation-lock.py`, `setup-platform.py`, `seed-platform.py`; `infra/ansible/callback_plugins/battlefield_report.py` | `test-platform.py` | — |
 | K3s VM | `scripts/infra/vm.py`, `vm-policy.py`, `vm-tools.py`, `vm-state.py`; `infra/libvirt` | `test-vm.py`, `check-vm-terraform.py` | `scripts/infra/rehearse-vm.py` with `scripts/test/rehearse-vm-guest.py` |
 | K3s platform | `scripts/infra/k3s.py`, `k3s-config.py`; `infra/ansible/k3s.yml` | `test-k3s.py` | `scripts/infra/rehearse-k3s.py` with `scripts/test/k3s-registry-fixture.py` |
@@ -125,13 +125,12 @@ Tests are colocated with their Go or React implementation. The codebase includes
 - HTTP contract/status tests;
 - React component and typed API-client tests.
 
-Go tests assert with plain `if` statements and `t.Fatal`. SonarQube's cognitive
-complexity rule (go:S3776, limit 15) applies to test code too, so a long test is
-split into named `check…` helpers with `t.Helper()` rather than hiding branches in
-an assertion wrapper. `./scripts/ci/lint-go.sh`, which the PR pipeline's Go lint
-stage runs, enforces that limit with a pinned gocognit; run it before pushing.
-Component tests verify accessibility roles from labelled sections
-and native `output` elements rather than redundant explicit role attributes.
+Go tests assert with plain `if` statements and `t.Fatal`. The
+[Go lint](ci.md#go-lint) complexity limit applies to test code too, so a long test
+is split into named `check…` helpers with `t.Helper()` rather than hiding branches
+in an assertion wrapper. Run `./scripts/ci/lint-go.sh` before pushing. Component
+tests verify accessibility roles from labelled sections and native `output` elements
+rather than redundant explicit role attributes.
 
 Other test locations:
 
@@ -179,11 +178,6 @@ asserts exact API/frontend peer selectors and ports to prevent broadening access
 Production hardening entry points:
 
 - `scripts/test/test-deployment.sh` is the shared PR/main infrastructure regression gate.
-- `scripts/ci/run-sonarqube-pr-gate.sh` resets a PR preview project and seeds it
-  from its target merge base, dated at that commit, before the gated head scan;
-  `run-sonarqube-gate.sh` owns one scanner invocation. `test-sonarqube-gate.sh`
-  verifies preview-project selection, the reset, baseline dating and ordering, and
-  scanner arguments without contacting SonarQube.
 - `scripts/cd/reconcile-network-policies.sh` applies only the separately rendered
   `network-policies.json`; `deploy-tunnel.sh` applies connector inputs with checksum
   annotations instead of an unconditional restart.

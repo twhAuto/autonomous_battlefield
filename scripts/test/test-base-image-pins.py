@@ -4,8 +4,8 @@
 A tag alone can move to different content between pulls, and a local `docker tag` on a
 shared agent can replace a cached one, so:
 
-- each Dockerfile FROM names its base image by digest only (SonarQube's docker:S8431
-  rejects tag and digest together, because Docker ignores the tag), under a
+- each Dockerfile FROM names its base image by digest only (Docker ignores a tag given
+  together with a digest, so it could mislead), under a
   `# Base image: name:tag` comment recording the tag the digest came from;
 - each `*_IMAGE` in scripts/ci/tool-versions.env and each third-party `image:` in the
   infra/deploy manifests is `name:tag@sha256:<digest>`. Repository-built images are

@@ -80,21 +80,21 @@ class PolicyTests(unittest.TestCase):
             self.assertEqual(result.returncode, 130, result.stderr.decode())
             self.assertEqual(result.stderr, b'')
 
-    def test_migration_preserves_extra_routes_and_sonarqube_and_redirects_only_application(self):
+    def test_migration_preserves_extra_routes_and_redirects_only_application(self):
         extra = '\n# retain this comment\nnotes.home.arpa { tls internal reverse_proxy 127.0.0.1:9999 }\n'
         original = caddyfile() + extra
         config = runtime.desired_configuration({'caddyfile': original}, routing())
         parsed = runtime.routes(config['caddyfile'])
         self.assertEqual(parsed['battlefield.home.arpa'], ['https://play.example.com', 'redirect'])
         self.assertEqual(parsed['grafana.home.arpa'], ['192.168.235.10:30080', 'grafana.localhost'])
-        self.assertEqual(parsed['sonarqube.home.arpa'], ['127.0.0.1:9000', None])
+        self.assertEqual(parsed['notes.home.arpa'], ['127.0.0.1:9999', None])
         self.assertTrue(config['caddyfile'].endswith(extra))
         self.assertEqual(runtime.desired_configuration(config, routing()), config)
         for replacement in ({'gateway':'8.8.8.8:30080'}, {'public_origin':'https://evil.invalid/path'}, {'node_uid':'wrong'}):
             with self.assertRaises(ValueError):runtime.desired_configuration({'caddyfile':original},dict(routing(),**replacement))
 
     def test_capture_records_503_but_normal_tls_acceptance_rejects_it(self):
-        # All four responses share a verified TLS socket; one retained upstream is down.
+        # All responses share a verified TLS socket; one retained upstream is down.
         direct = MagicMock(); direct.getresponse.return_value.status = 503
         response = MagicMock(); response.status = 503
         with patch.object(runtime.ssl,'create_default_context'), patch.object(runtime.socket,'create_connection'), \
@@ -108,7 +108,7 @@ class PolicyTests(unittest.TestCase):
     def test_current_routes_and_unrelated_local_route_preserved(self):
         config = caddyfile() + '\nnotes.home.arpa { tls internal reverse_proxy 127.0.0.1:9999 }'
         self.assertEqual(runtime.routes(config)['notes.home.arpa'], ['127.0.0.1:9999', None])
-        self.assertEqual(len(runtime.routes(config)), 5)
+        self.assertEqual(len(runtime.routes(config)), 4)
 
     def test_unsafe_or_unknown_directives_never_accepted(self):
         for text in (caddyfile() + '\nimport /private/*', caddyfile().replace('tls internal', 'tls /private/cert /private/key'),

@@ -3,7 +3,7 @@
 The optional CLI commands in `scripts/infra/server.sh` install or adopt the host
 bridge, dedicated Caddy/Squid configuration, firewall and worker files using
 Ansible. Normal `server.sh apply` and application deployments do not invoke them.
-They work without Jenkins. Jenkins and SonarQube reconstruction use the separate
+They work without Jenkins. Jenkins reconstruction uses the separate
 [CI bootstrap workflow](ci-bootstrap.md).
 
 Provision or adopt the VM first with [CLI VM platform](cli-vm-platform.md).
