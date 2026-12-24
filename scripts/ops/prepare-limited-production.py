@@ -36,12 +36,10 @@ def prepare(application, deployment, output):
     spec = importlib.util.spec_from_file_location('renderer', Path(__file__).with_name('render-limited-launch.py'))
     renderer = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(renderer)
-    roles = json.loads(app['BATTLEFIELD_ACCESS_ROLES'])
     args = argparse.Namespace(hostname=app['BATTLEFIELD_PUBLIC_ORIGIN'].removeprefix('https://').rstrip('/'),
         team=app['BATTLEFIELD_ACCESS_ISSUER'].removeprefix('https://').rstrip('/').removesuffix('.cloudflareaccess.com'),
         audience=app['BATTLEFIELD_ACCESS_AUDIENCE'], tunnel_id=profile['BF_TUNNEL_ID'],
-        cloudflared_image=profile['BF_TUNNEL_IMAGE'], admin=roles.get('admin',[]),
-        tester=roles.get('tester',[]), player=roles.get('player',[]), output=str(output),
+        cloudflared_image=profile['BF_TUNNEL_IMAGE'], output=str(output),
         guest_hostname=app.get('BATTLEFIELD_GUEST_ORIGIN', '').removeprefix('https://').rstrip('/'),
         guest_audience=app.get('BATTLEFIELD_ACCESS_GUEST_AUDIENCE', ''),
         credential_checksum=hashlib.sha256(credential.read_bytes()).hexdigest())

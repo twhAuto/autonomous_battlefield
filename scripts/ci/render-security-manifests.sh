@@ -32,7 +32,7 @@ done
 python3 "${project_dir}/scripts/ops/render-limited-launch.py" --output "${scratch}" \
   --hostname play.example.com --team ci-fixture --audience "$(printf 'a%.0s' {1..64})" \
   --tunnel-id 12345678-1234-1234-1234-123456789012 \
-  --cloudflared-image "cloudflare/cloudflared@sha256:$(printf 'b%.0s' {1..64})" --admin owner@example.com
+  --cloudflared-image "cloudflare/cloudflared@sha256:$(printf 'b%.0s' {1..64})"
 python3 - "${scratch}" <<'PY'
 import json, sys
 from pathlib import Path

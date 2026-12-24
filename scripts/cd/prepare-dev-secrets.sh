@@ -52,13 +52,15 @@ JS
     printf 'POSTGRES_DB=battlefield\nPOSTGRES_USER=battlefield\nPOSTGRES_PASSWORD=%s\nDATABASE_URL=postgres://battlefield:%s@battlefield-postgres:5432/battlefield?sslmode=disable\n' "${password}" "${password}" >"${BATTLEFIELD_SECRET_FILE}"
   fi
 fi
-node - "${BATTLEFIELD_AUTH_SECRET_FILE}" "${BATTLEFIELD_AI_SECRET_FILE}" <<'JS'
+node - "${BATTLEFIELD_AUTH_SECRET_FILE}" "${BATTLEFIELD_AI_SECRET_FILE}" "${project_dir}/backend/settings/environment.json" <<'JS'
 const fs = require('fs'), crypto = require('crypto');
 const random = () => crypto.randomBytes(32).toString('hex');
 if (!fs.existsSync(process.argv[2])) fs.writeFileSync(process.argv[2],
   `BATTLEFIELD_AUTH_MODE=local-password\nBATTLEFIELD_AUTH_ENABLED=true\nBATTLEFIELD_ADMIN_USERNAME=admin\nBATTLEFIELD_ADMIN_PASSWORD=${random()}\nBATTLEFIELD_SESSION_SECRET=${random()}\nBATTLEFIELD_AUTH_COOKIE_SECURE=false\n`, {mode:0o600, flag:'wx'});
+// The settings list names the AI settings: required secrets are generated, the rest keep their defaults.
+const ai = require(process.argv[4]).settings.filter(setting => setting.group === 'ai');
 if (!fs.existsSync(process.argv[3])) fs.writeFileSync(process.argv[3],
-  `BATTLEFIELD_AGENT_SECRET=${random()}\nBATTLEFIELD_MCP_CAPABILITY_SECRET=${random()}\nOPENAI_API_KEY=\nGEMINI_API_KEY=\nANTHROPIC_API_KEY=\nOPENAI_PROFILE_AVAILABLE=false\nGEMINI_PROFILE_AVAILABLE=false\nANTHROPIC_PROFILE_AVAILABLE=false\nCODEX_CLI_PROFILE_AVAILABLE=false\nGEMINI_CLI_PROFILE_AVAILABLE=false\nCLAUDE_CLI_PROFILE_AVAILABLE=false\n`, {mode:0o600, flag:'wx'});
+  ai.map(({name, secret, required, default: value = ''}) => `${name}=${secret && required ? random() : value}\n`).join(''), {mode:0o600, flag:'wx'});
 const existingAI = fs.readFileSync(process.argv[3], 'utf8');
 if (!/^BATTLEFIELD_AGENT_SECRET=.+$/m.test(existingAI)) fs.appendFileSync(process.argv[3], `\nBATTLEFIELD_AGENT_SECRET=${random()}\n`);
 JS

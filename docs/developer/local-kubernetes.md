@@ -276,8 +276,8 @@ Run the same non-interactive verification used by Jenkins at any time:
 ./scripts/cd/smoke-test.sh
 ```
 
-It verifies frontend access and API readiness, authentication, and scenario
-responses. With `SMOKE_TEST_OBSERVABILITY=1` (the production default), it also
+It verifies frontend access, API readiness, authentication, and an administrator
+route through the gateway. With `SMOKE_TEST_OBSERVABILITY=1` (the production default), it also
 checks Grafana, Kibana, metrics, and log ingestion. Each Prometheus query gets
 a 120-second startup window (set `SMOKE_TEST_PROMETHEUS_TIMEOUT_SECONDS` to
 an integer from 1 to 600 to override). Failed queries remain failures; on timeout,
