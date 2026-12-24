@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Checks that run-e2e.sh passes a fresh port each attempt, retries only a port-bind
-# failure, and preserves other failures and arguments.
+# Checks that run-e2e.sh gives the browser tests only a loopback interface, passes on
+# arguments and the exit status, and refuses to run without isolation.
 
 set -Eeuo pipefail
 
@@ -10,47 +10,32 @@ cleanup() { rm -rf -- "${test_dir}"; }
 trap cleanup EXIT
 
 mkdir -p "${test_dir}/bin"
-# Stub npm: records each call's port and arguments, then fails as scripted.
+# Stub npm: records its arguments and the interfaces it can see, then exits as told.
 cat >"${test_dir}/bin/npm" <<'STUB'
-#!/usr/bin/env bash
-set -Eeuo pipefail
-printf '%s %s\n' "${E2E_PORT}" "$*" >>"${NPM_CALLS}"
-calls="$(wc -l <"${NPM_CALLS}")"
-case "${NPM_SCRIPT:-}" in
-  bind-once) ((calls > 1)) || { echo "Error: http://127.0.0.1:${E2E_PORT} is already used"; exit 1; } ;;
-  bind-always) echo "Error: http://127.0.0.1:${E2E_PORT} is already used"; exit 1 ;;
-  vite-bind-once) ((calls > 1)) || { echo "Error: Port ${E2E_PORT} is already in use"; exit 1; } ;;
-  test-failure) echo "1 failed"; exit 7 ;;
-esac
+#!/bin/bash
+printf '%s\n' "$*" >"${NPM_CALL}"
+while IFS=: read -r name rest; do
+  [[ -z "${rest}" ]] || printf '%s\n' "${name// /}"
+done </proc/net/dev >"${NPM_CALL}.interfaces"
+exit "${NPM_STATUS:-0}"
 STUB
 chmod +x "${test_dir}/bin/npm"
+export NPM_CALL="${test_dir}/call"
 
-run() {
-  : >"${test_dir}/calls"
-  (cd "${test_dir}" && PATH="${test_dir}/bin:${PATH}" NPM_CALLS="${test_dir}/calls" NPM_SCRIPT="$1" \
-    E2E_PORT_ATTEMPTS="${ATTEMPTS:-3}" "${project_dir}/scripts/test/run-e2e.sh" --grep 'two words' >/dev/null 2>&1)
-}
-calls() { wc -l <"${test_dir}/calls"; }
+status=0
+PATH="${test_dir}/bin" "${BASH}" "${project_dir}/scripts/test/run-e2e.sh" 2>/dev/null || status=$?
+[[ "${status}" == 2 && ! -e "${NPM_CALL}" ]] || { echo "a missing bwrap must stop the run (status ${status})" >&2; exit 1; }
 
-run success
-[[ "$(calls)" == 1 ]] || { echo "success should run once" >&2; exit 1; }
-grep -Eq '^[0-9]+ run test:e2e -- --grep two words$' "${test_dir}/calls" || { echo "port or arguments not passed: $(cat "${test_dir}/calls")" >&2; exit 1; }
+if ! command -v bwrap >/dev/null; then
+  [[ -z "${CI:-}" ]] || { echo "CI needs bubblewrap (bwrap) for the browser tests" >&2; exit 1; }
+  echo "e2e runner isolation not checked: bubblewrap (bwrap) is not installed"
+  exit 0
+fi
 
-run bind-once
-[[ "$(calls)" == 2 ]] || { echo "a bind failure should retry once" >&2; exit 1; }
-
-status=0; run bind-always || status=$?
-[[ "${status}" == 1 && "$(calls)" == 3 ]] || { echo "bind retries must stop at three (status ${status}, calls $(calls))" >&2; exit 1; }
-
-run vite-bind-once
-[[ "$(calls)" == 2 ]] || { echo "a Vite strict-port failure should retry once" >&2; exit 1; }
-
-for invalid in 0 -1 x; do
-  status=0; ATTEMPTS="${invalid}" run success || status=$?
-  [[ "${status}" == 2 && "$(calls)" == 0 ]] || { echo "E2E_PORT_ATTEMPTS=${invalid} must fail without running (status ${status}, calls $(calls))" >&2; exit 1; }
-done
-
-status=0; run test-failure || status=$?
-[[ "${status}" == 7 && "$(calls)" == 1 ]] || { echo "a test failure must not retry (status ${status}, calls $(calls))" >&2; exit 1; }
+status=0
+NPM_STATUS=7 PATH="${test_dir}/bin:${PATH}" "${project_dir}/scripts/test/run-e2e.sh" --grep 'two words' || status=$?
+[[ "${status}" == 7 ]] || { echo "the test status must be passed on, got ${status}" >&2; exit 1; }
+[[ "$(<"${NPM_CALL}")" == 'run test:e2e -- --grep two words' ]] || { echo "arguments not passed on: $(<"${NPM_CALL}")" >&2; exit 1; }
+[[ "$(<"${NPM_CALL}.interfaces")" == lo ]] || { echo "the tests must see only loopback, saw: $(tr '\n' ' ' <"${NPM_CALL}.interfaces")" >&2; exit 1; }
 
 echo "e2e runner tests passed"

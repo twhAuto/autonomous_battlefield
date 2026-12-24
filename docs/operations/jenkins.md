@@ -137,6 +137,9 @@ matching controller and agent state must be restored together.
 - Node.js 24 and npm, with Playwright's Linux browser libraries installed once by
   `npx playwright install-deps chromium`. CI does not attempt privileged package
   installation.
+- The `bubblewrap` package, which gives the
+  [browser tests](../developer/ci.md#browser-tests-and-reports) their own network.
+  They fail without it.
 - Python 3.12–3.14 for the deployment regression tests. The first run of each
   pinned runtime and Python minor version needs PyPI; it installs and caches
   checksum-verified dependencies, and later runs do not contact PyPI.
@@ -165,8 +168,8 @@ Each build [records the host's load](../developer/ci.md#pull-request-verificatio
 during the locked stage.
 
 `main` does not take that lock, so a delivery can overlap one PR build; builds
-isolate PostgreSQL test ports, Playwright ports and image tags, so the two do not
-collide on those. `main` uses `disableConcurrentBuilds()`, has 45 minutes for
+isolate PostgreSQL test ports, the browser tests' network and image tags, so the two
+do not collide on those. `main` uses `disableConcurrentBuilds()`, has 45 minutes for
 `Main delivery`, and holds the `battlefield-production-platform` lock for its
 rollout, the same lock the platform jobs take for their whole operation. Size
 executors to the host's capacity; sharing the agent does not remove locking

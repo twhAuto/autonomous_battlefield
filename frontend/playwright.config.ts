@@ -1,7 +1,7 @@
 import { defineConfig, devices } from '@playwright/test'
 
-// Concurrent CI builds on one agent pass a free E2E_PORT; a fixed port would make the
-// second build's strict dev server fail to start.
+// Set E2E_PORT to run the suite from two checkouts at once; the dev server refuses a
+// port that is already taken.
 const port = Number(process.env.E2E_PORT ?? 4173)
 const baseURL = `http://127.0.0.1:${port}`
 export default defineConfig({
