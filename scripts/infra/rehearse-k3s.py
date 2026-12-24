@@ -168,8 +168,8 @@ def main():
                     data = json.loads(guest.ssh('sudo /usr/local/bin/k3s kubectl get secrets -A --field-selector metadata.name=battlefield-ghcr -o json'))
                     selected = sorted([{'namespace': x['metadata']['namespace'], 'uid': x['metadata']['uid'], 'data': x['data']}
                                        for x in data['items'] if x['metadata']['name'] == 'battlefield-ghcr'], key=lambda x: x['namespace'])
-                    if len(selected) != 2:
-                        raise ValueError('Expected two private pull secrets')
+                    if [x['namespace'] for x in selected] != [k3s.config.NS]:
+                        raise ValueError('Expected one private pull secret, in the validation namespace')
                     return hashlib.sha256(json.dumps(selected, sort_keys=True).encode()).hexdigest()
                 original_secrets = registry_identity()
                 before_pid = guest.ssh('sudo systemctl show k3s -p ExecMainStartTimestampMonotonic --value')
