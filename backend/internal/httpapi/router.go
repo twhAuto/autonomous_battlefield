@@ -28,7 +28,7 @@ func NewRouterWithMiddleware(middlewares []Middleware, registrars ...RouteRegist
 		registrar.RegisterRoutes(mux)
 	}
 
-	var handler http.Handler = unmatchedAPIRoutes(mux)
+	handler := unmatchedAPIRoutes(mux)
 	for index := len(middlewares) - 1; index >= 0; index-- {
 		handler = middlewares[index](handler)
 	}

@@ -76,7 +76,7 @@ func copyAntigravityLogin(home string) error {
 		return fmt.Errorf("inspect Antigravity login: %w", err)
 	}
 	if !info.Mode().IsRegular() || info.Size() > 65536 {
-		return fmt.Errorf("Antigravity login must be a regular token file under 64 KiB")
+		return fmt.Errorf("the Antigravity login must be a regular token file under 64 KiB")
 	}
 	token, err := os.ReadFile(source)
 	if err != nil {
@@ -113,7 +113,7 @@ func CheckAntigravityAuth(ctx context.Context) error {
 	command.Dir = temporary
 	// Do not inherit stdin or expose account details in availability errors.
 	if err := command.Run(); err != nil {
-		return fmt.Errorf("Antigravity login unavailable: run agy interactively on this host, then retry")
+		return fmt.Errorf("login unavailable for Antigravity: run agy interactively on this host, then retry")
 	}
 	return nil
 }

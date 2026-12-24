@@ -96,7 +96,7 @@ func cloudflareRoles() (map[string]authn.Role, error) {
 		}
 	}
 	if len(roles) == 0 {
-		return nil, fmt.Errorf("Access requires assigned identities")
+		return nil, fmt.Errorf("no identities assigned to an Access role")
 	}
 	return roles, nil
 }

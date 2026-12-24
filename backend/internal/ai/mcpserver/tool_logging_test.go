@@ -85,7 +85,7 @@ func TestSubmissionSpanRecordsRejectedRulesAndPlanShape(t *testing.T) {
 		t.Fatalf("attributes = %v", attributes)
 	}
 	for _, kv := range recorder.Ended()[0].Attributes() {
-		if strings.Contains(kv.Value.Emit(), "private-detail") || strings.Contains(kv.Value.Emit(), "defense_tower") {
+		if strings.Contains(kv.Value.String(), "private-detail") || strings.Contains(kv.Value.String(), "defense_tower") {
 			t.Fatal("span recorded a submitted value")
 		}
 	}

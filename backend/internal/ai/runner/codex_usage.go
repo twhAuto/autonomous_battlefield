@@ -45,7 +45,7 @@ func codexResult(output []byte) (ai.DecisionResult, error) {
 			return result, err
 		}
 		result.ErrorCategory = "cli"
-		return result, fmt.Errorf("Codex returned no successful terminal turn")
+		return result, fmt.Errorf("no successful terminal turn from Codex")
 	}
 	result.Accepted = true
 	return result, nil

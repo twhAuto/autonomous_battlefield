@@ -201,15 +201,6 @@ func (m *Match) castle(id string) *Building {
 	return nil
 }
 
-func (m *Match) buildingAt(position Position) *Building {
-	for index := range m.state.Buildings {
-		if m.state.Buildings[index].Health > 0 && m.state.Buildings[index].Position == position {
-			return &m.state.Buildings[index]
-		}
-	}
-	return nil
-}
-
 func (m *Match) occupied() map[Position]bool {
 	values := make(map[Position]bool)
 	for _, unit := range m.state.Units {

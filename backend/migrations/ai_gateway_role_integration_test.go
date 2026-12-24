@@ -24,7 +24,7 @@ func TestAIGatewayRoleMigrationKeepsMembershipAndGrants(t *testing.T) {
 	if _, err := admin.ExecContext(ctx, `CREATE SCHEMA `+schema); err != nil {
 		t.Fatal(err)
 	}
-	defer admin.ExecContext(ctx, `DROP SCHEMA `+schema+` CASCADE`)
+	defer execCleanup(ctx, t, admin, `DROP SCHEMA `+schema+` CASCADE`)
 	config.RuntimeParams["search_path"] = schema
 	db := stdlib.OpenDB(*config)
 	defer db.Close()
@@ -38,7 +38,7 @@ func TestAIGatewayRoleMigrationKeepsMembershipAndGrants(t *testing.T) {
 	// Roles are cluster-wide, so another package may already have renamed the role.
 	// Hold the migration lock so no rename runs between the check and the grant.
 	renamedEarlier := grantLegacyGatewayRole(ctx, t, admin, login)
-	defer admin.ExecContext(ctx, `DROP ROLE `+login)
+	defer execCleanup(ctx, t, admin, `DROP ROLE `+login)
 	if _, err = provider.Up(ctx); err != nil {
 		t.Fatal(err)
 	}
@@ -61,7 +61,7 @@ func grantLegacyGatewayRole(ctx context.Context, t *testing.T, admin *sql.DB, lo
 	if _, err = conn.ExecContext(ctx, `SELECT pg_advisory_lock($1)`, lock.DefaultLockID); err != nil {
 		t.Fatal(err)
 	}
-	defer conn.ExecContext(ctx, `SELECT pg_advisory_unlock($1)`, lock.DefaultLockID)
+	defer execCleanup(ctx, t, conn, `SELECT pg_advisory_unlock($1)`, lock.DefaultLockID)
 	var renamed bool
 	if err = conn.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='battlefield_ai_gateway')`).Scan(&renamed); err != nil {
 		t.Fatal(err)

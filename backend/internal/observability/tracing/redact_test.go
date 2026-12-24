@@ -29,7 +29,7 @@ func TestEndSpanRecordsRedactedErrors(t *testing.T) {
 	}
 	for _, event := range recorded.Events() {
 		for _, attribute := range event.Attributes {
-			if strings.Contains(attribute.Value.Emit(), "10.0.0.5") {
+			if strings.Contains(attribute.Value.String(), "10.0.0.5") {
 				t.Fatalf("span event leaked the address: %v", attribute)
 			}
 		}

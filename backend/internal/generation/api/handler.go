@@ -89,7 +89,7 @@ func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
 		apierror.Write(w, r, http.StatusBadRequest, "invalid request body")
 		return
 	}
-	input, err := body.Input.Normalized()
+	input, err := body.Normalized()
 	if err != nil {
 		apierror.Write(w, r, http.StatusBadRequest, "invalid name, doctrine, or background")
 		return

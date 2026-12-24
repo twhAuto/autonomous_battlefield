@@ -5,6 +5,7 @@ package migrations_test
 import (
 	"context"
 	"crypto/rand"
+	"database/sql"
 	"fmt"
 	"os"
 	"testing"
@@ -63,6 +64,16 @@ func migratedSchema(t *testing.T) *pgxpool.Pool {
 	}
 	t.Cleanup(pool.Close)
 	return pool
+}
+
+// execCleanup runs a deferred statement, which must not end the test before later cleanup.
+func execCleanup(ctx context.Context, t *testing.T, db interface {
+	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
+}, query string, args ...any) {
+	t.Helper()
+	if _, err := db.ExecContext(ctx, query, args...); err != nil {
+		t.Error(query, err)
+	}
 }
 
 func mustExec(t *testing.T, db *pgxpool.Pool, query string, args ...any) {

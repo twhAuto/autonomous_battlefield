@@ -91,7 +91,7 @@ func (s *Server) AgentHandler(repository AgentRepository) http.Handler {
 		}
 		enabled, err := repository.AgentEnabled(r.Context())
 		if err != nil || !enabled {
-			http.Error(w, "AI disabled", 503)
+			http.Error(w, "AI disabled", http.StatusServiceUnavailable)
 			return
 		}
 		w.WriteHeader(204)
@@ -137,12 +137,12 @@ func (s *Server) handleAgentClaim(repository ai.DecisionRepository) http.Handler
 
 func (s *Server) writeDecisionClaim(w http.ResponseWriter, r *http.Request, workerID string, record ai.DecisionRecord) {
 	if record.LeaseExpiresAt == nil {
-		http.Error(w, "missing execution deadline", 503)
+		http.Error(w, "missing execution deadline", http.StatusServiceUnavailable)
 		return
 	}
 	token, err := capability.Mint(s.secret, record.ID, *record.LeaseExpiresAt)
 	if err != nil {
-		http.Error(w, "capability unavailable", 503)
+		http.Error(w, "capability unavailable", http.StatusServiceUnavailable)
 		return
 	}
 	s.logDecisionClaim(r.Context(), workerID, record)
@@ -364,7 +364,7 @@ func (s *Server) finishGeneration(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if s.generations == nil {
-		http.Error(w, "generation unavailable", 503)
+		http.Error(w, "generation unavailable", http.StatusServiceUnavailable)
 		return
 	}
 	var body struct {
@@ -383,7 +383,7 @@ func (s *Server) finishGeneration(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !ok {
-		http.Error(w, "generation closed", 409)
+		http.Error(w, "generation closed", http.StatusConflict)
 		return
 	}
 	w.WriteHeader(204)

@@ -22,7 +22,7 @@ func TestDuplicateEventIndexMigrationUpAndDown(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer admin.ExecContext(context.Background(), "DROP SCHEMA "+schema+" CASCADE")
+	defer execCleanup(ctx, t, admin, "DROP SCHEMA "+schema+" CASCADE")
 	config.RuntimeParams["search_path"] = schema
 	db := stdlib.OpenDB(*config)
 	defer db.Close()

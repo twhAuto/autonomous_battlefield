@@ -180,7 +180,11 @@ func TestBattleHistoryMigrationUpAndDown(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	defer admin.ExecContext(context.Background(), "DROP SCHEMA "+schema+" CASCADE")
+	defer func() {
+		if _, err := admin.ExecContext(context.Background(), "DROP SCHEMA "+schema+" CASCADE"); err != nil {
+			t.Error("drop schema:", err)
+		}
+	}()
 	config.RuntimeParams["search_path"] = schema
 	db := stdlib.OpenDB(*config)
 	defer db.Close()
