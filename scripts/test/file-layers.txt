@@ -1,0 +1,235 @@
+# The layer of every tracked file. The last matching line wins.
+#
+#   infra       where things run: servers, cluster, delivery, Jenkins, monitoring, backups
+#   platform    shared services any game could use: identity, agent orchestration, service code
+#   game        the battlefield itself
+#   dev-tools   how it is built and checked
+#
+# A pattern that ends in "/" covers a directory. Others match the whole path, and "*" also
+# matches "/". A file that holds parts of two layers has the layer that leads it.
+
+game       .dockerignore
+game       .env.example
+game       .gitignore
+game       Jenkinsfile
+game       LICENSE
+game       README.md
+game       SECURITY.md
+game       VERSION
+game       backend/
+game       docs/
+game       frontend/
+
+platform   backend/internal/admin/
+platform   backend/internal/ai/
+platform   backend/internal/apierror/
+platform   backend/internal/authn/
+platform   backend/internal/httpapi/
+platform   backend/internal/members/
+platform   backend/internal/observability/
+platform   backend/internal/pagination/
+platform   backend/internal/people/
+platform   backend/internal/postgres/
+platform   backend/internal/signedtoken/
+# Battle context, plans and prompts, and the route table with the game's permissions.
+game       backend/internal/ai/agentview/
+game       backend/internal/ai/briefing/
+game       backend/internal/ai/decision/
+game       backend/internal/ai/prompts/
+game       backend/internal/authn/authorization*
+
+dev-tools  .agents/
+dev-tools  .claude/
+dev-tools  .github/
+dev-tools  .gitleaks.toml
+dev-tools  AGENTS.md
+dev-tools  backend/cmd/aieval/
+dev-tools  backend/evals/
+dev-tools  backend/internal/ai/eval/
+dev-tools  backend/test/
+dev-tools  docs/developer/
+dev-tools  scripts/
+
+infra      docs/operations/
+infra      infra/
+# The game's own processes, their settings and the CLI versions they support.
+game       infra/deploy/agent-vm/cli-releases.json
+game       infra/deploy/agent-vm/config.yaml
+game       infra/deploy/agent-vm/managed-settings.json
+game       infra/deploy/base/application/
+game       infra/deploy/base/infrastructure/configmap.yaml
+game       infra/deploy/base/migration/
+game       infra/deploy/overlays/local/application/
+game       infra/deploy/overlays/local/gateway/application-route.yaml
+game       infra/deploy/overlays/local/migration/
+game       infra/deploy/overlays/local/observability/grafana/battle*.json
+# Running the game on a workstation.
+dev-tools  infra/deploy/kind.yaml
+dev-tools  infra/local/
+
+# Delivery and operations. Building, signing and publishing images stays with the game.
+infra      scripts/cd/
+infra      scripts/infra/
+infra      scripts/lib/
+infra      scripts/ops/
+infra      scripts/ci/render-security-manifests.sh
+infra      scripts/ci/run-*.sh
+game       scripts/ci/attest-and-sign-images.sh
+game       scripts/ci/build-images.sh
+game       scripts/ci/generate-ai-manifest.sh
+game       scripts/ci/publish-images.sh
+game       scripts/ci/scan-*.sh
+game       scripts/ci/verify-frontend-image.py
+game       scripts/ci/with-ghcr-auth.sh
+game       scripts/lib/application-env.cjs
+game       scripts/lib/image-metadata.sh
+game       scripts/ops/ai-policy.sh
+dev-tools  scripts/cd/create-kind-cluster.sh
+dev-tools  scripts/cd/deploy-local.sh
+dev-tools  scripts/cd/prepare-dev-secrets.sh
+dev-tools  scripts/ops/check-base-image-pins.py
+dev-tools  scripts/ops/export-kind-kubelet-ca.sh
+dev-tools  scripts/ops/run-kind-failure-drills.sh
+
+# Tests of infra files.
+infra      scripts/test/check-vm-terraform.py
+infra      scripts/test/fixtures/cloudflare-api-shapes.json
+infra      scripts/test/k3s*
+infra      scripts/test/prometheus-*
+infra      scripts/test/rehearse-*
+infra      scripts/test/run-*-rehearsal.py
+infra      scripts/test/test-access-service.py
+infra      scripts/test/test-agent-vm-host.py
+infra      scripts/test/test-assurance-job.py
+infra      scripts/test/test-ci-bootstrap.py
+infra      scripts/test/test-cli-*
+infra      scripts/test/test-cloudflare.py
+infra      scripts/test/test-data-storage.py
+infra      scripts/test/test-deployment*
+infra      scripts/test/test-ensure-helm.py
+infra      scripts/test/test-k3s*
+infra      scripts/test/test-kind-deployment.sh
+infra      scripts/test/test-langfuse-*
+infra      scripts/test/test-limited-launch.py
+infra      scripts/test/test-local-https.py
+infra      scripts/test/test-platform.py
+infra      scripts/test/test-production-*
+infra      scripts/test/test-prometheus-*
+infra      scripts/test/test-registry-verification.sh
+infra      scripts/test/test-retention-report.py
+infra      scripts/test/test-security-launchers.sh
+infra      scripts/test/test-server-*
+infra      scripts/test/test-vm.py
+dev-tools  scripts/test/rehearse-e2e-network.sh
+dev-tools  scripts/test/test-cli-agent.py
+
+# Links between infra and the other layers: "link <from> <to>", where <to> may be a pattern.
+#
+# These stay. Infra deploys the game from its Kubernetes files, settings and CLI versions.
+link  scripts/cd/lib/kubernetes-deployment.sh  infra/deploy/base/application
+link  scripts/cd/lib/kubernetes-deployment.sh  infra/deploy/base/migration/job.yaml
+link  scripts/infra/cli-worker.py              infra/deploy/agent-vm/cli-releases.json
+link  scripts/infra/cli-worker.py              infra/deploy/agent-vm/managed-settings.json
+link  scripts/cd/deploy.sh                     scripts/lib/application-env.cjs
+link  scripts/cd/lib/kubernetes-deployment.sh  scripts/lib/application-env.cjs
+link  scripts/cd/setup-environment.sh          scripts/lib/application-env.cjs
+link  scripts/infra/https.py                   scripts/lib/application-env.cjs
+
+# These end before infra moves to its own repository. Do not add to them: move the code to
+# the side that needs it, or pass the value in.
+#
+# The component scripts disappear when each side has its own pipeline.
+link  scripts/cd/detect-deployment-components.sh  *
+link  scripts/test/test-deployment-components.sh  *
+
+# The game or its tools use infra.
+link  .gitignore                                                            infra/deploy/environments
+link  Jenkinsfile                                                           scripts/cd/capture-rollback-images.sh
+link  Jenkinsfile                                                           scripts/cd/deploy.sh
+link  Jenkinsfile                                                           scripts/cd/detect-deployment-components.sh
+link  Jenkinsfile                                                           scripts/cd/production-recovery.sh
+link  Jenkinsfile                                                           scripts/cd/rollback-on-failed-verification.sh
+link  Jenkinsfile                                                           scripts/cd/smoke-test.sh
+link  Jenkinsfile                                                           scripts/infra/cli-worker.py
+link  Jenkinsfile                                                           scripts/lib/access_service.py
+link  Jenkinsfile                                                           scripts/lib/deployment-environment.sh
+link  Jenkinsfile                                                           scripts/test/test-deployment.sh
+link  backend/test/performance/k6-representative.js                         docs/operations/observability.md
+link  infra/deploy/overlays/local/observability/grafana/battle-traces.json  docs/operations/observability.md
+link  scripts/cd/create-kind-cluster.sh                                     scripts/cd/setup-environment.sh
+link  scripts/cd/create-kind-cluster.sh                                     scripts/lib/deployment-environment.sh
+link  scripts/cd/deploy-local.sh                                            scripts/cd/deploy.sh
+link  scripts/cd/deploy-local.sh                                            scripts/cd/smoke-test.sh
+link  scripts/cd/deploy-local.sh                                            scripts/lib/deployment-environment.sh
+link  scripts/cd/prepare-dev-secrets.sh                                     scripts/lib/deployment-environment.sh
+link  scripts/ci/build-images.sh                                            scripts/cd/deploy.sh
+link  scripts/ci/build-images.sh                                            scripts/lib/deployment-components.sh
+link  scripts/ci/publish-images.sh                                          scripts/lib/deployment-components.sh
+link  scripts/ci/scan-images.sh                                             scripts/lib/deployment-components.sh
+link  scripts/ci/security-and-policy.sh                                     infra/deploy/policy/kubernetes
+link  scripts/ci/security-and-policy.sh                                     scripts/ci/render-security-manifests.sh
+link  scripts/dev/run-k8s-cli-agent.sh                                      scripts/lib/deployment-environment.sh
+link  scripts/ops/export-kind-kubelet-ca.sh                                 scripts/lib/deployment-environment.sh
+link  scripts/ops/run-kind-failure-drills.sh                                scripts/cd/smoke-test.sh
+link  scripts/ops/run-kind-failure-drills.sh                                scripts/lib/deployment-environment.sh
+link  scripts/perf/run-k6.sh                                                scripts/lib/access_service.py
+link  scripts/perf/run-k6.sh                                                scripts/lib/deployment-environment.sh
+link  scripts/security/zap-baseline.sh                                      scripts/lib/deployment-environment.sh
+link  scripts/test/test-image-metadata.sh                                   scripts/cd/apply-kyverno-policy.sh
+link  scripts/test/test-image-metadata.sh                                   scripts/lib/deployment-environment.sh
+link  scripts/test/test-runtime-assurance.sh                                scripts/lib/access_service.py
+link  scripts/test/test-runtime-assurance.sh                                scripts/lib/deployment-environment.sh
+
+# Infra uses the game or its tools.
+link  infra/deploy/overlays/k3s/application/kustomization.yaml  infra/deploy/overlays/local/application
+link  infra/deploy/overlays/k3s/migration/kustomization.yaml    infra/deploy/overlays/local/migration
+link  infra/deploy/overlays/local/gateway/envoy-proxy.yaml      infra/deploy/kind.yaml
+link  infra/jenkins/Jenkinsfile.assurance                       backend/evals/pricing.yaml
+link  infra/jenkins/Jenkinsfile.assurance                       scripts/ci/security-and-policy.sh
+link  infra/jenkins/Jenkinsfile.assurance                       scripts/ci/with-ghcr-auth.sh
+link  infra/jenkins/Jenkinsfile.assurance                       scripts/ops/run-kind-failure-drills.sh
+link  infra/jenkins/Jenkinsfile.assurance                       scripts/perf/run-k6.sh
+link  infra/jenkins/Jenkinsfile.assurance                       scripts/test/fuzz-smoke.sh
+link  infra/jenkins/Jenkinsfile.assurance                       scripts/test/test-ai-evals.sh
+link  infra/jenkins/Jenkinsfile.cli                             scripts/ci/with-ghcr-auth.sh
+link  scripts/cd/apply-kyverno-policy.sh                        scripts/ci/tool-versions.env
+link  scripts/cd/apply-kyverno-policy.sh                        scripts/lib/image-metadata.sh
+link  scripts/cd/lib/kubernetes-deployment.sh                   infra/deploy/overlays/local/application
+link  scripts/cd/lib/kubernetes-deployment.sh                   infra/deploy/overlays/local/application/kustomization.yaml
+link  scripts/cd/lib/kubernetes-deployment.sh                   infra/deploy/overlays/local/migration/kustomization.yaml
+link  scripts/cd/lib/kubernetes-deployment.sh                   scripts/cd/create-kind-cluster.sh
+link  scripts/cd/lib/kubernetes-deployment.sh                   scripts/ci/build-images.sh
+link  scripts/cd/promote-to-ecr.sh                              scripts/ci/tool-versions.env
+link  scripts/cd/rollback.sh                                    scripts/ci/with-ghcr-auth.sh
+link  scripts/cd/verify-registry-images.sh                      scripts/ci/tool-versions.env
+link  scripts/ci/render-security-manifests.sh                   infra/deploy/overlays/local/application
+link  scripts/ci/render-security-manifests.sh                   infra/deploy/overlays/local/migration
+link  scripts/infra/rehearse-k3s-delivery.py                    scripts/ci/with-ghcr-auth.sh
+link  scripts/test/rehearse-cli-bootstrap.py                    infra/deploy/agent-vm/cli-releases.json
+link  scripts/test/rehearse-cli-bootstrap.py                    infra/deploy/agent-vm/config.yaml
+link  scripts/test/test-ci-bootstrap.py                         backend/Dockerfile
+link  scripts/test/test-ci-bootstrap.py                         backend/go.mod
+link  scripts/test/test-cli-worker.py                           backend/config.yaml
+link  scripts/test/test-cli-worker.py                           backend/internal/config/model-catalog.yaml
+link  scripts/test/test-cli-worker.py                           infra/deploy/agent-vm/cli-releases.json
+link  scripts/test/test-cli-worker.py                           infra/deploy/agent-vm/config.yaml
+link  scripts/test/test-cli-worker.py                           infra/deploy/base/infrastructure/configmap.yaml
+link  scripts/test/test-cli-worker.py                           scripts/test/test-cli-agent.py
+link  scripts/test/test-deployment-environment.sh               backend/cmd/aigateway/main.go
+link  scripts/test/test-deployment-environment.sh               infra/deploy/base/application/ai-gateway-deployment.yaml
+link  scripts/test/test-deployment-environment.sh               scripts/cd/create-kind-cluster.sh
+link  scripts/test/test-deployment-environment.sh               scripts/cd/deploy-local.sh
+link  scripts/test/test-deployment-environment.sh               scripts/cd/prepare-dev-secrets.sh
+link  scripts/test/test-deployment-environment.sh               scripts/ops/run-kind-failure-drills.sh
+link  scripts/test/test-deployment-environment.sh               scripts/test/dev-env.test.cjs
+link  scripts/test/test-deployment.sh                           scripts/test/test-container-ports.py
+link  scripts/test/test-kind-deployment.sh                      infra/deploy/overlays/local/application
+link  scripts/test/test-kind-deployment.sh                      scripts/ci/attest-and-sign-images.sh
+link  scripts/test/test-production-hardening.py                 scripts/ops/export-kind-kubelet-ca.sh
+link  scripts/test/test-production-hardening.py                 scripts/security/capture-zap-traffic.py
+link  scripts/test/test-production-hardening.py                 scripts/security/zap-baseline.sh
+link  scripts/test/test-registry-verification.sh                scripts/ci/attest-and-sign-images.sh
+link  scripts/test/test-registry-verification.sh                scripts/ci/generate-ai-manifest.sh
+link  scripts/test/test-security-launchers.sh                   scripts/ci/scan-images.sh
+link  scripts/test/test-security-launchers.sh                   scripts/ci/security-and-policy.sh
+link  scripts/test/test-security-launchers.sh                   scripts/ci/tool-versions.env
