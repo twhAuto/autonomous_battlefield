@@ -21,7 +21,10 @@ bootstrap = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(bootstrap)
 MARKER = 'battlefield-platform-managed-v1'
 COMPONENTS = {'host': 'infra/jenkins/Jenkinsfile.platform', 'vm': 'infra/jenkins/Jenkinsfile.vm',
-              'k3s': 'infra/jenkins/Jenkinsfile.k3s', 'cli': 'infra/jenkins/Jenkinsfile.cli'}
+              'k3s': 'infra/jenkins/Jenkinsfile.k3s', 'cli': 'infra/jenkins/Jenkinsfile.cli',
+              'delivery': 'infra/jenkins/Jenkinsfile.delivery'}
+# The CLI job defaults to its read-only check, and the delivery job has nothing to choose.
+ACTIONS = {'cli': ('verify', 'plan', 'apply'), 'delivery': ()}
 FOLDER = 'battlefield-platform'
 REPOSITORY = 'https://github.com/twhAuto/autonomous_battlefield.git'
 
@@ -75,15 +78,16 @@ def folder_xml():
 def job_xml(component="host"):
     if component not in COMPONENTS:
         raise ValueError("Unknown platform job")
-    root = xml('flow-definition', description=MARKER + ': ' + component + ' plan/apply/verify; manually triggered', keepDependencies='false')
+    actions = ACTIONS.get(component, ('plan', 'apply', 'verify'))
+    root = xml('flow-definition', description=MARKER + ': ' + component + ' ' + ('/'.join(sorted(actions)) or 'check') + '; manually triggered', keepDependencies='false')
     properties = ET.SubElement(root, 'properties')
-    parameter = ET.SubElement(ET.SubElement(ET.SubElement(properties, 'hudson.model.ParametersDefinitionProperty'), 'parameterDefinitions'), 'hudson.model.ChoiceParameterDefinition')
-    ET.SubElement(parameter, 'name').text = 'ACTION'
-    choices = ET.SubElement(parameter, 'choices', {'class': 'java.util.Arrays$ArrayList'})
-    items = ET.SubElement(choices, 'a', {'class': 'string-array'})
-    # The CLI job defaults to its read-only check; the others keep plan first.
-    for value in (('verify', 'plan', 'apply') if component == 'cli' else ('plan', 'apply', 'verify')):
-        ET.SubElement(items, 'string').text = value
+    if actions:
+        parameter = ET.SubElement(ET.SubElement(ET.SubElement(properties, 'hudson.model.ParametersDefinitionProperty'), 'parameterDefinitions'), 'hudson.model.ChoiceParameterDefinition')
+        ET.SubElement(parameter, 'name').text = 'ACTION'
+        choices = ET.SubElement(parameter, 'choices', {'class': 'java.util.Arrays$ArrayList'})
+        items = ET.SubElement(choices, 'a', {'class': 'string-array'})
+        for value in actions:
+            ET.SubElement(items, 'string').text = value
     if component == 'vm':
         replacement = ET.SubElement(properties.find('hudson.model.ParametersDefinitionProperty/parameterDefinitions'), 'hudson.model.BooleanParameterDefinition')
         ET.SubElement(replacement, 'name').text = 'REPLACE_OS'
