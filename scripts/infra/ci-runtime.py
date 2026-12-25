@@ -38,10 +38,11 @@ NODE = 'battlefield-local'
 CREDENTIALS = {
     'github-app-battlefield': 'githubApp', 'battlefield-ghcr': 'usernamePassword',
     'battlefield-cosign-key': 'file', 'battlefield-cosign-password': 'string',
-    'battlefield-cosign-public-key': 'file', 'battlefield-production-kubeconfig': 'file',
-    'battlefield-production-access-service-token': 'file',
-    'battlefield-production-application-env': 'file',
+    'battlefield-cosign-public-key': 'file',
 }
+# In the platform folder, like the host files below, so that pull request builds cannot bind them.
+PRODUCTION_CREDENTIALS = ('battlefield-production-kubeconfig', 'battlefield-production-access-service-token',
+                          'battlefield-production-application-env')
 FOLDER_CREDENTIALS = ('host-inventory', 'host-inputs', 'host-vault-password', 'host-sudo-password')
 
 
@@ -146,7 +147,7 @@ def credentials(values):
         result = json.loads(values['ci_credentials'])
     except (KeyError, json.JSONDecodeError):
         raise Failure('Fresh CI requires ci_credentials as an encrypted JSON object') from None
-    if not isinstance(result, dict) or set(result) != set(CREDENTIALS) | set(FOLDER_CREDENTIALS):
+    if not isinstance(result, dict) or set(result) != {*CREDENTIALS, *PRODUCTION_CREDENTIALS, *FOLDER_CREDENTIALS}:
         raise Failure('Fresh CI credential IDs must match the documented contract')
     for name, entry in result.items():
         kind = CREDENTIALS.get(name, 'file')
@@ -226,8 +227,11 @@ def controller_contract(client, config):
             'usernamePassword': 'com.cloudbees.plugins.credentials.impl.UsernamePasswordCredentialsImpl',
             'file': 'org.jenkinsci.plugins.plaincredentials.impl.FileCredentialsImpl',
             'string': 'org.jenkinsci.plugins.plaincredentials.impl.StringCredentialsImpl'}
+    shared, private_store = 'credentials/store/system', 'job/battlefield-platform/credentials/store/folder'
+    def credential(store, identifier):
+        return client.call(store + '/domain/_/credential/' + identifier + '/config.xml', missing=True, raw=True)
     for identifier, kind in CREDENTIALS.items():
-        content = client.call('credentials/store/system/domain/_/credential/' + identifier + '/config.xml', missing=True, raw=True)
+        content = credential(shared, identifier)
         if content is None:
             if config['mode'] == 'adopt':
                 raise Failure('Missing required controller credential: ' + identifier)
@@ -239,7 +243,7 @@ def controller_contract(client, config):
         if root.tag != 'com.cloudbees.hudson.plugins.folder.Folder' or not root.findtext('description', '').startswith('battlefield-platform-managed-v1'):
             raise Failure('Existing platform folder has a different type or owner')
         for identifier in FOLDER_CREDENTIALS:
-            content = client.call('job/battlefield-platform/credentials/store/folder/domain/_/credential/' + identifier + '/config.xml', missing=True, raw=True)
+            content = credential(private_store, identifier)
             if content is None:
                 if config['mode'] == 'adopt':
                     raise Failure('Missing required platform credential: ' + identifier)
@@ -247,6 +251,15 @@ def controller_contract(client, config):
                 root = ET.fromstring(content)
                 if root.tag != tags['file'] or root.findtext('description') != 'battlefield-platform-managed-v1':
                     raise Failure('Existing platform credential has a different type or owner')
+        for identifier in PRODUCTION_CREDENTIALS:
+            # The controller bootstrap moves a global one into the folder.
+            found = [content for content in (credential(private_store, identifier), credential(shared, identifier)) if content is not None]
+            if len(found) == 2:
+                raise Failure('Production credential is in the platform folder and in the global store; delete the outdated one: ' + identifier)
+            if not found and config['mode'] == 'adopt':
+                raise Failure('Missing required production credential: ' + identifier)
+            if found and ET.fromstring(found[0]).tag != tags['file']:
+                raise Failure('Production credential has a different type: ' + identifier)
     elif config['mode'] == 'adopt':
         raise Failure('Adoption needs the existing owned platform folder and its credentials')
     node = client.call('computer/' + NODE + '/config.xml', missing=True, raw=True)

@@ -51,8 +51,9 @@ configuration by hand to match it.
 | Job | Definition | Trigger | Purpose |
 | --- | --- | --- | --- |
 | `autonomous-battlefield` (Multibranch) | [`repository.groovy`](../../infra/jenkins/repository.groovy), `Jenkinsfile` | Periodic repository scan every 2 minutes | PR verification for PRs into `dev` or `main`, and the release build of `main` |
-| `battlefield-assurance` | [`assurance.groovy`](../../infra/jenkins/assurance.groovy), `infra/jenkins/Jenkinsfile.assurance` on trusted `main` | Manual only | Modes `offline`, `load`, `failure-drills`, `provider-eval` and `aws-promotion` |
+| `battlefield-assurance` | [`assurance.groovy`](../../infra/jenkins/assurance.groovy), `infra/jenkins/Jenkinsfile.assurance` on trusted `main` | Manual only | Modes `offline`, `failure-drills`, `provider-eval` and `aws-promotion` |
 | `battlefield-platform/delivery` | [Platform jobs](platform-jobs.md) | Check of the [release pin](#release-pin) every 2 minutes, or manual | Deployment of the pinned release to production |
+| `battlefield-platform/load` | [Platform jobs](platform-jobs.md) | Manual only | [Load test](#production-k6-and-zap) of production |
 | Other `battlefield-platform/*` | [Platform jobs](platform-jobs.md) | Manual only | Reviewed host, VM, K3s and CLI worker plan/apply/verify |
 
 ### Repository job
@@ -181,9 +182,11 @@ requirements for other deployment or drill jobs.
 Every Jenkinsfile runs on this one agent. That is a deliberate tradeoff for a small
 project with trusted build authors. PR scripts and dependency installers run with
 access to the shared host and its Docker daemon, which is effectively privileged
-host access, so mistakes or malicious code can affect production. Stage-scoped
-credentials and delivery from trusted `main` still apply, but a PR-editable Jenkinsfile and
-inherited Multibranch credentials are not a security boundary.
+host access, so mistakes or malicious code can affect production. Jenkins gives the
+[production credentials](#credentials) only to the platform jobs, which run from
+trusted `main`. That is not a security boundary on this host: every build runs as the
+agent user, who can read the registered production kubeconfig and any file that a
+running job has bound.
 
 Only accounts that can push to the repository can start a PR build, because the
 [repository job](#repository-job) never discovers fork PRs. Keep builds off the
@@ -194,10 +197,10 @@ A second label or executor on this host would not provide that isolation.
 
 ## Credentials
 
-On a fresh install, CI bootstrap creates these global credentials from
+On a fresh install, CI bootstrap creates these credentials from
 `ci-credentials.json`.
 [Clean installation inputs](ci-bootstrap.md#clean-installation-inputs) is the
-authoritative input schema.
+authoritative input schema. Every job can bind the global ones:
 
 | ID | Kind | Used for |
 | --- | --- | --- |
@@ -206,14 +209,20 @@ authoritative input schema.
 | `battlefield-cosign-key` | secret file | Encrypted Cosign private key |
 | `battlefield-cosign-password` | secret text | Password for the encrypted signing key |
 | `battlefield-cosign-public-key` | secret file | Reviewed public verification key |
-| `battlefield-production-kubeconfig` | secret file | Dedicated production kubeconfig; bound only during delivery or an explicit assurance load |
+
+The production credentials are in the `battlefield-platform` folder. Only its jobs can
+bind them, so a pull-request build cannot, even with an edited Jenkinsfile. The folder
+also holds the [host inputs](platform-jobs.md#managed-credentials).
+
+| ID | Kind | Used for |
+| --- | --- | --- |
+| `battlefield-production-kubeconfig` | secret file | Dedicated production kubeconfig; bound only during delivery and the load test |
 | `battlefield-production-access-service-token` | secret file | Restricted CI service identity; bound only for production smoke, load and authenticated response capture |
 | `battlefield-production-application-env` | secret file | Production application `.env`; bound only during delivery and CLI worker repairs |
 
 The assurance job's `provider-eval` mode also uses `battlefield-openai-api-key` or
 `battlefield-gemini-api-key` (secret text), which you add by hand. Never expose
-signing or provider credentials to pull-request stages. The `battlefield-platform`
-folder holds its own credentials; see [platform jobs](platform-jobs.md#managed-credentials).
+signing or provider credentials to pull-request stages.
 
 ### Production application configuration
 
@@ -227,13 +236,13 @@ Keep no `.env`, and no backup copy of one, in the agent user's home: every build
 pull requests included, runs as that user and can read its files. The agent's
 `~/.config/autonomous-battlefield/production/deployment.env` identifies the cluster
 and stays there. Keep the master copy of `.env` outside the agent host. To change a
-setting, edit that copy, upload it over the credential's file in **Manage Jenkins →
-Credentials**, then start `battlefield-platform/delivery`.
+setting, edit that copy, upload it over the credential's file on the
+`battlefield-platform` folder's **Credentials** page, then start
+`battlefield-platform/delivery`.
 
 The credential removes the standing copy from the agent user's home; it does not
 isolate the file. While a delivery or CLI worker job has it bound, a build running
-on another of the agent's executors can read the temporary copy, and a build can
-bind the credential by editing its own Jenkinsfile; see
+on another of the agent's executors can read the temporary copy; see
 [shared CI and production agent](#shared-ci-and-production-agent).
 
 ### CI service identity
@@ -456,6 +465,10 @@ migrations are never reversed automatically, so each migration must stay
 compatible with the previous application revision.
 
 ### Production k6 and ZAP
+
+Every delivery runs a short k6 load. For a longer one, start `battlefield-platform/load`
+and set its virtual users and duration. It waits for a running delivery or platform job
+to finish, and they wait for it.
 
 Production k6 reads the authentication mode and the enrolled CI client ID from the
 deployed `battlefield-auth` Secret. It validates the service-token JSON and mounts

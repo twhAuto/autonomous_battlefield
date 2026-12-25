@@ -74,7 +74,7 @@ def prepare():
         else:
             entry['value'] = SECRET
         values[name] = entry
-    for name in runtime.FOLDER_CREDENTIALS:
+    for name in (*runtime.PRODUCTION_CREDENTIALS, *runtime.FOLDER_CREDENTIALS):
         values[name] = {'type': 'file', 'value': '$ANSIBLE_VAULT;1.1;AES256\nfixture-only\n' if name == 'host-inputs' else SECRET}
     (PRIVATE / 'plain-inputs.json').write_text(json.dumps({'bootstrap_inputs': {
         'ci_admin_password': base64.b64encode((SECRET + '\n').encode()).decode(),

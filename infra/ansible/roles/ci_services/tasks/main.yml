@@ -318,6 +318,9 @@
     - infra/jenkins/Jenkinsfile.platform
     - infra/jenkins/Jenkinsfile.vm
     - infra/jenkins/Jenkinsfile.k3s
+    - infra/jenkins/Jenkinsfile.cli
+    - infra/jenkins/Jenkinsfile.delivery
+    - infra/jenkins/Jenkinsfile.load
 - name: Require authentication before the first controller listener opens
   ansible.builtin.template:
     src: fresh-config.xml.j2

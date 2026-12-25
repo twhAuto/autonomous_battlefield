@@ -6,6 +6,7 @@ import importlib.util
 import io
 import json
 import os
+import re
 import subprocess
 import xml.etree.ElementTree as ET
 from pathlib import Path
@@ -27,6 +28,7 @@ def load(name, path):
 
 ci = load('ci_bootstrap', ROOT / 'scripts/infra/ci-bootstrap.py')
 runtime = load('ci_runtime', ROOT / 'scripts/infra/ci-runtime.py')
+seed = load('seed_platform', ROOT / 'scripts/infra/seed-platform.py')
 
 
 def profile():
@@ -42,7 +44,7 @@ def inputs():
         elif kind == 'usernamePassword': entry.update(username='operator', password='canary-secret')
         else: entry['value'] = 'canary-secret'
         values[name] = entry
-    for name in runtime.FOLDER_CREDENTIALS:
+    for name in (*runtime.PRODUCTION_CREDENTIALS, *runtime.FOLDER_CREDENTIALS):
         values[name] = {'type': 'file', 'value': '$ANSIBLE_VAULT;1.1;AES256\nfixture' if name == 'host-inputs' else 'canary-secret'}
     return {'ci_credentials': json.dumps(values)}
 
@@ -71,7 +73,7 @@ class RegistrationTests(unittest.TestCase):
 class CredentialTests(unittest.TestCase):
     def test_all_ids_and_types_required_for_clean_install(self):
         values = inputs()
-        self.assertEqual(set(runtime.credentials(values)), set(runtime.CREDENTIALS) | set(runtime.FOLDER_CREDENTIALS))
+        self.assertEqual(set(runtime.credentials(values)), {*runtime.CREDENTIALS, *runtime.PRODUCTION_CREDENTIALS, *runtime.FOLDER_CREDENTIALS})
         for alteration in ('missing', 'extra', 'wrong_type', 'unencrypted'):
             altered = json.loads(values['ci_credentials'])
             if alteration == 'missing': del altered['battlefield-production-kubeconfig']
@@ -219,6 +221,49 @@ class LifecycleTests(unittest.TestCase):
         api.call.return_value = None
         with self.assertRaisesRegex(runtime.Failure, 'Missing required'):
             runtime.controller_contract(api, profile())
+
+    def test_production_credentials_are_accepted_in_one_place_only(self):
+        folder, shared = 'job/battlefield-platform/credentials/store/folder', 'credentials/store/system'
+        file = '<org.jenkinsci.plugins.plaincredentials.impl.FileCredentialsImpl><description>battlefield-platform-managed-v1</description></org.jenkinsci.plugins.plaincredentials.impl.FileCredentialsImpl>'
+        kinds = {'githubApp': '<org.jenkinsci.plugins.github__branch__source.GitHubAppCredentials/>',
+                 'usernamePassword': '<com.cloudbees.plugins.credentials.impl.UsernamePasswordCredentialsImpl/>',
+                 'string': '<org.jenkinsci.plugins.plaincredentials.impl.StringCredentialsImpl/>', 'file': file}
+        def check(stores, kind='file'):
+            items = {'job/battlefield-platform/config.xml': seed.folder_xml()}
+            for name, value in runtime.CREDENTIALS.items(): items[f'{shared}/domain/_/credential/{name}/config.xml'] = kinds[value]
+            for name in runtime.FOLDER_CREDENTIALS: items[f'{folder}/domain/_/credential/{name}/config.xml'] = file
+            for name in runtime.PRODUCTION_CREDENTIALS:
+                for store in stores: items[f'{store}/domain/_/credential/{name}/config.xml'] = kinds[kind]
+            api = Mock()
+            api.call.side_effect = lambda path, *args, **options: items.get(path)
+            runtime.controller_contract(api, profile())
+        check([folder])
+        check([shared])  # The controller bootstrap moves it into the folder.
+        for stores, kind, problem in (([folder, shared], 'file', 'delete the outdated one'), ([], 'file', 'Missing required production'),
+                                      ([folder], 'string', 'different type')):
+            with self.subTest(problem=problem), self.assertRaisesRegex(runtime.Failure, problem):
+                check(stores, kind)
+
+    def test_only_platform_jobs_bind_production_credentials(self):
+        users = {str(path.relative_to(ROOT)) for path in (ROOT / 'infra/jenkins').glob('Jenkinsfile.*')
+                 if any(name in path.read_text() for name in runtime.PRODUCTION_CREDENTIALS)}
+        self.assertEqual(users, {seed.COMPONENTS[name] for name in ('cli', 'delivery', 'load')})
+
+    def test_the_installed_sources_can_seed_every_platform_job(self):
+        tasks = (ROOT / 'infra/ansible/roles/ci_services/tasks/main.yml').read_text()
+        loop = tasks.split('- name: Install the reused platform seed definitions and job sources')[1].split('\n- name:')[0]
+        pins = json.loads((ROOT / 'infra/jenkins/platform-plugins.json').read_text())['plugins']
+        with tempfile.TemporaryDirectory() as work:
+            for name in re.findall(r'^    - (\S+)$', loop, re.M):
+                target = Path(work) / name
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_bytes((ROOT / name).read_bytes())
+            installed = load('installed_seed', Path(work) / 'scripts/infra/seed-platform.py')
+            client = Mock()
+            client.request.side_effect = lambda path, *args, **options: (
+                json.dumps({'plugins': [{'shortName': name, 'active': True} for name in pins]}).encode() if path.startswith('pluginManager')
+                else b'Jenkinsfile successfully validated.')
+            installed.check_plugins(client)
 
     def test_backup_estimate_preserves_history_and_excludes_only_caches(self):
         with tempfile.TemporaryDirectory() as work:
