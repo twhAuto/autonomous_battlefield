@@ -377,6 +377,7 @@ class VMTests(unittest.TestCase):
         self.assertEqual(job.findtext('definition/scm/branches/hudson.plugins.git.BranchSpec/name'), '*/main')
         self.assertEqual((job.find('properties').findall('*'), job.find('triggers').findall('*')), ([], []))
         pipeline = (ROOT/'infra/jenkins/Jenkinsfile.delivery').read_text()
+        self.assertIn("branches: [[name: '*/release']]", pipeline)
         self.assertIn("lock(resource: 'battlefield-production-platform')", pipeline)
         self.assertIn("env.JOB_NAME != 'battlefield-platform/delivery' || env.CHANGE_ID", pipeline)
 
