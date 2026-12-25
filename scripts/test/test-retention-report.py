@@ -126,8 +126,7 @@ else:
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(sorted(p.name for p in self.report.iterdir()),
                          ['README.txt', 'autonomous-battlefield-backend-versions.json',
-                          'autonomous-battlefield-frontend-versions.json',
-                          'autonomous-battlefield-release-versions.json', 'protected-digests.txt'])
+                          'autonomous-battlefield-frontend-versions.json', 'protected-digests.txt'])
         self.assertEqual(self.siblings(), ['deployment', 'retention'])
 
     def test_failed_swap_restores_previous_report(self):

@@ -50,7 +50,7 @@ if [[ -f "${rollback_file}" ]]; then
 fi
 sort -u -o "${protected_file}" "${protected_file}"
 
-for package in autonomous-battlefield-backend autonomous-battlefield-frontend autonomous-battlefield-release; do
+for package in autonomous-battlefield-backend autonomous-battlefield-frontend; do
   gh api --paginate \
     -H 'Accept: application/vnd.github+json' \
     "/users/${owner}/packages/container/${package}/versions?per_page=100" \
