@@ -5,16 +5,32 @@
 This guide maps scripts to their purpose and tests. Runbooks under
 `docs/operations/` own the procedures that use them.
 
+## Dev tools
+
+These files run the game on a workstation and check it. They form the dev tools
+[layer](codebase-guide.md#layers).
+
+| Group | Location | Start with | Guide |
+| --- | --- | --- | --- |
+| Local environment | `scripts/dev/`, `infra/local/`, `infra/deploy/kind.yaml` | `create-kind-cluster.sh`, `deploy-local.sh` | [Local setup](local-setup.md) |
+| Checks | `scripts/test/`, `backend/test/`, and lint and security scans in `scripts/ci/` | `with-test-postgres.sh`, `lint-go.sh`, `test-deployment.sh` | [Contributor CI](ci.md) |
+| AI evaluation | `backend/cmd/aieval`, `backend/evals/`, `backend/internal/ai/eval/` | `aieval` | [AI comparisons](ai-comparisons.md) |
+| Load and security tests | `backend/test/performance/`, `scripts/perf/`, `scripts/security/` | `run-k6.sh`, `zap-baseline.sh` | [Observability](../operations/observability.md) |
+| Agent workflow | `AGENTS.md`, `.agents/`, `scripts/review/` | `cross-review.py` | [Cross-review](cross-review.md) |
+
+Put a new tool in its group's folder. No service that runs in production may depend on
+a dev tool, and a dev tool must not store production credentials.
+
 ## Environment tooling
 
 `scripts/lib/deployment-environment.sh` owns profile loading, conflicting-override
 checks, cluster UID verification, and dev Docker identity verification.
 `scripts/cd/setup-environment.sh` registers an existing cluster without changing
-its original kubeconfig. `prepare-dev-secrets.sh` provisions private dev files;
-`create-kind-cluster.sh` starts or bootstraps dev without recreation. Deployment,
-rollback, smoke, dev CLI agents, retention reports, and runtime assurance share
-the resolver. `scripts/test/test-deployment-environment.sh` exercises rejection
-and bootstrap paths. See the [configuration model](../architecture/configuration.md)
+its original kubeconfig. In `scripts/dev/`, `prepare-dev-secrets.sh` provisions private
+dev files and `create-kind-cluster.sh` starts or bootstraps dev without recreation.
+Deployment, rollback, smoke, dev CLI agents, retention reports, and runtime assurance
+share the resolver. `test-deployment-environment.sh` exercises its rejection paths and
+`test-dev-environment.py` the dev helpers. See the [configuration model](../architecture/configuration.md)
 for file ownership, [local setup](local-setup.md) for dev commands, and
 [production setup](../operations/deployment.md#production-setup) for production setup.
 
@@ -41,7 +57,7 @@ The key application manifests are:
 - `api-pdb.yaml` and `frontend-pdb.yaml` for disruption budgets;
 - migration overlay job.
 
-[`deploy-local.sh`](../../scripts/cd/deploy-local.sh) is the development entry point.
+[`deploy-local.sh`](../../scripts/dev/deploy-local.sh) is the development entry point.
 It reads the Git-ignored project-root `.env`; `scripts/lib/application-env.cjs`
 parses both environments' literal settings, validates credentials, and separates
 Kubernetes Secret fields, using the
@@ -54,9 +70,7 @@ failed smoke test may call `rollback.sh`. `scripts/cd/lib/kubernetes-deployment.
 stages the selected overlays, `scripts/lib/k3s-delivery.py` performs read-only K3s
 platform and retained-volume checks, and `scripts/lib/production_recovery.py` binds
 verified images to the applied migration ledger. `scripts/lib/deployment-components.sh`
-and `scripts/cd/detect-deployment-components.sh` classify changed paths; their tests
-cover application test files, CI lint/coverage-summary scripts, mixed changes and
-production-to-test renames.
+parses `DEPLOY_COMPONENTS`, which limits a manual deployment to part of the system.
 
 ## Images and registry
 
@@ -66,10 +80,17 @@ production-to-test renames.
   isolation, forwarding, failures and cancellation without registry access.
 - [`scripts/lib/image-metadata.sh`](../../scripts/lib/image-metadata.sh) owns published
   repository defaults, policy reference validation and source-URL normalization;
-  `test-image-metadata.sh` checks publishing and admission rendering with stubs.
-  `test-registry-verification.sh` exercises publication and deployment signature
-  checks, including Cosign 3 bundle summaries, retained legacy revisions and
-  rejected evidence.
+  `test-image-metadata.sh` checks publishing and `test-kyverno-policy.py` admission
+  rendering, both with stubs. `test-image-signing.py` exercises publication's signatures
+  and `test-registry-verification.sh` the deployment's checks of them, including
+  Cosign 3 bundle summaries, retained legacy revisions and rejected evidence.
+- [`scripts/ci/publish-release-file.py`](../../scripts/ci/publish-release-file.py)
+  publishes and signs the
+  [release file](../operations/supply-chain-runbook.md#artifact-identity-and-retention),
+  and [`scripts/ci/reuse-images.py`](../../scripts/ci/reuse-images.py) reads the latest
+  one to find [images to reuse](../operations/jenkins.md#image-reuse).
+  `scripts/lib/release_file.py` holds the file's format. `test-release-file.py` and
+  `test-image-reuse.py` run both sides with stubs.
 - `scripts/ci/generate-ai-manifest.sh` combines runtime metadata with a digest of the
   Git-tracked files under `backend/evals`; `test-ai-manifest.py` covers
   reproducibility and corpus identity.
@@ -80,7 +101,7 @@ production-to-test renames.
 - `test-doc-links.py` fails on a tracked Markdown link to a missing file or heading
   anchor (GitHub slug rules); external URLs, code and HTML comments are skipped.
 - `test-base-image-pins.py` requires every Dockerfile base image, CI tool image and
-  third-party workload image to be pinned by digest; `scripts/ops/check-base-image-pins.py`
+  third-party workload image to be pinned by digest; `scripts/dev/check-base-image-pins.py`
   reports stale pins on demand. See the
   [supply-chain runbook](../operations/supply-chain-runbook.md#image-pins).
 - `scripts/ops/ghcr-retention-report.sh` inventories package versions and protected
@@ -177,7 +198,8 @@ asserts exact API/frontend peer selectors and ports to prevent broadening access
 
 Production hardening entry points:
 
-- `scripts/test/test-deployment.sh` is the shared PR/main infrastructure regression gate.
+- `scripts/test/test-deployment.sh` is the shared PR/main regression gate for scripts and
+  deployment. It ends with `test-infra.sh`, which runs the infra layer's own suites.
 - `scripts/cd/reconcile-network-policies.sh` applies only the separately rendered
   `network-policies.json`; `deploy-tunnel.sh` applies connector inputs with checksum
   annotations instead of an unconditional restart.
@@ -195,9 +217,10 @@ Production hardening entry points:
   interface (`test-ai-policy.py`);
   `scripts/ops/verify-agent-isolation.py` tests the CLI worker guest boundary.
 - `scripts/security/capture-zap-traffic.py` verifies and sanitizes authenticated CI
-  reads for an offline ZAP passive scan. `test-production-hardening.py` covers
-  destination binding, redirect rejection, credential exclusion, TLS staging,
-  recovery mismatches, policy-only reconciliation and scanner failure propagation.
+  reads for an offline ZAP passive scan. `test-zap-scan.py` covers destination binding,
+  redirect rejection, credential exclusion and scanner failure propagation.
+- `test-production-hardening.py` covers TLS staging, recovery mismatches and policy-only
+  reconciliation.
 
 ## Cross-review tooling
 

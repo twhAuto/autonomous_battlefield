@@ -3,7 +3,7 @@
 Use this walkthrough to deploy and inspect the application on the development
 Kind cluster from WSL. Start with [local setup](local-setup.md) to register the
 cluster and prepare `.env`; this page covers the individual stages behind
-`./scripts/cd/deploy-local.sh`. How delivery works in general, including
+`./scripts/dev/deploy-local.sh`. How delivery works in general, including
 component selection and production differences, is in
 [application deployment](../operations/deployment.md).
 
@@ -40,7 +40,7 @@ the pinned version.
 
 Follow the [local setup guide](local-setup.md) to register the existing
 cluster, prepare independent dev secrets, and deploy. For a stopped or absent
-dev cluster, `./scripts/cd/create-kind-cluster.sh` starts existing nodes or creates
+dev cluster, `./scripts/dev/create-kind-cluster.sh` starts existing nodes or creates
 a first cluster. It never recreates a registered cluster and rejects `--recreate`.
 
 The dedicated kubeconfig uses context `battlefield-dev`. Production uses
@@ -50,10 +50,10 @@ production uses the separate K3s VM.
 
 ## Prepare dev secrets and model providers
 
-After registering dev, run `./scripts/cd/prepare-dev-secrets.sh`. It preserves
+After registering dev, run `./scripts/dev/prepare-dev-secrets.sh`. It preserves
 existing PostgreSQL credentials and creates independent authentication and
 capability secrets in the project-root `.env`; an existing `.env` is never
-overwritten. `./scripts/cd/deploy-local.sh` renders separate Kubernetes Secrets
+overwritten. `./scripts/dev/deploy-local.sh` renders separate Kubernetes Secrets
 from `.env` and restarts application pods. [Local setup](local-setup.md#application-settings)
 describes the authentication modes and secret sizes, and the
 [configuration model](../architecture/configuration.md#file-layout) the file
@@ -179,7 +179,7 @@ DEPLOY_COMPONENTS=observability ./scripts/cd/deploy.sh "$(git rev-parse HEAD)"
 ```
 
 See [deployment components](../operations/deployment.md#deployment-components) for
-every component name and how Jenkins selects them.
+every component name.
 
 ## Inspect each stage
 

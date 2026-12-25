@@ -85,7 +85,7 @@ pipeline {
             when { expression { params.MODE == 'failure-drills' } }
             steps {
                 sh 'test -n "${DISPOSABLE_ENV_FILE}"'
-                sh 'DEPLOY_ENV=dev BATTLEFIELD_ENV_FILE="${DISPOSABLE_ENV_FILE}" RUN_DESTRUCTIVE_KIND_DRILLS=I_UNDERSTAND_THIS_RESTARTS_DISPOSABLE_KIND_WORKLOADS ./scripts/ops/run-kind-failure-drills.sh'
+                sh 'DEPLOY_ENV=dev BATTLEFIELD_ENV_FILE="${DISPOSABLE_ENV_FILE}" RUN_DESTRUCTIVE_KIND_DRILLS=I_UNDERSTAND_THIS_RESTARTS_DISPOSABLE_KIND_WORKLOADS ./scripts/dev/run-kind-failure-drills.sh'
             }
         }
 

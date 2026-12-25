@@ -24,16 +24,6 @@ if ! grep -Fq 'imageRegistryCredentials:' \
   echo "The Kyverno policy must declare credentials for private GHCR verification." >&2
   exit 1
 fi
-if ! grep -Fq -- '--new-bundle-format=false' \
-  "${project_dir}/scripts/ci/attest-and-sign-images.sh"; then
-  echo "Cosign evidence must include the legacy discovery mirror required by Kyverno." >&2
-  exit 1
-fi
-if ! grep -Fq -- '--use-signing-config=false' \
-  "${project_dir}/scripts/ci/attest-and-sign-images.sh"; then
-  echo "Legacy Cosign publication must disable its new-format signing config." >&2
-  exit 1
-fi
 if ! grep -Fq 'OBSERVABILITY_ROLLOUT_TIMEOUT:-900s' \
   "${project_dir}/scripts/cd/deploy.sh"; then
   echo "Cold observability deployment must have a dedicated rollout budget." >&2

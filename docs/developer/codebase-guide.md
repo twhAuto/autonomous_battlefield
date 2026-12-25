@@ -68,13 +68,13 @@ autonomous_battlefield/
 │   └── aws/                   # AWS provisioning with Terraform
 ├── scripts/
 │   ├── infra/                  # Server registration, inspection and Ansible entry point
-│   ├── dev/                    # Local application and host-agent launchers
+│   ├── dev/                    # Dev cluster, local deployment, host agents and failure drills
 │   ├── test/                   # Test runners, deployment and runtime assurance script tests
 │   ├── ci/                     # Lint, builds, coverage summaries, image assurance
 │   ├── cd/                     # Deployment, smoke checks, rollback
 │   ├── perf/                   # k6 launcher and PostgreSQL query-plan measurement
 │   ├── security/               # Security-test launcher
-│   ├── ops/                    # Operational reports and failure drills
+│   ├── ops/                    # Operational reports and production preparation
 │   ├── review/                 # Codex/Claude cross-review runner
 │   └── lib/                    # Shared script functions
 └── docs/{game,developer,architecture,operations}/
@@ -94,7 +94,8 @@ folder it is in.
 
 The game may use the platform, but the platform should not use the game. Infra deploys
 what the game publishes, and the game and its tools should not need infra files. This
-keeps infra ready to move to its own repository.
+keeps infra ready to move to its own repository. The
+[tooling guide](tooling-guide.md#dev-tools) maps the dev tools to their folders.
 
 [`file-layers.txt`](../../scripts/test/file-layers.txt) gives each file its layer. It also
 lists the links across the infra boundary: the ones that stay, and the ones still to be

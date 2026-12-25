@@ -145,7 +145,7 @@ export mechanism can reconstruct usage missing from a CLI response.
 Deployment enables export whenever the `battlefield-langfuse-links` ConfigMap exists. To stop
 export, delete that ConfigMap (which also removes inspector trace links), restart
 the API, and redeploy observability, for example with
-`DEPLOY_COMPONENTS=observability ./scripts/cd/deploy-local.sh`.
+`DEPLOY_COMPONENTS=observability ./scripts/dev/deploy-local.sh`.
 `LANGFUSE_ENABLED` is not a profile setting: the deployment profile rejects it.
 Setting `LANGFUSE_ENABLED=0` in a deployment command's environment disables export
 for that run only. Keep the Helm release, Secrets and volumes for historical

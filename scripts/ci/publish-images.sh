@@ -1,13 +1,11 @@
 #!/usr/bin/env bash
-# Builds and pushes selected application images and records immutable registry references
-# for downstream scans and deployment.
+# Builds and pushes the application images whose sources changed since the latest release,
+# reuses the others, and records both references for downstream scans and deployment.
+# REBUILD_IMAGES=true builds both.
 
 set -Eeuo pipefail
 
 project_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)"
-# shellcheck source=scripts/lib/deployment-components.sh
-source "${project_dir}/scripts/lib/deployment-components.sh"
-
 source "${project_dir}/scripts/lib/image-metadata.sh"
 published_image_repositories
 backend_image="${published_backend_image}"
@@ -15,12 +13,10 @@ frontend_image="${published_frontend_image}"
 image_tag="${IMAGE_TAG:-$(git -C "${project_dir}" rev-parse HEAD)}"
 platform="${IMAGE_PLATFORM:-linux/amd64}"
 builder="${BUILDX_BUILDER:-battlefield-jenkins}"
-build_components="${BUILD_COMPONENTS:-${DEPLOY_COMPONENTS:-all}}"
 artifact_dir="${BUILD_ARTIFACT_DIR:-${project_dir}/artifacts/build}"
 source_url="$(image_source_url "${project_dir}")"
 [[ -n "${source_url}" ]] || { echo 'Set SOURCE_URL or configure origin before publishing images.' >&2; exit 1; }
 
-deployment_components_select "${build_components}" build
 mkdir -p "${artifact_dir}"
 : >"${artifact_dir}/images.env"
 
@@ -74,8 +70,13 @@ publish() {
   printf '%s_IMAGE_REVISION=%s\n' "${component^^}" "${image_tag}" >>"${artifact_dir}/images.env"
 }
 
-deployment_component_selected backend && publish backend "${backend_image}" "${project_dir}/backend"
-deployment_component_selected frontend && publish frontend "${frontend_image}" "${project_dir}/frontend"
+if [[ "${REBUILD_IMAGES:-false}" != true ]]; then
+  python3 "${project_dir}/scripts/ci/reuse-images.py" "${image_tag}" "${backend_image}" "${frontend_image}" \
+    >"${artifact_dir}/images.env"
+fi
+reused="$(<"${artifact_dir}/images.env")"
+[[ "${reused}" == *BACKEND_IMAGE_REF=* ]] || publish backend "${backend_image}" "${project_dir}/backend"
+[[ "${reused}" == *FRONTEND_IMAGE_REF=* ]] || publish frontend "${frontend_image}" "${project_dir}/frontend"
 
-echo "Published image references:"
+echo "Image references:"
 sed 's/^/  /' "${artifact_dir}/images.env"

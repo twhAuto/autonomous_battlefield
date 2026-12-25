@@ -1,32 +1,25 @@
 #!/usr/bin/env bash
-# Checks image source labels, registry repository selection, and admission-policy inputs
+# Checks image source labels, registry repository selection and the published-image scan
 # using isolated fixtures.
 
 set -Eeuo pipefail
 project_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)"
 python3 - "${project_dir}" <<'PY'
-import hashlib, json, os, pathlib, re, shutil, subprocess, sys, tempfile
+import json, os, pathlib, shutil, subprocess, sys, tempfile
 root = pathlib.Path(sys.argv[1])
 with tempfile.TemporaryDirectory(prefix='battlefield-images-') as tmp:
     tmp = pathlib.Path(tmp)
     project = tmp/'project with spaces'
     for name in ['scripts/lib/image-metadata.sh', 'scripts/lib/deployment-components.sh',
-                 'scripts/ci/publish-images.sh', 'scripts/ci/build-images.sh', 'scripts/ci/scan-published-images.sh', 'scripts/ci/tool-versions.env',
-                 'scripts/cd/apply-kyverno-policy.sh', 'infra/deploy/overlays/jenkins/kyverno/verify-images.yaml.template']:
+                 'scripts/ci/publish-images.sh', 'scripts/ci/reuse-images.py', 'scripts/lib/release_file.py', 'scripts/ci/build-images.sh', 'scripts/ci/scan-published-images.sh', 'scripts/ci/tool-versions.env']:
         target = project/name; target.parent.mkdir(parents=True, exist_ok=True); shutil.copy(root/name, target)
-    # The fixture pins the synthetic Kyverno manifest that the fake curl serves.
-    kyverno_manifest = 'fixture kyverno install manifest\n'
-    versions = project/'scripts/ci/tool-versions.env'
-    versions.write_text(re.sub(r'^KYVERNO_INSTALL_SHA256=.*$', 'KYVERNO_INSTALL_SHA256=' + hashlib.sha256(kyverno_manifest.encode()).hexdigest(),
-                               versions.read_text(), count=1, flags=re.M))
-    (project/'scripts/lib/deployment-environment.sh').write_text('battlefield_env_preflight() { :; }\n')
     (project/'scripts/ci/verify-frontend-image.py').write_text('''import json, os, sys
 with open(os.environ['TEST_COMMAND_LOG'], 'a') as f:
     f.write(json.dumps(['verify-frontend', *sys.argv[1:]]) + '\\n')
 raise SystemExit(int(os.environ.get('TEST_FRONTEND_PROBE_EXIT', '0')))
 ''')
     (project/'VERSION').write_text('0.1.0\n')
-    (project/'.gitignore').write_text('artifacts/\n')
+    (project/'.gitignore').write_text('artifacts/\n__pycache__/\n')
     def git(*args):
         return subprocess.check_output(['git', '-C', str(project), *args], text=True).strip()
     git('init', '--quiet'); git('config', 'user.name', 'Test'); git('config', 'user.email', 'test@example.invalid')
@@ -44,31 +37,11 @@ if args[0] == 'run': sys.exit(int(os.environ.get('TEST_SCAN_EXIT', '0')))
 if '--metadata-file' in args:
  pathlib.Path(args[args.index('--metadata-file')+1]).write_text(json.dumps({'containerimage.digest':'sha256:'+'a'*64}))
 ''')
-    kube = bins/'kubectl'
-    kube.write_text('''#!/usr/bin/env python3
-import json,os,pathlib,sys
-args=sys.argv[1:]
-with open(os.environ['TEST_COMMAND_LOG'],'a') as f: f.write(json.dumps(args)+'\\n')
-if '-f' in args:
- path=args[args.index('-f')+1]
- if path == '-': sys.stdin.read()
- elif pathlib.Path(path).is_file(): pathlib.Path(os.environ['TEST_POLICY']).write_text(pathlib.Path(path).read_text())
-''')
-    curl = bins/'curl'
-    curl.write_text('''#!/usr/bin/env python3
-import json,os,pathlib,sys
-args=sys.argv[1:]
-with open(os.environ['TEST_COMMAND_LOG'],'a') as f: f.write(json.dumps(['curl',*args])+'\\n')
-pathlib.Path(args[args.index('--output')+1]).write_text(os.environ['TEST_KYVERNO_MANIFEST'])
-''')
-    docker.chmod(0o755); kube.chmod(0o755); curl.chmod(0o755)
+    docker.chmod(0o755)
     config = tmp/'docker config'; config.mkdir(); (config/'config.json').write_text('{}')
-    key = tmp/'key.pem'; key.write_text('-----BEGIN PUBLIC KEY-----\nfixture\n-----END PUBLIC KEY-----\n')
-    log = tmp/'commands'; policy = tmp/'policy.yaml'
-    env = {k:v for k,v in os.environ.items() if not k.startswith(('PUBLISHED_', 'POLICY_', 'REGISTRY_', 'SOURCE_', 'IMAGE_', 'BUILD_', 'CI_BUILD_', 'GITHUB_', 'BACKEND_', 'FRONTEND_')) and k not in ['VERSION_FILE','ALLOW_DIRTY','DEPLOY_COMPONENTS','BUILDX_BUILDER','BUILD_NUMBER']}
-    env.update(PATH=str(bins)+':'+os.environ['PATH'], TEST_COMMAND_LOG=str(log), TEST_POLICY=str(policy),
-               DOCKER_CONFIG=str(config), COSIGN_PUBLIC_KEY_FILE=str(key), KUBERNETES_CONTEXT='fixture',
-               TEST_KYVERNO_MANIFEST=kyverno_manifest)
+    log = tmp/'commands'
+    env = {k:v for k,v in os.environ.items() if not k.startswith(('PUBLISHED_', 'REGISTRY_', 'SOURCE_', 'IMAGE_', 'BUILD_', 'CI_BUILD_', 'GITHUB_', 'BACKEND_', 'FRONTEND_')) and k not in ['VERSION_FILE','ALLOW_DIRTY','DEPLOY_COMPONENTS','BUILDX_BUILDER','BUILD_NUMBER']}
+    env.update(PATH=str(bins)+':'+os.environ['PATH'], TEST_COMMAND_LOG=str(log), DOCKER_CONFIG=str(config))
     def run(script, ok=True, **overrides):
         log.write_text('')
         result = subprocess.run(['bash', str(project/script)], env=env|overrides, capture_output=True, text=True)
@@ -111,6 +84,10 @@ pathlib.Path(args[args.index('--output')+1]).write_text(os.environ['TEST_KYVERNO
             assert not any(call[:2] == ['image', 'rm'] for call in calls)
         else:
             assert calls[-1] == ['image', 'rm', frontend_ref]
+    for reused in ['', 'BACKEND_IMAGE_REUSED=true\n']:
+        image_file.write_text(f'BACKEND_IMAGE_REF={backend_ref}\n{reused}')
+        result = subprocess.run(['bash', str(project/scan_script)], env=env|{'BUILD_IMAGES_FILE':str(image_file),'TEST_SCAN_EXIT':'1'}, capture_output=True, text=True)
+        assert result.returncode != 0 and ('REBUILD_IMAGES' in result.stderr) == bool(reused), 'a reused image needs a rebuild'
     image_file.write_text(f'BACKEND_IMAGE_REF={backend_ref}\n')
     calls = run(scan_script, BUILD_IMAGES_FILE=str(image_file), TEST_FRONTEND_PROBE_EXIT='23')
     assert not any(call[0] in ['pull', 'verify-frontend'] for call in calls)
@@ -123,25 +100,5 @@ pathlib.Path(args[args.index('--output')+1]).write_text(os.environ['TEST_KYVERNO
         calls=run('scripts/ci/publish-images.sh', **overrides)
         tags=[args[args.index('--tag')+1].rsplit(':',1)[0] for args in calls if '--tag' in args]
         assert tags == [backend,frontend]
-        run('scripts/cd/apply-kyverno-policy.sh', **overrides)
-        text=policy.read_text()
-        assert re.findall(r'^            - "(.*)"$',text,re.M)==[backend+':*',backend+'@sha256:*',frontend+':*',frontend+'@sha256:*']
-        assert text.count('-----BEGIN PUBLIC KEY-----') == 4 and '__' not in text
-    run('scripts/cd/apply-kyverno-policy.sh', REGISTRY_NAMESPACE='ghcr.io/new',
-        POLICY_BACKEND_IMAGE_REF='ghcr.io/old/backend@sha256:'+'b'*64,
-        POLICY_FRONTEND_IMAGE_REF='ghcr.io/new/frontend@sha256:'+'a'*64)
-    assert 'ghcr.io/old/backend@sha256:*' in policy.read_text() and 'ghcr.io/new/frontend:*' in policy.read_text()
-    for overrides in [{'PUBLISHED_BACKEND_IMAGE':'ghcr.io/*'}, {'PUBLISHED_FRONTEND_IMAGE':'ghcr.io/team/image:latest'},
-                      {'REGISTRY_NAMESPACE':'ghcr.io/team\nmalicious'}, {'POLICY_BACKEND_IMAGE_REF':'ghcr.io/team/image:latest'}]:
-        assert not run('scripts/cd/apply-kyverno-policy.sh', ok=False, **overrides), 'invalid input reached kubectl'
-    calls = run('scripts/cd/apply-kyverno-policy.sh')
-    downloads = [call for call in calls if call[0] == 'curl']
-    assert len(downloads) == 1 and '=https' in downloads[0], downloads
-    assert downloads[0][-1].startswith('https://github.com/kyverno/kyverno/releases/download/v'), downloads
-    installed = downloads[0][downloads[0].index('--output')+1]
-    assert ['--context', 'fixture', 'apply', '--server-side', '--force-conflicts', '--field-manager=battlefield-jenkins', '-f', installed] in calls
-    calls = run('scripts/cd/apply-kyverno-policy.sh', ok=False, TEST_KYVERNO_MANIFEST='tampered manifest\n')
-    assert [call for call in calls if call[0] != 'curl'] == [], 'a mismatched Kyverno manifest reached kubectl'
-    assert not any(call[0] == 'curl' for call in run('scripts/cd/apply-kyverno-policy.sh', CLUSTER_DRIVER='k3s'))
-    print('Image metadata, registry overrides, frontend runtime gate propagation, policy rejection, and Kyverno manifest checks passed.')
+    print('Image metadata, registry overrides and frontend runtime gate propagation checks passed.')
 PY

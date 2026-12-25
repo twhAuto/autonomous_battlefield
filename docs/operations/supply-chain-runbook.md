@@ -8,6 +8,16 @@ test evidence; it does not archive image tarballs. GHCR is the source of truth.
 Release subjects are permanent, while non-release main subjects remain for at least
 90 days or the last 20 successful builds, whichever is greater.
 
+Each `main` build also publishes a **release file**, the GHCR package
+`autonomous-battlefield-release`, tagged with the Git revision and signed with the
+image key. It lists that revision, the newest database migration, and the digest
+reference and source revision of both images, new or
+[reused](jenkins.md#image-reuse). The `latest` tag names the newest one. Always
+verify a release file by digest: a tag can move, and the signature covers only the
+digest. Jenkins archives the file and its full reference in `artifacts/release/`.
+Rollout does not read the release file, so a failure to publish one marks the build
+unstable without stopping the deployment.
+
 AI manifest generation requires the backend Go toolchain and module dependencies.
 `scripts/ci/generate-ai-manifest.sh` runs `go run ./cmd/aieval -mode metadata`
 from `backend/` to obtain the runtime prompt version (including its content digest),
@@ -87,7 +97,7 @@ Nothing updates the digests automatically. Refresh them when
 `scripts/ci/scan-published-images.sh` reports a fixable vulnerability in a base
 image, when moving to a new tag, and at least monthly:
 
-1. Run `scripts/ops/check-base-image-pins.py` on a machine with Docker Buildx and
+1. Run `scripts/dev/check-base-image-pins.py` on a machine with Docker Buildx and
    registry access. It resolves each recorded tag's multi-platform index digest
    (`docker buildx imagetools inspect name:tag`) and prints `CURRENT` or `STALE`
    for every Dockerfile, tool and manifest pin without editing files. It exits 1 if

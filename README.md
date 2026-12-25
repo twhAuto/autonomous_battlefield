@@ -71,11 +71,11 @@ From the repository root:
 
 ```bash
 # Create and register a fresh cluster, or resume an existing one:
-./scripts/cd/create-kind-cluster.sh
+./scripts/dev/create-kind-cluster.sh
 # Once: preserve existing credentials or initialize fresh dev secrets:
-./scripts/cd/prepare-dev-secrets.sh
+./scripts/dev/prepare-dev-secrets.sh
 # Build and deploy working-tree changes:
-./scripts/cd/deploy-local.sh
+./scripts/dev/deploy-local.sh
 ```
 
 Open `http://battlefield.localhost:8888`. Edit the Git-ignored root `.env` for

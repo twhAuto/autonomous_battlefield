@@ -80,7 +80,8 @@ def sides(layers):
 def named_paths(path, text, known):
     """The known files and directories that a file names, from the root or relative to itself."""
     found = set()
-    for token in PATH.findall(JOINED.sub('/', text)):
+    # Quoted paths side by side are the parts of one path or separate paths, so read both ways.
+    for token in PATH.findall(text) + PATH.findall(JOINED.sub('/', text)):
         from_root = re.sub(r'^(?:\.\.?/)+', '', token)
         for candidate in (from_root, posixpath.join(posixpath.dirname(path), token)):
             candidate = posixpath.normpath(candidate)
@@ -175,6 +176,7 @@ class FileLayersTest(unittest.TestCase):
         self.assertEqual({'infra/deploy/a.yaml'}, named_paths('x.py', "ROOT / 'infra' / 'deploy/a.yaml'", known))
         self.assertEqual({'infra/deploy/a.yaml'}, named_paths('x_test.go', 'Join("..", "infra", "deploy", "a.yaml")', known))
         self.assertEqual({'scripts/lib/b.sh'}, named_paths('scripts/ci/c.sh', 'source ../lib/b.sh', known))
+        self.assertEqual(set(known), named_paths('x.py', "('infra/deploy/a.yaml', 'scripts/lib/b.sh')", known))
 
     def test_infra_automation_names_no_model_role_or_game_part(self):
         tree = {

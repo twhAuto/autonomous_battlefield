@@ -17,7 +17,7 @@ Pull request targeting dev or main
 
 Merge into main
           |
-          `--> regenerate coverage, rebuild and scan the exact merge SHA,
+          `--> regenerate coverage, build the changed images, scan both,
                migrate, deploy, smoke test, and rollback on failure
 ```
 
@@ -27,9 +27,8 @@ list the current gates, publication, and verification stages.
 The Declarative Pipeline groups these paths under `PR verification` and
 `Main delivery`. Jenkins still displays the inactive parent stage as skipped so
 the branch decision remains auditable, but it does not execute that parent's
-nested stages. Within an active `Main delivery` run, image and deployment stages
-can still appear as skipped when the changed-component classifier determines
-that they are unnecessary; those skips are intentional and remain visible.
+nested stages. An active `Main delivery` run executes every stage; its publish stage
+[reuses images](../operations/jenkins.md#image-reuse) whose sources did not change.
 
 PRs targeting `dev` or `main`, main delivery and assurance all run on the shared
 `battlefield-production` agent; see the
@@ -158,11 +157,11 @@ Image source labels come from Git `origin`, normalizing HTTPS and common SSH URL
 Credential-bearing or unsupported URLs are rejected without printing them.
 Publishing requires a source URL; local builds without an origin omit the label.
 
-`test-image-metadata.sh` runs the real build, publish and policy-rendering scripts
-with stub Docker and Kubernetes commands, covering repository overrides, preserved
+With stub commands, `test-image-metadata.sh` runs the real build and publish scripts and
+`test-kyverno-policy.py` the policy rendering, covering repository overrides, preserved
 images, source metadata and invalid input. `test-docker-context.sh` builds
 synthetic scratch contexts to check that each component excludes local environment
-files while keeping source and examples. PR and `main` builds run both.
+files while keeping source and examples. PR and `main` builds run all three.
 
 ### Go lint
 
@@ -252,7 +251,7 @@ Content-Security-Policy allowing scripts from any source are rejected.
 It needs Docker with BuildKit and access to the configured base-image/package
 registries; it uses the default daemon-backed builder and removes its child image
 before the parent and temporary files. It deliberately runs for every PR/main
-quality check, including changes that select no deployment, to exercise startup
+quality check, whatever changed, to exercise startup
 independently of the real checkout modes. BuildKit can reuse this regression's
 cache across runs.
 
@@ -289,7 +288,7 @@ ROLLBACK_ON_FAILURE=1 ./scripts/cd/deploy.sh "$(git rev-parse HEAD)"
 Set `DEPLOY_COMPONENTS=frontend`, `backend`, `observability`, or another
 supported comma-separated selection on the build, scan, and deploy commands to
 exercise an incremental path. Run
-`./scripts/test/test-deployment-components.sh` to verify the path classifier.
+`./scripts/test/test-deployment-components.sh` to verify the selection rules.
 
 These commands exercise local build/deploy checks after dev environment setup;
 they do not publish, sign, or verify production registry artifacts or validate Jenkins
