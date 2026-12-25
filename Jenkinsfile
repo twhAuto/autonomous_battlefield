@@ -42,6 +42,14 @@ def withGhcr(List extraBindings, Closure body) {
     }
 }
 
+def signingKeys() {
+    return [
+        file(credentialsId: 'battlefield-cosign-key', variable: 'COSIGN_KEY_FILE'),
+        string(credentialsId: 'battlefield-cosign-password', variable: 'COSIGN_PASSWORD'),
+        file(credentialsId: 'battlefield-cosign-public-key', variable: 'COSIGN_PUBLIC_KEY_FILE')
+    ]
+}
+
 def withAccessServiceToken(Closure body) {
     withCredentials([file(credentialsId: 'battlefield-production-access-service-token', variable: 'BATTLEFIELD_ACCESS_SERVICE_TOKEN_FILE')]) {
         sh 'set +x; chmod 600 "$BATTLEFIELD_ACCESS_SERVICE_TOKEN_FILE"'
@@ -313,12 +321,23 @@ pipeline {
                     when { expression { imagesChanged() } }
                     steps {
                         script {
-                            withGhcr([
-                                file(credentialsId: 'battlefield-cosign-key', variable: 'COSIGN_KEY_FILE'),
-                                string(credentialsId: 'battlefield-cosign-password', variable: 'COSIGN_PASSWORD'),
-                                file(credentialsId: 'battlefield-cosign-public-key', variable: 'COSIGN_PUBLIC_KEY_FILE')
-                            ]) {
+                            withGhcr(signingKeys()) {
                                 sh './scripts/ci/with-ghcr-auth.sh ./scripts/ci/attest-and-sign-images.sh'
+                            }
+                        }
+                    }
+                }
+
+                stage('Publish release file') {
+                    when { expression { imagesChanged() } }
+                    steps {
+                        // The rollout below does not read this file, so a failure here marks the
+                        // build unstable instead of stopping the deployment.
+                        catchError(buildResult: 'UNSTABLE', stageResult: 'UNSTABLE') {
+                            script {
+                                withGhcr(signingKeys()) {
+                                    sh './scripts/ci/with-ghcr-auth.sh python3 ./scripts/ci/publish-release-file.py'
+                                }
                             }
                         }
                     }

@@ -80,6 +80,7 @@ game       scripts/ci/attest-and-sign-images.sh
 game       scripts/ci/build-images.sh
 game       scripts/ci/generate-ai-manifest.sh
 game       scripts/ci/publish-images.sh
+game       scripts/ci/publish-release-file.py
 game       scripts/ci/scan-*.sh
 game       scripts/ci/verify-frontend-image.py
 game       scripts/ci/with-ghcr-auth.sh

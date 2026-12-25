@@ -307,9 +307,11 @@ For `main`, the pipeline runs:
 3. Publication of changed images to GHCR, scanning of the published images, and
    frontend startup and static-asset verification of the exact pulled digest,
    then attestation, signing and verification.
-4. Production rollout with the dedicated kubeconfig, recorded previous backend and
+4. Publication of the signed
+   [release file](supply-chain-runbook.md#artifact-identity-and-retention).
+5. Production rollout with the dedicated kubeconfig, recorded previous backend and
    frontend digests, migration gating, and Kyverno admission verification.
-5. Application and observability smoke verification, then parallel k6 smoke load
+6. Application and observability smoke verification, then parallel k6 smoke load
    and a ZAP baseline check.
 7. An atomic update of the private, cluster-bound recovery image record, after all
    rollout and runtime checks pass.

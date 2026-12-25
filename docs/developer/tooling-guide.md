@@ -86,6 +86,10 @@ production-to-test renames.
   rendering, both with stubs. `test-image-signing.py` exercises publication's signatures
   and `test-registry-verification.sh` the deployment's checks of them, including
   Cosign 3 bundle summaries, retained legacy revisions and rejected evidence.
+- [`scripts/ci/publish-release-file.py`](../../scripts/ci/publish-release-file.py)
+  publishes and signs the
+  [release file](../operations/supply-chain-runbook.md#artifact-identity-and-retention);
+  `test-release-file.py` checks its contents and signing order with a stub.
 - `scripts/ci/generate-ai-manifest.sh` combines runtime metadata with a digest of the
   Git-tracked files under `backend/evals`; `test-ai-manifest.py` covers
   reproducibility and corpus identity.
