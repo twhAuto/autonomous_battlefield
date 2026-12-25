@@ -36,10 +36,10 @@ PRs targeting `dev` or `main`, main delivery and assurance all run on the shared
 Pushes to `dev` and work branches run no pipeline: a merged `dev` head is first
 built by the next `dev`→`main` promotion PR.
 
-Only `main` is protected. Its ruleset requires a pull request and the `Jenkins` and
-`Coverage` checks, and blocks direct pushes; Jenkins sees a `main` update rather
-than a distinct "PR merged" event, so that rule is what makes a `main` update
-equivalent to an approved merge. `dev` has no ruleset: work branches still open
+The `main` ruleset requires a pull request and the `Jenkins` and `Coverage` checks,
+and blocks direct pushes; Jenkins sees a `main` update rather than a distinct "PR
+merged" event, so that rule is what makes a `main` update equivalent to an approved
+merge. `dev` has no ruleset: work branches still open
 pull requests into `dev`, but Jenkins results there are advisory and maintainers
 may push directly. See [branch protection](../operations/jenkins.md#branch-protection).
 
