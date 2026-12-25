@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# Reads and records the last verified image pair, and prints the applied migrations.
 # Jenkins records only after authentication, rollout, and runtime assurance have passed.
 set -Eeuo pipefail
 umask 077
@@ -6,8 +7,9 @@ project_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)"
 source "${project_dir}/scripts/lib/deployment-environment.sh"
 [[ "${DEPLOY_ENV:-}" == production ]] || { echo 'Recovery records require production.' >&2; exit 1; }
 action="${1:-}"
-if ! { [[ "${action}" == read && "$#" == 3 ]] || [[ "${action}" == record && "$#" == 2 ]]; }; then
-  echo 'Usage: production-recovery.sh read BACKEND FRONTEND | record VERIFIED_REVISION' >&2
+if ! { [[ "${action}" == read && "$#" == 3 ]] || [[ "${action}" == record && "$#" == 2 ]] ||
+  [[ "${action}" == migrations && "$#" == 1 ]]; }; then
+  echo 'Usage: production-recovery.sh read BACKEND FRONTEND | record VERIFIED_REVISION | migrations' >&2
   exit 1
 fi
 if [[ "${action}" == read ]]; then
@@ -31,7 +33,9 @@ if ! kubectl --context "${KUBERNETES_CONTEXT}" -n "${KUBERNETES_NAMESPACE}" exec
   [[ "${action}" == read ]] && exit 0
   exit 1
 fi
-if [[ "${action}" == read ]]; then
+if [[ "${action}" == migrations ]]; then
+  cat -- "${runtime_dir}/migrations.json"
+elif [[ "${action}" == read ]]; then
   python3 "${project_dir}/scripts/lib/production_recovery.py" read "${record}" "${BF_UID}" "$2" "$3" "${runtime_dir}/migrations.json"
 else
   kubectl --context "${KUBERNETES_CONTEXT}" -n "${KUBERNETES_NAMESPACE}" get deployments \

@@ -41,7 +41,7 @@ Only `main` is protected. Its ruleset requires a pull request and the `Jenkins` 
 than a distinct "PR merged" event, so that rule is what makes a `main` update
 equivalent to an approved merge. `dev` has no ruleset: work branches still open
 pull requests into `dev`, but Jenkins results there are advisory and maintainers
-may push directly. See [branch protection](../operations/jenkins.md#main-branch-protection).
+may push directly. See [branch protection](../operations/jenkins.md#branch-protection).
 
 Work branches start from the latest fetched `origin/dev` and open PRs into `dev`
 ([agent branch guidance](../../AGENTS.md#branches-and-pull-requests)). A

@@ -11,6 +11,7 @@ private key stays on the workstation.
 job, and the [K3s platform job](k3s-platform.md) owns guest configuration.
 `battlefield-platform/cli` keeps the CLI worker VM, bridge, worker secret and worker release in order;
 see [CLI worker operations](cli-worker.md).
+`battlefield-platform/delivery` checks the pinned [release](jenkins.md#release-pin).
 [CI service administration](ci-bootstrap.md) and
 [application delivery](k3s-delivery.md) have their own workflows. The host job
 does not migrate Docker/PostgreSQL or deploy K3s. Scheduled backups and retention
@@ -51,7 +52,7 @@ python3 scripts/infra/setup-platform.py \
 
 The command registers and inspects the host, selects the already formatted data
 partition, seals discovered input files, verifies the passphrase and sudo access,
-opens a strict SSH tunnel to Jenkins, and creates the folder, host/VM/K3s jobs and four folder
+opens a strict SSH tunnel to Jenkins, and creates the folder, its jobs and four folder
 credentials. It does not format/mount a disk, run an apply, start a build, rotate
 existing credentials, or restart Jenkins. Inventory and the encrypted input bundle
 stay in `~/.config/autonomous-battlefield/server/`; retain the Vault passphrase in
@@ -92,6 +93,7 @@ these paths in their trusted `main` checkout:
 | `battlefield-platform/vm` | `infra/jenkins/Jenkinsfile.vm` |
 | `battlefield-platform/k3s` | `infra/jenkins/Jenkinsfile.k3s` |
 | `battlefield-platform/cli` | `infra/jenkins/Jenkinsfile.cli` |
+| `battlefield-platform/delivery` | `infra/jenkins/Jenkinsfile.delivery` |
 | `battlefield-assurance` | `infra/jenkins/Jenkinsfile.assurance` |
 
 Repository moves do not update existing Jenkins job configuration automatically.
@@ -111,7 +113,7 @@ a job. A `dev` merge alone is insufficient while these jobs still read `main`.
 | `host-vault-password` | Vault passphrase |
 | `host-sudo-password` | Existing registered operator's sudo password |
 
-The K3s job also binds the existing `battlefield-ghcr` username/password credential; seeding does not create or rotate it.
+The K3s, CLI and delivery jobs also bind [global credentials](jenkins.md#credentials); seeding does not create or rotate those.
 
 Jenkins binds these files outside the checkout and supplies paths, never password
 values, to Ansible. The setup API uses an in-memory authentication header and

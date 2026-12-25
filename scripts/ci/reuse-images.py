@@ -29,7 +29,8 @@ def main():
         parser.add_argument(component, help=f'{component} image repository')
     args = parser.parse_args()
     try:
-        release = release_file.fetch(release_file.release_repository(args.backend), 'latest', os.environ['COSIGN_PUBLIC_KEY_FILE'])
+        reference = release_file.newest(release_file.release_repository(args.backend))
+        release = release_file.fetch(reference, os.environ['COSIGN_PUBLIC_KEY_FILE'])
     except (KeyError, OSError, ValueError, subprocess.CalledProcessError) as error:
         # The failed tool has already printed its own message.
         reason = f'a tool failed with status {error.returncode}' if isinstance(error, subprocess.CalledProcessError) else error
@@ -37,12 +38,12 @@ def main():
         return
     for component in release_file.COMPONENTS:
         repository, image = getattr(args, component), release['images'][component]
-        reference, built = image['reference'], image['revision']
-        if reference.partition('@')[0] != repository or not unchanged(component, built, args.revision):
+        built = image['revision']
+        if image['reference'].partition('@')[0] != repository or not unchanged(component, built, args.revision):
             print(f'Building the {component} image: it changed since {built}, or the two cannot be compared.', file=sys.stderr)
             continue
         print(f'Reusing the {component} image built from {built}.', file=sys.stderr)
-        for name, value in (('REF', reference), ('TAG', f'{repository}:{built}'), ('REVISION', built), ('REUSED', 'true')):
+        for name, value in (('REF', image['reference']), ('TAG', f'{repository}:{built}'), ('REVISION', built), ('REUSED', 'true')):
             print(f'{component.upper()}_IMAGE_{name}={value}')
 
 

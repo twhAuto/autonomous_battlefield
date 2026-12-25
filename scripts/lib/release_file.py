@@ -61,13 +61,18 @@ def verify(reference, public_key):
                 'verify', '--key', '/cosign.pub', reference)
 
 
-def fetch(repository, tag, public_key):
-    """Return the release the tag names now, after verifying the signature of its digest."""
-    digest = tool('ORAS_IMAGE', [], 'resolve', f'{repository}:{tag}').strip()
+def newest(repository):
+    """Return the digest reference that the latest tag names now."""
+    digest = tool('ORAS_IMAGE', [], 'resolve', f'{repository}:latest').strip()
     if not DIGEST.fullmatch(digest):
-        raise ValueError(f'{repository}:{tag} has no digest')
-    verify(f'{repository}@{digest}', public_key)
+        raise ValueError(f'{repository}:latest has no digest')
+    return f'{repository}@{digest}'
+
+
+def fetch(reference, public_key):
+    """Return the release that a digest reference names, after verifying its signature."""
+    verify(reference, public_key)
     with tempfile.TemporaryDirectory(prefix='battlefield-release-') as directory:
         tool('ORAS_IMAGE', ['--volume', f'{directory}:/workspace', '--workdir', '/workspace'],
-             'pull', f'{repository}@{digest}')
+             'pull', reference)
         return checked(json.loads((Path(directory) / FILE_NAME).read_text()))

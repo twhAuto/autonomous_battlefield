@@ -5,7 +5,7 @@ project_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)"
 for suite in deployment-components kind-deployment deployment-environment registry-verification langfuse-detection; do
   bash "${project_dir}/scripts/test/test-${suite}.sh"
 done
-for suite in k3s-delivery k3s-delivery-rehearsal access-service limited-launch production-preparation production-hardening agent-vm-host kyverno-policy retention-report ensure-helm; do
+for suite in k3s-delivery k3s-delivery-rehearsal access-service limited-launch production-preparation production-hardening agent-vm-host kyverno-policy retention-report release-pin ensure-helm; do
   python3 "${project_dir}/scripts/test/test-${suite}.py"
 done
 node --test "${project_dir}/scripts/test/prometheus-targets.test.cjs"

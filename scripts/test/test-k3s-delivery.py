@@ -348,6 +348,12 @@ elif 'apply' in args and '-f' in args and args[args.index('-f')+1]=='-': sys.std
         self.run_script('production-recovery.sh','invalid',ok=False)
         self.assertEqual(self.calls,[])
 
+    def test_applied_migrations_are_printed_without_a_recovery_record(self):
+        result=self.run_script('production-recovery.sh','migrations',MIGRATIONS='[0,1,2]')
+        self.assertEqual(json.loads(result.stdout),[0,1,2])
+        self.assertFalse((self.directory/'recovery.json').exists())
+        self.run_script('production-recovery.sh','migrations',ok=False,DATABASE_UNAVAILABLE='1')
+
     def test_recovery_keeps_identity_and_storage_guards_during_controller_restart(self):
         self.run_script('production-recovery.sh','record','f'*40)
         self.run_script('rollback.sh',BACKEND,FRONTEND,CONTROLLER_READY='0',K3S_VERSION='upgrading',
