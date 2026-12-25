@@ -1,5 +1,32 @@
-// Checks the release that the pin on the release branch names. It only reads: the
-// registry, the pin and the production database's migration ledger.
+// Deploys the release that the pin on the release branch names. A changed pin starts it, and
+// starting it by hand applies the pinned release again, for example after a settings change.
+// This file and check-release.py come from main; after the check, every script comes from the
+// pinned revision, so call them in a way that the releases you may go back to understand.
+
+def withGhcr(Closure body) {
+    withCredentials([usernamePassword(credentialsId: 'battlefield-ghcr', usernameVariable: 'GHCR_USER', passwordVariable: 'GHCR_TOKEN'),
+                     file(credentialsId: 'battlefield-cosign-public-key', variable: 'COSIGN_PUBLIC_KEY_FILE')]) {
+        body()
+    }
+}
+
+def withAccessServiceToken(Closure body) {
+    withCredentials([file(credentialsId: 'battlefield-production-access-service-token', variable: 'BATTLEFIELD_ACCESS_SERVICE_TOKEN_FILE')]) {
+        sh 'set +x; chmod 600 "$BATTLEFIELD_ACCESS_SERVICE_TOKEN_FILE"'
+        body()
+    }
+}
+
+// A failed or refused start does not count. An unstable one does: it reached production, and only
+// the CLI worker needs repair.
+def deliveredBefore() {
+    def earlier = currentBuild.previousBuild
+    while (earlier && !earlier.resultIsBetterOrEqualTo('UNSTABLE')) {
+        earlier = earlier.previousBuild
+    }
+    return earlier != null
+}
+
 pipeline {
     agent { label 'battlefield-production' }
     options {
@@ -7,6 +34,9 @@ pipeline {
         disableConcurrentBuilds()
         buildDiscarder(logRotator(numToKeepStr: '20'))
         timestamps()
+        // The platform jobs hold the same resource. Options wrap in the order written, so the time
+        // limit starts, and the pin is read, once the lock is held.
+        lock(resource: 'battlefield-production-platform')
         timeout(time: 45, unit: 'MINUTES')
     }
     stages {
@@ -16,28 +46,175 @@ pipeline {
                     if (env.JOB_NAME != 'battlefield-platform/delivery' || env.CHANGE_ID) {
                         error('Run this entry point only in the seeded platform delivery job.')
                     }
+                    // Polling reports a change on a job that has never run, such as one on a rebuilt server.
+                    if (!deliveredBefore() && currentBuild.getBuildCauses('hudson.triggers.SCMTrigger$SCMTriggerCause')) {
+                        error('Start the first delivery by hand, once production is ready for it.')
+                    }
                     deleteDir()
-                    checkout scm
+                    // Only the pin starts a delivery. Jenkins also polls this checkout of main if it keeps
+                    // a change log, or if the pin's checkout of the same repository has no name of its own.
+                    // Either way, every poll would then deploy again.
+                    checkout(scm: scm, poll: false, changelog: false)
                     dir('artifacts/pin') {
-                        checkout([$class: 'GitSCM', branches: [[name: '*/release']], userRemoteConfigs: scm.userRemoteConfigs])
+                        checkout([$class: 'GitSCM', branches: [[name: '*/release']], userRemoteConfigs: scm.userRemoteConfigs,
+                                  extensions: [[$class: 'ScmName', name: 'release-pin']]])
+                    }
+                    env.CI_WORK_ROOT = "${pwd(tmp: true)}/autonomous-battlefield"
+                    env.TMPDIR = "${env.CI_WORK_ROOT}/tmp"
+                    sh 'mkdir -p "$TMPDIR"'
+                }
+            }
+        }
+
+        stage('Production rollout') {
+            environment {
+                DEPLOY_ENV = 'production'
+                KUBECONFIG = credentials('battlefield-production-kubeconfig')
+                BATTLEFIELD_APPLICATION_FILE = credentials('battlefield-production-application-env')
+            }
+            stages {
+                stage('Check release') {
+                    steps {
+                        script {
+                            withGhcr {
+                                sh './scripts/ci/with-ghcr-auth.sh python3 ./scripts/cd/check-release.py artifacts/pin/release artifacts/release.env'
+                            }
+                            env.RELEASE_REVISION = sh(script: '. ./artifacts/release.env; echo "$RELEASE_REVISION"', returnStdout: true).trim()
+                            currentBuild.displayName = "#${env.BUILD_NUMBER} ${env.RELEASE_REVISION.take(12)}"
+                            sh 'git checkout --quiet --detach "$RELEASE_REVISION"'
+                        }
+                    }
+                }
+
+                stage('Validate CI credentials') {
+                    steps {
+                        script {
+                            withAccessServiceToken {
+                                sh '''#!/usr/bin/env bash
+                                    set -Eeuo pipefail
+                                    . ./scripts/lib/deployment-environment.sh
+                                    battlefield_env_preflight
+                                    python3 scripts/lib/access_service.py --origin "$TARGET_URL" --application "$BATTLEFIELD_AUTH_SECRET_FILE"
+                                '''
+                            }
+                        }
+                    }
+                }
+
+                stage('Deploy production') {
+                    steps {
+                        script {
+                            // Capture the running images before rollout for recovery if smoke verification fails.
+                            def rollbackImagesFile = 'artifacts/deployment/rollback-images.env'
+                            sh "./scripts/cd/capture-rollback-images.sh ${rollbackImagesFile}"
+                            def previousImages = [:]
+                            for (line in readFile(rollbackImagesFile).trim().split('\n')) {
+                                def separator = line.indexOf('=')
+                                previousImages[line.substring(0, separator)] = line.substring(separator + 1)
+                            }
+                            env.PREVIOUS_BACKEND_IMAGE_REF = previousImages['PREVIOUS_BACKEND_IMAGE_REF'] ?: ''
+                            env.PREVIOUS_FRONTEND_IMAGE_REF = previousImages['PREVIOUS_FRONTEND_IMAGE_REF'] ?: ''
+                            env.BATTLEFIELD_ACCESS_COMPATIBLE_BACKEND_DIGEST = sh(
+                                script: './scripts/cd/production-recovery.sh read "$PREVIOUS_BACKEND_IMAGE_REF" "$PREVIOUS_FRONTEND_IMAGE_REF"',
+                                returnStdout: true
+                            ).trim()
+                            if (!env.BATTLEFIELD_ACCESS_COMPATIBLE_BACKEND_DIGEST) {
+                                echo 'No matching verified recovery record; automatic rollback remains disabled for this rollout.'
+                            }
+                            echo "Previous backend image: ${env.PREVIOUS_BACKEND_IMAGE_REF ?: 'none'}"
+                            echo "Previous frontend image: ${env.PREVIOUS_FRONTEND_IMAGE_REF ?: 'none'}"
+
+                            withGhcr {
+                                sh '''
+                                    set -a
+                                    . ./artifacts/release.env
+                                    set +a
+                                    IMAGE_SOURCE=registry ENFORCE_SUPPLY_CHAIN_POLICY=1 ROLLBACK_ON_FAILURE=1 ./scripts/ci/with-ghcr-auth.sh ./scripts/cd/deploy.sh "$RELEASE_REVISION"
+                                '''
+                            }
+                        }
+                    }
+                }
+
+                stage('Verify deployment') {
+                    steps {
+                        script {
+                            withAccessServiceToken {
+                                sh './scripts/cd/smoke-test.sh'
+                            }
+                        }
+                    }
+                    post {
+                        failure {
+                            script {
+                                withGhcr {
+                                    sh './scripts/cd/rollback-on-failed-verification.sh'
+                                }
+                            }
+                        }
+                    }
+                }
+
+                stage('Runtime assurance') {
+                    parallel {
+                        stage('Smoke load') {
+                            steps {
+                                script {
+                                    withAccessServiceToken {
+                                        sh 'K6_VUS=3 K6_DURATION=30s ./scripts/perf/run-k6.sh'
+                                    }
+                                }
+                            }
+                        }
+                        stage('ZAP baseline') {
+                            steps {
+                                script {
+                                    withAccessServiceToken {
+                                        sh './scripts/security/zap-baseline.sh'
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                stage('Record verified recovery') {
+                    steps {
+                        sh './scripts/cd/production-recovery.sh record "$RELEASE_REVISION"'
+                    }
+                }
+
+                stage('CLI worker check') {
+                    steps {
+                        // Read-only. A down or out-of-sync CLI worker marks the build unstable but
+                        // never fails delivery or triggers rollback; repair it with battlefield-platform/cli.
+                        // Registry access reads the worker binary of the release just deployed.
+                        catchError(buildResult: 'UNSTABLE', stageResult: 'UNSTABLE') {
+                            script {
+                                withGhcr {
+                                    sh './scripts/ci/with-ghcr-auth.sh python3 scripts/infra/cli-worker.py verify --report artifacts/cli-worker-verify.json'
+                                }
+                            }
+                        }
                     }
                 }
             }
         }
-        stage('Check release') {
-            environment {
-                DEPLOY_ENV = 'production'
-                KUBECONFIG = credentials('battlefield-production-kubeconfig')
-            }
-            steps {
-                // Same resource as the main production rollout, so the ledger is not read during a migration.
-                lock(resource: 'battlefield-production-platform') {
-                    withCredentials([usernamePassword(credentialsId: 'battlefield-ghcr', usernameVariable: 'GHCR_USER', passwordVariable: 'GHCR_TOKEN'),
-                                     file(credentialsId: 'battlefield-cosign-public-key', variable: 'COSIGN_PUBLIC_KEY_FILE')]) {
-                        sh './scripts/ci/with-ghcr-auth.sh python3 ./scripts/cd/check-release.py artifacts/pin/release'
-                    }
+    }
+    post {
+        always {
+            script {
+                if (env.CI_WORK_ROOT) {
+                    dir(env.CI_WORK_ROOT) { deleteDir() }
                 }
             }
+            archiveArtifacts artifacts: 'artifacts/**/*', allowEmptyArchive: true, fingerprint: true
+        }
+        success {
+            echo "Production runs and verified ${env.RELEASE_REVISION}."
+        }
+        failure {
+            echo 'Delivery failed. If the log shows a rollback, production runs the previous release while the pin names the failed one: pin the previous release again.'
         }
     }
 }

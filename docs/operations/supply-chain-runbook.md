@@ -15,8 +15,8 @@ reference and source revision of both images, new or
 [reused](jenkins.md#image-reuse). The `latest` tag names the newest one. Always
 verify a release file by digest: a tag can move, and the signature covers only the
 digest. Jenkins archives the file and its full reference in `artifacts/release/`.
-Rollout does not read the release file, so a failure to publish one marks the build
-unstable without stopping the deployment.
+The [delivery job](jenkins.md#release-pin) deploys only from a release file, so a
+failure to publish one fails the build.
 
 AI manifest generation requires the backend Go toolchain and module dependencies.
 `scripts/ci/generate-ai-manifest.sh` runs `go run ./cmd/aieval -mode metadata`

@@ -55,7 +55,7 @@ fail before application changes.
 ## Deliver and verify
 
 The canonical commands are `scripts/cd/deploy.sh`, `scripts/cd/smoke-test.sh` and
-`scripts/cd/rollback.sh`. Jenkins main uses the canonical commands and the same signed-digest,
+`scripts/cd/rollback.sh`. The Jenkins delivery job uses them with the same signed-digest,
 provenance, migration-backup, smoke, runtime-assurance and recovery stages.
 
 The registered profile selects the overlays. K3s composes shared manifests with:
@@ -153,7 +153,7 @@ An interrupted controller or failed cleanup requires inspecting the owned VM
 before another rehearsal.
 
 This checks private application delivery. It does not run the complete Jenkins
-main pipeline, authenticate through public Cloudflare Access, or retarget the real
+delivery job, authenticate through public Cloudflare Access, or retarget the real
 CLI VM. Distinct-release rollback is proven only when the three previous-release
 arguments are supplied and every corresponding checkpoint passes. The remaining
 acceptance checks must be recorded explicitly; a private pass cannot stand in for them.
@@ -170,7 +170,7 @@ needed. The tooling does not infer backward compatibility or run down migrations
 Manual schema edits are outside the migration-ledger check and require review.
 
 A record without migration state does not authorize automatic rollback; the
-next successful `main` delivery writes a complete one. Missing PostgreSQL or unreadable migration
+next successful delivery writes a complete one. Missing PostgreSQL or unreadable migration
 metadata also prevents claiming a verified recovery target. A recovery `read`
 returns no approved digest when the ledger is unavailable, empty or malformed,
 so a forward deployment can still attempt its normal database/migration gates.
@@ -194,9 +194,9 @@ boundaries.
 
 Use an idle Jenkins window and hold the shared operator lock throughout the
 mutation sequence. Jenkins has an additional resource lock; an external operator
-must check that no `main` or platform operation is active or queued. Do not run a
-normal `main` delivery while the registered profile and its Jenkins credential
-point at different clusters. Pick a name for the profile the old registration
+must check that no delivery or platform operation is active or queued. Disable
+`battlefield-platform/delivery` while the registered profile and its Jenkins credential
+point at different clusters, so that a changed pin cannot start it. Pick a name for the profile the old registration
 will move to (`<retained-profile>`, for example `retained-YYYYMMDD`) and a new
 private evidence directory under `/srv/battlefield-data/workspace/`.
 
@@ -282,10 +282,10 @@ private evidence directory under `/srv/battlefield-data/workspace/`.
    then run `scripts/cd/deploy-tunnel.sh` against the new registration. Reuse the
    existing tunnel UUID and credentials, hostname, DNS and Access policies. Never
    let old and new connectors route the same hostname to different databases.
-7. **Verify through `main`.** Run `autonomous-battlefield/main`. Require successful private and public authenticated
+7. **Verify through delivery.** Enable and run `battlefield-platform/delivery`. Require successful private and public authenticated
    smoke, observability and runtime assurance, and a new recovery record bound to
    the new cluster. A public response before the connector moved is not evidence
-   about the new cluster. Record the exact `main` revision, build and digest pair.
+   about the new cluster. Record the exact pinned revision, build and digest pair.
 8. **Retarget local HTTPS.** The host's Grafana and Kibana aliases are bound to
    the registered cluster's identity. Follow
    [recover ownership after an intentional change](local-https-platform.md#recover-ownership-after-an-intentional-change)

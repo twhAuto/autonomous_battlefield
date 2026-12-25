@@ -18,19 +18,23 @@ Pull request targeting dev or main
 Merge into main
           |
           `--> regenerate coverage, build the changed images, scan both,
-               migrate, deploy, smoke test, and rollback on failure
+               sign, and publish the release file
+
+Merge a changed release pin
+          |
+          `--> migrate, deploy, smoke test, and rollback on failure
 ```
 
-The diagram summarizes the branch split; [pull-request verification](#pull-request-verification) and [production delivery](../operations/jenkins.md#production-delivery)
+The diagram summarizes the split; [pull-request verification](#pull-request-verification) and [production delivery](../operations/jenkins.md#production-delivery)
 list the current gates, publication, and verification stages.
 
-The Declarative Pipeline groups these paths under `PR verification` and
-`Main delivery`. Jenkins still displays the inactive parent stage as skipped so
+The `Jenkinsfile` groups the first two paths under `PR verification` and
+`Main release`; a [separate job](../operations/jenkins.md#release-pin) runs the third. Jenkins still displays the inactive parent stage as skipped so
 the branch decision remains auditable, but it does not execute that parent's
-nested stages. An active `Main delivery` run executes every stage; its publish stage
+nested stages. An active `Main release` run executes every stage; its publish stage
 [reuses images](../operations/jenkins.md#image-reuse) whose sources did not change.
 
-PRs targeting `dev` or `main`, main delivery and assurance all run on the shared
+PRs targeting `dev` or `main`, `main` builds, delivery and assurance all run on the shared
 `battlefield-production` agent; see the
 [shared-agent tradeoff](../operations/jenkins.md#shared-ci-and-production-agent).
 Pushes to `dev` and work branches run no pipeline: a merged `dev` head is first

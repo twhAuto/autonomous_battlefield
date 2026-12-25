@@ -61,26 +61,20 @@ class AssurancePipelineTests(unittest.TestCase):
             self.assertTrue(mode_problems(*changed))
 
 
-class DeliveryPipelineTests(unittest.TestCase):
+class GamePipelineTests(unittest.TestCase):
     def setUp(self):
         self.pipeline = (ROOT / 'Jenkinsfile').read_text()
-        self.main = self.pipeline.index("stage('Main delivery')")
+        self.main = self.pipeline.index("stage('Main release')")
 
-    def test_production_credentials_appear_only_in_the_main_rollout(self):
-        rollout = self.pipeline.index("stage('Production rollout')")
-        self.assertLess(self.main, rollout)
-        self.assertIn("branch 'main'", self.pipeline[self.main:rollout])
-        for credential in ('battlefield-production-kubeconfig', 'battlefield-production-application-env'):
-            self.assertNotIn(credential, self.pipeline[:rollout])
-            self.assertIn(credential, self.pipeline[rollout:])
-        self.assertIn("credentials('battlefield-production-kubeconfig')", self.pipeline)
+    def test_it_cannot_reach_production(self):
+        self.assertNotIn('battlefield-production-', self.pipeline)
+        self.assertNotRegex(self.pipeline, r"sh .*scripts/(cd|infra)/")
 
-    def test_the_release_file_follows_signing_and_cannot_stop_the_rollout(self):
+    def test_the_release_file_is_the_last_step_and_must_succeed(self):
         start = self.pipeline.index("stage('Publish release file')")
         self.assertLess(self.pipeline.index("stage('Attest, sign, and verify images')"), start)
-        self.assertLess(start, self.pipeline.index("stage('Production rollout')"))
-        stage = self.pipeline[start:self.pipeline.index("stage('", start + 1)]
-        self.assertLess(stage.index("catchError(buildResult: 'UNSTABLE'"), stage.index('publish-release-file.py'))
+        self.assertNotIn("stage('", self.pipeline[start + 1:])
+        self.assertNotIn('catchError', self.pipeline)
 
     def test_publication_can_verify_the_release_it_reuses(self):
         # Without the key the build still passes, but it builds both images every time.
@@ -102,7 +96,7 @@ class DeliveryPipelineTests(unittest.TestCase):
         self.assertLess(options.index("lock(resource: 'battlefield-pr-verification')"), options.index('timeout('))
         self.assertNotIn('timeout(', pipeline[pipeline.index('pipeline {'):pipeline.index('stages {')] + pipeline[pr:ci])
         # Every stage outside the lock keeps a limit of its own, and main never queues for it.
-        for stage in ('Build PR images', 'Scan PR images', 'Main delivery'):
+        for stage in ('Build PR images', 'Scan PR images', 'Main release'):
             start = pipeline.index(f"stage('{stage}')")
             self.assertIn('timeout(', pipeline[start:pipeline.index("stage('", start + 1)], stage)
         self.assertNotIn('battlefield-pr-verification', pipeline[self.main:])

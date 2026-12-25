@@ -107,7 +107,7 @@ disposable caches/logs or perform separately reviewed storage expansion.
 
 Terraform owns the K3s VM/network/disks. Ansible owns host foundation, CI services,
 CLI services and the K3s runtime/controllers. Application CD owns application and
-monitoring manifests. Main does not invoke host, VM or K3s provisioning. Component
+monitoring manifests, and invokes no host, VM or K3s provisioning. Component
 selection and monitoring update efficiency remain separate delivery work.
 
 The host operator lock is `~/.local/state/battlefield/bootstrap.lock`; Jenkins

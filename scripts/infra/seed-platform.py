@@ -25,6 +25,8 @@ COMPONENTS = {'host': 'infra/jenkins/Jenkinsfile.platform', 'vm': 'infra/jenkins
               'delivery': 'infra/jenkins/Jenkinsfile.delivery'}
 # The CLI job defaults to its read-only check, and the delivery job has nothing to choose.
 ACTIONS = {'cli': ('verify', 'plan', 'apply'), 'delivery': ()}
+# GitHub cannot reach Jenkins, so the delivery job looks for a changed release pin itself.
+POLL = {'delivery': 'H/2 * * * *'}
 FOLDER = 'battlefield-platform'
 REPOSITORY = 'https://github.com/twhAuto/autonomous_battlefield.git'
 
@@ -79,7 +81,8 @@ def job_xml(component="host"):
     if component not in COMPONENTS:
         raise ValueError("Unknown platform job")
     actions = ACTIONS.get(component, ('plan', 'apply', 'verify'))
-    root = xml('flow-definition', description=MARKER + ': ' + component + ' ' + ('/'.join(sorted(actions)) or 'check') + '; manually triggered', keepDependencies='false')
+    description = f'{component} {"/".join(sorted(actions))}; manually triggered' if actions else f'{component} of the pinned release; starts when the pin changes'
+    root = xml('flow-definition', description=MARKER + ': ' + description, keepDependencies='false')
     properties = ET.SubElement(root, 'properties')
     if actions:
         parameter = ET.SubElement(ET.SubElement(ET.SubElement(properties, 'hudson.model.ParametersDefinitionProperty'), 'parameterDefinitions'), 'hudson.model.ChoiceParameterDefinition')
@@ -92,6 +95,9 @@ def job_xml(component="host"):
         replacement = ET.SubElement(properties.find('hudson.model.ParametersDefinitionProperty/parameterDefinitions'), 'hudson.model.BooleanParameterDefinition')
         ET.SubElement(replacement, 'name').text = 'REPLACE_OS'
         ET.SubElement(replacement, 'defaultValue').text = 'false'
+    if component in POLL:
+        triggers = ET.SubElement(ET.SubElement(properties, 'org.jenkinsci.plugins.workflow.job.properties.PipelineTriggersJobProperty'), 'triggers')
+        ET.SubElement(ET.SubElement(triggers, 'hudson.triggers.SCMTrigger'), 'spec').text = POLL[component]
     definition = ET.SubElement(root, 'definition', {'class': 'org.jenkinsci.plugins.workflow.cps.CpsScmFlowDefinition'})
     scm = ET.SubElement(definition, 'scm', {'class': 'hudson.plugins.git.GitSCM'})
     ET.SubElement(scm, 'configVersion').text = '2'
@@ -100,9 +106,12 @@ def job_xml(component="host"):
     ET.SubElement(remote, 'credentialsId').text = 'github-app-battlefield'
     branch = ET.SubElement(ET.SubElement(scm, 'branches'), 'hudson.plugins.git.BranchSpec')
     ET.SubElement(branch, 'name').text = '*/main'
-    ET.SubElement(scm, 'extensions')
+    # Without this, every platform build replaces the check that main's own build left on its commit.
+    checks = ET.SubElement(ET.SubElement(scm, 'extensions'), 'io.jenkins.plugins.checks.github.status.GitSCMStatusChecksExtension')
+    ET.SubElement(checks, 'skip').text = 'true'
     ET.SubElement(definition, 'scriptPath').text = COMPONENTS[component]
-    ET.SubElement(definition, 'lightweight').text = 'false'
+    # A full checkout of the pipeline file would make polling follow main as well.
+    ET.SubElement(definition, 'lightweight').text = str(component in POLL).lower()
     ET.SubElement(root, 'disabled').text = 'false'
     ET.SubElement(root, 'triggers')
     return ET.tostring(root, encoding='utf-8')

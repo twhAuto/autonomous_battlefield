@@ -102,8 +102,8 @@ the registered host; see [production setup](deployment.md#production-setup) for 
    tunnel-specific credentials, not an account-wide API token.
 3. Configure independent worker and MCP capability secrets in `.env`. Keep provider
    and CLI availability false until each is intentionally enabled and verified.
-4. Run `./scripts/ops/prepare-limited-production.sh`, then deliver through the
-   normal `main` pipeline. Configuration changes need no database reset.
+4. Run `./scripts/ops/prepare-limited-production.sh`, then start the
+   [delivery job](jenkins.md#production-delivery). Configuration changes need no database reset.
 5. To activate or update the tunnel, run `./scripts/cd/deploy-tunnel.sh`. It
    renders manifests in private temporary storage and applies the tunnel Secret and
    resources. Configuration and credential checksums roll the connector only when
@@ -196,8 +196,8 @@ To enable guests:
    ```
 
    Both are set together and must differ from the game's audience and origin.
-4. Run `./scripts/ops/prepare-limited-production.sh`, the normal `main` delivery,
-   then `./scripts/cd/deploy-tunnel.sh`, which
+4. Run `./scripts/ops/prepare-limited-production.sh`, then the
+   [delivery job](jenkins.md#production-delivery), then `./scripts/cd/deploy-tunnel.sh`, which
    renders the guest hostname's routes with the guest audience.
 5. Verify from a private window: any email can sign in at the guest hostname with a
    code and sees the **Guest access · View only** banner; a request that changes

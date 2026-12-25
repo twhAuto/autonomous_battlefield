@@ -28,7 +28,7 @@ pipeline {
         }
         stage('CLI worker operation') {
             steps {
-                // Same resource as the main production rollout, so repairs never overlap a deployment.
+                // Same resource as production delivery, so repairs never overlap a deployment.
                 lock(resource: 'battlefield-production-platform') {
                     // GHCR reads the worker binary from the backend image production runs.
                     withCredentials([file(credentialsId: 'host-sudo-password', variable: 'PLATFORM_SUDO_PASSWORD'),

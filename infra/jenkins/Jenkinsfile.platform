@@ -28,7 +28,7 @@ pipeline {
         }
         stage('Host operation') {
             steps {
-                // Same resource as the main production rollout, including its smoke/recovery stages.
+                // Same resource as production delivery, including its smoke/recovery stages.
                 lock(resource: 'battlefield-production-platform') {
                     withCredentials([
                         file(credentialsId: 'host-inventory', variable: 'PLATFORM_INVENTORY'),

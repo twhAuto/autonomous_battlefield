@@ -371,15 +371,22 @@ class VMTests(unittest.TestCase):
         self.assertEqual([item.text for item in job.iter('string')], ['verify', 'plan', 'apply'])
         self.assertEqual(job.find('triggers').findall('*'), [])
 
-    def test_delivery_job_runs_only_by_hand_from_main_without_choices(self):
+    def test_only_the_delivery_job_starts_by_itself_and_only_for_its_pin(self):
+        for name in seed.COMPONENTS:
+            job = ET.fromstring(seed.job_xml(name))
+            polls = [item.text for item in job.iter('spec')]
+            self.assertEqual(polls, ['H/2 * * * *'] if name == 'delivery' else [], name)
+            # A full checkout of the pipeline file is polled too, so main would start deliveries.
+            self.assertEqual(job.findtext('definition/lightweight'), str(name == 'delivery').lower(), name)
         job = ET.fromstring(seed.job_xml('delivery'))
         self.assertEqual(job.findtext('definition/scriptPath'), 'infra/jenkins/Jenkinsfile.delivery')
         self.assertEqual(job.findtext('definition/scm/branches/hudson.plugins.git.BranchSpec/name'), '*/main')
-        self.assertEqual((job.find('properties').findall('*'), job.find('triggers').findall('*')), ([], []))
-        pipeline = (ROOT/'infra/jenkins/Jenkinsfile.delivery').read_text()
-        self.assertIn("branches: [[name: '*/release']]", pipeline)
-        self.assertIn("lock(resource: 'battlefield-production-platform')", pipeline)
-        self.assertIn("env.JOB_NAME != 'battlefield-platform/delivery' || env.CHANGE_ID", pipeline)
+        self.assertEqual(job.find('properties').findall('hudson.model.ParametersDefinitionProperty'), [])
+
+    def test_platform_jobs_leave_the_github_check_of_main_alone(self):
+        for name in seed.COMPONENTS:
+            job = ET.fromstring(seed.job_xml(name))
+            self.assertEqual(job.findtext('.//io.jenkins.plugins.checks.github.status.GitSCMStatusChecksExtension/skip'), 'true', name)
 
     def test_vm_job_uses_trusted_main_and_explicit_replacement_default(self):
         job = ET.fromstring(seed.job_xml('vm'))

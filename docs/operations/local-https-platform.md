@@ -6,8 +6,8 @@ CLI VM's `battlefield-mcp-proxy.service`. Both proxies use `/usr/bin/caddy`;
 this workflow neither upgrades that shared binary nor replaces either unit.
 
 The three local HTTPS names route to these destinations. Route changes take effect
-only through a reviewed `apply --mode migrate`, never when code merges or ordinary
-`main` delivery runs:
+only through a reviewed `apply --mode migrate`, never when code merges or
+application delivery runs:
 
 | Local HTTPS name | Destination |
 | --- | --- |
