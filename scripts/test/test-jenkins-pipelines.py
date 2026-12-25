@@ -75,6 +75,17 @@ class DeliveryPipelineTests(unittest.TestCase):
             self.assertIn(credential, self.pipeline[rollout:])
         self.assertIn("credentials('battlefield-production-kubeconfig')", self.pipeline)
 
+    def test_the_release_file_follows_signing_and_cannot_stop_the_rollout(self):
+        start = self.pipeline.index("stage('Publish release file')")
+        self.assertLess(self.pipeline.index("stage('Attest, sign, and verify images')"), start)
+        self.assertLess(start, self.pipeline.index("stage('Production rollout')"))
+        stage = self.pipeline[start:self.pipeline.index("stage('", start + 1)]
+        self.assertLess(stage.index("catchError(buildResult: 'UNSTABLE'"), stage.index('publish-release-file.py'))
+
+    def test_signing_keys_are_used_only_on_main(self):
+        self.assertEqual(self.pipeline[:self.main].count('signingKeys()'), 1, 'only its definition')
+        self.assertEqual(self.pipeline.count('battlefield-cosign-key'), 1)
+
     def test_time_limits_do_not_count_the_wait_for_the_pr_lock(self):
         # One build at a time runs the parallel PR checks. Their time limit must start inside
         # the lock: stage options wrap in the order written, and a limit on the enclosing
