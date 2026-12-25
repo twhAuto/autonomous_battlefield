@@ -22,9 +22,9 @@ class BaseImageDriftTests(unittest.TestCase):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name)
-        script = self.root / 'scripts/ops/check-base-image-pins.py'
+        script = self.root / 'scripts/dev/check-base-image-pins.py'
         script.parent.mkdir(parents=True)
-        shutil.copy2(ROOT / 'scripts/ops/check-base-image-pins.py', script)
+        shutil.copy2(ROOT / 'scripts/dev/check-base-image-pins.py', script)
         self.script = script
         (self.root / 'backend').mkdir()
         (self.root / 'backend/Dockerfile').write_text(

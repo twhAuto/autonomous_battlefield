@@ -10,7 +10,7 @@ After [dev environment registration and secret preparation](../developer/local-s
 build and deploy the complete stack with:
 
 ```bash
-DEPLOY_COMPONENTS=all SMOKE_TEST_OBSERVABILITY=1 ./scripts/cd/deploy-local.sh
+DEPLOY_COMPONENTS=all SMOKE_TEST_OBSERVABILITY=1 ./scripts/dev/deploy-local.sh
 ```
 
 Visit `http://grafana.localhost:8888` and open **Autonomous Battlefield /
@@ -303,7 +303,7 @@ ADMIN_USERNAME=... ADMIN_PASSWORD=... DEPLOY_ENV=dev \
 
 # Failure drills: requires BF_DISPOSABLE=1 in the dev profile; restore it afterwards.
 DEPLOY_ENV=dev RUN_DESTRUCTIVE_KIND_DRILLS=I_UNDERSTAND_THIS_RESTARTS_DISPOSABLE_KIND_WORKLOADS \
-  ./scripts/ops/run-kind-failure-drills.sh
+  ./scripts/dev/run-kind-failure-drills.sh
 ```
 
 For an AI outage, set `runtime_policy.ai_enabled` to `false` in the dev

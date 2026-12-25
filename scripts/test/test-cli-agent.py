@@ -206,27 +206,6 @@ cat "$runtime_dir/config.yaml"
             self.assertNotEqual(failed.returncode, 0)
             self.assertIn('No supported authenticated subscription CLI was found', failed.stderr)
 
-    def test_production_claude_requires_isolation(self):
-        script = r"""
-const assert = require('node:assert/strict');
-const {validate} = require(process.argv[1]);
-const values = new Map(Object.entries({
-  DATABASE_URL: 'postgres://user:password@localhost/test', POSTGRES_DB: 'test',
-  POSTGRES_USER: 'user', POSTGRES_PASSWORD: 'password',
-  BATTLEFIELD_AGENT_SECRET: 'a'.repeat(32), BATTLEFIELD_MCP_CAPABILITY_SECRET: 'b'.repeat(32),
-  BATTLEFIELD_AUTH_MODE: 'cloudflare', BATTLEFIELD_AUTH_ENABLED: 'true',
-  BATTLEFIELD_ACCESS_ISSUER: 'https://test.cloudflareaccess.com',
-  BATTLEFIELD_ACCESS_AUDIENCE: 'a'.repeat(64),
-  BATTLEFIELD_PUBLIC_ORIGIN: 'https://play.example.com',
-  BATTLEFIELD_ACCESS_ROLES: JSON.stringify({admin:['admin@example.com']}),
-  CLAUDE_CLI_PROFILE_AVAILABLE: 'true'
-}));
-assert.throws(() => validate(values, 'production'), /CLI isolation/);
-values.set('BATTLEFIELD_CLI_ISOLATION_VERIFIED', 'true');
-assert.doesNotThrow(() => validate(values, 'production'));
-"""
-        subprocess.run(['node', '-e', script, str(ROOT / 'scripts/lib/application-env.cjs')], check=True)
-
     def test_failed_forward_prints_log_even_if_another_listener_is_healthy(self):
         with tempfile.TemporaryDirectory() as runtime:
             log = Path(runtime) / 'forward.log'

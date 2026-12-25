@@ -4,7 +4,7 @@ React and TypeScript command interface for faction management and queued battles
 
 ## Run locally
 
-Follow the [project setup](../README.md#run-locally). Run `./scripts/cd/deploy-local.sh`
+Follow the [project setup](../README.md#run-locally). Run `./scripts/dev/deploy-local.sh`
 from the project root and open `http://battlefield.localhost:8888`. The project-root
 `.env` supplies development backend settings; frontend assets contain no secrets.
 Vite remains available for focused frontend work and tests, but is not a separate

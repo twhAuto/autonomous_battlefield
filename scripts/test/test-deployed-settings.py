@@ -1,17 +1,25 @@
 #!/usr/bin/env python3
-"""Check that the deployed settings match their source and the application's settings list.
+"""Check that the deployed settings match their source and what the application expects.
 
 Requires Go, to render the settings, and PyYAML, which the pinned Ansible Python provides.
 """
+import importlib.util
 import json
 from pathlib import Path
+import re
 import subprocess
+import sys
 import unittest
 
 import yaml
 
+sys.dont_write_bytecode = True
 ROOT = Path(__file__).resolve().parents[2]
 DEPLOY = ROOT / 'infra/deploy'
+WORKER = DEPLOY / 'agent-vm'
+SPEC = importlib.util.spec_from_file_location('cli_agent_tests', ROOT / 'scripts/test/test-cli-agent.py')
+cli_agent = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(cli_agent)
 
 
 def containers(directory):
@@ -21,6 +29,22 @@ def containers(directory):
             pod = ((document or {}).get('spec') or {}).get('template', {}).get('spec', {})
             for container in pod.get('initContainers', []) + pod.get('containers', []):
                 yield document['metadata']['name'], container
+
+
+def ai_settings(text):
+    return yaml.safe_load(text)['ai']
+
+
+def cluster_settings():
+    return ai_settings(yaml.safe_load((DEPLOY / 'base/infrastructure/configmap.yaml').read_text())['data']['config.yaml'])
+
+
+def launcher_settings(mode, available):
+    """The settings that the local CLI launcher writes."""
+    generated = cli_agent.CLIProfiles().run_profile(mode, available)
+    if generated.returncode:
+        raise AssertionError(generated.stderr)
+    return ai_settings(generated.stdout)
 
 
 class DeployedSettings(unittest.TestCase):
@@ -40,6 +64,49 @@ class DeployedSettings(unittest.TestCase):
                 for workload, container in containers(DEPLOY / 'base' / directory) for entry in container.get('env', [])}
         self.assertTrue(used)
         self.assertEqual({(workload, name) for workload, name in used if name not in names}, set())
+
+    def test_gateway_probe_outlasts_its_database_ping(self):
+        manifest = (DEPLOY / 'base/application/ai-gateway-deployment.yaml').read_text()
+        source = (ROOT / 'backend/cmd/aigateway/main.go').read_text()
+        probe = re.search(r'readinessProbe: \{httpGet: \{path: /readyz, port: http\}.*timeoutSeconds: (\d+)\}', manifest)
+        ping = re.search(r'readinessHandler\(db, (\d+)\*time\.Second\)', source)
+        self.assertGreater(int(probe.group(1)), int(ping.group(1)))
+
+
+class WorkerSettings(unittest.TestCase):
+    """The CLI worker runs the profiles, catalog entries and CLI releases the application expects."""
+
+    def setUp(self):
+        self.backend = ai_settings((ROOT / 'backend/config.yaml').read_text())
+        self.worker = ai_settings((WORKER / 'config.yaml').read_text())
+
+    def test_managed_profiles_match_the_model_catalog(self):
+        managed = json.loads((WORKER / 'managed-settings.json').read_text())
+        if managed['agentConcurrency'] is not None:
+            self.assertEqual(self.worker['agentConcurrency'], managed['agentConcurrency'])
+        catalog = yaml.safe_load((ROOT / 'backend/internal/config/model-catalog.yaml').read_text())
+        for config in (self.worker, self.backend, cluster_settings(), launcher_settings('all', 'codex gemini claude')):
+            profiles = [profile for profile in config['profiles'] if profile['runtime'] == 'cli']
+            self.assertEqual({profile['id']: profile['catalogProfile'] for profile in profiles}, managed['catalogProfiles'])
+            for profile in profiles:
+                self.assertFalse({'model', 'modelOptions'} & profile.keys())
+                entry = catalog[profile['catalogProfile']]
+                self.assertEqual((entry['provider'], entry['runtime']), (profile['provider'], 'cli'))
+
+    def test_profiles_accept_the_pinned_cli_releases(self):
+        # Codex and Antigravity accept a minor version family; Claude Code only its exact release.
+        expected = {'codex': ('codex-cli', 'codex-cli {0}.{1}.'), 'claude': ('claude-cli', '{0}.{1}.{2} '),
+                    'agy': ('antigravity-cli', '{0}.{1}.')}
+        releases = json.loads((WORKER / 'cli-releases.json').read_text())
+        self.assertEqual(set(releases), set(expected))
+        # The launcher sets the minimum local versions one CLI at a time.
+        sources = [self.backend, self.worker, cluster_settings(),
+                   *(launcher_settings(mode, mode) for mode in ('codex', 'claude', 'gemini'))]
+        for cli, (provider, prefix) in expected.items():
+            prefixes = {profile['supportedVersionPrefix'] for config in sources
+                        for profile in config['profiles'] if profile['provider'] == provider}
+            with self.subTest(cli=cli):
+                self.assertEqual(prefixes, {prefix.format(*releases[cli]['version'].split('.'))})
 
 
 if __name__ == '__main__':

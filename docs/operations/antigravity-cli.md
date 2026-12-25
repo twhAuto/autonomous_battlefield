@@ -25,7 +25,7 @@ for plan availability.
    connection) and Antigravity's native
    `~/.gemini/antigravity-cli/antigravity-oauth-token` fallback file. An API key or
    the old Gemini OAuth file does not satisfy this check.
-3. Run `./scripts/cd/deploy-local.sh` to update the dev backend and profile
+3. Run `./scripts/dev/deploy-local.sh` to update the dev backend and profile
    configuration.
 4. In another terminal run `./scripts/dev/run-k8s-cli-agent.sh antigravity`, or use
    `both` for Codex and Antigravity. Keep this terminal open during battles.
@@ -73,7 +73,7 @@ three-submission limit. When a runner fails before the deadline, the fallback ke
 its failure category; decisions still unresolved at the deadline record `timeout`.
 
 After changing embedded prompts, rebuild and restart the host agent; after backend
-changes, redeploy. For dev, run `./scripts/cd/deploy-local.sh`, then restart
+changes, redeploy. For dev, run `./scripts/dev/deploy-local.sh`, then restart
 `./scripts/dev/run-k8s-cli-agent.sh` before starting a new battle.
 
 A `cli_permission` failure means the result reported a denied action; verify the

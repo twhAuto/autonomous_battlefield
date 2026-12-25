@@ -2,7 +2,7 @@
 
 Redis is optional and is not provisioned by the default Kind deployment. To use an
 existing Redis service reachable from the API pods, set `BATTLEFIELD_REDIS_URL`
-in the project-root `.env` and run `./scripts/cd/deploy-local.sh`. A host loopback URL does
+in the project-root `.env` and run `./scripts/dev/deploy-local.sh`. A host loopback URL does
 not refer to the workstation from inside a pod. Remove the setting and redeploy
 to disable caching. The cache is disposable.
 
