@@ -1,0 +1,43 @@
+// Checks the release that the pin on the production branch names. It only reads: the
+// registry, the pin and the production database's migration ledger.
+pipeline {
+    agent { label 'battlefield-production' }
+    options {
+        skipDefaultCheckout(true)
+        disableConcurrentBuilds()
+        buildDiscarder(logRotator(numToKeepStr: '20'))
+        timestamps()
+        timeout(time: 45, unit: 'MINUTES')
+    }
+    stages {
+        stage('Trusted checkout') {
+            steps {
+                script {
+                    if (env.JOB_NAME != 'battlefield-platform/delivery' || env.CHANGE_ID) {
+                        error('Run this entry point only in the seeded platform delivery job.')
+                    }
+                    deleteDir()
+                    checkout scm
+                    dir('artifacts/pin') {
+                        checkout([$class: 'GitSCM', branches: [[name: '*/production']], userRemoteConfigs: scm.userRemoteConfigs])
+                    }
+                }
+            }
+        }
+        stage('Check release') {
+            environment {
+                DEPLOY_ENV = 'production'
+                KUBECONFIG = credentials('battlefield-production-kubeconfig')
+            }
+            steps {
+                // Same resource as the main production rollout, so the ledger is not read during a migration.
+                lock(resource: 'battlefield-production-platform') {
+                    withCredentials([usernamePassword(credentialsId: 'battlefield-ghcr', usernameVariable: 'GHCR_USER', passwordVariable: 'GHCR_TOKEN'),
+                                     file(credentialsId: 'battlefield-cosign-public-key', variable: 'COSIGN_PUBLIC_KEY_FILE')]) {
+                        sh './scripts/ci/with-ghcr-auth.sh python3 ./scripts/cd/check-release.py artifacts/pin/release'
+                    }
+                }
+            }
+        }
+    }
+}

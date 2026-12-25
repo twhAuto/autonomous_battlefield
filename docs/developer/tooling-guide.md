@@ -91,6 +91,9 @@ parses `DEPLOY_COMPONENTS`, which limits a manual deployment to part of the syst
   one to find [images to reuse](../operations/jenkins.md#image-reuse).
   `scripts/lib/release_file.py` holds the file's format. `test-release-file.py` and
   `test-image-reuse.py` run both sides with stubs.
+- `scripts/cd/check-release.py` checks the [pinned release](../operations/jenkins.md#release-pin)
+  and `scripts/cd/pin-release.sh` opens the pull request that changes the pin.
+  `test-release-pin.py` runs both, with a local Git remote and stubs for the rest.
 - `scripts/ci/generate-ai-manifest.sh` combines runtime metadata with a digest of the
   Git-tracked files under `backend/evals`; `test-ai-manifest.py` covers
   reproducibility and corpus identity.
@@ -210,7 +213,8 @@ Production hardening entry points:
 - `scripts/lib/prometheus-targets.cjs` checks all live API replicas and fresh scrapes;
   `scripts/test/prometheus-targets.test.cjs` covers missing, stale and wrong-IP targets.
 - `scripts/cd/production-recovery.sh` and `scripts/lib/production_recovery.py` maintain
-  the private cluster/image recovery approval after successful runtime assurance.
+  the private cluster/image recovery approval after successful runtime assurance, and
+  print the applied migrations for the release pin check.
 - `scripts/ops/prepare-limited-production.sh` checks production cluster identity,
   then validates and renders private launch files (`test-production-preparation.py`).
   `scripts/ops/ai-policy.sh` is the private operator stop/status/usage/CLI-slot

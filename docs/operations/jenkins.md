@@ -52,7 +52,7 @@ configuration by hand to match it.
 | --- | --- | --- | --- |
 | `autonomous-battlefield` (Multibranch) | [`repository.groovy`](../../infra/jenkins/repository.groovy), `Jenkinsfile` | Periodic repository scan every 2 minutes | PR verification for PRs into `dev` or `main`, and delivery of `main` |
 | `battlefield-assurance` | [`assurance.groovy`](../../infra/jenkins/assurance.groovy), `infra/jenkins/Jenkinsfile.assurance` on trusted `main` | Manual only | Modes `offline`, `load`, `failure-drills`, `provider-eval` and `aws-promotion` |
-| `battlefield-platform/*` | [Platform jobs](platform-jobs.md) | Manual only | Reviewed host, VM, K3s and CLI worker plan/apply/verify |
+| `battlefield-platform/*` | [Platform jobs](platform-jobs.md) | Manual only | Reviewed host, VM, K3s and CLI worker plan/apply/verify, and the [release pin](#release-pin) check |
 
 ### Repository job
 
@@ -205,7 +205,7 @@ authoritative input schema.
 | `battlefield-cosign-key` | secret file | Encrypted Cosign private key |
 | `battlefield-cosign-password` | secret text | Password for the encrypted signing key |
 | `battlefield-cosign-public-key` | secret file | Reviewed public verification key |
-| `battlefield-production-kubeconfig` | secret file | Dedicated production kubeconfig; bound only during rollout or an explicit assurance load |
+| `battlefield-production-kubeconfig` | secret file | Dedicated production kubeconfig; bound only during rollout, the release pin check or an explicit assurance load |
 | `battlefield-production-access-service-token` | secret file | Restricted CI service identity; bound only for production smoke, load and authenticated response capture |
 | `battlefield-production-application-env` | secret file | Production application `.env`; bound only during rollout and CLI worker checks and repairs |
 
@@ -276,12 +276,11 @@ To create the app for a new installation:
    `ci-credentials.json`. On an existing controller, update that credential in
    **Manage Jenkins > Credentials**, then run **Scan Repository Now**.
 
-### `main` branch protection
+### Branch protection
 
-Only `main` is protected. `dev` intentionally has no ruleset, so maintainers can
-push to it directly; Jenkins still runs on PRs into `dev`, but its results there
-are advisory. In **Settings > Rules > Rulesets**, the `main` ruleset
-should:
+`dev` intentionally has no ruleset, so maintainers can push to it directly; Jenkins
+still runs on PRs into `dev`, but its results there are advisory. In
+**Settings > Rules > Rulesets**, the `main` ruleset should:
 
 1. require a pull request before merging and block direct pushes;
 2. require the Jenkins PR result named `Jenkins`;
@@ -290,9 +289,15 @@ should:
    strategy.
 
 Do not require the `main` delivery result as a pre-merge check: that build exists
-only after GitHub creates the merge commit. Ruleset enforcement depends on the
-repository's visibility and GitHub plan; if either changes, confirm GitHub still
-reports the rulesets as active rather than treating the checks as advisory.
+only after GitHub creates the merge commit.
+
+The ruleset for `production`, the [release pin](#release-pin) branch, should require
+a pull request and block force pushes and deletion. It must not require checks:
+the branch has no `Jenkinsfile`, so Jenkins builds no PR into it.
+
+Ruleset enforcement depends on the repository's visibility and GitHub plan; if either
+changes, confirm GitHub still reports the rulesets as active rather than treating the
+checks as advisory.
 
 ## Production delivery
 
@@ -391,6 +396,27 @@ each image.
 Building an image also installs the current system packages, which a reused image
 does not get. Every build therefore scans both images. If the scan of a reused image
 fails, run the `main` pipeline with `REBUILD_IMAGES` to build both again.
+
+### Release pin
+
+The `production` branch holds one file, `release`, with the full reference of one
+signed [release file](supply-chain-runbook.md#artifact-identity-and-retention). The
+`battlefield-platform/delivery` job checks that release and changes nothing in
+production, because rollout belongs to the `main` build. It refuses a release when:
+
+- its signature does not verify, or its content does not match the pin;
+- its revision is not in the history of `main`;
+- the production database has a newer migration than the release knows.
+
+To pin another release, take its reference from `artifacts/release/reference.txt` of
+its `main` build and open the pull request with your own GitHub login:
+
+```bash
+./scripts/cd/pin-release.sh <repository>:<revision>@sha256:<digest>
+```
+
+The pull request changes only the pin and lists the merges between the two releases.
+The reference of an earlier build goes back to that release.
 
 ### Rollback
 

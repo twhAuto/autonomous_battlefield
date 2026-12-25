@@ -339,6 +339,7 @@ class VMTests(unittest.TestCase):
                     'job/battlefield-platform/job/host/config.xml': seed.job_xml('host'),
                     'job/battlefield-platform/job/k3s/config.xml': None,
                     'job/battlefield-platform/job/cli/config.xml': None,
+                    'job/battlefield-platform/job/delivery/config.xml': None,
                     'job/battlefield-platform/job/vm/config.xml':
                         b'<flow-definition><description>unowned</description></flow-definition>' if foreign_vm else None}
             def request(self, path, data=None, **kwargs):
@@ -360,7 +361,8 @@ class VMTests(unittest.TestCase):
                     self.assertEqual(client.writes, [('job/battlefield-platform/job/host/config.xml', seed.job_xml('host')),
                         ('job/battlefield-platform/createItem?name=vm', seed.job_xml('vm')),
                         ('job/battlefield-platform/createItem?name=k3s', seed.job_xml('k3s')),
-                        ('job/battlefield-platform/createItem?name=cli', seed.job_xml('cli'))])
+                        ('job/battlefield-platform/createItem?name=cli', seed.job_xml('cli')),
+                        ('job/battlefield-platform/createItem?name=delivery', seed.job_xml('delivery'))])
 
     def test_cli_job_reads_its_jenkinsfile_from_main_and_defaults_to_verify(self):
         job = ET.fromstring(seed.job_xml('cli'))
@@ -368,6 +370,15 @@ class VMTests(unittest.TestCase):
         self.assertEqual(job.findtext('definition/scm/branches/hudson.plugins.git.BranchSpec/name'), '*/main')
         self.assertEqual([item.text for item in job.iter('string')], ['verify', 'plan', 'apply'])
         self.assertEqual(job.find('triggers').findall('*'), [])
+
+    def test_delivery_job_runs_only_by_hand_from_main_without_choices(self):
+        job = ET.fromstring(seed.job_xml('delivery'))
+        self.assertEqual(job.findtext('definition/scriptPath'), 'infra/jenkins/Jenkinsfile.delivery')
+        self.assertEqual(job.findtext('definition/scm/branches/hudson.plugins.git.BranchSpec/name'), '*/main')
+        self.assertEqual((job.find('properties').findall('*'), job.find('triggers').findall('*')), ([], []))
+        pipeline = (ROOT/'infra/jenkins/Jenkinsfile.delivery').read_text()
+        self.assertIn("lock(resource: 'battlefield-production-platform')", pipeline)
+        self.assertIn("env.JOB_NAME != 'battlefield-platform/delivery' || env.CHANGE_ID", pipeline)
 
     def test_vm_job_uses_trusted_main_and_explicit_replacement_default(self):
         job = ET.fromstring(seed.job_xml('vm'))

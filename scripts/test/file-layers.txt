@@ -117,6 +117,7 @@ infra      scripts/test/test-platform.py
 infra      scripts/test/test-production-*
 infra      scripts/test/test-prometheus-*
 infra      scripts/test/test-registry-verification.sh
+infra      scripts/test/test-release-pin.py
 infra      scripts/test/test-retention-report.py
 infra      scripts/test/test-server-*
 infra      scripts/test/test-vm.py
@@ -182,6 +183,7 @@ link  scripts/test/test-deployment.sh                              scripts/test/
 # Infra uses the game or its tools.
 link  infra/deploy/overlays/local/observability/kustomization.yaml  infra/deploy/base/application-monitoring
 link  infra/jenkins/Jenkinsfile.cli                                 scripts/ci/with-ghcr-auth.sh
+link  infra/jenkins/Jenkinsfile.delivery                            scripts/ci/with-ghcr-auth.sh
 link  infra/jenkins/assurance.groovy                                infra/jenkins/Jenkinsfile.assurance
 link  scripts/cd/apply-kyverno-policy.sh                            scripts/ci/tool-versions.env
 link  scripts/cd/apply-kyverno-policy.sh                            scripts/lib/image-metadata.sh
@@ -205,6 +207,8 @@ link  scripts/test/test-kind-deployment.sh         infra/deploy/overlays/local/a
 link  scripts/test/test-kyverno-policy.py          scripts/ci/tool-versions.env
 link  scripts/test/test-kyverno-policy.py          scripts/lib/image-metadata.sh
 link  scripts/test/test-registry-verification.sh   scripts/ci/tool-versions.env
+link  scripts/test/test-release-pin.py             scripts/ci/tool-versions.env
+link  scripts/test/test-release-pin.py             scripts/lib/release_file.py
 link  scripts/test/test-runtime-assurance.sh       scripts/lib/access_service.py
 link  scripts/test/test-runtime-assurance.sh       scripts/lib/deployment-environment.sh
 link  scripts/test/test-security-launchers.sh      infra/deploy/policy/kubernetes
