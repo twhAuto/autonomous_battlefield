@@ -8,14 +8,15 @@ test evidence; it does not archive image tarballs. GHCR is the source of truth.
 Release subjects are permanent, while non-release main subjects remain for at least
 90 days or the last 20 successful builds, whichever is greater.
 
-A `main` build that publishes both images also publishes a **release file**, the
-GHCR package `autonomous-battlefield-release`, tagged with the Git revision and
-signed with the image key. It lists that revision, the newest database migration,
-and each image's digest reference and source revision. Always name a release file by
-digest: a tag can move, and the signature covers only the digest. Jenkins archives
-the file and its full reference in `artifacts/release/`. Rollout deploys the images
-its own build published and does not read the release file, so a failure to publish
-one marks the build unstable without stopping the deployment.
+Each `main` build also publishes a **release file**, the GHCR package
+`autonomous-battlefield-release`, tagged with the Git revision and signed with the
+image key. It lists that revision, the newest database migration, and the digest
+reference and source revision of both images, new or
+[reused](jenkins.md#image-reuse). The `latest` tag names the newest one. Always
+verify a release file by digest: a tag can move, and the signature covers only the
+digest. Jenkins archives the file and its full reference in `artifacts/release/`.
+Rollout does not read the release file, so a failure to publish one marks the build
+unstable without stopping the deployment.
 
 AI manifest generation requires the backend Go toolchain and module dependencies.
 `scripts/ci/generate-ai-manifest.sh` runs `go run ./cmd/aieval -mode metadata`

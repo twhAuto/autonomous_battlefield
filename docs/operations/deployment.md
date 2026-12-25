@@ -198,8 +198,8 @@ the owning base or overlay and validate their rendered manifests. The optional
 
 ## Image identity and releases
 
-The normal Kubernetes workflow tags each changed application image with the
-full Git commit SHA. Clean builds identify their source revision; local dirty
+The normal Kubernetes workflow tags each application image with the full Git
+commit SHA it was built from. Clean builds identify their source revision; local dirty
 builds require an explicit opt-in and must not be published as release evidence.
 
 `VERSION` contains the release line in semantic `major.minor.patch` form
@@ -248,60 +248,16 @@ consume the same value, ignoring non-image components. The
 examples.
 
 Supported components are `infrastructure`, `migration`, `backend`, `frontend`,
-`application`, `observability`, `gateway`, and `network-policy`. Selecting `backend` also runs the
-migration gate and applies the application overlay; selecting `frontend` also
-applies the application overlay. `all` preserves the original full-deployment
-behavior and `none` exits without changing the cluster. Empty entries, trailing
+`application`, `observability`, `gateway`, and `network-policy`. Selecting `backend`
+also runs the migration gate and applies the application overlay; selecting
+`frontend` also applies the application overlay. `all`, the default, deploys
+everything and `none` exits without changing the cluster. Empty entries, trailing
 commas, whitespace, and unknown names are rejected. Deployment scratch space
 contains only selected overlays and their dependencies; local secret files are
 staged explicitly only when infrastructure is selected.
 
-Jenkins calculates this value with
-`scripts/cd/detect-deployment-components.sh`, comparing the current revision with
-the previous successful build. An unavailable baseline intentionally selects
-`all`; documentation-only changes select `none`. Any path not covered by an
-explicit classifier rule also selects `all` and writes a warning to the build
-log. This fail-safe means a newly added directory cannot silently skip a needed
-deployment; add a targeted or known-non-deploying rule once its ownership is
-understood.
-
-### Change-to-deployment mapping
-
-Changes under `scripts/test/` and `backend/test/`, Go `*_test.go` files,
-React/TypeScript `*.test.ts` and `*.test.tsx` files under `frontend/src`, and
-frontend test setup do not select application deployment components. These changes
-still run the normal CI quality gates. Renames inspect both old and new paths, so
-moving production code into a test path still selects the production component.
-Unknown paths retain the conservative full-deployment fallback.
-
-The path classifier evaluates the following rules from top to bottom for each
-path, so an earlier documentation rule takes precedence over a broader source
-folder rule. Multiple changed paths contribute the union of their components;
-`all` takes precedence over every targeted selection.
-
-| Changed path | Selected components | Image build and scan |
-| --- | --- | --- |
-| Any `*.md`, `LICENSE`, `LICENSE.*`, or root `.gitignore` | `none` | None |
-| `infra/jenkins/Jenkinsfile.assurance` | `all` | Backend and frontend images |
-| `infra/ansible/**`, other `infra/jenkins/**`, `infra/libvirt/**`, `infra/k3s/**`, `scripts/infra/**`, `scripts/ci/run-platform.sh`, `scripts/ci/run-vm.sh`, or `scripts/ci/run-k3s.sh` (explicit platform provisioning) | `none` | None |
-| `infra/local/**` | `none` | None |
-| `scripts/test/**` and `backend/test/**` | `none` | None |
-| Go `backend/**/*_test.go`, frontend `src/**/*.test.ts`, `src/**/*.test.tsx`, or `src/test/**` | `none` | None |
-| `scripts/ci/lint-go.sh`, `backend/.golangci.yml` or `scripts/ci/coverage-check-summary.sh` | `none` | None |
-| Other `backend/**` | `migration,backend,application` | Backend image |
-| `frontend/**` | `frontend,application` | Frontend image |
-| `infra/deploy/base/infrastructure/**` or `infra/deploy/overlays/{local,k3s}/infrastructure/**` | `infrastructure` | None |
-| `infra/deploy/base/migration/**` or `infra/deploy/overlays/{local,k3s}/migration/**` | `migration` | None; uses the deployed backend image |
-| `infra/deploy/base/application/**` or `infra/deploy/overlays/{local,k3s}/application/**` | `application` | None; preserves deployed image tags |
-| `infra/deploy/langfuse/**`, or `application-monitoring/**`, `observability/**` or `logging-collector/**` in `infra/deploy/base` or an overlay | `observability` | None |
-| `infra/deploy/base/gateway/**` or `infra/deploy/overlays/{local,k3s}/gateway/**` | `gateway` | None |
-| `VERSION` | `migration,backend,frontend,application` | Both application images |
-| CI image build or scan scripts | `all` | Both application images |
-| `scripts/ops/render-limited-launch.py` or `scripts/cd/reconcile-network-policies.sh` | `network-policy` | None |
-| Other paths under `scripts/cd/**` or `scripts/lib/**` | `all` | Both application images |
-| `infra/deploy/policy/**` or `infra/deploy/kind.yaml` | `all` | Both application images |
-| Any other or newly introduced path | `all`, with a warning | Both application images |
-| Missing or invalid previous-successful revision | `all` | Both application images |
+Jenkins sets no value, so every `main` build deploys `all`.
+[Image reuse](jenkins.md#image-reuse) describes which images it builds.
 
 The selected components have these deployment effects:
 
@@ -322,27 +278,16 @@ Every nonempty production deployment reconciles ingress policies before applicat
 explicit `network-policy` selection performs that reconciliation without application
 rollouts. The tunnel itself is activated separately.
 
-In `scripts/ci/`, only the platform launchers listed above, `lint-go.sh` and
-`coverage-check-summary.sh` are exempt; new CI scripts still use the unknown-path
-fallback until explicitly classified.
-
-Renames are evaluated as one deletion plus one addition, so both the old and new
-locations influence the result. Renaming a production Go file to `*_test.go`
-therefore still deploys the backend removal. When adding or repurposing a folder, update the
-classifier, its tests, and this table together. Until then, the unknown-path
-fallback safely selects `all`.
-
-The script composes temporary Kustomize overlays with the selected backend and
-frontend tags, leaving the tracked portable manifests unchanged. An unchanged
+`scripts/cd/deploy.sh` composes temporary Kustomize overlays with the selected
+backend and frontend tags, leaving the tracked portable manifests unchanged. An unchanged
 component retains its currently deployed tag. Because the local Deployments use
 `imagePullPolicy: IfNotPresent`, Kubernetes uses commit-addressed images loaded
 into the `kind` node rather than an external registry.
 
 Automation is grouped by pipeline responsibility: `scripts/ci` contains lint,
-coverage, image build and scan, and classifier tests; `scripts/cd` contains
-cluster setup, deployment-scope detection, deploy, rollback, and smoke-test
-commands. `scripts/cd/deploy.sh` is the public deployment orchestrator. Its
-internal functions live in `scripts/cd/lib/kubernetes-deployment.sh`, while
+coverage, and image build and scan; `scripts/cd` contains cluster setup, deploy,
+rollback, and smoke-test commands. `scripts/cd/deploy.sh` is the public deployment
+orchestrator. Its internal functions live in `scripts/cd/lib/kubernetes-deployment.sh`, while
 `scripts/lib/deployment-components.sh` provides the component-selection rules
 shared by CI and CD. Files under either `lib` directory are sourced libraries
 and are not intended to be run directly.

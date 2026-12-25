@@ -81,11 +81,13 @@ game       scripts/ci/build-images.sh
 game       scripts/ci/generate-ai-manifest.sh
 game       scripts/ci/publish-images.sh
 game       scripts/ci/publish-release-file.py
+game       scripts/ci/reuse-images.py
 game       scripts/ci/scan-*.sh
 game       scripts/ci/verify-frontend-image.py
 game       scripts/ci/with-ghcr-auth.sh
 game       scripts/lib/application-rules.cjs
 game       scripts/lib/image-metadata.sh
+game       scripts/lib/release_file.py
 game       scripts/ops/ai-policy.sh
 
 # Tests of infra files.
@@ -141,16 +143,11 @@ link  scripts/lib/application-env.cjs                             scripts/lib/ap
 # These end before infra moves to its own repository. Do not add to them: move the code to
 # the side that needs it, or pass the value in.
 #
-# The component scripts disappear when each side has its own pipeline.
-link  scripts/cd/detect-deployment-components.sh  *
-link  scripts/test/test-deployment-components.sh  *
-
 # The game or its tools use infra.
 link  .gitignore                                                   infra/deploy/environments
 link  Jenkinsfile                                                  scripts/cd
 link  Jenkinsfile                                                  scripts/cd/capture-rollback-images.sh
 link  Jenkinsfile                                                  scripts/cd/deploy.sh
-link  Jenkinsfile                                                  scripts/cd/detect-deployment-components.sh
 link  Jenkinsfile                                                  scripts/cd/production-recovery.sh
 link  Jenkinsfile                                                  scripts/cd/rollback-on-failed-verification.sh
 link  Jenkinsfile                                                  scripts/cd/smoke-test.sh
@@ -162,7 +159,6 @@ link  infra/deploy/base/application-monitoring/battle-traces.json  docs/operatio
 link  infra/jenkins/Jenkinsfile.assurance                          scripts/cd/promote-to-ecr.sh
 link  scripts/ci/build-images.sh                                   scripts/cd/deploy.sh
 link  scripts/ci/build-images.sh                                   scripts/lib/deployment-components.sh
-link  scripts/ci/publish-images.sh                                 scripts/lib/deployment-components.sh
 link  scripts/ci/scan-images.sh                                    scripts/lib/deployment-components.sh
 link  scripts/ci/security-and-policy.sh                            infra/deploy/policy/kubernetes
 link  scripts/ci/security-and-policy.sh                            scripts/ci/render-security-manifests.sh

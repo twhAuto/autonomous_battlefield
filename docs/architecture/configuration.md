@@ -108,7 +108,7 @@ tunnel settings never enter application Secrets. Rendering uses temporary files
 that are removed on exit.
 
 After changing `.env`, rerun `./scripts/dev/deploy-local.sh` in dev, or run the
-`main` pipeline with `APPLY_CONFIGURATION=true` in production. Both reapply
+`main` pipeline in production. Both reapply
 infrastructure and application configuration and restart application pods even
 when images are unchanged. Backend YAML and environment settings are
 loaded at startup; standalone processes must also be restarted after changes.

@@ -227,7 +227,7 @@ pull requests included, runs as that user and can read its files. The agent's
 `~/.config/autonomous-battlefield/production/deployment.env` identifies the cluster
 and stays there. Keep the master copy of `.env` outside the agent host. To change a
 setting, edit that copy, upload it over the credential's file in **Manage Jenkins →
-Credentials**, then run the `main` pipeline with `APPLY_CONFIGURATION`.
+Credentials**, then run the `main` pipeline.
 
 The credential removes the standing copy from the agent user's home; it does not
 isolate the file. While a delivery or CLI worker job has it bound, a build running
@@ -300,17 +300,15 @@ For `main`, the pipeline runs:
 
 1. Clean checkout, Go lint, backend and frontend coverage, source security, and
    deterministic AI evaluation.
-2. Deployment-script checks and component classification against the previous
-   successful commit. Documentation-only, application-test-only, and CI
-   lint/coverage-summary script changes select no deployment; an unknown path or
-   unavailable baseline selects all components. The quality gates still run.
-3. Publication of changed images to GHCR, scanning of the published images, and
-   frontend startup and static-asset verification of the exact pulled digest,
-   then attestation, signing and verification.
+2. Deployment-script checks.
+3. Publication of [changed images](#image-reuse) to GHCR, scanning of both images,
+   and frontend startup and static-asset verification of the exact pulled digest,
+   then attestation, signing and verification of the new images.
 4. Publication of the signed
    [release file](supply-chain-runbook.md#artifact-identity-and-retention).
-5. Production rollout with the dedicated kubeconfig, recorded previous backend and
-   frontend digests, migration gating, and Kyverno admission verification.
+5. Production rollout of every component with the dedicated kubeconfig, recorded
+   previous backend and frontend digests, migration gating, and Kyverno admission
+   verification.
 6. Application and observability smoke verification, then parallel k6 smoke load
    and a ZAP baseline check.
 7. An atomic update of the private, cluster-bound recovery image record, after all
@@ -320,8 +318,11 @@ For `main`, the pipeline runs:
    repair it with [`battlefield-platform/cli`](cli-worker.md). A worker older than
    the release, or Codex other than the pinned release, is only a notice.
 
-[Deployment component mapping](deployment.md#change-to-deployment-mapping) lists
-the paths that select each rollout stage, and the
+Every rollout applies the production `.env` and restarts the application pods, even
+when no image changed. To apply a settings change, run the `main` pipeline again.
+
+[Deployment components](deployment.md#deployment-components) lists what each rollout
+stage applies, and the
 [supply-chain assets](../../infra/deploy/supply-chain/README.md) describe the trust
 root. The pipeline calls the shared `scripts/cd/deploy.sh`, `smoke-test.sh` and
 `rollback.sh` entry points. The registered profile's `BF_DRIVER` selects the
@@ -377,6 +378,20 @@ To restore, stream the same decrypted output into `pg_restore --no-owner
 --exit-on-error --single-transaction` for the target database, whose roles must
 already exist, as in the [cluster move](k3s-delivery.md#move-production-to-a-new-cluster).
 
+### Image reuse
+
+A `main` build reuses an image from the latest signed
+[release file](supply-chain-runbook.md#artifact-identity-and-retention) when neither
+its folder (`backend/` or `frontend/`) nor `scripts/ci/publish-images.sh` has changed
+since the revision the image was built from. A reused image keeps its digest, source
+revision and signed evidence. Without a release file whose signature verifies, the
+build makes both images. The `Publish immutable images` log gives the decision for
+each image.
+
+Building an image also installs the current system packages, which a reused image
+does not get. Every build therefore scans both images. If the scan of a reused image
+fails, run the `main` pipeline with `REBUILD_IMAGES` to build both again.
+
 ### Rollback
 
 Before deploying, `scripts/cd/capture-rollback-images.sh` records the deployed
@@ -389,8 +404,8 @@ image pair. An absent or mismatched record requires operator recovery. Both path
 print each API pod's recent [`auth_failure` reasons](access.md#diagnose-an-origin-401)
 to the build log, because the rollback replaces those pods and their logs.
 
-Rollback does not rerun migrations or change observability, and it is skipped for
-infrastructure-, migration-, observability- or gateway-only changes. Database
+Rollback does not rerun migrations or change observability, and it is skipped when
+`DEPLOY_COMPONENTS` selects no application component. Database
 migrations are never reversed automatically, so each migration must stay
 compatible with the previous application revision.
 

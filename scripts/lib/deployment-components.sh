@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 
-# Shared parsing for the component lists produced by
-# detect-deployment-components.sh and consumed by build, scan, and deploy.
+# Shared parsing for the DEPLOY_COMPONENTS and BUILD_COMPONENTS lists that limit an image
+# build, scan or deployment to part of the system.
 
 declare -ag DEPLOYMENT_COMPONENT_ORDER=(
   infrastructure

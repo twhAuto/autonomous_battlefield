@@ -82,6 +82,11 @@ class DeliveryPipelineTests(unittest.TestCase):
         stage = self.pipeline[start:self.pipeline.index("stage('", start + 1)]
         self.assertLess(stage.index("catchError(buildResult: 'UNSTABLE'"), stage.index('publish-release-file.py'))
 
+    def test_publication_can_verify_the_release_it_reuses(self):
+        # Without the key the build still passes, but it builds both images every time.
+        start = self.pipeline.index("stage('Publish immutable images')")
+        self.assertIn('battlefield-cosign-public-key', self.pipeline[start:self.pipeline.index("stage('", start + 1)])
+
     def test_signing_keys_are_used_only_on_main(self):
         self.assertEqual(self.pipeline[:self.main].count('signingKeys()'), 1, 'only its definition')
         self.assertEqual(self.pipeline.count('battlefield-cosign-key'), 1)

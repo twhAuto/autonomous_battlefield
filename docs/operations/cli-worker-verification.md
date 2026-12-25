@@ -291,7 +291,7 @@ with matching files and previously recorded isolation evidence.
 2. In the host's private production `.env`, set that flag and
    `CODEX_CLI_PROFILE_AVAILABLE=true`, leaving Gemini and Claude false.
 3. Run `./scripts/ops/prepare-limited-production.sh`, which changes nothing live,
-   then deploy the configuration through `main` with `APPLY_CONFIGURATION=true`.
+   then run the `main` pipeline to deploy the configuration.
    Keep initial profile access limited to administrators.
 4. Run one Codex-versus-Scripted battle. Check that the opening and tick 20 both
    have accepted plans with no fallback or error, and that CLI usage is eventually
