@@ -1,8 +1,8 @@
 # Reviewed Jenkins host operations
 
 `battlefield-platform/host` is a separate, manually started Jenkins job for the
-existing Ansible host foundation and optional data partition. A merge into `main`
-runs application delivery; it does not run this job. The job reads
+existing Ansible host foundation and optional data partition. Neither a merge into
+`main` nor application delivery runs it. The job reads
 [`infra/jenkins/Jenkinsfile.platform`](../../infra/jenkins/Jenkinsfile.platform) from trusted `main` and runs
 locally as the registered operator on `battlefield-production`. The SSH
 private key stays on the workstation.
@@ -11,7 +11,9 @@ private key stays on the workstation.
 job, and the [K3s platform job](k3s-platform.md) owns guest configuration.
 `battlefield-platform/cli` keeps the CLI worker VM, bridge, worker secret and worker release in order;
 see [CLI worker operations](cli-worker.md).
-`battlefield-platform/delivery` checks the pinned [release](jenkins.md#release-pin).
+`battlefield-platform/delivery` deploys the pinned [release](jenkins.md#release-pin); it
+is the only job in the folder that starts by itself. `battlefield-platform/load` runs the
+[load test](jenkins.md#production-k6-and-zap) against production.
 [CI service administration](ci-bootstrap.md) and
 [application delivery](k3s-delivery.md) have their own workflows. The host job
 does not migrate Docker/PostgreSQL or deploy K3s. Scheduled backups and retention
@@ -94,6 +96,7 @@ these paths in their trusted `main` checkout:
 | `battlefield-platform/k3s` | `infra/jenkins/Jenkinsfile.k3s` |
 | `battlefield-platform/cli` | `infra/jenkins/Jenkinsfile.cli` |
 | `battlefield-platform/delivery` | `infra/jenkins/Jenkinsfile.delivery` |
+| `battlefield-platform/load` | `infra/jenkins/Jenkinsfile.load` |
 | `battlefield-assurance` | `infra/jenkins/Jenkinsfile.assurance` |
 
 Repository moves do not update existing Jenkins job configuration automatically.
@@ -113,7 +116,8 @@ a job. A `dev` merge alone is insufficient while these jobs still read `main`.
 | `host-vault-password` | Vault passphrase |
 | `host-sudo-password` | Existing registered operator's sudo password |
 
-The K3s, CLI and delivery jobs also bind [global credentials](jenkins.md#credentials); seeding does not create or rotate those.
+The folder also holds the [production credentials](jenkins.md#credentials), and the K3s,
+CLI and delivery jobs bind global ones. Seeding creates and rotates neither.
 
 Jenkins binds these files outside the checkout and supplies paths, never password
 values, to Ansible. The setup API uses an in-memory authentication header and
@@ -169,7 +173,7 @@ roles, not complete service/application reconstruction. The receipt expires afte
 
 The Jenkins [Lockable Resources](https://www.jenkins.io/doc/pipeline/steps/lockable-resources/)
 resource `battlefield-production-platform` covers the host job's plan/review/apply
-and the application's whole production rollout, including smoke tests and
+and the whole application delivery, including smoke tests and
 recovery. Separate jobs can queue while approval is pending.
 
 A second, OS-level lock at the registered operator's
@@ -180,7 +184,7 @@ workstation's lock proxy alive. A forced controller/process-group stop therefore
 retains the lock while that child runs; normal cancellation stops its process
 group before releasing the lock. The Jenkins agent must run as the registered operator, so its home resolves the
 same lock as workstation applies. This lock is scoped to that host/operator. An operator
-CLI apply can start between separate application pipeline commands; use the
+CLI apply can start between separate delivery commands; use the
 Jenkins job for coordinated operations, and do not run external bootstrap applies
 during application delivery. Commands from another user or direct `kubectl`
 operations are outside this lock contract.

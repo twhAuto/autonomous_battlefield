@@ -54,7 +54,7 @@ Validate application configuration and tunnel rendering without public activatio
 ./scripts/ops/prepare-limited-production.sh
 ```
 
-Jenkins `main` delivery uses verified registry image digests and the production
+The Jenkins delivery job uses verified registry image digests and the production
 profile on its agent. Jenkins holds the registry, signing, Access service-token,
 stage-scoped kubeconfig and production `.env` credentials, but no separate database
 credential. For a change only to production `.env`, follow
@@ -256,8 +256,8 @@ commas, whitespace, and unknown names are rejected. Deployment scratch space
 contains only selected overlays and their dependencies; local secret files are
 staged explicitly only when infrastructure is selected.
 
-Jenkins sets no value, so every `main` build deploys `all`.
-[Image reuse](jenkins.md#image-reuse) describes which images it builds.
+Jenkins sets no value, so every delivery deploys `all`.
+[Image reuse](jenkins.md#image-reuse) describes which images a `main` build makes.
 
 The selected components have these deployment effects:
 

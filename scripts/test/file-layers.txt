@@ -63,7 +63,7 @@ game       infra/deploy/base/infrastructure/configmap.yaml
 game       infra/deploy/base/migration/
 game       infra/deploy/overlays/local/application/
 game       infra/deploy/overlays/local/migration/
-# Runs the game's own evaluations, load tests and drills. Its job definition is infra's.
+# Runs the game's own evaluations and drills. Its job definition is infra's.
 game       infra/jenkins/Jenkinsfile.assurance
 # Running the game on a workstation.
 dev-tools  infra/deploy/kind.yaml
@@ -146,15 +146,6 @@ link  scripts/lib/application-env.cjs                             scripts/lib/ap
 #
 # The game or its tools use infra.
 link  .gitignore                                                   infra/deploy/environments
-link  Jenkinsfile                                                  scripts/cd
-link  Jenkinsfile                                                  scripts/cd/capture-rollback-images.sh
-link  Jenkinsfile                                                  scripts/cd/deploy.sh
-link  Jenkinsfile                                                  scripts/cd/production-recovery.sh
-link  Jenkinsfile                                                  scripts/cd/rollback-on-failed-verification.sh
-link  Jenkinsfile                                                  scripts/cd/smoke-test.sh
-link  Jenkinsfile                                                  scripts/infra/cli-worker.py
-link  Jenkinsfile                                                  scripts/lib/access_service.py
-link  Jenkinsfile                                                  scripts/lib/deployment-environment.sh
 link  backend/test/performance/k6-representative.js                docs/operations/observability.md
 link  infra/deploy/base/application-monitoring/battle-traces.json  docs/operations/observability.md
 link  infra/jenkins/Jenkinsfile.assurance                          scripts/cd/promote-to-ecr.sh
@@ -184,6 +175,9 @@ link  scripts/test/test-deployment.sh                              scripts/test/
 link  infra/deploy/overlays/local/observability/kustomization.yaml  infra/deploy/base/application-monitoring
 link  infra/jenkins/Jenkinsfile.cli                                 scripts/ci/with-ghcr-auth.sh
 link  infra/jenkins/Jenkinsfile.delivery                            scripts/ci/with-ghcr-auth.sh
+link  infra/jenkins/Jenkinsfile.delivery                            scripts/perf/run-k6.sh
+link  infra/jenkins/Jenkinsfile.delivery                            scripts/security/zap-baseline.sh
+link  infra/jenkins/Jenkinsfile.load                                scripts/perf/run-k6.sh
 link  infra/jenkins/assurance.groovy                                infra/jenkins/Jenkinsfile.assurance
 link  scripts/cd/apply-kyverno-policy.sh                            scripts/ci/tool-versions.env
 link  scripts/cd/apply-kyverno-policy.sh                            scripts/lib/image-metadata.sh

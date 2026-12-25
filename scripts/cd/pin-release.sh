@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Opens the pull request that pins production to one release. The release is the
+# Opens the pull request that deploys one release by pinning it. The release is the
 # reference a main build prints and archives in artifacts/release/reference.txt; an
 # earlier one goes back to that release. The working tree is not touched.
 
@@ -45,7 +45,7 @@ title="${action} ${revision:0:12}"
 commit="$(git commit-tree "$(git write-tree)" -p origin/release -m "${title}")"
 branch="pin/${revision:0:12}-$(date -u +%Y%m%d%H%M%S)"
 git push --quiet origin "${commit}:refs/heads/${branch}"
-gh pr create --base release --head "${branch}" --title "${title}" --body "Pins production to \`${revision}\`; the pin was \`${current_revision}\`.
+gh pr create --base release --head "${branch}" --title "${title}" --body "Merging this deploys \`${revision}\` to production; the pin was \`${current_revision}\`.
 
 ${summary}
 

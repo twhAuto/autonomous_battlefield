@@ -1,5 +1,5 @@
 multibranchPipelineJob('autonomous-battlefield') {
-    description('battlefield-ci-managed-v1: repository verification and main delivery')
+    description('battlefield-ci-managed-v1: repository verification and signed releases')
     configure { root ->
         root.children().removeAll { it instanceof Node && it.name() == 'disabled' }
         root.appendNode('disabled', 'true')

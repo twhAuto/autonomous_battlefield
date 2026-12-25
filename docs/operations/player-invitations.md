@@ -50,7 +50,7 @@ Testers assigned in `BATTLEFIELD_ACCESS_ROLES`.
    Players wait for successful synchronization before becoming active. Later
    changes to the configured Player list do not change database membership.
 7. Run `./scripts/ops/prepare-limited-production.sh` on the production host, then
-   the normal reviewed main delivery. This
+   start the [delivery job](jenkins.md#production-delivery). This
    stages the settings in `battlefield-members` and restarts application pods.
    Only the API consumes that Secret; migrations, engine, AI gateway and agent do not.
    Do not manage invitations until every API replica finishes this rollout:

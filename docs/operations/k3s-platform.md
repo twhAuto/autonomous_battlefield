@@ -12,7 +12,7 @@ platform code does not run an apply.
 ## Run the job
 
 Prerequisites: successful host and VM verification; the existing Jenkins
-`battlefield-ghcr` username/password credential; and a successful main delivery
+`battlefield-ghcr` username/password credential; and a successful production delivery
 that recorded the verified backend digest in the registered production
 `recovery.json`. The job uses that image for its private pull check. It needs no
 new Cloudflare token or workstation SSH key.
@@ -24,8 +24,9 @@ and update them:
 python3 scripts/infra/seed-platform.py --jobs-only --url http://127.0.0.1:18080
 ```
 
-The command prompts privately for a Jenkins API token. It validates all three
-pipelines and preserves credentials; it starts no builds. Then open
+The command prompts privately for a Jenkins API token. It validates every platform
+pipeline, preserves credentials and starts no builds. The delivery job still deploys a
+[pin](jenkins.md#release-pin) that has changed since its last run. Then open
 `battlefield-platform/k3s` and choose **Build with Parameters**:
 
 1. Run `ACTION=plan`. Download `k3s-plan.json` from the build artifacts. Check the

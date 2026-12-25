@@ -22,9 +22,14 @@ spec.loader.exec_module(bootstrap)
 MARKER = 'battlefield-platform-managed-v1'
 COMPONENTS = {'host': 'infra/jenkins/Jenkinsfile.platform', 'vm': 'infra/jenkins/Jenkinsfile.vm',
               'k3s': 'infra/jenkins/Jenkinsfile.k3s', 'cli': 'infra/jenkins/Jenkinsfile.cli',
-              'delivery': 'infra/jenkins/Jenkinsfile.delivery'}
-# The CLI job defaults to its read-only check, and the delivery job has nothing to choose.
-ACTIONS = {'cli': ('verify', 'plan', 'apply'), 'delivery': ()}
+              'delivery': 'infra/jenkins/Jenkinsfile.delivery', 'load': 'infra/jenkins/Jenkinsfile.load'}
+# The CLI job defaults to its read-only check. The delivery and load jobs do one thing each.
+ACTIONS = {'cli': ('verify', 'plan', 'apply'), 'delivery': (), 'load': ()}
+PURPOSE = {'delivery': 'deploys the pinned release when the pin changes', 'load': 'load test of production; manually triggered'}
+# Text parameters and their defaults, as the pipeline declares them.
+SETTINGS = {'load': {'LOAD_VUS': '20', 'LOAD_DURATION': '10m'}}
+# GitHub cannot reach Jenkins, so the delivery job looks for a changed release pin itself.
+POLL = {'delivery': 'H/2 * * * *'}
 FOLDER = 'battlefield-platform'
 REPOSITORY = 'https://github.com/twhAuto/autonomous_battlefield.git'
 
@@ -79,7 +84,8 @@ def job_xml(component="host"):
     if component not in COMPONENTS:
         raise ValueError("Unknown platform job")
     actions = ACTIONS.get(component, ('plan', 'apply', 'verify'))
-    root = xml('flow-definition', description=MARKER + ': ' + component + ' ' + ('/'.join(sorted(actions)) or 'check') + '; manually triggered', keepDependencies='false')
+    description = PURPOSE.get(component) or f'{component} {"/".join(sorted(actions))}; manually triggered'
+    root = xml('flow-definition', description=MARKER + ': ' + description, keepDependencies='false')
     properties = ET.SubElement(root, 'properties')
     if actions:
         parameter = ET.SubElement(ET.SubElement(ET.SubElement(properties, 'hudson.model.ParametersDefinitionProperty'), 'parameterDefinitions'), 'hudson.model.ChoiceParameterDefinition')
@@ -92,6 +98,15 @@ def job_xml(component="host"):
         replacement = ET.SubElement(properties.find('hudson.model.ParametersDefinitionProperty/parameterDefinitions'), 'hudson.model.BooleanParameterDefinition')
         ET.SubElement(replacement, 'name').text = 'REPLACE_OS'
         ET.SubElement(replacement, 'defaultValue').text = 'false'
+    if component in SETTINGS:
+        parameters = ET.SubElement(ET.SubElement(properties, 'hudson.model.ParametersDefinitionProperty'), 'parameterDefinitions')
+        for name, default in SETTINGS[component].items():
+            parameter = ET.SubElement(parameters, 'hudson.model.StringParameterDefinition')
+            ET.SubElement(parameter, 'name').text = name
+            ET.SubElement(parameter, 'defaultValue').text = default
+    if component in POLL:
+        triggers = ET.SubElement(ET.SubElement(properties, 'org.jenkinsci.plugins.workflow.job.properties.PipelineTriggersJobProperty'), 'triggers')
+        ET.SubElement(ET.SubElement(triggers, 'hudson.triggers.SCMTrigger'), 'spec').text = POLL[component]
     definition = ET.SubElement(root, 'definition', {'class': 'org.jenkinsci.plugins.workflow.cps.CpsScmFlowDefinition'})
     scm = ET.SubElement(definition, 'scm', {'class': 'hudson.plugins.git.GitSCM'})
     ET.SubElement(scm, 'configVersion').text = '2'
@@ -100,9 +115,12 @@ def job_xml(component="host"):
     ET.SubElement(remote, 'credentialsId').text = 'github-app-battlefield'
     branch = ET.SubElement(ET.SubElement(scm, 'branches'), 'hudson.plugins.git.BranchSpec')
     ET.SubElement(branch, 'name').text = '*/main'
-    ET.SubElement(scm, 'extensions')
+    # Without this, every platform build replaces the check that main's own build left on its commit.
+    checks = ET.SubElement(ET.SubElement(scm, 'extensions'), 'io.jenkins.plugins.checks.github.status.GitSCMStatusChecksExtension')
+    ET.SubElement(checks, 'skip').text = 'true'
     ET.SubElement(definition, 'scriptPath').text = COMPONENTS[component]
-    ET.SubElement(definition, 'lightweight').text = 'false'
+    # A full checkout of the pipeline file would make polling follow main as well.
+    ET.SubElement(definition, 'lightweight').text = str(component in POLL).lower()
     ET.SubElement(root, 'disabled').text = 'false'
     ET.SubElement(root, 'triggers')
     return ET.tostring(root, encoding='utf-8')

@@ -102,8 +102,8 @@ the registered host; see [production setup](deployment.md#production-setup) for 
    tunnel-specific credentials, not an account-wide API token.
 3. Configure independent worker and MCP capability secrets in `.env`. Keep provider
    and CLI availability false until each is intentionally enabled and verified.
-4. Run `./scripts/ops/prepare-limited-production.sh`, then deliver through the
-   normal `main` pipeline. Configuration changes need no database reset.
+4. Run `./scripts/ops/prepare-limited-production.sh`, then start the
+   [delivery job](jenkins.md#production-delivery). Configuration changes need no database reset.
 5. To activate or update the tunnel, run `./scripts/cd/deploy-tunnel.sh`. It
    renders manifests in private temporary storage and applies the tunnel Secret and
    resources. Configuration and credential checksums roll the connector only when
@@ -196,8 +196,8 @@ To enable guests:
    ```
 
    Both are set together and must differ from the game's audience and origin.
-4. Run `./scripts/ops/prepare-limited-production.sh`, the normal `main` delivery,
-   then `./scripts/cd/deploy-tunnel.sh`, which
+4. Run `./scripts/ops/prepare-limited-production.sh`, then the
+   [delivery job](jenkins.md#production-delivery), then `./scripts/cd/deploy-tunnel.sh`, which
    renders the guest hostname's routes with the guest audience.
 5. Verify from a private window: any email can sign in at the guest hostname with a
    code and sees the **Guest access · View only** banner; a request that changes
@@ -353,11 +353,11 @@ enrolled.
    }
    ```
 
-5. In **Manage Jenkins → Credentials**, create or update the Secret file credential
-   `battlefield-production-access-service-token` with that file, then delete the
-   local copy.
-6. Run `./scripts/ops/prepare-limited-production.sh`, then run `main`
-   so the client ID reaches `battlefield-auth` and the
+5. On the `battlefield-platform` folder's **Credentials** page in Jenkins, create or
+   update the Secret file credential `battlefield-production-access-service-token` with
+   that file, then delete the local copy.
+6. Run `./scripts/ops/prepare-limited-production.sh`, then start
+   `battlefield-platform/delivery` so the client ID reaches `battlefield-auth` and the
    API restarts. Jenkins validates the file against `.env` before rollout, so a
    format, identity or expiry problem stops it early; a Cloudflare policy or
    deployed-configuration mismatch fails the authenticated smoke check.
@@ -386,10 +386,11 @@ no Cloudflare management privileges.
 
 - **Rotate the secret** (same Client ID): use Cloudflare's rotation with a grace
   period, update the Jenkins JSON (and `expires_at` if the token was renewed), run
-  a `main` verification, then retire the old secret. No application change is
+  a delivery, then retire the old secret. No application change is
   needed.
 - **Replace the token:** update the Service Auth policy (a manual policy change; see
-  below), change the client ID in `.env`, update the Jenkins file, and run `main`.
+  below), change the client ID in `.env`, update the Jenkins file, and start
+  `battlefield-platform/delivery`.
 
 ### Policy changes and the Cloudflare workflow
 

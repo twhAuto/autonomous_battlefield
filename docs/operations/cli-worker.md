@@ -229,13 +229,13 @@ the new release, then merge, promote and run `apply`.
 
 `BATTLEFIELD_AGENT_SECRET` in the production `.env` is the single source of truth.
 After rotating it and [updating the Jenkins credential](jenkins.md#production-application-configuration),
-run the main delivery (application pods) and then `apply` on this
+start `battlefield-platform/delivery` (application pods) and then run `apply` on this
 job (CLI worker). The CLI bootstrap uses the same value, so its ownership checks stay
 consistent with the job's changes.
 
-## Main pipeline check
+## Delivery check
 
-After production rollout, the main pipeline runs `cli-worker.py verify`. A
+After production rollout, the delivery job runs `cli-worker.py verify`. A
 problem marks the build **unstable** and archives `cli-worker-verify.json`. It
 never fails delivery or triggers a rollback. Repair with this job. A worker binary
 older than the new release, or a CLI other than its pinned release, only prints a
@@ -256,7 +256,7 @@ notice; run `apply` to update them.
    [CLI release pins](#cli-updates). The catalog defines which options the
    application offers. A subscription can have a narrower selection.
 2. Finish active CLI battles and pause new ones during the rollout. After
-   promotion to `main` and production delivery, run `battlefield-platform/cli`
+   promotion to `main` and [production delivery](jenkins.md#production-delivery), run `battlefield-platform/cli`
    with `ACTION=plan`. Review its repairs before approving `ACTION=apply`.
    The job extracts the worker from the deployed production image. The gateway
    requires `selectionVersion: 1` and returns HTTP 409 for incompatible claims.

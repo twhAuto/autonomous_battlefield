@@ -2,7 +2,7 @@ pipelineJob('battlefield-assurance') {
     description('battlefield-ci-managed-v1: trusted-main offline assurance; activate after reviewing credentials')
     disabled(true)
     // Run on demand only: production is not kept running, so a schedule would fail.
-    parameters { choiceParam('MODE', ['offline', 'load', 'failure-drills', 'provider-eval', 'aws-promotion']) }
+    parameters { choiceParam('MODE', ['offline', 'failure-drills', 'provider-eval', 'aws-promotion']) }
     definition {
         cpsScm {
             scm {
