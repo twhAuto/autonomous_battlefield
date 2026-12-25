@@ -2,7 +2,8 @@
 """Check the release that a pin names, without changing production.
 
 The release must be signed, come from the checked-out main history and be at least as
-new as the database. Prints what it would deploy, or refuses with the reason.
+new as the database. Writes its revision and images as settings for deploy.sh, or
+refuses with the reason.
 """
 import json
 import os
@@ -42,15 +43,23 @@ def newest_applied_migration():
     return max(versions)
 
 
+def settings(release):
+    lines = [f'RELEASE_REVISION={release["revision"]}']
+    for name, image in release['images'].items():
+        lines += [f'{name.upper()}_IMAGE_REF={image["reference"]}', f'{name.upper()}_IMAGE_REVISION={image["revision"]}']
+    return '\n'.join(lines) + '\n'
+
+
 def main():
-    if len(sys.argv) != 2:
-        raise SystemExit(f'Usage: {sys.argv[0]} PIN_FILE')
+    if len(sys.argv) != 3:
+        raise SystemExit(f'Usage: {sys.argv[0]} PIN_FILE SETTINGS_FILE')
     release = pinned_release(Path(sys.argv[1]).read_text(), os.environ['COSIGN_PUBLIC_KEY_FILE'])
     if not on_main(release['revision']):
         raise ValueError(f'{release["revision"]} is not in the history of main')
     applied, latest = newest_applied_migration(), release['latestMigration']
     if applied > latest:
         raise ValueError(f'the database has migration {applied}, but this release knows only up to {latest}')
+    Path(sys.argv[2]).write_text(settings(release))
     print(f'Release {release["revision"]} can be deployed.')
     for name, image in release['images'].items():
         print(f'  {name}: {image["reference"]}, built from {image["revision"]}')

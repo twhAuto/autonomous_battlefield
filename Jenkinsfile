@@ -1,6 +1,6 @@
-// Jenkins CI/CD entry point: verify pull requests targeting dev/main, then build the
-// changed images and deploy to production on main. Other branches skip these stages.
-// Scripts under scripts/ci, scripts/test, and scripts/cd implement the individual steps.
+// Jenkins CI entry point: verify pull requests targeting dev/main; on main, build the changed
+// images and publish the signed release file, which a separate job deploys. Other branches skip
+// these stages. Scripts under scripts/ci and scripts/test implement the individual steps.
 
 // Shared step bodies keep the pull-request and main checks identical.
 def frontendChecks() {
@@ -45,13 +45,6 @@ def signingKeys() {
     ]
 }
 
-def withAccessServiceToken(Closure body) {
-    withCredentials([file(credentialsId: 'battlefield-production-access-service-token', variable: 'BATTLEFIELD_ACCESS_SERVICE_TOKEN_FILE')]) {
-        sh 'set +x; chmod 600 "$BATTLEFIELD_ACCESS_SERVICE_TOKEN_FILE"'
-        body()
-    }
-}
-
 pipeline {
     // A single trusted agent runs every build; parallel stages share its host.
     agent { label 'battlefield-production' }
@@ -88,10 +81,6 @@ pipeline {
                 deleteDir()
                 checkout scm
                 script {
-                    // Mutable values must not be shadowed by Declarative environment bindings.
-                    env.PREVIOUS_BACKEND_IMAGE_REF = ''
-                    env.PREVIOUS_FRONTEND_IMAGE_REF = ''
-                    env.BATTLEFIELD_ACCESS_COMPATIBLE_BACKEND_DIGEST = ''
                     env.CI_WORK_ROOT = "${pwd(tmp: true)}/autonomous-battlefield"
                     env.GOCACHE = "${env.CI_WORK_ROOT}/cache/go-build"
                     env.GOTMPDIR = "${env.CI_WORK_ROOT}/tmp/go"
@@ -216,7 +205,7 @@ pipeline {
             }
         }
 
-        stage('Main delivery') {
+        stage('Main release') {
             when {
                 beforeOptions true
                 branch 'main'
@@ -298,139 +287,9 @@ pipeline {
 
                 stage('Publish release file') {
                     steps {
-                        // The rollout below does not read this file, and without it the next build only
-                        // rebuilds more, so a failure here marks the build unstable and deployment continues.
-                        catchError(buildResult: 'UNSTABLE', stageResult: 'UNSTABLE') {
-                            script {
-                                withGhcr(signingKeys()) {
-                                    sh './scripts/ci/with-ghcr-auth.sh python3 ./scripts/ci/publish-release-file.py'
-                                }
-                            }
-                        }
-                    }
-                }
-
-                stage('Production rollout') {
-                    options { lock(resource: 'battlefield-production-platform') }
-                    environment {
-                        DEPLOY_ENV = 'production'
-                        KUBECONFIG = credentials('battlefield-production-kubeconfig')
-                        BATTLEFIELD_APPLICATION_FILE = credentials('battlefield-production-application-env')
-                    }
-                    stages {
-                        stage('Validate CI credentials') {
-                            steps {
-                                script {
-                                    withAccessServiceToken {
-                                        sh '''#!/usr/bin/env bash
-                                            set -Eeuo pipefail
-                                            . ./scripts/lib/deployment-environment.sh
-                                            battlefield_env_preflight
-                                            python3 scripts/lib/access_service.py --origin "$TARGET_URL" --application "$BATTLEFIELD_AUTH_SECRET_FILE"
-                                        '''
-                                    }
-                                }
-                            }
-                        }
-
-                        stage('Deploy production') {
-                            steps {
-                                script {
-                                    // Capture the running images before rollout for recovery if smoke verification fails.
-                                    def rollbackImagesFile = 'artifacts/deployment/rollback-images.env'
-                                    sh "./scripts/cd/capture-rollback-images.sh ${rollbackImagesFile}"
-                                    def previousImages = [:]
-                                    for (line in readFile(rollbackImagesFile).trim().split('\n')) {
-                                        def separator = line.indexOf('=')
-                                        previousImages[line.substring(0, separator)] = line.substring(separator + 1)
-                                    }
-                                    env.PREVIOUS_BACKEND_IMAGE_REF = previousImages['PREVIOUS_BACKEND_IMAGE_REF'] ?: ''
-                                    env.PREVIOUS_FRONTEND_IMAGE_REF = previousImages['PREVIOUS_FRONTEND_IMAGE_REF'] ?: ''
-                                    env.BATTLEFIELD_ACCESS_COMPATIBLE_BACKEND_DIGEST = sh(
-                                        script: './scripts/cd/production-recovery.sh read "$PREVIOUS_BACKEND_IMAGE_REF" "$PREVIOUS_FRONTEND_IMAGE_REF"',
-                                        returnStdout: true
-                                    ).trim()
-                                    if (!env.BATTLEFIELD_ACCESS_COMPATIBLE_BACKEND_DIGEST) {
-                                        echo 'No matching verified recovery record; automatic rollback remains disabled for this rollout.'
-                                    }
-                                    echo "Previous backend image: ${env.PREVIOUS_BACKEND_IMAGE_REF ?: 'none'}"
-                                    echo "Previous frontend image: ${env.PREVIOUS_FRONTEND_IMAGE_REF ?: 'none'}"
-
-                                    withGhcr([file(credentialsId: 'battlefield-cosign-public-key', variable: 'COSIGN_PUBLIC_KEY_FILE')]) {
-                                        sh '''
-                                            if [ -f artifacts/build/images.env ]; then
-                                                set -a
-                                                . artifacts/build/images.env
-                                                set +a
-                                            fi
-                                            IMAGE_SOURCE=registry ENFORCE_SUPPLY_CHAIN_POLICY=1 ROLLBACK_ON_FAILURE=1 ./scripts/ci/with-ghcr-auth.sh ./scripts/cd/deploy.sh "${IMAGE_TAG}"
-                                        '''
-                                    }
-                                }
-                            }
-                        }
-
-                        stage('Verify deployment') {
-                            steps {
-                                script {
-                                    withAccessServiceToken {
-                                        sh './scripts/cd/smoke-test.sh'
-                                    }
-                                }
-                            }
-                            post {
-                                failure {
-                                    script {
-                                        withGhcr([file(credentialsId: 'battlefield-cosign-public-key', variable: 'COSIGN_PUBLIC_KEY_FILE')]) {
-                                            sh './scripts/cd/rollback-on-failed-verification.sh'
-                                        }
-                                    }
-                                }
-                            }
-                        }
-
-                        stage('Runtime assurance') {
-                            parallel {
-                                stage('Smoke load') {
-                                    steps {
-                                        script {
-                                            withAccessServiceToken {
-                                                sh 'K6_VUS=3 K6_DURATION=30s ./scripts/perf/run-k6.sh'
-                                            }
-                                        }
-                                    }
-                                }
-                                stage('ZAP baseline') {
-                                    steps {
-                                        script {
-                                            withAccessServiceToken {
-                                                sh './scripts/security/zap-baseline.sh'
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-
-                        stage('Record verified recovery') {
-                            steps {
-                                sh './scripts/cd/production-recovery.sh record "$IMAGE_TAG"'
-                            }
-                        }
-                    }
-                }
-                stage('CLI worker check') {
-                    // The worker's secret is compared with the production application file.
-                    environment {
-                        BATTLEFIELD_APPLICATION_FILE = credentials('battlefield-production-application-env')
-                    }
-                    steps {
-                        // Read-only. A down or out-of-sync CLI worker marks the build unstable but
-                        // never fails delivery or triggers rollback; repair it with battlefield-platform/cli.
-                        // Registry access reads the worker binary of the release just deployed.
-                        catchError(buildResult: 'UNSTABLE', stageResult: 'UNSTABLE') {
-                            withGhcr {
-                                sh 'mkdir -p artifacts && ./scripts/ci/with-ghcr-auth.sh python3 scripts/infra/cli-worker.py verify --report artifacts/cli-worker-verify.json'
+                        script {
+                            withGhcr(signingKeys()) {
+                                sh './scripts/ci/with-ghcr-auth.sh python3 ./scripts/ci/publish-release-file.py'
                             }
                         }
                     }
@@ -472,14 +331,14 @@ pipeline {
                 if (env.CHANGE_ID) {
                     echo "CI verified pull request ${env.CHANGE_ID} at ${env.IMAGE_TAG}."
                 } else if (env.BRANCH_NAME == 'main') {
-                    echo "CD deployed and verified ${env.IMAGE_TAG} in Jenkins build ${env.BUILD_NUMBER}."
+                    echo "Published a release that is not deployed yet. To deploy it, pin ${readFile('artifacts/release/reference.txt').trim()}"
                 } else {
-                    echo "No CI/CD action is configured for a direct ${env.BRANCH_NAME} branch push."
+                    echo "No action is configured for a direct ${env.BRANCH_NAME} branch push."
                 }
             }
         }
         failure {
-            echo "Jenkins build ${env.BUILD_NUMBER} failed. Review the failed stage and rollback output."
+            echo "Jenkins build ${env.BUILD_NUMBER} failed. Review the failed stage."
         }
     }
 }

@@ -153,16 +153,15 @@ lists their helpers, offline tests and disposable rehearsals.
 | Jenkins | `server.sh ci-*` → `scripts/infra/ci-bootstrap.py`, `infra/ansible/ci.yml` | None; runs outside Jenkins | [CI bootstrap](../operations/ci-bootstrap.md) |
 | K3s VM | `scripts/infra/vm.py` → `infra/libvirt` (Terraform) | `battlefield-platform/vm` (`Jenkinsfile.vm`) | [K3s VM](../operations/k3s-vm.md) |
 | K3s platform | `scripts/infra/k3s.py` → `infra/ansible/k3s.yml`, `infra/k3s/` | `battlefield-platform/k3s` (`Jenkinsfile.k3s`) | [K3s platform](../operations/k3s-platform.md) |
-| Application delivery | `scripts/cd/deploy.sh`, `smoke-test.sh`, `rollback.sh` | Main pipeline (`Jenkinsfile`) | [Deployment](../operations/deployment.md), [K3s delivery](../operations/k3s-delivery.md) |
-| Release pin check | [`scripts/cd/check-release.py`](../../scripts/cd/check-release.py) | `battlefield-platform/delivery` (`Jenkinsfile.delivery`) | [Release pin](../operations/jenkins.md#release-pin) |
-| Image signing and evidence | `scripts/ci/` publish, scan, attest and sign scripts | Main pipeline | [Supply chain](../operations/supply-chain-runbook.md) |
+| Application delivery | [`scripts/cd/check-release.py`](../../scripts/cd/check-release.py), `deploy.sh`, `smoke-test.sh`, `rollback.sh` | `battlefield-platform/delivery` (`Jenkinsfile.delivery`) | [Release pin](../operations/jenkins.md#release-pin), [deployment](../operations/deployment.md), [K3s delivery](../operations/k3s-delivery.md) |
+| Image signing and evidence | `scripts/ci/` publish, scan, attest and sign scripts | `main` build (`Jenkinsfile`) | [Supply chain](../operations/supply-chain-runbook.md) |
 | CLI worker VM | `scripts/infra/cli-vm.py` → `infra/ansible/cli-vm.yml` | None | [CLI VM platform](../operations/cli-vm-platform.md) |
 | CLI worker services | `server.sh cli-*` → `scripts/infra/cli-bootstrap.py`, `infra/ansible/cli.yml` | None | [CLI bootstrap](../operations/cli-bootstrap.md) |
 | CLI worker repair and upgrade | `scripts/infra/cli-worker.py` | `battlefield-platform/cli` (`Jenkinsfile.cli`) | [CLI worker operations](../operations/cli-worker.md) |
 | Cloudflare tunnel, DNS and Access | `scripts/infra/cloudflare.py` → `infra/ansible/cloudflare.yml` | None | [Cloudflare platform](../operations/cloudflare-platform.md) |
 | Local HTTPS and retained CA | `scripts/infra/https.py` → `infra/ansible/https.yml` | None | [Local HTTPS](../operations/local-https-platform.md) |
 
-Main delivery never runs host, VM, K3s, CLI, Cloudflare or HTTPS provisioning; it
+Application delivery never runs host, VM, K3s, CLI, Cloudflare or HTTPS provisioning; it
 only runs a read-only CLI worker check. Those are reviewed, operator-started
 workflows that coordinate with production rollout through the shared host operator
 lock (`scripts/infra/operation-lock.py`).

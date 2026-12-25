@@ -8,7 +8,12 @@
 - Inspect the working tree first and preserve existing work; use an isolated
   worktree when needed. If fetching fails, say so rather than using a stale `dev`.
 - Promotion from `dev` to `main` is a separate release action, done only when the
-  user requests it.
+  user requests it. It builds a release and deploys nothing.
+- Merging a pull request into `release` deploys the release it names to production.
+  Open one only when the user asks for a deployment or a rollback, and only with
+  `scripts/cd/pin-release.sh`. It changes nothing but the
+  [release pin](docs/operations/jenkins.md#release-pin), so it needs no ticket and no
+  cross-review.
 - Run the applicable checks before opening a PR, including
   `./scripts/ci/lint-go.sh` for backend changes (gofmt, vet, static analysis, line
   length and cognitive complexity) and `./scripts/test/test-deployment.sh` for

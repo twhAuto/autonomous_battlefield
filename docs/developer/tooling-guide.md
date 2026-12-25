@@ -64,7 +64,7 @@ Kubernetes Secret fields, using the
 [settings list](../architecture/configuration.md#change-a-setting). [`run-k8s-cli-agent.sh`](../../scripts/dev/run-k8s-cli-agent.sh)
 bridges authenticated host subscription CLIs to a Kubernetes MCP service.
 `scripts/cd/deploy.sh`, `smoke-test.sh` and `rollback.sh` are the driver-neutral
-entry points Jenkins uses: on main, `capture-rollback-images.sh` records the running
+entry points the delivery job uses: `capture-rollback-images.sh` records the running
 images before rollout and `rollback-on-failed-verification.sh` decides whether a
 failed smoke test may call `rollback.sh`. `scripts/cd/lib/kubernetes-deployment.sh`
 stages the selected overlays, `scripts/lib/k3s-delivery.py` performs read-only K3s
@@ -92,7 +92,8 @@ parses `DEPLOY_COMPONENTS`, which limits a manual deployment to part of the syst
   `scripts/lib/release_file.py` holds the file's format. `test-release-file.py` and
   `test-image-reuse.py` run both sides with stubs.
 - `scripts/cd/check-release.py` checks the [pinned release](../operations/jenkins.md#release-pin)
-  and `scripts/cd/pin-release.sh` opens the pull request that changes the pin.
+  and writes its images as settings for `deploy.sh`, and `scripts/cd/pin-release.sh`
+  opens the pull request that changes the pin.
   `test-release-pin.py` runs both, with a local Git remote and stubs for the rest.
 - `scripts/ci/generate-ai-manifest.sh` combines runtime metadata with a digest of the
   Git-tracked files under `backend/evals`; `test-ai-manifest.py` covers

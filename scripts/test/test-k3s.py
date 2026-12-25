@@ -385,7 +385,7 @@ class WorkflowTests(unittest.TestCase):
                 if body is not None:
                     path.write_text(body)
                     path.chmod(0o600)
-                with self.assertRaisesRegex(ValueError, 'successful main delivery') as raised:
+                with self.assertRaisesRegex(ValueError, 'successful production delivery') as raised:
                     k3s.registry_from_recovery(path, 'fixture', 'synthetic-private')
                 self.assertNotIn('synthetic-private', str(raised.exception))
                 self.assertNotIn('invalid value', str(raised.exception))

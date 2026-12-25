@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The production pin names one signed release, and only a pull request changes it.
+"""The production pin names one signed release, only a pull request changes it, and a change deploys it.
 
 Git runs for real against a local remote. Doubles answer Docker, gh and the database.
 """
@@ -75,7 +75,7 @@ class ReleasePinTests(unittest.TestCase):
                               for name in ('backend', 'frontend')}} | (release or {})
         path = self.tmp / 'pin'
         path.write_text(f'{RELEASES}:{self.first}@{DIGEST}\n' if pin is None else pin)
-        return self.run_script('python3', self.project / CHECK, path, TEST_CONTENT=json.dumps(content), TEST_LEDGER=ledger, **env)
+        return self.run_script('python3', self.project / CHECK, path, self.tmp / 'settings', TEST_CONTENT=json.dumps(content), TEST_LEDGER=ledger, **env)
 
     def refused(self, reason, calls, **options):
         result, made = self.check(**options)
@@ -83,6 +83,7 @@ class ReleasePinTests(unittest.TestCase):
         self.assertIn('Release refused: ', result.stderr)
         self.assertIn(reason, result.stderr)
         self.assertNotIn('can be deployed', result.stdout)
+        self.assertFalse((self.tmp / 'settings').exists(), 'a refused release leaves nothing to deploy')
         self.assertEqual([call.split()[0] for call in made], calls)
 
     def test_a_signed_release_from_main_is_accepted(self):
@@ -91,6 +92,10 @@ class ReleasePinTests(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertIn(f'Release {self.first} can be deployed.', result.stdout)
             self.assertEqual(calls, [f'verify {RELEASES}@{DIGEST}', f'pull {RELEASES}@{DIGEST}', 'ledger migrations'])
+            self.assertEqual((self.tmp / 'settings').read_text().splitlines(), [
+                f'RELEASE_REVISION={self.first}',
+                f'BACKEND_IMAGE_REF=registry.example/test/backend@{EARLIER}', f'BACKEND_IMAGE_REVISION={self.first}',
+                f'FRONTEND_IMAGE_REF=registry.example/test/frontend@{EARLIER}', f'FRONTEND_IMAGE_REVISION={self.first}'])
 
     def test_the_signature_is_checked_before_anything_is_read(self):
         self.refused('check failed', ['verify'], TEST_FAIL='verify')
@@ -168,6 +173,44 @@ class ReleasePinTests(unittest.TestCase):
                 self.assertNotEqual(result.returncode, 0)
                 self.assertEqual(calls, [])
         self.assertEqual(self.git('branch', '--list', 'pin/*', cwd=remote), '')
+
+
+class DeliveryPipelineTests(unittest.TestCase):
+    def setUp(self):
+        self.pipeline = (ROOT / 'infra/jenkins/Jenkinsfile.delivery').read_text()
+
+    def positions(self, *texts):
+        for text in texts:
+            self.assertIn(text, self.pipeline)
+        return [self.pipeline.index(text) for text in texts]
+
+    def test_only_a_changed_pin_starts_it(self):
+        # In a real Jenkins, leaving out any of these makes main start deliveries as well.
+        self.positions('checkout(scm: scm, poll: false, changelog: false)', "branches: [[name: '*/release']]",
+                       "extensions: [[$class: 'ScmName', name: 'release-pin']]")
+        self.assertNotRegex(self.pipeline, r'\btriggers\s*\{', 'the job definition owns the schedule')
+
+    def test_a_new_job_waits_for_a_first_delivery_by_hand(self):
+        guard, checkout = self.positions("!currentBuild.previousBuild && currentBuild.getBuildCauses('hudson.triggers.SCMTrigger$SCMTriggerCause')",
+                                         'checkout(scm: scm')
+        self.assertLess(guard, checkout)
+
+    def test_it_waits_for_the_platform_lock_before_its_time_limit_starts(self):
+        lock, limit, stages = self.positions("lock(resource: 'battlefield-production-platform')", 'timeout(', 'stages {')
+        self.assertTrue(lock < limit < stages)
+
+    def test_production_credentials_follow_the_trusted_checkout(self):
+        guard, checkout, rollout, first = self.positions(
+            "env.JOB_NAME != 'battlefield-platform/delivery' || env.CHANGE_ID", 'checkout(scm: scm', "stage('Production rollout')",
+            "credentials('battlefield-production-")
+        self.assertTrue(guard < checkout < rollout < first)
+
+    def test_nothing_is_deployed_before_the_release_is_checked(self):
+        order = self.positions('check-release.py artifacts/pin/release artifacts/release.env', 'git checkout --quiet --detach "$RELEASE_REVISION"',
+                               'capture-rollback-images.sh', './scripts/cd/deploy.sh "$RELEASE_REVISION"', './scripts/cd/smoke-test.sh',
+                               'rollback-on-failed-verification.sh', "stage('Runtime assurance')", 'production-recovery.sh record "$RELEASE_REVISION"',
+                               'cli-worker.py verify')
+        self.assertEqual(order, sorted(order))
 
 
 if __name__ == '__main__':

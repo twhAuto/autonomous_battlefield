@@ -4,7 +4,7 @@
 x86_64 or adopts an existing/restored controller. Run it from WSL over the
 registered SSH connection, or in an operator terminal on the server with `--local`.
 It requires sudo. It must run outside Jenkins: controller maintenance drains builds
-and can stop Jenkins. Normal `main` delivery does not invoke this playbook.
+and can stop Jenkins. Application delivery does not invoke this playbook.
 
 The agent launcher requires `/usr/bin/sg` to enter the Docker group without
 restarting the operator's entire user manager. The role installs its Ubuntu package

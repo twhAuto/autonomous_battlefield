@@ -74,8 +74,8 @@ After promotion, use a clean checkout of the exact fetched `origin/main`. Plan,
 apply and verify reject feature/PR revisions and dirty checkouts. They validate the
 registered host identity, serialize controller state, and hold the existing host
 operation lock used by platform/deployment operations. Schedule these operations
-when Jenkins main/platform jobs are idle: lock contention fails immediately; a
-main rollout that reaches a held host lock needs a normal retry after release.
+when no Jenkins delivery or platform job runs: lock contention fails immediately, so a
+delivery that reaches a held host lock must be started again after its release.
 The playbook receives only a private input-file path. API strings and credentials
 are parsed as JSON inside the module and never enter Ansible templating.
 

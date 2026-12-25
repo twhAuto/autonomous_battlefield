@@ -25,7 +25,7 @@ def registry_from_recovery(path, username, password):
         record = json.loads(bootstrap.private_file(path).read_text())
         return config.registry({'username': username, 'password': password, 'probe_image': record['backend']})
     except (OSError, ValueError, KeyError, TypeError):
-        raise ValueError('K3s requires private GHCR credentials and a successful main delivery with a verified backend recovery record; see docs/operations/k3s-platform.md') from None
+        raise ValueError('K3s requires private GHCR credentials and a successful production delivery with a verified backend recovery record; see docs/operations/k3s-platform.md') from None
 
 
 def pins_and_assets(directory):

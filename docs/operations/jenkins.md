@@ -1,7 +1,7 @@
 # Jenkins operations
 
 This guide administers the registered CI server: its controller, jobs, agent,
-credentials and GitHub integration, and the `main` delivery pipeline.
+credentials and GitHub integration, and production delivery.
 Contributors who want to know what a PR build runs, or how to reproduce it
 locally, should read [continuous integration](../developer/ci.md).
 
@@ -12,7 +12,7 @@ Related guides own the surrounding procedures:
 - [CI bootstrap](ci-bootstrap.md): installing, adopting or restoring the
   controller and agent, including pinned versions.
 - [Platform jobs](platform-jobs.md): the manual `battlefield-platform` host, VM,
-  K3s and CLI jobs.
+  K3s and CLI jobs, and how the jobs in that folder are installed.
 
 ## Controller
 
@@ -50,9 +50,10 @@ configuration by hand to match it.
 
 | Job | Definition | Trigger | Purpose |
 | --- | --- | --- | --- |
-| `autonomous-battlefield` (Multibranch) | [`repository.groovy`](../../infra/jenkins/repository.groovy), `Jenkinsfile` | Periodic repository scan every 2 minutes | PR verification for PRs into `dev` or `main`, and delivery of `main` |
+| `autonomous-battlefield` (Multibranch) | [`repository.groovy`](../../infra/jenkins/repository.groovy), `Jenkinsfile` | Periodic repository scan every 2 minutes | PR verification for PRs into `dev` or `main`, and the release build of `main` |
 | `battlefield-assurance` | [`assurance.groovy`](../../infra/jenkins/assurance.groovy), `infra/jenkins/Jenkinsfile.assurance` on trusted `main` | Manual only | Modes `offline`, `load`, `failure-drills`, `provider-eval` and `aws-promotion` |
-| `battlefield-platform/*` | [Platform jobs](platform-jobs.md) | Manual only | Reviewed host, VM, K3s and CLI worker plan/apply/verify, and the [release pin](#release-pin) check |
+| `battlefield-platform/delivery` | [Platform jobs](platform-jobs.md) | Check of the [release pin](#release-pin) every 2 minutes, or manual | Deployment of the pinned release to production |
+| Other `battlefield-platform/*` | [Platform jobs](platform-jobs.md) | Manual only | Reviewed host, VM, K3s and CLI worker plan/apply/verify |
 
 ### Repository job
 
@@ -114,7 +115,7 @@ in the repository.
 [CI bootstrap](ci-bootstrap.md#managed-scope-and-preserved-state) owns the
 persistent inbound WebSocket agent `battlefield-local`, its enrollment secret,
 tools and operator user service. The node has four executors and the
-`battlefield-production` label, which PR verification, `main` delivery and
+`battlefield-production` label, which PR verification, `main` builds, delivery and
 assurance all use; the controller has zero executors. Its remote root is the
 operator's `~/jenkins-agent`.
 
@@ -167,12 +168,12 @@ each, and can overlap the next build's checks. Each build
 [records the host's load](../developer/ci.md#pull-request-verification) during the
 locked stage.
 
-`main` does not take that lock, so a delivery can overlap one PR build; builds
-isolate PostgreSQL test ports, the browser tests' network and image tags, so the two
-do not collide on those. `main` uses `disableConcurrentBuilds()`, has 45 minutes for
-`Main delivery`, and holds the `battlefield-production-platform` lock for its
-rollout, the same lock the platform jobs take for their whole operation. Size
-executors to the host's capacity; sharing the agent does not remove locking
+`main` builds and deliveries do not take that lock, so each can overlap one PR
+build; builds isolate PostgreSQL test ports, the browser tests' network and image
+tags, so they do not collide on those. The delivery job runs one build at a time and
+holds the `battlefield-production-platform` lock throughout, the same lock the other
+platform jobs take for their whole operation. It reads the pin once it has the lock,
+and its time limit starts then too. Size executors to the host's capacity; sharing the agent does not remove locking
 requirements for other deployment or drill jobs.
 
 ### Shared CI and production agent
@@ -181,7 +182,7 @@ Every Jenkinsfile runs on this one agent. That is a deliberate tradeoff for a sm
 project with trusted build authors. PR scripts and dependency installers run with
 access to the shared host and its Docker daemon, which is effectively privileged
 host access, so mistakes or malicious code can affect production. Stage-scoped
-credentials and main-only delivery still apply, but a PR-editable Jenkinsfile and
+credentials and delivery from trusted `main` still apply, but a PR-editable Jenkinsfile and
 inherited Multibranch credentials are not a security boundary.
 
 Only accounts that can push to the repository can start a PR build, because the
@@ -205,9 +206,9 @@ authoritative input schema.
 | `battlefield-cosign-key` | secret file | Encrypted Cosign private key |
 | `battlefield-cosign-password` | secret text | Password for the encrypted signing key |
 | `battlefield-cosign-public-key` | secret file | Reviewed public verification key |
-| `battlefield-production-kubeconfig` | secret file | Dedicated production kubeconfig; bound only during rollout, the release pin check or an explicit assurance load |
+| `battlefield-production-kubeconfig` | secret file | Dedicated production kubeconfig; bound only during delivery or an explicit assurance load |
 | `battlefield-production-access-service-token` | secret file | Restricted CI service identity; bound only for production smoke, load and authenticated response capture |
-| `battlefield-production-application-env` | secret file | Production application `.env`; bound only during rollout and CLI worker checks and repairs |
+| `battlefield-production-application-env` | secret file | Production application `.env`; bound only during delivery and CLI worker repairs |
 
 The assurance job's `provider-eval` mode also uses `battlefield-openai-api-key` or
 `battlefield-gemini-api-key` (secret text), which you add by hand. Never expose
@@ -218,7 +219,7 @@ folder holds its own credentials; see [platform jobs](platform-jobs.md#managed-c
 
 The `battlefield-production-application-env` credential holds the production
 application `.env`: database, authentication, provider and integration settings.
-Rollout, the CLI worker check and the [CLI worker job](cli-worker.md) bind it as
+The delivery job and the [CLI worker job](cli-worker.md) bind it as
 `BATTLEFIELD_APPLICATION_FILE`; pull-request stages never do. The file is parsed as
 literal data, and Jenkins binds no separate database credential.
 
@@ -227,7 +228,7 @@ pull requests included, runs as that user and can read its files. The agent's
 `~/.config/autonomous-battlefield/production/deployment.env` identifies the cluster
 and stays there. Keep the master copy of `.env` outside the agent host. To change a
 setting, edit that copy, upload it over the credential's file in **Manage Jenkins →
-Credentials**, then run the `main` pipeline.
+Credentials**, then start `battlefield-platform/delivery`.
 
 The credential removes the standing copy from the agent user's home; it does not
 isolate the file. While a delivery or CLI worker job has it bound, a build running
@@ -254,6 +255,10 @@ PR pipeline uses Jenkins `publishChecks` to add a `Coverage` check showing the G
 statement percentage and the four frontend percentages. It fails when Go
 statement coverage or any frontend metric is below 80%; **Details** opens the
 Jenkins console.
+
+Jenkins also reports each build of the repository job as the `Jenkins` check. The
+platform jobs, delivery included, report nothing to GitHub: they read `main`, so
+their result would replace that of the `main` build on its commit.
 
 To create the app for a new installation:
 
@@ -288,7 +293,7 @@ still runs on PRs into `dev`, but its results there are advisory. In
 4. require the branch to be up to date before merging, when that fits the merge
    strategy.
 
-Do not require the `main` delivery result as a pre-merge check: that build exists
+Do not require the `main` build result as a pre-merge check: that build exists
 only after GitHub creates the merge commit.
 
 The ruleset for `release`, the [release pin](#release-pin) branch, should require
@@ -301,35 +306,43 @@ checks as advisory.
 
 ## Production delivery
 
-For `main`, the pipeline runs:
+A merge into `main` builds and signs a release but deploys nothing. Merging a changed
+[release pin](#release-pin) deploys the release that the pin names.
 
-1. Clean checkout, Go lint, backend and frontend coverage, source security, and
-   deterministic AI evaluation.
-2. Deployment-script checks.
-3. Publication of [changed images](#image-reuse) to GHCR, scanning of both images,
+The `main` build runs:
+
+1. Clean checkout, Go lint, backend and frontend coverage, source security,
+   deterministic AI evaluation and deployment-script checks.
+2. Publication of [changed images](#image-reuse) to GHCR, scanning of both images,
    and frontend startup and static-asset verification of the exact pulled digest,
    then attestation, signing and verification of the new images.
-4. Publication of the signed
+3. Publication of the signed
    [release file](supply-chain-runbook.md#artifact-identity-and-retention).
-5. Production rollout of every component with the dedicated kubeconfig, recorded
+
+`battlefield-platform/delivery` runs:
+
+1. The [checks of the pinned release](#release-pin), then a checkout of its revision.
+   The scripts and manifests of every later step come from that revision.
+2. Production rollout of every component with the dedicated kubeconfig, recorded
    previous backend and frontend digests, migration gating, and Kyverno admission
    verification.
-6. Application and observability smoke verification, then parallel k6 smoke load
+3. Application and observability smoke verification, then parallel k6 smoke load
    and a ZAP baseline check.
-7. An atomic update of the private, cluster-bound recovery image record, after all
+4. An atomic update of the private, cluster-bound recovery image record, after all
    rollout and runtime checks pass.
-8. A read-only CLI worker check (`cli-worker.py verify`). A down or out-of-sync
+5. A read-only CLI worker check (`cli-worker.py verify`). A down or out-of-sync
    worker marks the build unstable, never failed, and never triggers rollback;
    repair it with [`battlefield-platform/cli`](cli-worker.md). A worker older than
    the release, or Codex other than the pinned release, is only a notice.
 
 Every rollout applies the production `.env` and restarts the application pods, even
-when no image changed. To apply a settings change, run the `main` pipeline again.
+when no image changed. To apply a settings change, start the delivery job by hand; it
+deploys the pinned release again.
 
 [Deployment components](deployment.md#deployment-components) lists what each rollout
 stage applies, and the
 [supply-chain assets](../../infra/deploy/supply-chain/README.md) describe the trust
-root. The pipeline calls the shared `scripts/cd/deploy.sh`, `smoke-test.sh` and
+root. The delivery job calls the shared `scripts/cd/deploy.sh`, `smoke-test.sh` and
 `rollback.sh` entry points. The registered profile's `BF_DRIVER` selects the
 cluster driver; the production profile selects K3s, and a profile without it
 defaults to Kind.
@@ -351,8 +364,8 @@ lacks `age`, the deploy deletes the partial dump and stops before the migration 
 so production keeps its running release. A failed dump or check also prints the
 `battlefield-postgres-0` pod status, its recent events, and the database sessions
 with their states, wait events, transaction ages and blocking sessions. Use that
-output to find a restarting pod or a session holding locks before rerunning the
-build. After a verified backup, the deploy keeps the newest three encrypted dumps
+output to find a restarting pod or a session holding locks before starting the
+delivery again. After a verified backup, the deploy keeps the newest three encrypted dumps
 (`pre-migration-*.dump.age`) and deletes older ones and any plaintext
 `pre-migration-*.dump`, because each holds a full copy of the database, member
 emails included.
@@ -400,16 +413,16 @@ fails, run the `main` pipeline with `REBUILD_IMAGES` to build both again.
 ### Release pin
 
 The `release` branch holds one file, also called `release`, with the full reference of one
-signed [release file](supply-chain-runbook.md#artifact-identity-and-retention). The
-`battlefield-platform/delivery` job checks that release and changes nothing in
-production, because rollout belongs to the `main` build. It refuses a release when:
+signed [release file](supply-chain-runbook.md#artifact-identity-and-retention). GitHub
+cannot reach Jenkins, so `battlefield-platform/delivery` looks for a changed pin itself
+and deploys the release it names. It refuses a release, before production changes, when:
 
 - its signature does not verify, or its content does not match the pin;
 - its revision is not in the history of `main`;
 - the production database has a newer migration than the release knows.
 
-To pin another release, take its reference from `artifacts/release/reference.txt` of
-its `main` build and open the pull request with your own GitHub login:
+To deploy another release, take its reference from `artifacts/release/reference.txt` of
+its `main` build, open the pull request with your own GitHub login, and merge it:
 
 ```bash
 ./scripts/cd/pin-release.sh <repository>:<revision>@sha256:<digest>
@@ -417,6 +430,10 @@ its `main` build and open the pull request with your own GitHub login:
 
 The pull request changes only the pin and lists the merges between the two releases.
 The reference of an earlier build goes back to that release.
+
+A delivery that fails is not repeated until the pin changes or you start the job by
+hand. On a server where the job has never run, start the first delivery by hand too:
+the job refuses to start it by itself, because production may not be restored yet.
 
 ### Rollback
 
@@ -430,7 +447,10 @@ image pair. An absent or mismatched record requires operator recovery. Both path
 print each API pod's recent [`auth_failure` reasons](access.md#diagnose-an-origin-401)
 to the build log, because the rollback replaces those pods and their logs.
 
-Rollback does not rerun migrations or change observability, and it is skipped when
+After an automatic rollback, the pin still names the failed release. Pin the previous
+release again, so that the next delivery does not repeat the failed one.
+
+Automatic rollback does not rerun migrations or change observability, and it is skipped when
 `DEPLOY_COMPONENTS` selects no application component. Database
 migrations are never reversed automatically, so each migration must stay
 compatible with the previous application revision.
@@ -463,6 +483,7 @@ Kubelet scrapes in production need trusted kubelet certificates; see
 | A new PR or commit has no build | The periodic scan hasn't run yet. Run **Scan Repository Now** on `autonomous-battlefield`. |
 | A feature-branch push has no stages | Intentional. Open a PR into `dev` to trigger CI. |
 | A new PR shows only build `#1` | Build numbering is local to each `PR-N` job; this is not evidence that history was deleted. |
+| A merged pin deploys nothing | Open **Git Polling Log** on `battlefield-platform/delivery`. If the job waits for the `battlefield-production-platform` lock, finish or stop the platform job that holds it. |
 | `battlefield-local` is offline | Run `systemctl --user status jenkins-agent`, confirm the controller is active, and restart the user service after fixing the reported error. |
 | Frontend exits with `default.conf.template: Permission denied` | Private agent checkouts use mode `0600`, so the Dockerfile must set readable config modes and a traversable template directory; keep `UMask=0077` on the agent. Run `./scripts/test/test-frontend-image.sh` before publishing the fix. |
 | Frontend proxy returns `502` | Confirm `API_UPSTREAM` renders as `battlefield-api.battlefield.svc.cluster.local:8080`, then check the frontend logs and the `battlefield-api` Service endpoints. |
