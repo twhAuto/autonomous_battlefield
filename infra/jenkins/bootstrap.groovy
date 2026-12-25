@@ -52,10 +52,7 @@ def expected = [
     'battlefield-ghcr': UsernamePasswordCredentialsImpl,
     'battlefield-cosign-key': FileCredentialsImpl,
     'battlefield-cosign-password': StringCredentialsImpl,
-    'battlefield-cosign-public-key': FileCredentialsImpl,
-    'battlefield-production-kubeconfig': FileCredentialsImpl,
-    'battlefield-production-access-service-token': FileCredentialsImpl,
-    'battlefield-production-application-env': FileCredentialsImpl
+    'battlefield-cosign-public-key': FileCredentialsImpl
 ]
 def globalStore = SystemCredentialsProvider.getInstance().getStore()
 def makeCredential = { String id, Map data ->
@@ -100,6 +97,21 @@ def folderStore = property.store
         folderStore.addCredentials(Domain.global(), makeCredential(id, value))
     } else if (!(current instanceof FileCredentialsImpl) || current.description != 'battlefield-platform-managed-v1') {
         throw new IllegalStateException('Unowned or wrong-type platform credential: ' + id)
+    }
+}
+// Any job, pull request builds included, can bind a global credential. A controller that still has
+// one of these there, such as one restored from an older backup, moves it into the folder.
+['battlefield-production-kubeconfig', 'battlefield-production-access-service-token', 'battlefield-production-application-env'].each { id ->
+    def find = { store -> store.getCredentials(Domain.global()).find { it.id == id } }
+    def shared = find(globalStore)
+    if (find(folderStore) == null) {
+        def moved = shared ?: configuration.credentials?.get(id)?.with { makeCredential(id, it) }
+        if (moved == null) { throw new IllegalStateException('Missing production credential: ' + id) }
+        if (!(moved instanceof FileCredentialsImpl)) { throw new IllegalStateException('Production credential has a different type: ' + id) }
+        folderStore.addCredentials(Domain.global(), moved)
+        if (shared != null) { globalStore.removeCredentials(Domain.global(), shared) }
+    } else if (shared != null) {
+        throw new IllegalStateException('Production credential is in the platform folder and in the global store: ' + id)
     }
 }
 def node = j.getNode('battlefield-local')

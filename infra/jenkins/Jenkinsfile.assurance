@@ -1,10 +1,10 @@
-// Separate Jenkins entry point for offline assurance, load tests, disposable-cluster
-// failure drills, bounded provider evaluations, and verified AWS image promotion.
+// Separate Jenkins entry point for offline assurance, disposable-cluster failure drills,
+// bounded provider evaluations, and verified AWS image promotion.
 
 // The only accepted MODE values. A job keeps its stored parameter definition until this
 // pipeline next runs, so a build can still pass a retired value such as "nightly";
 // validation rejects it instead of letting every stage skip and the build pass.
-def MODES = ['offline', 'load', 'failure-drills', 'provider-eval', 'aws-promotion']
+def MODES = ['offline', 'failure-drills', 'provider-eval', 'aws-promotion']
 
 pipeline {
     // Shares the existing agent with CI and delivery for this owner-operated project.
@@ -18,8 +18,6 @@ pipeline {
         string(name: 'AI_MAX_TOKENS', defaultValue: '1024', description: 'Maximum output tokens per provider turn')
         string(name: 'AI_MAX_STEPS', defaultValue: '4', description: 'Maximum provider/tool turns')
         string(name: 'DISPOSABLE_ENV_FILE', defaultValue: '', description: 'Absolute path to a registered disposable dev profile on this agent; required for drills')
-        string(name: 'LOAD_VUS', defaultValue: '20', description: 'Virtual users for representative load')
-        string(name: 'LOAD_DURATION', defaultValue: '10m', description: 'Representative load duration')
         string(name: 'AWS_ACCOUNT_ID', defaultValue: '', description: 'Destination AWS account for an artifact promotion')
         string(name: 'AWS_REGION', defaultValue: 'ap-southeast-1', description: 'Destination AWS region')
         string(name: 'ECR_BACKEND_REPOSITORY', defaultValue: '', description: 'Full ECR backend repository URL')
@@ -65,19 +63,6 @@ pipeline {
                 sh './scripts/ci/security-and-policy.sh'
                 sh 'FUZZ_SECONDS=120 ./scripts/test/fuzz-smoke.sh'
                 sh './scripts/test/test-ai-evals.sh'
-            }
-        }
-
-        stage('Representative load') {
-            when { expression { params.MODE == 'load' } }
-            environment {
-                DEPLOY_ENV = 'production'
-                KUBECONFIG = credentials('battlefield-production-kubeconfig')
-            }
-            steps {
-                withCredentials([file(credentialsId: 'battlefield-production-access-service-token', variable: 'BATTLEFIELD_ACCESS_SERVICE_TOKEN_FILE')]) {
-                    sh 'set +x; chmod 600 "$BATTLEFIELD_ACCESS_SERVICE_TOKEN_FILE"; K6_VUS="${LOAD_VUS}" K6_DURATION="${LOAD_DURATION}" ./scripts/perf/run-k6.sh'
-                }
             }
         }
 

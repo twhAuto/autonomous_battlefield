@@ -22,9 +22,12 @@ spec.loader.exec_module(bootstrap)
 MARKER = 'battlefield-platform-managed-v1'
 COMPONENTS = {'host': 'infra/jenkins/Jenkinsfile.platform', 'vm': 'infra/jenkins/Jenkinsfile.vm',
               'k3s': 'infra/jenkins/Jenkinsfile.k3s', 'cli': 'infra/jenkins/Jenkinsfile.cli',
-              'delivery': 'infra/jenkins/Jenkinsfile.delivery'}
-# The CLI job defaults to its read-only check, and the delivery job has nothing to choose.
-ACTIONS = {'cli': ('verify', 'plan', 'apply'), 'delivery': ()}
+              'delivery': 'infra/jenkins/Jenkinsfile.delivery', 'load': 'infra/jenkins/Jenkinsfile.load'}
+# The CLI job defaults to its read-only check. The delivery and load jobs do one thing each.
+ACTIONS = {'cli': ('verify', 'plan', 'apply'), 'delivery': (), 'load': ()}
+PURPOSE = {'delivery': 'deploys the pinned release when the pin changes', 'load': 'load test of production; manually triggered'}
+# Text parameters and their defaults, as the pipeline declares them.
+SETTINGS = {'load': {'LOAD_VUS': '20', 'LOAD_DURATION': '10m'}}
 # GitHub cannot reach Jenkins, so the delivery job looks for a changed release pin itself.
 POLL = {'delivery': 'H/2 * * * *'}
 FOLDER = 'battlefield-platform'
@@ -81,7 +84,7 @@ def job_xml(component="host"):
     if component not in COMPONENTS:
         raise ValueError("Unknown platform job")
     actions = ACTIONS.get(component, ('plan', 'apply', 'verify'))
-    description = f'{component} {"/".join(sorted(actions))}; manually triggered' if actions else f'{component} of the pinned release; starts when the pin changes'
+    description = PURPOSE.get(component) or f'{component} {"/".join(sorted(actions))}; manually triggered'
     root = xml('flow-definition', description=MARKER + ': ' + description, keepDependencies='false')
     properties = ET.SubElement(root, 'properties')
     if actions:
@@ -95,6 +98,12 @@ def job_xml(component="host"):
         replacement = ET.SubElement(properties.find('hudson.model.ParametersDefinitionProperty/parameterDefinitions'), 'hudson.model.BooleanParameterDefinition')
         ET.SubElement(replacement, 'name').text = 'REPLACE_OS'
         ET.SubElement(replacement, 'defaultValue').text = 'false'
+    if component in SETTINGS:
+        parameters = ET.SubElement(ET.SubElement(properties, 'hudson.model.ParametersDefinitionProperty'), 'parameterDefinitions')
+        for name, default in SETTINGS[component].items():
+            parameter = ET.SubElement(parameters, 'hudson.model.StringParameterDefinition')
+            ET.SubElement(parameter, 'name').text = name
+            ET.SubElement(parameter, 'defaultValue').text = default
     if component in POLL:
         triggers = ET.SubElement(ET.SubElement(properties, 'org.jenkinsci.plugins.workflow.job.properties.PipelineTriggersJobProperty'), 'triggers')
         ET.SubElement(ET.SubElement(triggers, 'hudson.triggers.SCMTrigger'), 'spec').text = POLL[component]

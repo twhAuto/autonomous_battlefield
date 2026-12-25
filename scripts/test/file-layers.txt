@@ -63,7 +63,7 @@ game       infra/deploy/base/infrastructure/configmap.yaml
 game       infra/deploy/base/migration/
 game       infra/deploy/overlays/local/application/
 game       infra/deploy/overlays/local/migration/
-# Runs the game's own evaluations, load tests and drills. Its job definition is infra's.
+# Runs the game's own evaluations and drills. Its job definition is infra's.
 game       infra/jenkins/Jenkinsfile.assurance
 # Running the game on a workstation.
 dev-tools  infra/deploy/kind.yaml
@@ -177,6 +177,7 @@ link  infra/jenkins/Jenkinsfile.cli                                 scripts/ci/w
 link  infra/jenkins/Jenkinsfile.delivery                            scripts/ci/with-ghcr-auth.sh
 link  infra/jenkins/Jenkinsfile.delivery                            scripts/perf/run-k6.sh
 link  infra/jenkins/Jenkinsfile.delivery                            scripts/security/zap-baseline.sh
+link  infra/jenkins/Jenkinsfile.load                                scripts/perf/run-k6.sh
 link  infra/jenkins/assurance.groovy                                infra/jenkins/Jenkinsfile.assurance
 link  scripts/cd/apply-kyverno-policy.sh                            scripts/ci/tool-versions.env
 link  scripts/cd/apply-kyverno-policy.sh                            scripts/lib/image-metadata.sh

@@ -1,0 +1,47 @@
+// On-demand load test of production. Every delivery already runs a short one.
+pipeline {
+    agent { label 'battlefield-production' }
+    options {
+        skipDefaultCheckout(true)
+        disableConcurrentBuilds()
+        buildDiscarder(logRotator(numToKeepStr: '20'))
+        timestamps()
+        // Same resource as production delivery, so a rollout never overlaps the measurement.
+        // Options wrap in the order written: the time limit starts once the lock is held.
+        lock(resource: 'battlefield-production-platform')
+        timeout(time: 90, unit: 'MINUTES')
+    }
+    parameters {
+        string(name: 'LOAD_VUS', defaultValue: '20', description: 'Virtual users')
+        string(name: 'LOAD_DURATION', defaultValue: '10m', description: 'How long to hold the load')
+    }
+    stages {
+        stage('Trusted checkout') {
+            steps {
+                script {
+                    if (env.JOB_NAME != 'battlefield-platform/load' || env.CHANGE_ID) {
+                        error('Run this entry point only in the seeded platform load job.')
+                    }
+                    deleteDir()
+                    checkout scm
+                }
+            }
+        }
+        stage('Representative load') {
+            environment {
+                DEPLOY_ENV = 'production'
+                KUBECONFIG = credentials('battlefield-production-kubeconfig')
+            }
+            steps {
+                withCredentials([file(credentialsId: 'battlefield-production-access-service-token', variable: 'BATTLEFIELD_ACCESS_SERVICE_TOKEN_FILE')]) {
+                    sh 'set +x; chmod 600 "$BATTLEFIELD_ACCESS_SERVICE_TOKEN_FILE"; K6_VUS="$LOAD_VUS" K6_DURATION="$LOAD_DURATION" ./scripts/perf/run-k6.sh'
+                }
+            }
+        }
+    }
+    post {
+        always {
+            archiveArtifacts artifacts: 'artifacts/**/*', allowEmptyArchive: true, fingerprint: true
+        }
+    }
+}

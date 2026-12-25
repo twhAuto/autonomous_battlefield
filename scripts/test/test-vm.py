@@ -8,6 +8,7 @@ import io
 import json
 import os
 from pathlib import Path
+import re
 import tempfile
 import time
 import unittest
@@ -340,6 +341,7 @@ class VMTests(unittest.TestCase):
                     'job/battlefield-platform/job/k3s/config.xml': None,
                     'job/battlefield-platform/job/cli/config.xml': None,
                     'job/battlefield-platform/job/delivery/config.xml': None,
+                    'job/battlefield-platform/job/load/config.xml': None,
                     'job/battlefield-platform/job/vm/config.xml':
                         b'<flow-definition><description>unowned</description></flow-definition>' if foreign_vm else None}
             def request(self, path, data=None, **kwargs):
@@ -362,7 +364,8 @@ class VMTests(unittest.TestCase):
                         ('job/battlefield-platform/createItem?name=vm', seed.job_xml('vm')),
                         ('job/battlefield-platform/createItem?name=k3s', seed.job_xml('k3s')),
                         ('job/battlefield-platform/createItem?name=cli', seed.job_xml('cli')),
-                        ('job/battlefield-platform/createItem?name=delivery', seed.job_xml('delivery'))])
+                        ('job/battlefield-platform/createItem?name=delivery', seed.job_xml('delivery')),
+                        ('job/battlefield-platform/createItem?name=load', seed.job_xml('load'))])
 
     def test_cli_job_reads_its_jenkinsfile_from_main_and_defaults_to_verify(self):
         job = ET.fromstring(seed.job_xml('cli'))
@@ -387,6 +390,20 @@ class VMTests(unittest.TestCase):
         for name in seed.COMPONENTS:
             job = ET.fromstring(seed.job_xml(name))
             self.assertEqual(job.findtext('.//io.jenkins.plugins.checks.github.status.GitSCMStatusChecksExtension/skip'), 'true', name)
+
+    def test_load_job_offers_the_settings_its_pipeline_declares(self):
+        job = ET.fromstring(seed.job_xml('load'))
+        offered = {item.findtext('name'): item.findtext('defaultValue') for item in job.iter('hudson.model.StringParameterDefinition')}
+        pipeline = (ROOT/'infra/jenkins/Jenkinsfile.load').read_text()
+        self.assertEqual(offered, dict(re.findall(r"string\(name: '([^']+)', defaultValue: '([^']+)'", pipeline)))
+        self.assertEqual(job.findtext('definition/scriptPath'), 'infra/jenkins/Jenkinsfile.load')
+        self.assertEqual(job.findtext('definition/scm/branches/hudson.plugins.git.BranchSpec/name'), '*/main')
+
+    def test_load_waits_for_a_delivery_and_binds_nothing_before_the_trusted_checkout(self):
+        pipeline = (ROOT/'infra/jenkins/Jenkinsfile.load').read_text()
+        order = [pipeline.index(text) for text in ("lock(resource: 'battlefield-production-platform')", 'timeout(',
+                 "env.JOB_NAME != 'battlefield-platform/load' || env.CHANGE_ID", 'checkout scm', "credentials('battlefield-production-")]
+        self.assertEqual(order, sorted(order))
 
     def test_vm_job_uses_trusted_main_and_explicit_replacement_default(self):
         job = ET.fromstring(seed.job_xml('vm'))

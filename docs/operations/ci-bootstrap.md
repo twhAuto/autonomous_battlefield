@@ -30,10 +30,9 @@ Before registration, confirm the server is the supported native Jenkins layout:
    `infra/jenkins/controller-lock.json`. Missing required plugins can be installed
    by this role; existing required plugins must already match their pins. Additional
    unrelated plugins remain.
-2. Ensure the global credentials listed under
-   [clean installation inputs](#clean-installation-inputs), the owned
-   `battlefield-platform` folder and its four credentials already exist. Use the
-   existing [platform seeder](platform-jobs.md) for that folder and
+2. Ensure the owned `battlefield-platform` folder and the credentials listed under
+   [clean installation inputs](#clean-installation-inputs) already exist. Use the
+   existing [platform seeder](platform-jobs.md) for that folder and its host inputs, and
    [Jenkins credential setup](jenkins.md) for missing external identities.
 3. For a restored controller, restore the complete matching home, including keys,
    users and credentials, first. Use `--ci-install` only for a clean host with no
@@ -95,14 +94,16 @@ human-readable maintenance scope.
 | Configuration as Code | Built-in executors set to zero and the registered root URL; no replacement lists for users, security realms, nodes, jobs or credentials |
 | Agent | Existing `battlefield-local` identity, four executors, `battlefield-production`/`local-kind` labels, operator user service and persistent workspace; enrollment is automatic |
 | Toolchain | Pinned Go, Node and kubectl under `/opt/battlefield-ci/tools`; Docker/Buildx/Compose, Java, `age` for encrypted migration dumps and Chromium OS libraries; Playwright's browser version remains owned by the frontend lockfile |
-| Platform jobs | Reuse `seed-platform.py` and its owned `host`, `vm` and `k3s` definitions |
+| Platform jobs | Reuse `seed-platform.py` and its owned job definitions |
 | Certificates | Inventory's public CA certificates enter Ubuntu/Java trust; no global TLS-verification bypass |
 
 Adoption preserves the security realm, administrator, credential values, node
 secret, unrelated jobs, repository folder properties and build history. Missing
 required credentials, a foreign platform folder, incompatible plugins or a changed
-agent registration stop reconciliation. Restored Jenkins homes must include their matching
-`secrets/`, `master.key`, users and credential stores. Do not restore XML alone.
+agent registration stop reconciliation. A production credential found in the global store
+moves into the platform folder; one found in both places stops reconciliation. Restored
+Jenkins homes must include their matching `secrets/`, `master.key`, users and credential
+stores. Do not restore XML alone.
 
 Fresh repository/assurance jobs are created with Job DSL and **disabled** until
 an operator deliberately enables them after reviewing the credentials and target.
@@ -131,7 +132,8 @@ these files with the same `seal` command above before `ci-plan`/`ci-apply`.
 | `github-app-battlefield` | `{"type":"githubApp","appId":"NUMERIC_ID","privateKey":"PEM_CONTENT"}` |
 | `battlefield-ghcr` | `{"type":"usernamePassword","username":"LOGIN","password":"TOKEN"}` |
 | `battlefield-cosign-password` | `{"type":"string","value":"PASSPHRASE"}` |
-| `battlefield-cosign-key`, `battlefield-cosign-public-key`, `battlefield-production-kubeconfig`, `battlefield-production-access-service-token`, `battlefield-production-application-env` | `{"type":"file","value":"FILE_CONTENT"}` |
+| `battlefield-cosign-key`, `battlefield-cosign-public-key` | `{"type":"file","value":"FILE_CONTENT"}` |
+| `battlefield-production-kubeconfig`, `battlefield-production-access-service-token`, `battlefield-production-application-env` | The same file shape, installed only in the `battlefield-platform` folder |
 | `host-inventory`, `host-inputs`, `host-vault-password`, `host-sudo-password` | The same file shape, installed only in the owned `battlefield-platform` folder; `host-inputs` must already be Ansible Vault ciphertext |
 
 Keep this JSON and each input file outside Git, mode `0600`. Values are file
