@@ -57,7 +57,12 @@ publish_cosign_evidence() {
 attest() {
   local component="$1"
   local reference="$2"
+  local reused="$3"
   [[ -z "${reference}" ]] && return 0
+  if [[ "${reused}" == true ]]; then
+    echo "The reused ${component} image keeps the evidence signed when it was built."
+    return 0
+  fi
   local sbom="${artifact_dir}/${component}-sbom.cdx.json"
   local provenance="${artifact_dir}/${component}-provenance.json"
 
@@ -95,5 +100,5 @@ attest() {
   done
 }
 
-attest backend "${BACKEND_IMAGE_REF:-}"
-attest frontend "${FRONTEND_IMAGE_REF:-}"
+attest backend "${BACKEND_IMAGE_REF:-}" "${BACKEND_IMAGE_REUSED:-}"
+attest frontend "${FRONTEND_IMAGE_REF:-}" "${FRONTEND_IMAGE_REUSED:-}"

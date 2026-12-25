@@ -77,6 +77,12 @@ class ImageSigningTests(unittest.TestCase):
         self.assertTrue(all('--new-bundle-format=false' in call and 'revision=' + REVISION in call for call in signatures))
         self.assertEqual(len([call for call in calls if 'verify-attestation' in call]), 6)
 
+    def test_a_reused_image_keeps_its_earlier_evidence(self):
+        result, calls = self.sign(FRONTEND_IMAGE_REUSED='true')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertTrue(any(BACKEND in call for call in calls))
+        self.assertFalse(any(FRONTEND in call for call in calls))
+
     def test_a_signature_for_another_revision_fails_publication(self):
         result, _ = self.sign(TEST_REVISION='d' * 40)
         self.assertNotEqual(result.returncode, 0)

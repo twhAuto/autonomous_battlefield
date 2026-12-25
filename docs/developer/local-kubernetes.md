@@ -179,7 +179,7 @@ DEPLOY_COMPONENTS=observability ./scripts/cd/deploy.sh "$(git rev-parse HEAD)"
 ```
 
 See [deployment components](../operations/deployment.md#deployment-components) for
-every component name and how Jenkins selects them.
+every component name.
 
 ## Inspect each stage
 

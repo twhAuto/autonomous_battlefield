@@ -1,5 +1,5 @@
-// Jenkins CI/CD entry point: verify pull requests targeting dev/main, then build and
-// deliver changed components to production on main. Other branches skip these stages.
+// Jenkins CI/CD entry point: verify pull requests targeting dev/main, then build the
+// changed images and deploy to production on main. Other branches skip these stages.
 // Scripts under scripts/ci, scripts/test, and scripts/cd implement the individual steps.
 
 // Shared step bodies keep the pull-request and main checks identical.
@@ -24,11 +24,6 @@ def deploymentScriptChecks() {
         ./scripts/test/test-docker-context.sh
         ./scripts/test/test-frontend-image.sh
     '''
-}
-
-def imagesChanged() {
-    def components = (env.DEPLOY_COMPONENTS ?: 'all').tokenize(',')
-    return components.contains('all') || components.contains('backend') || components.contains('frontend')
 }
 
 def withGhcr(Closure body) {
@@ -76,8 +71,8 @@ pipeline {
     }
 
     parameters {
-        booleanParam(name: 'APPLY_CONFIGURATION', defaultValue: false,
-            description: 'Reapply production .env and restart application pods without requiring a source change.')
+        booleanParam(name: 'REBUILD_IMAGES', defaultValue: false,
+            description: 'On main, build both images even if their sources did not change, for example to pick up system package fixes.')
     }
 
     stages {
@@ -94,7 +89,6 @@ pipeline {
                 checkout scm
                 script {
                     // Mutable values must not be shadowed by Declarative environment bindings.
-                    env.DEPLOY_COMPONENTS = 'all'
                     env.PREVIOUS_BACKEND_IMAGE_REF = ''
                     env.PREVIOUS_FRONTEND_IMAGE_REF = ''
                     env.BATTLEFIELD_ACCESS_COMPATIBLE_BACKEND_DIGEST = ''
@@ -271,35 +265,11 @@ pipeline {
                     }
                 }
 
-                stage('Determine deployment scope') {
-                    steps {
-                        script {
-                            // Compare with the last successful build so changes from failed builds are included.
-                            def previousSuccessfulCommit = env.GIT_PREVIOUS_SUCCESSFUL_COMMIT ?: ''
-                            withEnv(["DEPLOY_BASE_REVISION=${previousSuccessfulCommit}"]) {
-                                env.DEPLOY_COMPONENTS = sh(
-                                    script: '''
-                                        ./scripts/cd/detect-deployment-components.sh \
-                                            "${DEPLOY_BASE_REVISION}" \
-                                            "${IMAGE_TAG}"
-                                    ''',
-                                    returnStdout: true
-                                ).trim()
-                            }
-                            if (params.APPLY_CONFIGURATION && env.DEPLOY_COMPONENTS != 'all') {
-                                def selected = env.DEPLOY_COMPONENTS == 'none' ? [] : env.DEPLOY_COMPONENTS.tokenize(',')
-                                env.DEPLOY_COMPONENTS = (selected + ['infrastructure', 'application']).unique().join(',')
-                            }
-                            echo "Deployment components: ${env.DEPLOY_COMPONENTS}"
-                        }
-                    }
-                }
-
                 stage('Publish immutable images') {
-                    when { expression { imagesChanged() } }
                     steps {
                         script {
-                            withGhcr {
+                            // The public key verifies the latest release file, which decides what to reuse.
+                            withGhcr([file(credentialsId: 'battlefield-cosign-public-key', variable: 'COSIGN_PUBLIC_KEY_FILE')]) {
                                 sh './scripts/ci/with-ghcr-auth.sh ./scripts/ci/publish-images.sh'
                             }
                         }
@@ -307,7 +277,6 @@ pipeline {
                 }
 
                 stage('Scan published images') {
-                    when { expression { imagesChanged() } }
                     steps {
                         script {
                             withGhcr {
@@ -318,7 +287,6 @@ pipeline {
                 }
 
                 stage('Attest, sign, and verify images') {
-                    when { expression { imagesChanged() } }
                     steps {
                         script {
                             withGhcr(signingKeys()) {
@@ -329,10 +297,9 @@ pipeline {
                 }
 
                 stage('Publish release file') {
-                    when { expression { imagesChanged() } }
                     steps {
-                        // The rollout below does not read this file, so a failure here marks the
-                        // build unstable instead of stopping the deployment.
+                        // The rollout below does not read this file, and without it the next build only
+                        // rebuilds more, so a failure here marks the build unstable and deployment continues.
                         catchError(buildResult: 'UNSTABLE', stageResult: 'UNSTABLE') {
                             script {
                                 withGhcr(signingKeys()) {
@@ -345,7 +312,6 @@ pipeline {
 
                 stage('Production rollout') {
                     options { lock(resource: 'battlefield-production-platform') }
-                    when { expression { (env.DEPLOY_COMPONENTS ?: 'all') != 'none' } }
                     environment {
                         DEPLOY_ENV = 'production'
                         KUBECONFIG = credentials('battlefield-production-kubeconfig')
@@ -506,11 +472,7 @@ pipeline {
                 if (env.CHANGE_ID) {
                     echo "CI verified pull request ${env.CHANGE_ID} at ${env.IMAGE_TAG}."
                 } else if (env.BRANCH_NAME == 'main') {
-                    if (env.DEPLOY_COMPONENTS == 'none') {
-                        echo "CI verified ${env.IMAGE_TAG}; no deployable components changed."
-                    } else {
-                        echo "CD deployed ${env.DEPLOY_COMPONENTS} and verified ${env.IMAGE_TAG} in Jenkins build ${env.BUILD_NUMBER}."
-                    }
+                    echo "CD deployed and verified ${env.IMAGE_TAG} in Jenkins build ${env.BUILD_NUMBER}."
                 } else {
                     echo "No CI/CD action is configured for a direct ${env.BRANCH_NAME} branch push."
                 }

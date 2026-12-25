@@ -196,8 +196,8 @@ To enable guests:
    ```
 
    Both are set together and must differ from the game's audience and origin.
-4. Run `./scripts/ops/prepare-limited-production.sh`, the normal `main` delivery
-   with **APPLY_CONFIGURATION=true**, then `./scripts/cd/deploy-tunnel.sh`, which
+4. Run `./scripts/ops/prepare-limited-production.sh`, the normal `main` delivery,
+   then `./scripts/cd/deploy-tunnel.sh`, which
    renders the guest hostname's routes with the guest audience.
 5. Verify from a private window: any email can sign in at the guest hostname with a
    code and sees the **Guest access · View only** banner; a request that changes
@@ -356,8 +356,8 @@ enrolled.
 5. In **Manage Jenkins → Credentials**, create or update the Secret file credential
    `battlefield-production-access-service-token` with that file, then delete the
    local copy.
-6. Run `./scripts/ops/prepare-limited-production.sh`, then run `main` with
-   **APPLY_CONFIGURATION=true** so the client ID reaches `battlefield-auth` and the
+6. Run `./scripts/ops/prepare-limited-production.sh`, then run `main`
+   so the client ID reaches `battlefield-auth` and the
    API restarts. Jenkins validates the file against `.env` before rollout, so a
    format, identity or expiry problem stops it early; a Cloudflare policy or
    deployed-configuration mismatch fails the authenticated smoke check.
@@ -389,8 +389,7 @@ no Cloudflare management privileges.
   a `main` verification, then retire the old secret. No application change is
   needed.
 - **Replace the token:** update the Service Auth policy (a manual policy change; see
-  below), change the client ID in `.env`, update the Jenkins file, and run `main`
-  with **APPLY_CONFIGURATION=true**.
+  below), change the client ID in `.env`, update the Jenkins file, and run `main`.
 
 ### Policy changes and the Cloudflare workflow
 

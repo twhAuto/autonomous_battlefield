@@ -11,7 +11,7 @@ with tempfile.TemporaryDirectory(prefix='battlefield-images-') as tmp:
     tmp = pathlib.Path(tmp)
     project = tmp/'project with spaces'
     for name in ['scripts/lib/image-metadata.sh', 'scripts/lib/deployment-components.sh',
-                 'scripts/ci/publish-images.sh', 'scripts/ci/build-images.sh', 'scripts/ci/scan-published-images.sh', 'scripts/ci/tool-versions.env']:
+                 'scripts/ci/publish-images.sh', 'scripts/ci/reuse-images.py', 'scripts/lib/release_file.py', 'scripts/ci/build-images.sh', 'scripts/ci/scan-published-images.sh', 'scripts/ci/tool-versions.env']:
         target = project/name; target.parent.mkdir(parents=True, exist_ok=True); shutil.copy(root/name, target)
     (project/'scripts/ci/verify-frontend-image.py').write_text('''import json, os, sys
 with open(os.environ['TEST_COMMAND_LOG'], 'a') as f:
@@ -19,7 +19,7 @@ with open(os.environ['TEST_COMMAND_LOG'], 'a') as f:
 raise SystemExit(int(os.environ.get('TEST_FRONTEND_PROBE_EXIT', '0')))
 ''')
     (project/'VERSION').write_text('0.1.0\n')
-    (project/'.gitignore').write_text('artifacts/\n')
+    (project/'.gitignore').write_text('artifacts/\n__pycache__/\n')
     def git(*args):
         return subprocess.check_output(['git', '-C', str(project), *args], text=True).strip()
     git('init', '--quiet'); git('config', 'user.name', 'Test'); git('config', 'user.email', 'test@example.invalid')
@@ -84,6 +84,10 @@ if '--metadata-file' in args:
             assert not any(call[:2] == ['image', 'rm'] for call in calls)
         else:
             assert calls[-1] == ['image', 'rm', frontend_ref]
+    for reused in ['', 'BACKEND_IMAGE_REUSED=true\n']:
+        image_file.write_text(f'BACKEND_IMAGE_REF={backend_ref}\n{reused}')
+        result = subprocess.run(['bash', str(project/scan_script)], env=env|{'BUILD_IMAGES_FILE':str(image_file),'TEST_SCAN_EXIT':'1'}, capture_output=True, text=True)
+        assert result.returncode != 0 and ('REBUILD_IMAGES' in result.stderr) == bool(reused), 'a reused image needs a rebuild'
     image_file.write_text(f'BACKEND_IMAGE_REF={backend_ref}\n')
     calls = run(scan_script, BUILD_IMAGES_FILE=str(image_file), TEST_FRONTEND_PROBE_EXIT='23')
     assert not any(call[0] in ['pull', 'verify-frontend'] for call in calls)

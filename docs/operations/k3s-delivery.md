@@ -282,8 +282,7 @@ private evidence directory under `/srv/battlefield-data/workspace/`.
    then run `scripts/cd/deploy-tunnel.sh` against the new registration. Reuse the
    existing tunnel UUID and credentials, hostname, DNS and Access policies. Never
    let old and new connectors route the same hostname to different databases.
-7. **Verify through `main`.** Run `autonomous-battlefield/main` with
-   `APPLY_CONFIGURATION=true`. Require successful private and public authenticated
+7. **Verify through `main`.** Run `autonomous-battlefield/main`. Require successful private and public authenticated
    smoke, observability and runtime assurance, and a new recovery record bound to
    the new cluster. A public response before the connector moved is not evidence
    about the new cluster. Record the exact `main` revision, build and digest pair.

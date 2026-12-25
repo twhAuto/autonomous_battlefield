@@ -26,7 +26,7 @@ import json, os, sys
 args = sys.argv[1:]
 with open(os.environ['TEST_CALLS'], 'a') as log:
     log.write(json.dumps(args) + '\\n')
-step = next(name for name in ('push', 'sign', 'verify') if name in args)
+step = next(name for name in ('push', 'sign', 'verify', 'tag') if name in args)
 if step == os.environ.get('TEST_FAIL'):
     sys.exit(1)
 print(json.dumps({'digest': os.environ['TEST_DIGEST']} if step == 'push' else [{'critical': {}}]))
@@ -39,7 +39,7 @@ class ReleaseFileTests(unittest.TestCase):
         self.addCleanup(directory.cleanup)
         self.tmp = Path(directory.name)
         self.project = self.tmp / 'project with spaces'
-        for name in (PUBLISH, 'scripts/ci/tool-versions.env'):
+        for name in (PUBLISH, 'scripts/ci/tool-versions.env', 'scripts/lib/release_file.py'):
             target = self.project / name
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy(ROOT / name, target)
@@ -67,29 +67,30 @@ class ReleaseFileTests(unittest.TestCase):
         result = subprocess.run(['python3', str(self.project / PUBLISH)], env=self.env | env, capture_output=True, text=True)
         return result, [json.loads(line) for line in self.log.read_text().splitlines()]
 
-    def test_the_file_is_pushed_then_signed_and_verified_by_digest(self):
+    def test_the_file_is_signed_and_verified_by_digest_before_it_becomes_the_latest(self):
         result, calls = self.publish()
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(json.loads((self.output / 'release.json').read_text()), {
             'formatVersion': 1, 'application': 'autonomous-battlefield', 'revision': REVISION, 'latestMigration': 10,
             'images': {'backend': {'reference': BACKEND, 'revision': REVISION},
                        'frontend': {'reference': FRONTEND, 'revision': EARLIER}}})
-        push, sign, verify = calls
+        push, sign, verify, tag = calls
         self.assertIn('push', push)
         self.assertEqual(push[-2:], [f'{REPOSITORY}:{REVISION}', 'release.json:application/json'])
         self.assertIn('sign', sign)
         self.assertIn('verify', verify)
         self.assertEqual((sign[-1], verify[-1]), (f'{REPOSITORY}@{DIGEST}',) * 2)
+        self.assertEqual(tag[-3:], ['tag', f'{REPOSITORY}@{DIGEST}', 'latest'])
         self.assertEqual((self.output / 'reference.txt').read_text(), f'{REPOSITORY}:{REVISION}@{DIGEST}\n')
 
     def test_only_signing_receives_the_private_key_and_its_password(self):
         result, calls = self.publish()
         self.assertEqual([('COSIGN_PASSWORD' in call, any(':/cosign.key:ro' in part for part in call)) for call in calls],
-                         [(False, False), (True, True), (False, False)])
+                         [(False, False), (True, True), (False, False), (False, False)])
         self.assertNotIn('fixture-password', json.dumps(calls) + result.stdout + result.stderr)
 
     def test_a_failed_step_reports_no_release(self):
-        for step, count in (('push', 1), ('sign', 2), ('verify', 3)):
+        for step, count in (('push', 1), ('sign', 2), ('verify', 3), ('tag', 4)):
             with self.subTest(step=step):
                 result, calls = self.publish(TEST_FAIL=step)
                 self.assertNotEqual(result.returncode, 0)
@@ -100,14 +101,10 @@ class ReleaseFileTests(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertEqual(len(calls), 1, 'nothing is signed without a digest')
 
-    def test_a_build_of_one_image_publishes_no_release_file(self):
-        result, calls = self.publish({name: value for name, value in IMAGES.items() if name.startswith('BACKEND')})
-        self.assertEqual((result.returncode, calls), (0, []), result.stderr)
-        self.assertIn('published no frontend image', result.stdout)
-
     def test_incomplete_release_details_are_refused_before_publication(self):
         tagged = BACKEND.split('@')[0] + ':latest'
-        cases = [(IMAGES | {'BACKEND_IMAGE_REF': tagged}, {}), (IMAGES | {'FRONTEND_IMAGE_REVISION': 'main'}, {}),
+        backend_only = {name: value for name, value in IMAGES.items() if name.startswith('BACKEND')}
+        cases = [(backend_only, {}), (IMAGES | {'BACKEND_IMAGE_REF': tagged}, {}), (IMAGES | {'FRONTEND_IMAGE_REVISION': 'main'}, {}),
                  (IMAGES, {'IMAGE_TAG': 'main'}), (IMAGES, {'COSIGN_KEY_FILE': str(self.tmp / 'missing')})]
         for images, env in cases:
             with self.subTest(images=images, env=env):

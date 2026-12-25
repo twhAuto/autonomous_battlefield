@@ -70,9 +70,7 @@ failed smoke test may call `rollback.sh`. `scripts/cd/lib/kubernetes-deployment.
 stages the selected overlays, `scripts/lib/k3s-delivery.py` performs read-only K3s
 platform and retained-volume checks, and `scripts/lib/production_recovery.py` binds
 verified images to the applied migration ledger. `scripts/lib/deployment-components.sh`
-and `scripts/cd/detect-deployment-components.sh` classify changed paths; their tests
-cover application test files, CI lint/coverage-summary scripts, mixed changes and
-production-to-test renames.
+parses `DEPLOY_COMPONENTS`, which limits a manual deployment to part of the system.
 
 ## Images and registry
 
@@ -88,8 +86,11 @@ production-to-test renames.
   Cosign 3 bundle summaries, retained legacy revisions and rejected evidence.
 - [`scripts/ci/publish-release-file.py`](../../scripts/ci/publish-release-file.py)
   publishes and signs the
-  [release file](../operations/supply-chain-runbook.md#artifact-identity-and-retention);
-  `test-release-file.py` checks its contents and signing order with a stub.
+  [release file](../operations/supply-chain-runbook.md#artifact-identity-and-retention),
+  and [`scripts/ci/reuse-images.py`](../../scripts/ci/reuse-images.py) reads the latest
+  one to find [images to reuse](../operations/jenkins.md#image-reuse).
+  `scripts/lib/release_file.py` holds the file's format. `test-release-file.py` and
+  `test-image-reuse.py` run both sides with stubs.
 - `scripts/ci/generate-ai-manifest.sh` combines runtime metadata with a digest of the
   Git-tracked files under `backend/evals`; `test-ai-manifest.py` covers
   reproducibility and corpus identity.
