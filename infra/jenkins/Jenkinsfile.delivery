@@ -17,6 +17,16 @@ def withAccessServiceToken(Closure body) {
     }
 }
 
+// A failed or refused start does not count. An unstable one does: it reached production, and only
+// the CLI worker needs repair.
+def deliveredBefore() {
+    def earlier = currentBuild.previousBuild
+    while (earlier && !earlier.resultIsBetterOrEqualTo('UNSTABLE')) {
+        earlier = earlier.previousBuild
+    }
+    return earlier != null
+}
+
 pipeline {
     agent { label 'battlefield-production' }
     options {
@@ -37,7 +47,7 @@ pipeline {
                         error('Run this entry point only in the seeded platform delivery job.')
                     }
                     // Polling reports a change on a job that has never run, such as one on a rebuilt server.
-                    if (!currentBuild.previousBuild && currentBuild.getBuildCauses('hudson.triggers.SCMTrigger$SCMTriggerCause')) {
+                    if (!deliveredBefore() && currentBuild.getBuildCauses('hudson.triggers.SCMTrigger$SCMTriggerCause')) {
                         error('Start the first delivery by hand, once production is ready for it.')
                     }
                     deleteDir()

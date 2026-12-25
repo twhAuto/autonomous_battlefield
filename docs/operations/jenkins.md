@@ -432,8 +432,8 @@ The pull request changes only the pin and lists the merges between the two relea
 The reference of an earlier build goes back to that release.
 
 A delivery that fails is not repeated until the pin changes or you start the job by
-hand. On a server where the job has never run, start the first delivery by hand too:
-the job refuses to start it by itself, because production may not be restored yet.
+hand. Until one delivery has reached production, start every one by hand: the job refuses to
+start by itself, because production on a new server may not be restored yet.
 
 ### Rollback
 

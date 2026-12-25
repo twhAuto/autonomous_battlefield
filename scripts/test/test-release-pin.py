@@ -190,8 +190,9 @@ class DeliveryPipelineTests(unittest.TestCase):
                        "extensions: [[$class: 'ScmName', name: 'release-pin']]")
         self.assertNotRegex(self.pipeline, r'\btriggers\s*\{', 'the job definition owns the schedule')
 
-    def test_a_new_job_waits_for_a_first_delivery_by_hand(self):
-        guard, checkout = self.positions("!currentBuild.previousBuild && currentBuild.getBuildCauses('hudson.triggers.SCMTrigger$SCMTriggerCause')",
+    def test_automatic_starts_need_an_earlier_delivery(self):
+        self.positions("while (earlier && !earlier.resultIsBetterOrEqualTo('UNSTABLE'))")
+        guard, checkout = self.positions("!deliveredBefore() && currentBuild.getBuildCauses('hudson.triggers.SCMTrigger$SCMTriggerCause')",
                                          'checkout(scm: scm')
         self.assertLess(guard, checkout)
 
