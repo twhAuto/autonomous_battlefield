@@ -1,4 +1,4 @@
-// Checks the release that the pin on the production branch names. It only reads: the
+// Checks the release that the pin on the release branch names. It only reads: the
 // registry, the pin and the production database's migration ledger.
 pipeline {
     agent { label 'battlefield-production' }
@@ -19,7 +19,7 @@ pipeline {
                     deleteDir()
                     checkout scm
                     dir('artifacts/pin') {
-                        checkout([$class: 'GitSCM', branches: [[name: '*/production']], userRemoteConfigs: scm.userRemoteConfigs])
+                        checkout([$class: 'GitSCM', branches: [[name: '*/release']], userRemoteConfigs: scm.userRemoteConfigs])
                     }
                 }
             }

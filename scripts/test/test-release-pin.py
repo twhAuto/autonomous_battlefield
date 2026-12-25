@@ -120,19 +120,19 @@ class ReleasePinTests(unittest.TestCase):
         return self.run_script(self.project / PIN, f'{RELEASES}:{revision}@{digest}')
 
     def remote(self, pinned):
-        """Give the project a remote whose production branch pins one revision."""
+        """Give the project a remote whose release branch pins one revision."""
         remote = self.tmp / 'remote.git'
         self.git('clone', '--quiet', '--bare', str(self.project), str(remote))
         self.git('remote', 'add', 'origin', str(remote))
         work = self.tmp / 'work'
         self.git('clone', '--quiet', str(remote), str(work))
-        self.git('checkout', '--quiet', '--orphan', 'production', cwd=work)
+        self.git('checkout', '--quiet', '--orphan', 'release', cwd=work)
         self.git('rm', '-rfq', '.', cwd=work)
         (work / 'release').write_text(f'{RELEASES}:{pinned}@{EARLIER}\n')
         (work / 'README.md').write_text('about the pin\n')
         self.git('add', '.', cwd=work)
         self.git('commit', '--quiet', '-m', 'Pin', cwd=work)
-        self.git('push', '--quiet', 'origin', 'production', cwd=work)
+        self.git('push', '--quiet', 'origin', 'release', cwd=work)
         return remote
 
     def test_pinning_opens_a_pull_request_that_changes_one_line(self):
@@ -144,12 +144,12 @@ class ReleasePinTests(unittest.TestCase):
                 self.assertEqual(result.returncode, 0, result.stderr)
                 request = json.loads(calls[0])
                 options = dict(zip(request[2::2], request[3::2]))
-                self.assertEqual((request[:2], options['--base'], options['--title']), (['pr', 'create'], 'production', title + target[:12]))
+                self.assertEqual((request[:2], options['--base'], options['--title']), (['pr', 'create'], 'release', title + target[:12]))
                 self.assertIn(change, options['--body'])
                 self.assertIn('Second change', options['--body'])
-                diff = self.git('diff', '--numstat', 'production', options['--head'], cwd=remote)
+                diff = self.git('diff', '--numstat', 'release', options['--head'], cwd=remote)
                 self.assertEqual(diff, '1\t1\trelease')
-                self.assertEqual(self.git('rev-parse', options['--head'] + '^', cwd=remote), self.git('rev-parse', 'production', cwd=remote))
+                self.assertEqual(self.git('rev-parse', options['--head'] + '^', cwd=remote), self.git('rev-parse', 'release', cwd=remote))
                 self.assertEqual(self.git('show', options['--head'] + ':release', cwd=remote), f'{RELEASES}:{target}@{DIGEST}')
                 self.assertEqual(self.git('status', '--porcelain'), '', 'the working tree is untouched')
                 shutil.rmtree(remote)

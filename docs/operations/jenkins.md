@@ -291,7 +291,7 @@ still runs on PRs into `dev`, but its results there are advisory. In
 Do not require the `main` delivery result as a pre-merge check: that build exists
 only after GitHub creates the merge commit.
 
-The ruleset for `production`, the [release pin](#release-pin) branch, should require
+The ruleset for `release`, the [release pin](#release-pin) branch, should require
 a pull request and block force pushes and deletion. It must not require checks:
 the branch has no `Jenkinsfile`, so Jenkins builds no PR into it.
 
@@ -399,7 +399,7 @@ fails, run the `main` pipeline with `REBUILD_IMAGES` to build both again.
 
 ### Release pin
 
-The `production` branch holds one file, `release`, with the full reference of one
+The `release` branch holds one file, also called `release`, with the full reference of one
 signed [release file](supply-chain-runbook.md#artifact-identity-and-retention). The
 `battlefield-platform/delivery` job checks that release and changes nothing in
 production, because rollout belongs to the `main` build. It refuses a release when:
