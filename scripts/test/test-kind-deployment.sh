@@ -169,6 +169,10 @@ for selection in application migration gateway observability infrastructure all;
   if deployment_component_selected observability; then
     grep -Fq 'claimName: battlefield-elasticsearch-data' "${test_dir}/observability.yaml"
     grep -Fq 'kind: PersistentVolumeClaim' "${test_dir}/observability.yaml"
+    # A content hash in the name replaces the pods that mount changed settings.
+    for config in elasticsearch-config grafana-provisioning otel-collector-config prometheus-config tempo-config; do
+      [[ "$(grep -Ec "name: battlefield-${config}-[a-z0-9]{10}\$" "${test_dir}/observability.yaml")" == 2 ]]
+    done
     if grep -Fq 'kind: Job' "${test_dir}/observability.yaml"; then
       echo 'Setup Job must not start before observability readiness.' >&2
       exit 1
@@ -260,14 +264,23 @@ rollout_timeout=30s
 observability_rollout_timeout=90s
 runtime_dir="${test_dir}"
 rollout_overlays="${test_dir}/overlays"
+setup_file="${runtime_dir}/infra/deploy/base/observability/kibana/setup-job.yaml"
+mkdir -p "$(dirname -- "${setup_file}")"
+cp "${project_dir}/infra/deploy/base/observability/kibana/setup-job.yaml" "${setup_file}"
+kibana_record="${test_dir}/kibana-record"
+: >"${kibana_record}"
 cluster_deploy_kube() {
-  printf '%s\n' "$*" >>"${test_dir}/kube-calls"
-  if [[ "$1 $2" == 'get job' ]]; then
-    printf '%s\n' "${job_condition:-Complete=True}"
-  fi
-  if [[ "$1 $2" == 'rollout status' && "$3" == "${failed_resource:-}" ]]; then
-    return 1
-  fi
+  local call="$*"
+  printf '%s\n' "${call}" >>"${test_dir}/kube-calls"
+  case "${call}" in
+    'get job'*) printf '%s\n' "${job_condition:-Complete=True}" ;;
+    'get deployment/battlefield-kibana'*jsonpath*) cat "${kibana_record}" ;;
+    'annotate deployment/battlefield-kibana'*'/kibana-setup-') : >"${kibana_record}" ;;
+    'annotate deployment/battlefield-kibana'*) printf '%s' "${call##*/kibana-setup=}" >"${kibana_record}" ;;
+    'exec deployment/battlefield-elasticsearch'*filter_path=cluster_uuid) printf '{"cluster_uuid":"%s"}' "${live_store:-store-a}" ;;
+    'exec deployment/battlefield-elasticsearch'*battlefield-kibana:5601*) [[ -z "${missing_object:-}" || "${call}" != *"${missing_object}" ]] ;;
+    "rollout status ${failed_resource:-none}"*) return 1 ;;
+  esac
 }
 cluster_deploy_wait_rollout() {
   cluster_deploy_kube rollout status "$@"
@@ -296,11 +309,59 @@ def position(prefix):
     return next(i for i, line in enumerate(calls) if line.startswith(prefix))
 assert position('rollout status deployment/battlefield-elasticsearch ') < position('rollout restart deployment/battlefield-kibana ')
 assert position('rollout restart deployment/battlefield-kibana ') < position('rollout status deployment/battlefield-kibana ')
-assert position('rollout status deployment/battlefield-kibana ') < position('apply --namespace battlefield -f ')
+assert position('rollout status deployment/battlefield-kibana ') < position('delete job battlefield-kibana-setup ')
+assert position('delete job battlefield-kibana-setup ') < position('apply --namespace battlefield -f ')
 assert position('apply --namespace battlefield -f ') < position('get job battlefield-kibana-setup ')
 CHECK
   fi
 done
+# Kibana restarts only for a store it was not set up against, and the setup job runs only when
+# its definition changed, an object is gone or the previous attempt did not finish.
+expect_kibana() {
+  local name="$1" restart="$2" setup="$3" expected_status="${4:-0}" status=0 expected_record
+  : >"${test_dir}/kube-calls"
+  cluster_deploy_kibana >"${test_dir}/kibana.log" 2>&1 || status=$?
+  expected_record="${live_store:-store-a} $(sha256sum <"${setup_file}" | cut -d' ' -f1)"
+  [[ "${expected_status}" == 0 ]] || expected_record=""
+  if [[ "${status}" != "${expected_status}" \
+    || "$(grep -c '^rollout restart ' "${test_dir}/kube-calls")" != "${restart}" \
+    || "$(grep -c '^delete job ' "${test_dir}/kube-calls")" != "${setup}" \
+    || "$(grep -c '^apply ' "${test_dir}/kube-calls")" != "${setup}" \
+    || "$(cat "${kibana_record}")" != "${expected_record}" ]]; then
+    echo "Kibana rollout is wrong for: ${name} (status ${status}, record '$(cat "${kibana_record}")')." >&2
+    cat "${test_dir}/kube-calls" "${test_dir}/kibana.log" >&2
+    exit 1
+  fi
+}
+failed_resource=""
+: >"${kibana_record}"
+expect_kibana 'first install' 1 1
+expect_kibana 'unchanged repeat' 0 0
+if grep -Fq 'annotate ' "${test_dir}/kube-calls"; then
+  echo 'An unchanged rollout must not write to the Kibana Deployment.' >&2
+  exit 1
+fi
+# Every object the rollout looks for must be one the setup job creates.
+objects="$(sed -n 's#.*battlefield-kibana:5601/api/.*/##p' "${test_dir}/kube-calls")"
+[[ "$(wc -l <<<"${objects}")" == 2 ]]
+while read -r object; do
+  grep -Fq "${object}" "${setup_file}"
+  missing_object="${object}" expect_kibana "deleted ${object}" 0 1
+done <<<"${objects}"
+echo '# changed' >>"${setup_file}"
+expect_kibana 'changed setup definition' 0 1
+live_store=store-b
+expect_kibana 'replaced Elasticsearch store' 1 1
+echo '# changed again' >>"${setup_file}"
+job_condition=Failed=True expect_kibana 'failed setup' 0 1 1
+expect_kibana 'rollout after a failed setup' 1 1
+# Elasticsearch answers before it has opened its store; that is not a new store.
+status=0
+live_store=_na_ rollout_timeout=1s cluster_deploy_kibana >"${test_dir}/kibana.log" 2>&1 || status=$?
+[[ "${status}" == 1 ]]
+grep -Fq 'did not report the ID of its store' "${test_dir}/kibana.log"
+unset live_store
+
 # Terminal Job failures return immediately and collect logs from every attempt.
 job_condition=Failed=True
 : >"${test_dir}/kube-calls"

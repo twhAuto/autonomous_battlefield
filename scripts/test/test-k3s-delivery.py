@@ -1,4 +1,5 @@
 """Exercise actual delivery entry points with isolated external command doubles."""
+import hashlib
 import importlib.util
 import json
 import os
@@ -124,6 +125,8 @@ elif 'logs' in args and 'app.kubernetes.io/component=api' in args:
     if os.environ.get('API_LOGS_UNAVAILABLE'): sys.exit(1)
     print(os.environ.get('API_LOGS',''))
 elif 'get job battlefield-kibana-setup' in text: print('Complete=True')
+elif 'exec deployment/battlefield-elasticsearch' in text: print('{"cluster_uuid":"store-a"}')
+elif 'get deployment/battlefield-kibana' in text: print(os.environ.get('KIBANA_RECORD',''),end='')
 elif 'get services' in text: print(os.environ.get('GATEWAY_SERVICES','envoy-battlefield-local'))
 elif 'port-forward' in args:
     import time
@@ -179,6 +182,16 @@ elif 'apply' in args and '-f' in args and args[args.index('-f')+1]=='-': sys.std
         self.assertIn(FRONTEND,(self.directory/'application.yaml').read_text())
         self.assertTrue(any('pg_dump' in ' '.join(c) for c in self.calls))
         self.assertTrue(any('pg_restore' in ' '.join(c) for c in self.calls))
+
+    def test_repeated_delivery_leaves_kibana_and_its_setup_alone(self):
+        setup=hashlib.sha256((ROOT/'infra/deploy/base/observability/kibana/setup-job.yaml').read_bytes()).hexdigest()
+        for record,restarted in (('',True),('store-a '+setup,False),('store-b '+setup,True)):
+            with self.subTest(record=record):
+                self.run_script('deploy.sh','f'*40,DEPLOY_COMPONENTS='observability',KIBANA_RECORD=record)
+                calls=[' '.join(c) for c in self.calls]
+                self.assertEqual(any('rollout restart deployment/battlefield-kibana' in c for c in calls),restarted)
+                self.assertEqual(any('delete job battlefield-kibana-setup' in c for c in calls),restarted)
+                self.assertEqual(any('kibana-setup=store-a '+setup in c for c in calls),restarted)
 
     def test_collector_declares_the_health_port_its_probes_use(self):
         manifest=(ROOT/'infra/deploy/base/observability/otel-collector/deployment.yaml').read_text()
