@@ -165,7 +165,7 @@ pipeline {
                             steps {
                                 script {
                                     withAccessServiceToken {
-                                        sh 'K6_VUS=3 K6_DURATION=30s ./scripts/perf/run-k6.sh'
+                                        sh 'K6_VUS=3 K6_DURATION=30s "${BATTLEFIELD_APPLICATION_DIR:-.}/scripts/perf/run-k6.sh"'
                                     }
                                 }
                             }
@@ -174,7 +174,7 @@ pipeline {
                             steps {
                                 script {
                                     withAccessServiceToken {
-                                        sh './scripts/security/zap-baseline.sh'
+                                        sh '"${BATTLEFIELD_APPLICATION_DIR:-.}/scripts/security/zap-baseline.sh"'
                                     }
                                 }
                             }

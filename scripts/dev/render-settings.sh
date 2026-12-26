@@ -23,7 +23,7 @@ notice() {
   printf '# backend/settings/%s.yaml. Edit those files instead.\n' "$1"
 }
 
-cluster_target=infra/deploy/base/infrastructure/configmap.yaml
+cluster_target=infra/deploy/base/application-settings/configmap.yaml
 worker_target=infra/deploy/agent-vm/config.yaml
 render cluster >"${staging}/cluster.yaml"
 render worker >"${staging}/worker.yaml"

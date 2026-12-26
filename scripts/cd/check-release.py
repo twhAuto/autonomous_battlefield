@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Check the release that a pin names, without changing production.
 
-The release must be signed, come from the checked-out main history and be at least as
-new as the database. Writes its revision and images as settings for deploy.sh, or
-refuses with the reason.
+The release must be signed, come from the application's checked-out main history and be
+at least as new as the database. Writes its revision and images as settings for
+deploy.sh, or refuses with the reason.
 """
 import json
 import os
@@ -13,6 +13,8 @@ import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parents[2]
+# The checkout that holds the application's files and history.
+APPLICATION = Path(os.environ.get('BATTLEFIELD_APPLICATION_DIR') or ROOT)
 sys.path.insert(0, str(ROOT / 'scripts/lib'))
 import release_file  # noqa: E402
 
@@ -31,7 +33,7 @@ def pinned_release(pin, public_key):
 
 
 def on_main(revision):
-    return subprocess.run(['git', '-C', str(ROOT), 'merge-base', '--is-ancestor', revision, 'HEAD']).returncode == 0
+    return subprocess.run(['git', '-C', str(APPLICATION), 'merge-base', '--is-ancestor', revision, 'HEAD']).returncode == 0
 
 
 def newest_applied_migration():

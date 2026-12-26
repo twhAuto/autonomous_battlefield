@@ -36,7 +36,7 @@ def ai_settings(text):
 
 
 def cluster_settings():
-    return ai_settings(yaml.safe_load((DEPLOY / 'base/infrastructure/configmap.yaml').read_text())['data']['config.yaml'])
+    return ai_settings(yaml.safe_load((DEPLOY / 'base/application-settings/configmap.yaml').read_text())['data']['config.yaml'])
 
 
 def launcher_settings(mode, available):

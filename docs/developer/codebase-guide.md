@@ -83,7 +83,8 @@ autonomous_battlefield/
 ## Layers
 
 Every file belongs to one of four layers. The layer says what a file is for, not which
-folder it is in.
+folder it is in. A few files are shared instead: both infra and the other layers need
+them, so each side gets its own copy when infra moves out.
 
 | Layer | What it holds |
 | --- | --- |
@@ -97,15 +98,24 @@ what the game publishes, and the game and its tools should not need infra files.
 keeps infra ready to move to its own repository. The
 [tooling guide](tooling-guide.md#dev-tools) maps the dev tools to their folders.
 
+Infra scripts look for the game's files and Git history in the checkout that
+`BATTLEFIELD_APPLICATION_DIR` names, an absolute path. Without it they use their own
+checkout. [`application-files.sh`](../../scripts/lib/application-files.sh) lists the
+game's Kubernetes folders and combines them with infra's before a deployment renders them.
+
 [`file-layers.txt`](../../scripts/test/file-layers.txt) gives each file its layer. It also
 lists the links across the infra boundary: the ones that stay, and the ones still to be
 removed. [`test-file-layers.py`](../../scripts/test/test-file-layers.py) runs with the
 deployment checks. It checks the infra boundary only, not the one between platform and
-game. It fails when:
+game. It also renders all manifests with infra and the game in separate folders. It fails
+when:
 
 - a file has no layer: add a pattern for it;
 - a file names a path across the infra boundary and the link is not listed: move the code
   to the side that needs it, or pass the value in;
+- a shared file names a file of either side: pass the value in;
+- the manifests differ or do not render from separate folders: read the game's file through
+  `BATTLEFIELD_APPLICATION_DIR`;
 - a pattern or a listed link is unused: remove its line;
 - an infra script, Ansible role or Jenkins job names a model, a player role or a part of the
   game: read the value from the game's settings, or move the code to the game.
