@@ -101,7 +101,7 @@ cluster_deploy_rollback_application
     run(rollback,ok=False,no_mutation=True)
     # A fresh forwarded replica has no HTTP series, even after Gateway traffic.
     smoke=(root/'scripts/cd/smoke-test.sh').read_text()
-    metrics_check=smoke[smoke.index('# Gateway traffic may reach'):smoke.index('\ncurl --fail --silent --max-time 2 \\\n  --noproxy', smoke.index('# Gateway traffic may reach'))]
+    metrics_check=smoke[smoke.index('# Gateway traffic may reach'):smoke.index('\n}\n', smoke.index('# Gateway traffic may reach'))]
     harness=r'''
 set -Eeuo pipefail
 runtime_dir="$1"; api_port=18081

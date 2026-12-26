@@ -13,7 +13,8 @@ job, and the [K3s platform job](k3s-platform.md) owns guest configuration.
 see [CLI worker operations](cli-worker.md).
 `battlefield-platform/delivery` deploys the pinned [release](jenkins.md#release-pin); it
 is the only job in the folder that starts by itself. `battlefield-platform/load` runs the
-[load test](jenkins.md#production-k6-and-zap) against production.
+[load test](jenkins.md#production-k6-and-zap) against production, and
+`battlefield-platform/observability` [changes production monitoring](observability.md#change-production-monitoring).
 [CI service administration](ci-bootstrap.md) and
 [application delivery](k3s-delivery.md) have their own workflows. The host job
 does not migrate Docker/PostgreSQL or deploy K3s. Scheduled backups and retention
@@ -97,6 +98,7 @@ these paths in their trusted `main` checkout:
 | `battlefield-platform/cli` | `infra/jenkins/Jenkinsfile.cli` |
 | `battlefield-platform/delivery` | `infra/jenkins/Jenkinsfile.delivery` |
 | `battlefield-platform/load` | `infra/jenkins/Jenkinsfile.load` |
+| `battlefield-platform/observability` | `infra/jenkins/Jenkinsfile.observability` |
 | `battlefield-assurance` | `infra/jenkins/Jenkinsfile.assurance` |
 
 Repository moves do not update existing Jenkins job configuration automatically.

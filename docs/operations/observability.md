@@ -148,7 +148,8 @@ summarizes the differences and the accepted access risk.
 
 - **Metrics, dashboards and traces:** the Prometheus TSDB, Grafana database and
   Tempo storage use `emptyDir` in both environments, so their data is lost when a
-  pod is replaced. Prometheus keeps up to 30 days only while its pod remains intact.
+  pod is replaced, which a changed image or settings file also causes. Prometheus
+  keeps up to 30 days only while its pod remains intact.
 - **Logs and Kibana objects:** Elasticsearch indices and Kibana saved objects use
   the `battlefield-elasticsearch-data` PVC: 10 Gi on Kind's `standard` class, and
   20 Gi on [`battlefield-retained`](k3s-delivery.md#deliver-and-verify) in production,
@@ -177,6 +178,58 @@ and anonymous Grafana configuration is accepted only for the private,
 single-operator K3s cluster; do not reuse it on a shared cluster or one reachable
 from untrusted networks.
 
+## Change production monitoring
+
+Production monitoring has its own reviewed job, `battlefield-platform/observability`.
+[Application delivery](jenkins.md#production-delivery) never changes monitoring; it ends
+with the same check as the job's `verify`. The job applies the monitoring manifests of
+`main`, the application's alerts and dashboards among them. The gateway routes and
+network rules belong to application delivery, so on a new cluster deliver the
+application first.
+
+Open the job and choose **Build with Parameters**:
+
+- **verify** (default) changes nothing. It checks targets, metrics, dashboards, logs and
+  traces, and compares the cluster with the manifests.
+- **plan** changes nothing either. It prints what an apply would create or change, the
+  programs it would restart, whose stored metrics or traces that clears, and each
+  version. `observability-plan.diff` holds the exact differences.
+- **apply** makes a fresh plan, waits up to ten minutes for the registered approver,
+  applies the plan and runs the check. It refuses the plan when the cluster or `main`
+  changed during the review.
+
+A completed apply records its revision and a checksum of the manifests in the
+`battlefield-observability-release` ConfigMap. `verify` reads that record:
+
+| `verify` finds | Result | Next step |
+| --- | --- | --- |
+| No record, or a record of other manifests than those of `main` | Notice: an apply is waiting | Run **apply** when it suits you |
+| A program that is not ready, or a failed check | Problem | Read the check's output, correct the cause in `main` or the cluster, then run **apply** |
+| The recorded manifests, but a cluster that differs from them | Problem: somebody changed it outside the job | Run **apply** to restore the manifests |
+
+A problem fails `verify` and marks a delivery unstable. Neither job rolls monitoring
+back: an apply that fails leaves the record alone, and a new apply after the correction
+completes it. The comparison covers what the manifests contain: something that was
+added by hand is neither reported nor removed, and an object deleted from the
+manifests stays until you delete it in the cluster.
+
+To change a version, change the image tag and digest in
+`infra/deploy/base/observability` or `infra/deploy/base/logging-collector`, release it to
+`main` and run **apply**. Elasticsearch and Kibana need the same version, and
+Elasticsearch cannot open data that a newer version stored; a plan that breaks either
+rule is refused. Before an Elasticsearch upgrade, read its release notes, because the
+only way back is an empty store.
+
+From a clean checkout of `origin/main` on the host, the registered operator can run the
+same operation without Jenkins:
+
+```bash
+python3 scripts/infra/observability.py verify --report /tmp/observability-verify.json
+```
+
+`plan` and `apply` also take `--revision` with the full commit, and `--receipt` with a
+private path outside the checkout that both share.
+
 ## Elasticsearch and Kibana recovery
 
 Pod replacement preserves the Elasticsearch and Kibana state described in
@@ -185,18 +238,37 @@ recreation requires recovery; export or snapshot data before transferring storag
 and follow the target's recovery procedure.
 
 The deployment helper waits for Elasticsearch and the other observability
-workloads, restarts Kibana against the ready Elasticsearch instance, waits for
-Kibana's rollout, then applies its setup job separately. Applying the observability
-Kustomization alone does not create the setup job. Each observability rollout
-briefly restarts Kibana. The setup job has a 300-second deadline, bounded HTTP
-requests, and separate pods for retries so failed-attempt logs remain available.
-The helper detects both successful and failed Job conditions and prints job, pod,
-and container diagnostics on failure. Finished jobs are retained for 300 seconds.
+workloads, then compares Kibana with the store it runs on and with its setup job.
+When a setup completes, the helper records the ID of the Elasticsearch store and a
+checksum of the setup job in the `autonomous-battlefield.dev/kibana-setup`
+annotation on the Kibana Deployment.
 
-After a manual recovery, recreate only the setup job with
-`kubectl -n battlefield delete job battlefield-kibana-setup --ignore-not-found`
-and `kubectl -n battlefield apply -f infra/deploy/base/observability/kibana/setup-job.yaml`,
-then confirm completion before running production smoke verification.
+| The helper finds | It |
+| --- | --- |
+| A matching record and the checked-in saved objects | Leaves Kibana, its setup job and its saved objects alone |
+| A changed setup job or a deleted saved object | Runs the setup job |
+| Another store, or no record (first install, or a setup that failed) | Restarts Kibana, then runs the setup job |
+
+Kibana creates its indices only at startup. On a replaced store it can report itself
+healthy and still refuse every change until it restarts. The setup job overwrites the
+checked-in saved objects, so edits made to them in Kibana last until its next run.
+
+Applying the observability Kustomization alone does not create the setup job. The job
+has a 300-second deadline, bounded HTTP requests, and separate pods for retries so
+failed-attempt logs remain available. The helper detects both successful and failed
+Job conditions and prints job, pod, and container diagnostics on failure. Finished
+jobs are retained for 300 seconds.
+
+To repair Kibana, remove the record and repeat the observability rollout, which then
+restarts Kibana and runs its setup:
+
+```bash
+kubectl -n battlefield annotate deployment/battlefield-kibana \
+  autonomous-battlefield.dev/kibana-setup-
+```
+
+On Kind, run `DEPLOY_COMPONENTS=observability ./scripts/dev/deploy-local.sh`. In
+production, [apply monitoring](#change-production-monitoring).
 
 ## Find a battle trace
 
@@ -271,8 +343,8 @@ Prometheus discovery. For a cluster with CA-issued kubelet certificates, provisi
 that approved CA bundle instead. Do not copy a certificate from an unauthenticated
 network handshake or use the public system root bundle as a production default.
 After adding nodes or rotating serving certificates, refresh the approved bundle
-and redeploy observability. A trust failure is a deployment failure, not a reason
-to disable certificate verification.
+and [apply monitoring](#change-production-monitoring). A trust failure is a deployment
+failure, not a reason to disable certificate verification.
 
 API scrape verification checks every nonterminating API pod against its
 actual IP and current readiness, the deployment generation and desired replica

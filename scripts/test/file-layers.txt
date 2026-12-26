@@ -113,6 +113,7 @@ infra      scripts/test/test-kyverno-policy.py
 infra      scripts/test/test-langfuse-*
 infra      scripts/test/test-limited-launch.py
 infra      scripts/test/test-local-https.py
+infra      scripts/test/test-observability.py
 infra      scripts/test/test-platform.py
 infra      scripts/test/test-production-*
 infra      scripts/test/test-prometheus-*

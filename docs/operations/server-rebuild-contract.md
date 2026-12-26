@@ -106,9 +106,9 @@ disposable caches/logs or perform separately reviewed storage expansion.
 ## Ownership, locking and recovery objectives
 
 Terraform owns the K3s VM/network/disks. Ansible owns host foundation, CI services,
-CLI services and the K3s runtime/controllers. Application CD owns application and
-monitoring manifests, and invokes no host, VM or K3s provisioning. Component
-selection and monitoring update efficiency remain separate delivery work.
+CLI services and the K3s runtime/controllers. Application delivery owns the application
+manifests, and the [monitoring job](observability.md#change-production-monitoring) owns
+the monitoring manifests; neither invokes host, VM or K3s provisioning.
 
 The host operator lock is `~/.local/state/battlefield/bootstrap.lock`; Jenkins
 holds `battlefield-production-platform` through its reviewed platform operation
@@ -201,7 +201,7 @@ separate and retain their evidence privately:
   separate CLI proxy.
 - **Complete reconstruction:** require clean-install, repeat-apply and reboot
   evidence for the required workflows plus verified application delivery and
-  restored data/credentials. Worker release updates, monitoring lifecycle and
+  restored data/credentials. Worker release updates, monitoring and
   CLI profile enablement require their own verification; a server rebuild does
   not establish them automatically.
 

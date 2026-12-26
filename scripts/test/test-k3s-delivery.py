@@ -1,4 +1,5 @@
 """Exercise actual delivery entry points with isolated external command doubles."""
+import hashlib
 import importlib.util
 import json
 import os
@@ -95,6 +96,7 @@ elif 'get deployment/' in text and '.image}' in text:
 elif 'get deployments' in text and '-o json' in text:
     names=['api','engine','agent','ai-gateway','frontend']
     print(json.dumps({'items':[{'metadata':{'name':'battlefield-'+n,'generation':1},'spec':{'replicas':1,'template':{'spec':{'containers':[{'name':n,'image':FRONTEND if n=='frontend' else BACKEND}]}}},'status':{'observedGeneration':1,'updatedReplicas':1,'readyReplicas':1}} for n in names]}))
+elif args[0]=='kustomize': sys.exit(subprocess.run([REAL_KUBECTL,*args]).returncode)
 elif ' apply -k ' in ' '+text+' ':
     directory=Path(args[args.index('-k')+1])
     result=subprocess.run([REAL_KUBECTL,'kustomize',str(directory)],capture_output=True,text=True,check=True)
@@ -124,6 +126,8 @@ elif 'logs' in args and 'app.kubernetes.io/component=api' in args:
     if os.environ.get('API_LOGS_UNAVAILABLE'): sys.exit(1)
     print(os.environ.get('API_LOGS',''))
 elif 'get job battlefield-kibana-setup' in text: print('Complete=True')
+elif 'exec deployment/battlefield-elasticsearch' in text: print('{"cluster_uuid":"store-a"}')
+elif 'get deployment/battlefield-kibana' in text: print(os.environ.get('KIBANA_RECORD',''),end='')
 elif 'get services' in text: print(os.environ.get('GATEWAY_SERVICES','envoy-battlefield-local'))
 elif 'port-forward' in args:
     import time
@@ -172,13 +176,70 @@ elif 'apply' in args and '-f' in args and args[args.index('-f')+1]=='-': sys.std
         self.assertIn('catalogProfile: openai-api', infrastructure)
         self.assertIn('storageClassName: battlefield-retained',infrastructure)
         self.assertIn('storage: 10Gi',infrastructure)
-        self.assertIn('storageClassName: battlefield-retained',(self.directory/'observability.yaml').read_text())
-        self.assertIn('insecure_skip_verify: false',(self.directory/'observability.yaml').read_text())
-        self.assertNotIn('insecure_skip_verify: true',(self.directory/'observability.yaml').read_text())
         self.assertIn(BACKEND,(self.directory/'migration.yaml').read_text())
         self.assertIn(FRONTEND,(self.directory/'application.yaml').read_text())
         self.assertTrue(any('pg_dump' in ' '.join(c) for c in self.calls))
         self.assertTrue(any('pg_restore' in ' '.join(c) for c in self.calls))
+
+    def test_production_delivery_never_touches_monitoring(self):
+        monitoring=('observability','logging','kibana','elasticsearch','grafana','prometheus','tempo','collector','fluent')
+        for components in ('all','infrastructure,backend,frontend,gateway,network-policy'):
+            with self.subTest(components=components):
+                self.run_script('deploy.sh','f'*40,DEPLOY_COMPONENTS=components)
+                applied={path.stem for path in self.directory.glob('*.yaml')}
+                self.assertEqual(applied,{'infrastructure','migration','application','gateway'})
+                touched=[c for c in self.calls if c[0]=='kubectl' and any(name in ' '.join(c) for name in monitoring)]
+                self.assertEqual(touched,[])
+        for components in ('observability','backend,observability'):
+            with self.subTest(components=components):
+                result=self.run_script('deploy.sh','f'*40,ok=False,DEPLOY_COMPONENTS=components)
+                self.assertIn('battlefield-platform/observability',result.stderr)
+                self.assertFalse(any('apply' in c for c in self.calls))
+
+    def run_monitoring(self, action, *args, locked=True, **settings):
+        script=str(self.project/'scripts/cd/observability.sh')
+        command=[script,action,*args]
+        if locked: command=['python3',str(self.project/'scripts/infra/operation-lock.py'),'--',*command]
+        self.log.write_text('')
+        result=subprocess.run(command,env=self.env|settings,capture_output=True,text=True,timeout=45)
+        self.calls=[json.loads(line) for line in self.log.read_text().splitlines()]
+        return result
+
+    def test_monitoring_rolls_out_alone_without_application_secrets_and_under_the_operation_lock(self):
+        (self.directory/'.env').unlink()
+        rendered=self.directory/'rendered'
+        rendered.mkdir()
+        result=self.run_monitoring('render',str(rendered),locked=False)
+        self.assertEqual(result.returncode,0,result.stderr)
+        self.assertFalse(any('apply' in c for c in self.calls))
+        result=self.run_monitoring('rollout',locked=False)
+        self.assertNotEqual(result.returncode,0)
+        self.assertIn('Missing inherited operation lock',result.stderr)
+        self.assertFalse(any('apply' in c for c in self.calls))
+        result=self.run_monitoring('rollout')
+        self.assertEqual(result.returncode,0,result.stderr)
+        for part in ('observability','logging-collector'):
+            # What a plan compares is what a rollout applies.
+            self.assertEqual((rendered/(part+'.yaml')).read_text(),(self.directory/(part+'.yaml')).read_text())
+        self.assertEqual((rendered/'kibana-setup.yaml').read_text(),(ROOT/'infra/deploy/base/observability/kibana/setup-job.yaml').read_text())
+        manifest=(self.directory/'observability.yaml').read_text()
+        self.assertIn('storageClassName: battlefield-retained',manifest)
+        self.assertIn('insecure_skip_verify: false',manifest)
+        self.assertNotIn('insecure_skip_verify: true',manifest)
+        self.assertFalse(any((self.directory/(part+'.yaml')).exists() for part in ('infrastructure','migration','application','gateway')))
+
+    def test_repeated_rollout_leaves_kibana_and_its_setup_alone(self):
+        setup=hashlib.sha256((ROOT/'infra/deploy/base/observability/kibana/setup-job.yaml').read_bytes()).hexdigest()
+        for record,needs in (('','restart'),('store-a '+setup,'unchanged'),('store-b '+setup,'restart')):
+            with self.subTest(record=record):
+                self.assertEqual(self.run_monitoring('kibana-needs',locked=False,KIBANA_RECORD=record).stdout,needs+'\n')
+                self.assertFalse(any(verb in c for c in self.calls for verb in ('annotate','delete','apply','restart')))
+                self.assertEqual(self.run_monitoring('rollout',KIBANA_RECORD=record).returncode,0)
+                restarted=needs=='restart'
+                calls=[' '.join(c) for c in self.calls]
+                self.assertEqual(any('rollout restart deployment/battlefield-kibana' in c for c in calls),restarted)
+                self.assertEqual(any('delete job battlefield-kibana-setup' in c for c in calls),restarted)
+                self.assertEqual(any('kibana-setup=store-a '+setup in c for c in calls),restarted)
 
     def test_collector_declares_the_health_port_its_probes_use(self):
         manifest=(ROOT/'infra/deploy/base/observability/otel-collector/deployment.yaml').read_text()
@@ -366,7 +427,7 @@ elif 'apply' in args and '-f' in args and args[args.index('-f')+1]=='-': sys.std
 
     def test_smoke_selects_k3s_gateway_and_rejects_ambiguous_services(self):
         self.command('curl','pass')
-        result=self.run_script('smoke-test.sh',ok=False)
+        result=self.run_script('smoke-test.sh',ok=False,SMOKE_TEST_OBSERVABILITY='1')
         # Stop at the existing production-auth guard, after the private forwards.
         self.assertIn('refuses a non-Cloudflare',result.stderr)
         forwards=[c for c in self.calls if 'port-forward' in c]
@@ -376,7 +437,7 @@ elif 'apply' in args and '-f' in args and args[args.index('-f')+1]=='-': sys.std
         # Cleanup must stop the kubectl forwards themselves, not only wrapper subshells.
         self.assertEqual(self.live_forwards(),[])
         for services in ('','one two'):
-            self.run_script('smoke-test.sh',ok=False,GATEWAY_SERVICES=services)
+            self.run_script('smoke-test.sh','monitoring',ok=False,GATEWAY_SERVICES=services)
             self.assertFalse(any('port-forward' in c for c in self.calls))
 
     def test_registration_reuses_platform_without_docker_and_refuses_overwrite(self):
