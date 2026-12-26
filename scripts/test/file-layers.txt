@@ -43,6 +43,7 @@ dev-tools  .agents/
 dev-tools  .claude/
 dev-tools  .github/
 shared     .gitleaks.toml
+dev-tools  .shared-files.json
 dev-tools  AGENTS.md
 dev-tools  backend/cmd/aieval/
 dev-tools  backend/evals/

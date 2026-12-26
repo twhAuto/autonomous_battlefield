@@ -864,6 +864,19 @@ narrows what an injection could do but does not make data exfiltration
 impossible: same-origin scripts still run, and it does not restrict top-level
 navigation.
 
+### AI threat model
+
+| Threat | Required control and evidence |
+|---|---|
+| Prompt injection in observations | Versioned system prompt treats battlefield data as untrusted; adversarial cases must pass. |
+| Unauthorized or cross-faction tools | Request-scoped signed capabilities, repository scoping, and 100% safety invariants. |
+| Capability theft or replay | Short expiry, request binding, idempotency, replay rejection, and no token persistence. |
+| Hidden-state leakage | Bounded faction views; reports and spans exclude full observations and raw payloads. |
+| Invalid or unbounded plans | Strict schemas, server-side validation, maximum turns/tokens/time, deterministic fallback. |
+| Provider failure or cost escalation | Timeout/429/refusal cases, reviewed pricing snapshot, manual opt-in, and archived usage/cost. |
+| Poisoned repository instructions | Human review and explicit trust boundaries for all agent-readable text and tools. |
+| Compromised build output | Digest-only deployment, SBOM, provenance, AI manifest, Cosign verification, and admission policy. |
+
 ### Model-facing capability
 
 The AI gateway mints each model session an HMAC-signed token containing one request

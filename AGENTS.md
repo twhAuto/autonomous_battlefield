@@ -1,12 +1,14 @@
 # OrdinalFrontier agent guidance
 
+The [rules for every OrdinalFrontier repository](#rules-for-every-ordinalfrontier-repository)
+at the end of this file are a copy from `wh-dev-tools`. The sections before them apply to
+this repository only.
+
 ## Branches and pull requests
 
 - `dev` is the integration branch. Unless the user chooses otherwise, create every
   work branch from a freshly fetched `origin/dev` and open its PR with an explicit
-  `--base dev`. Never base new work on `main` or another work branch by default.
-- Inspect the working tree first and preserve existing work; use an isolated
-  worktree when needed. If fetching fails, say so rather than using a stale `dev`.
+  `--base dev`. Never base new work on `main`.
 - Promotion from `dev` to `main` is a separate release action, done only when the
   user requests it. It builds a release and deploys nothing.
 - Merging a pull request into `release` deploys the release it names to production.
@@ -14,64 +16,14 @@
   `scripts/cd/pin-release.sh`. It changes nothing but the
   [release pin](docs/operations/jenkins.md#release-pin), so it needs no ticket and no
   cross-review.
-- Run the applicable checks before opening a PR, including
-  `./scripts/ci/lint-go.sh` for backend changes (gofmt, vet, static analysis, line
-  length and cognitive complexity) and `./scripts/test/test-deployment.sh` for
-  deployment changes. Jenkins verifies PRs on the shared `battlefield-production`
-  agent by design. Skipped or queued stages are not verification.
-- Fix lint findings in the code. Do not suppress a rule or raise a limit without
-  explicit user approval.
-
-## Project tracking
-
-Notion is the source of truth for task status. The workspace is private: find the
-**Autonomous Battlefield** project page and its **Autonomous Battlefield Backlog**
-database by those exact titles with Notion search. Do not copy the backlog into
-`README.md`. If Notion MCP is unavailable, continue safe repository work and report
-that statuses could not be synchronized.
-
-Every repository change by any agent (Claude, Codex, or another) must be linked to
-a Notion ticket. Before the first edit, follow the
-[link-ticket skill](.agents/skills/link-ticket/SKILL.md): find the matching ticket
-or create one, and carry its `AB-NN` ID in the branch name, every commit subject,
-the PR title and the PR Motivation. Never invent an ID; only the user can waive the
-requirement for a specific change.
-
-Workflow skills live in `.agents/skills/` (linked from `.claude/skills/`). Use the
-matching skill for ticket linking, PRs, CI triage, releases and recovery,
-documentation edits, and backlog tickets.
+- The checks to run before opening a PR include `./scripts/ci/lint-go.sh` for backend
+  changes (gofmt, vet, static analysis, line length and cognitive complexity) and
+  `./scripts/test/test-deployment.sh` for deployment changes. Jenkins verifies PRs on the
+  shared `battlefield-production` agent by design.
+- Besides the shared skills, `.agents/skills/` has one for CI triage and one for releases
+  and recovery.
 
 ## Documentation maintenance
-
-Docs describe the system as it is now, for someone new to the project. They are
-not a change log: commits, PR descriptions and Notion tickets record what changed
-and why. Follow the [write-project-docs skill](.agents/skills/write-project-docs/SKILL.md)
-for every doc edit.
-
-- **Current state only.** No ticket IDs, PR numbers, before/after measurements, or
-  change words such as "adds", "now", "no longer", "existing" or "former". State
-  compatibility with older data or clients as part of today's contract (for
-  example, "results without per-type figures omit these lists"), once, in the
-  owning doc. Rollout steps for one change belong in its PR and ticket; operations
-  guides keep only standing procedures.
-- **One owner per fact.** State each fact in its owning doc below and link to it
-  from elsewhere instead of restating it.
-- **Name the setting, not its result.** A figure worked out from a setting or
-  default goes stale when the setting changes. Write "one checkpoint per decision
-  interval", not the multiple that follows from the interval, and state a default
-  only in its owning doc.
-- **Merge, don't append.** Put new behavior into the section that already covers
-  its topic and rewrite that section so it still reads as one description. Do not
-  add a section per feature, ticket or migration. Delete text the change made stale
-  or redundant.
-- **Keep each doc at its level.** Architecture docs cover boundaries, data flows,
-  invariants and trade-offs. Developer guides say where code lives and how to
-  change it, not what each function or test does. Leave UI timings, cache sizes,
-  keyboard handling and test inventories to the code unless a reader needs them to
-  act.
-- **No doc change is a valid outcome.** Internal changes that alter no documented
-  behavior need no doc edit; say so in the PR, after checking that the docs remain
-  accurate.
 
 Owning docs:
 
@@ -90,8 +42,7 @@ Owning docs:
 - Procedures for operating environments: `docs/operations/`.
 - Setup, capabilities, ports and documentation entry points: `README.md`.
 
-Check links, diagrams, examples, paths and commands in every touched doc against
-the working tree. `python3 scripts/test/test-doc-links.py` checks every internal
+`python3 scripts/test/test-doc-links.py` checks every internal
 Markdown link and heading anchor; `./scripts/test/test-deployment.sh` runs it on
 every PR. `TestDocumentedDefaultsMatchLoader` in `backend/internal/config` checks the
 settings table in `docs/architecture/system-architecture.md` against the
@@ -120,7 +71,78 @@ and do not claim the gate passed. See
 versus per-package figures and harness limits. Documentation- or
 infrastructure-only changes use the checks appropriate to those files.
 
-## Cross-review between Codex and Claude
+<!-- shared-rules:begin -->
+## Rules for every OrdinalFrontier repository
+
+This section is the same in every repository. Change it in
+[wh-dev-tools](https://github.com/twhAuto/wh-dev-tools).
+
+### Tickets
+
+Notion is the source of truth for task status. The workspace is private: find the
+**Autonomous Battlefield** project page and its **Autonomous Battlefield Backlog**
+database by those exact titles with Notion search. All OrdinalFrontier repositories use
+this backlog. Do not copy it into `README.md`. If Notion MCP is unavailable, continue safe
+repository work and report that statuses could not be synchronized.
+
+Every repository change by any agent (Claude, Codex, or another) must be linked to
+a Notion ticket. Before the first edit, follow the
+[link-ticket skill](.agents/skills/link-ticket/SKILL.md): find the matching ticket
+or create one, and carry its `AB-NN` ID in the branch name, every commit subject,
+the PR title and the PR Motivation. Never invent an ID; only the user can waive the
+requirement for a specific change.
+
+Workflow skills live in `.agents/skills/` (linked from `.claude/skills/`). Use the
+matching skill for each task.
+
+### Branches and pull requests
+
+- Inspect the working tree first and preserve existing work; use an isolated
+  worktree when needed. If fetching fails, say so rather than using a stale branch.
+- Never base new work on another work branch by default.
+- Run the applicable checks before opening a PR. Skipped or queued stages are not
+  verification.
+- Fix lint findings in the code. Do not suppress a rule or raise a limit without
+  explicit user approval.
+- At completed task boundaries, report branch/PR/head, goal, checks, unresolved
+  findings and next step.
+
+### Documentation
+
+Docs describe the system as it is now, for someone new to the project. They are
+not a change log: commits, PR descriptions and Notion tickets record what changed
+and why. Follow the [write-project-docs skill](.agents/skills/write-project-docs/SKILL.md)
+for every doc edit.
+
+- **Current state only.** No ticket IDs, PR numbers, before/after measurements, or
+  change words such as "adds", "now", "no longer", "existing" or "former". State
+  compatibility with older data or clients as part of today's contract (for
+  example, "results without per-type figures omit these lists"), once, in the
+  owning doc. Rollout steps for one change belong in its PR and ticket; operations
+  guides keep only standing procedures.
+- **One owner per fact.** State each fact in its owning doc and link to it from
+  elsewhere instead of restating it. The rest of this file names the owning docs.
+- **Name the setting, not its result.** A figure worked out from a setting or
+  default goes stale when the setting changes. Write "one checkpoint per decision
+  interval", not the multiple that follows from the interval, and state a default
+  only in its owning doc.
+- **Merge, don't append.** Put new behavior into the section that already covers
+  its topic and rewrite that section so it still reads as one description. Do not
+  add a section per feature, ticket or migration. Delete text the change made stale
+  or redundant.
+- **Keep each doc at its level.** Architecture docs cover boundaries, data flows,
+  invariants and trade-offs. Developer guides say where code lives and how to
+  change it, not what each function or test does. Leave UI timings, cache sizes,
+  keyboard handling and test inventories to the code unless a reader needs them to
+  act.
+- **No doc change is a valid outcome.** Internal changes that alter no documented
+  behavior need no doc edit; say so in the PR, after checking that the docs remain
+  accurate.
+
+Check links, diagrams, examples, paths and commands in every touched doc against
+the working tree.
+
+### Cross-review between Codex and Claude
 
 Meaningful agent-authored PRs get one full review from the other agent through the
 raise-pr skill and `scripts/review/cross-review.py --pr NUMBER`, then at most one
@@ -137,8 +159,7 @@ comment format and limits.
   PR, skip it and say so.
 - Verify findings before fixing them. Fix or dispute blocking findings; decline a
   non-blocking one in a line when its fix is not worth the added complexity. Test
-  the fixes and leave unresolved findings visible. Review is advisory: it does not replace CI or authorize merging or
-  deployment. Reviewers must not edit the change or invoke another reviewer.
-
-At completed task boundaries, report branch/PR/head, goal, checks, unresolved
-findings and next step.
+  the fixes and leave unresolved findings visible. Review is advisory: it does not
+  replace CI or authorize merging or deployment. Reviewers must not edit the change or
+  invoke another reviewer.
+<!-- shared-rules:end -->

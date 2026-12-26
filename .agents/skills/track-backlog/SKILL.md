@@ -1,6 +1,6 @@
 ---
 name: track-backlog
-description: Audit, reconcile, prioritize, select, create, split, or refine Autonomous Battlefield tickets in the Notion backlog. Use for "what's next", "triage tickets", "start AB-NN", "mark this done", "add a Notion task", or backlog cleanup.
+description: Audit, reconcile, prioritize, select, create, split, or refine OrdinalFrontier tickets in the Notion backlog. Use for "what's next", "triage tickets", "start AB-NN", "mark this done", "add a Notion task", or backlog cleanup.
 ---
 
 # Track backlog work
