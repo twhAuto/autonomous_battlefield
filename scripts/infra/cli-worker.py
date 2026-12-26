@@ -32,6 +32,8 @@ import urllib.error
 import urllib.request
 
 ROOT = Path(__file__).resolve().parents[2]
+# The checkout that holds the application's files.
+APPLICATION = Path(os.environ.get('BATTLEFIELD_APPLICATION_DIR') or ROOT)
 
 
 def load(name, path):
@@ -57,13 +59,13 @@ RETIRED = 'local-development-capability-secret-change-me'
 HOST_UNITS = ['battlefield-agent-firewall', 'battlefield-mcp-bridge', 'battlefield-mcp-proxy', 'squid']
 LIBEXEC = '/usr/local/libexec/battlefield'
 RECEIPT_SECONDS = 1800
-MANAGED_SETTINGS = ROOT / 'infra/deploy/agent-vm/managed-settings.json'
+MANAGED_SETTINGS = APPLICATION / 'infra/deploy/agent-vm/managed-settings.json'
 GUEST_CONFIG = '/etc/battlefield-agent/config.yaml'
 CATALOG_NAME = re.compile(r'[A-Za-z0-9][A-Za-z0-9._:-]{0,79}')
 WORKER_BINARY = '/usr/local/bin/battlefield-agent'
 STAGING = '/var/lib/battlefield-cli-upgrade/'
 STAGED_BINARY = STAGING + 'battlefield-agent'
-CLI_RELEASES = ROOT / 'infra/deploy/agent-vm/cli-releases.json'
+CLI_RELEASES = APPLICATION / 'infra/deploy/agent-vm/cli-releases.json'
 # The CLIs kept at the releases pinned in cli-releases.json, in update order: the
 # executables each installs in /usr/local/bin and the provider whose profiles run it.
 # Every registration has Codex; Claude Code and Antigravity only where the guest has them.

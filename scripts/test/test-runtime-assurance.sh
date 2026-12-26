@@ -112,6 +112,17 @@ for script in perf/run-k6 security/zap-baseline; do
   SCANNER_EXIT=23 bash "${fixture}/scripts/${script}.sh" || status=$?
   [[ "${status}" == 23 ]] || { echo "Scanner failure was lost: ${script}" >&2; exit 1; }
 done
+
+# A pipeline that runs the launchers from another checkout keeps their reports, even of a failed scan.
+rm -rf -- "${fixture}/artifacts"
+for script in perf/run-k6 security/zap-baseline; do
+  status=0
+  ASSURANCE_ARTIFACT_DIR="${test_dir}/other workspace" SCANNER_EXIT=23 bash "${fixture}/scripts/${script}.sh" || status=$?
+  [[ "${status}" == 23 ]]
+done
+[[ -s "${test_dir}/other workspace/performance/k6-summary.json" ]]
+[[ -s "${test_dir}/other workspace/security/zap/zap-report.json" ]]
+[[ ! -e "${fixture}/artifacts" ]]
 status=0
 bash "${fixture}/scripts/perf/run-k6.sh" missing.js 2>"${test_dir}/error" || status=$?
 [[ "${status}" == 1 ]]

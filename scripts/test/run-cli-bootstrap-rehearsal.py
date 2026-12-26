@@ -3,12 +3,17 @@
 import argparse
 import importlib.util
 import json
+import os
 import subprocess
 from pathlib import Path
 import tarfile
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
+APPLICATION = Path(os.environ.get('BATTLEFIELD_APPLICATION_DIR') or ROOT)
+SOURCES = [(ROOT, name) for name in ('infra/ansible','infra/deploy/agent-vm','scripts/infra','scripts/ops',
+                                     'scripts/test/rehearse-cli-bootstrap.py','scripts/test/rehearse-server-guest.py')]
+SOURCES += [(APPLICATION, 'infra/deploy/agent-vm/'+name) for name in ('cli-releases.json','config.yaml')]
 spec = importlib.util.spec_from_file_location('rehearsal', ROOT/'scripts/infra/rehearse-server.py')
 rehearsal = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(rehearsal)
@@ -30,12 +35,12 @@ def main():
         vm=rehearsal.Rehearsal(work,args.evidence_dir,'default')
         metadata={'image':pin,'source_sha256':{},'synthetic_backend':True,'existing_caddy':args.existing_caddy,'preinstall_squid':args.preinstall_squid}
         with tarfile.open(work/'source.tar','w') as archive:
-            for name in ('infra/ansible','infra/deploy/agent-vm','scripts/infra','scripts/ops','scripts/test/rehearse-cli-bootstrap.py','scripts/test/rehearse-server-guest.py'):
-                archive.add(ROOT/name,arcname=name,filter=lambda item: None if '__pycache__' in item.name else item)
-                path=ROOT/name
+            for checkout,name in SOURCES:
+                path=checkout/name
+                archive.add(path,arcname=name,filter=lambda item: None if '__pycache__' in item.name else item)
                 for source in ([path] if path.is_file() else path.rglob('*')):
                     if source.is_file() and '__pycache__' not in str(source):
-                        metadata['source_sha256'][str(source.relative_to(ROOT))]=rehearsal.digest(source)
+                        metadata['source_sha256'][str(source.relative_to(checkout))]=rehearsal.digest(source)
         try:
             print('Creating disposable CLI test VM',flush=True); vm.prepare(image)
             vm.ssh('mkdir -m 700 source && tar -xf - -C source',input=(work/'source.tar').read_bytes(),text=False)

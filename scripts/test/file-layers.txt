@@ -4,6 +4,7 @@
 #   platform    shared services any game could use: identity, agent orchestration, service code
 #   game        the battlefield itself
 #   dev-tools   how it is built and checked
+#   shared      needed by infra and by the others: each repository gets its own copy
 #
 # A pattern that ends in "/" covers a directory. Others match the whole path, and "*" also
 # matches "/". A file that holds parts of two layers has the layer that leads it.
@@ -12,7 +13,7 @@ game       .dockerignore
 game       .env.example
 game       .gitignore
 game       Jenkinsfile
-game       LICENSE
+shared     LICENSE
 game       README.md
 game       SECURITY.md
 game       VERSION
@@ -41,7 +42,7 @@ game       backend/internal/authn/authorization*
 dev-tools  .agents/
 dev-tools  .claude/
 dev-tools  .github/
-dev-tools  .gitleaks.toml
+shared     .gitleaks.toml
 dev-tools  AGENTS.md
 dev-tools  backend/cmd/aieval/
 dev-tools  backend/evals/
@@ -58,8 +59,8 @@ game       infra/deploy/agent-vm/config.yaml
 game       infra/deploy/agent-vm/managed-settings.json
 game       infra/deploy/base/application/
 game       infra/deploy/base/application-monitoring/
-game       infra/deploy/base/gateway/application-route.yaml
-game       infra/deploy/base/infrastructure/configmap.yaml
+game       infra/deploy/base/application-route/
+game       infra/deploy/base/application-settings/
 game       infra/deploy/base/migration/
 game       infra/deploy/overlays/local/application/
 game       infra/deploy/overlays/local/migration/
@@ -84,10 +85,11 @@ game       scripts/ci/publish-release-file.py
 game       scripts/ci/reuse-images.py
 game       scripts/ci/scan-*.sh
 game       scripts/ci/verify-frontend-image.py
-game       scripts/ci/with-ghcr-auth.sh
+shared     scripts/ci/tool-versions.env
+shared     scripts/ci/with-ghcr-auth.sh
 game       scripts/lib/application-rules.cjs
-game       scripts/lib/image-metadata.sh
-game       scripts/lib/release_file.py
+shared     scripts/lib/image-metadata.sh
+shared     scripts/lib/release_file.py
 game       scripts/ops/ai-policy.sh
 
 # Tests of infra files.
@@ -130,22 +132,36 @@ dev-tools  scripts/test/test-prometheus-rules.sh
 
 # Links between infra and the other layers: "link <from> <to>", where <to> may be a pattern.
 #
-# These stay. Infra deploys the game from its Kubernetes files, alerts and dashboards,
-# settings list and CLI versions.
-link  infra/deploy/overlays/k3s/application/kustomization.yaml    infra/deploy/base/application
-link  infra/deploy/overlays/k3s/migration/kustomization.yaml      infra/deploy/base/migration
-link  infra/deploy/overlays/k3s/observability/kustomization.yaml  infra/deploy/base/application-monitoring
-link  scripts/cd/lib/kubernetes-deployment.sh                     infra/deploy/base/application
-link  scripts/cd/lib/kubernetes-deployment.sh                     infra/deploy/base/migration/job.yaml
-link  scripts/infra/cli-worker.py                                 infra/deploy/agent-vm/cli-releases.json
-link  scripts/infra/cli-worker.py                                 infra/deploy/agent-vm/managed-settings.json
-link  scripts/lib/application-env.cjs                             backend/settings/environment.json
-link  scripts/lib/application-env.cjs                             scripts/lib/application-rules.cjs
+# These stay. Infra deploys the application from its Kubernetes files, alerts and dashboards,
+# settings list and CLI versions, and runs its load test and security scan. It finds them in
+# the checkout that BATTLEFIELD_APPLICATION_DIR names.
+link  infra/deploy/base/gateway/kustomization.yaml                  infra/deploy/base/application-route
+link  infra/deploy/base/infrastructure/kustomization.yaml           infra/deploy/base/application-settings
+link  infra/deploy/overlays/k3s/application/kustomization.yaml      infra/deploy/base/application
+link  infra/deploy/overlays/k3s/migration/kustomization.yaml        infra/deploy/base/migration
+link  infra/deploy/overlays/k3s/observability/kustomization.yaml    infra/deploy/base/application-monitoring
+link  infra/deploy/overlays/local/observability/kustomization.yaml  infra/deploy/base/application-monitoring
+link  infra/jenkins/Jenkinsfile.delivery                            scripts/perf/run-k6.sh
+link  infra/jenkins/Jenkinsfile.delivery                            scripts/security/zap-baseline.sh
+link  infra/jenkins/Jenkinsfile.load                                scripts/perf/run-k6.sh
+link  infra/jenkins/assurance.groovy                                infra/jenkins/Jenkinsfile.assurance
+link  scripts/cd/lib/kubernetes-deployment.sh                       infra/deploy/base/application
+link  scripts/cd/lib/kubernetes-deployment.sh                       infra/deploy/base/migration/job.yaml
+link  scripts/infra/cli-worker.py                                   infra/deploy/agent-vm/cli-releases.json
+link  scripts/infra/cli-worker.py                                   infra/deploy/agent-vm/managed-settings.json
+link  scripts/lib/application-env.cjs                               backend/settings/environment.json
+link  scripts/lib/application-env.cjs                               scripts/lib/application-rules.cjs
+link  scripts/lib/application-files.sh                              infra/deploy/base/application
+link  scripts/lib/application-files.sh                              infra/deploy/base/application-*
+link  scripts/lib/application-files.sh                              infra/deploy/base/migration
+link  scripts/lib/application-files.sh                              infra/deploy/overlays/local/application
+link  scripts/lib/application-files.sh                              infra/deploy/overlays/local/migration
 
-# These end before infra moves to its own repository. Do not add to them: move the code to
+# These end when the infra files leave this repository. Do not add to them: move the code to
 # the side that needs it, or pass the value in.
 #
 # The game or its tools use infra.
+link  .gitignore                                                   infra/deploy/base/infrastructure
 link  .gitignore                                                   infra/deploy/environments
 link  backend/test/performance/k6-representative.js                docs/operations/observability.md
 link  infra/deploy/base/application-monitoring/battle-traces.json  docs/operations/observability.md
@@ -172,44 +188,27 @@ link  scripts/security/zap-baseline.sh                             scripts/lib/d
 link  scripts/test/test-deployment.sh                              scripts/infra/server.sh
 link  scripts/test/test-deployment.sh                              scripts/test/test-infra.sh
 
-# Infra uses the game or its tools.
-link  infra/deploy/overlays/local/observability/kustomization.yaml  infra/deploy/base/application-monitoring
-link  infra/jenkins/Jenkinsfile.cli                                 scripts/ci/with-ghcr-auth.sh
-link  infra/jenkins/Jenkinsfile.delivery                            scripts/ci/with-ghcr-auth.sh
-link  infra/jenkins/Jenkinsfile.delivery                            scripts/perf/run-k6.sh
-link  infra/jenkins/Jenkinsfile.delivery                            scripts/security/zap-baseline.sh
-link  infra/jenkins/Jenkinsfile.load                                scripts/perf/run-k6.sh
-link  infra/jenkins/assurance.groovy                                infra/jenkins/Jenkinsfile.assurance
-link  scripts/cd/apply-kyverno-policy.sh                            scripts/ci/tool-versions.env
-link  scripts/cd/apply-kyverno-policy.sh                            scripts/lib/image-metadata.sh
-link  scripts/cd/lib/kubernetes-deployment.sh                       scripts/ci/build-images.sh
-link  scripts/cd/lib/kubernetes-deployment.sh                       scripts/dev/create-kind-cluster.sh
-link  scripts/cd/promote-to-ecr.sh                                  scripts/ci/tool-versions.env
-link  scripts/cd/rollback.sh                                        scripts/ci/with-ghcr-auth.sh
-link  scripts/cd/verify-registry-images.sh                          scripts/ci/tool-versions.env
-link  scripts/infra/rehearse-k3s-delivery.py                        scripts/ci/with-ghcr-auth.sh
+# Infra points a workstation to the commands that prepare a local cluster.
+link  scripts/cd/lib/kubernetes-deployment.sh  scripts/ci/build-images.sh
+link  scripts/cd/lib/kubernetes-deployment.sh  scripts/dev/create-kind-cluster.sh
 
 # Tests that need what the file they test needs. Each changes with that file's own link.
 link  scripts/test/rehearse-cli-bootstrap.py       infra/deploy/agent-vm/cli-releases.json
 link  scripts/test/rehearse-cli-bootstrap.py       infra/deploy/agent-vm/config.yaml
 link  scripts/test/test-cli-worker.py              infra/deploy/agent-vm/cli-releases.json
-link  scripts/test/test-deployment-environment.sh  backend/settings
 link  scripts/test/test-dev-environment.py         scripts/cd*
 link  scripts/test/test-failure-drills.sh          scripts/cd/smoke-test.sh
 link  scripts/test/test-image-metadata.sh          scripts/lib/deployment-components.sh
 link  scripts/test/test-k3s-delivery.py            backend/settings
+link  scripts/test/test-k3s-delivery.py            scripts/lib/application-rules.cjs
 link  scripts/test/test-kind-deployment.sh         infra/deploy/overlays/local/application
-link  scripts/test/test-kyverno-policy.py          scripts/ci/tool-versions.env
-link  scripts/test/test-kyverno-policy.py          scripts/lib/image-metadata.sh
-link  scripts/test/test-registry-verification.sh   scripts/ci/tool-versions.env
-link  scripts/test/test-release-pin.py             scripts/ci/tool-versions.env
-link  scripts/test/test-release-pin.py             scripts/lib/release_file.py
 link  scripts/test/test-runtime-assurance.sh       scripts/lib/access_service.py
 link  scripts/test/test-runtime-assurance.sh       scripts/lib/deployment-environment.sh
 link  scripts/test/test-security-launchers.sh      infra/deploy/policy/kubernetes
 link  scripts/test/test-zap-scan.py                scripts/lib/deployment-environment.sh
 
 # Checks that compare a value that each side holds. Each ends when the value has one home.
+link  scripts/test/test-file-layers.py        scripts/ci/render-security-manifests.sh
 link  scripts/test/test-jenkins-pipelines.py  infra/jenkins/assurance.groovy
 link  scripts/test/test-jenkins-pipelines.py  infra/jenkins/controller-lock.json
 link  scripts/test/test-prometheus-rules.sh   infra/deploy/base/observability/prometheus/deployment.yaml

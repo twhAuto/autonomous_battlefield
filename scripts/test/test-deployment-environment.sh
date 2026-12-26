@@ -8,6 +8,7 @@ node --test "${project_dir}/scripts/test/application-env.test.cjs"
 python3 - "${project_dir}" <<'PY'
 import os, pathlib, shutil, subprocess, sys, tempfile
 root = pathlib.Path(sys.argv[1])
+application_dir = os.environ.get('BATTLEFIELD_APPLICATION_DIR') or str(root)
 with tempfile.TemporaryDirectory(prefix='battlefield-environments-') as tmp:
     tmp = pathlib.Path(tmp)
     bins = tmp/'bin'; bins.mkdir()
@@ -34,14 +35,14 @@ if [[ "$1 $2" == 'get kubeconfig' ]]; then echo fixture; fi
         fields.update(overrides)
         config.write_text(''.join(f'{k}={v}\n' for k,v in fields.items()))
     clean = {k:v for k,v in os.environ.items() if not k.startswith(('BF_', 'BATTLEFIELD_', 'DEPLOY_', 'KUBERNETES_', 'KIND_', 'DOCKER_', 'SMOKE_TEST_')) and k not in ['KUBECONFIG','IMAGE_SOURCE','ENFORCE_SUPPLY_CHAIN_POLICY','TARGET_URL','ZAP_TARGET_URL']}
-    clean.update(PATH=str(bins)+':'+os.environ['PATH'], BATTLEFIELD_ENV_FILE=str(config), TEST_LOG=str(log))
+    clean.update(PATH=str(bins)+':'+os.environ['PATH'], BATTLEFIELD_ENV_FILE=str(config), TEST_LOG=str(log),
+                 BATTLEFIELD_APPLICATION_DIR=application_dir)
     helper = root/'scripts/lib/deployment-environment.sh'
     check = ['bash','-c', 'source "$1"; battlefield_env_preflight', '_', str(helper)]
     # Run production wrappers against a fixture whose lock resolves only this temp directory.
     fixture=tmp/'project'
     shutil.copytree(root/'scripts/cd',fixture/'scripts/cd')
     shutil.copytree(root/'scripts/lib',fixture/'scripts/lib')
-    shutil.copytree(root/'backend/settings',fixture/'backend/settings')
     (fixture/'scripts/infra').mkdir()
     (fixture/'scripts/infra/operation-lock.py').write_text(
         'import pathlib,runpy\npathlib.Path.home=lambda:pathlib.Path('+repr(str(tmp))+')\n'

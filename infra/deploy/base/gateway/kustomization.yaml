@@ -8,7 +8,7 @@ resources:
   - gateway-class.yaml
   - envoy-proxy.yaml
   - gateway.yaml
-  - application-route.yaml
+  - ../application-route
   - grafana-route.yaml
   - kibana-route.yaml
   - langfuse-route.yaml

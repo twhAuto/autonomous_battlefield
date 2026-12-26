@@ -8,7 +8,7 @@ namespace: battlefield
 
 resources:
   - namespace.yaml
-  - configmap.yaml
+  - ../application-settings
   - postgres-service.yaml
   - postgres-statefulset.yaml
 

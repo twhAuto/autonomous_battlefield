@@ -48,7 +48,7 @@ class ReleasePinTests(unittest.TestCase):
             path.chmod(0o755)
         (self.tmp / 'cosign.pub').write_text('fixture key')
         self.log = self.tmp / 'calls'
-        self.env = {name: value for name, value in os.environ.items() if not name.startswith(('TEST_', 'GIT_'))} | {
+        self.env = {name: value for name, value in os.environ.items() if not name.startswith(('TEST_', 'GIT_', 'BATTLEFIELD_'))} | {
             'PATH': f'{self.tmp / "bin"}:{os.environ["PATH"]}', 'TEST_CALLS': str(self.log), 'DOCKER_CONFIG': str(self.tmp),
             'COSIGN_PUBLIC_KEY_FILE': str(self.tmp / 'cosign.pub')}
         for name, value in {'GIT_AUTHOR_NAME': 'Test', 'GIT_AUTHOR_EMAIL': 'test@example.invalid'}.items():
@@ -114,6 +114,15 @@ class ReleasePinTests(unittest.TestCase):
         self.git('checkout', '--quiet', 'main')
         self.refused('not in the history of main', ['verify', 'pull'],
                      pin=f'{RELEASES}:{stranger}@{DIGEST}', release={'revision': stranger})
+
+    def test_the_history_may_be_in_a_checkout_of_the_application(self):
+        application = self.tmp / 'application'
+        self.git('clone', '--quiet', str(self.project), str(application))
+        self.git('checkout', '--quiet', '--orphan', 'other')
+        self.commit('A history without the release')
+        self.refused('not in the history of main', ['verify', 'pull'])
+        result, _ = self.check(BATTLEFIELD_APPLICATION_DIR=str(application))
+        self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_a_release_older_than_the_database_is_refused(self):
         everything = ['verify', 'pull', 'ledger']
