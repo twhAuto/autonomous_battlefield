@@ -127,7 +127,7 @@ which explicitly reports `distinct_release_rollback: false`.
 The evidence directory must be new and outside the checkout.
 The harness holds the existing operator lock and invokes the actual platform
 roles, registration, signature/attestation checks, migration backup, migrations,
-application/observability rollout, configuration-only delivery, upgrade to the
+application and monitoring rollout, configuration-only delivery, upgrade to the
 second signed release and database-bound rollback to the previous exact pair.
 Each deployment verifies its expected source-revision signature annotations.
 Choose releases with compatible migration state: the rehearsal fails before rollback
@@ -282,9 +282,11 @@ private evidence directory under `/srv/battlefield-data/workspace/`.
    then run `scripts/cd/deploy-tunnel.sh` against the new registration. Reuse the
    existing tunnel UUID and credentials, hostname, DNS and Access policies. Never
    let old and new connectors route the same hostname to different databases.
-7. **Verify through delivery.** Enable and run `battlefield-platform/delivery`. Require successful private and public authenticated
-   smoke, observability and runtime assurance, and a new recovery record bound to
-   the new cluster. A public response before the connector moved is not evidence
+7. **Verify through delivery.** Enable and run `battlefield-platform/delivery`, then
+   [apply monitoring](observability.md#change-production-monitoring), which the new cluster
+   does not have yet. Require successful private and public authenticated smoke and
+   runtime assurance, a passed monitoring check, and a new recovery record bound to the
+   new cluster. A public response before the connector moved is not evidence
    about the new cluster. Record the exact pinned revision, build and digest pair.
 8. **Retarget local HTTPS.** The host's Grafana and Kibana aliases are bound to
    the registered cluster's identity. Follow

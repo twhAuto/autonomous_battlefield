@@ -1,7 +1,7 @@
 // Deploys the release that the pin on the release branch names. A changed pin starts it, and
 // starting it by hand applies the pinned release again, for example after a settings change.
-// This file and check-release.py come from main; after the check, every script comes from the
-// pinned revision, so call them in a way that the releases you may go back to understand.
+// This file, check-release.py and the monitoring check come from main. Every other script comes
+// from the pinned revision, so call them in a way that the releases you may go back to understand.
 
 def withGhcr(Closure body) {
     withCredentials([usernamePassword(credentialsId: 'battlefield-ghcr', usernameVariable: 'GHCR_USER', passwordVariable: 'GHCR_TOKEN'),
@@ -18,7 +18,7 @@ def withAccessServiceToken(Closure body) {
 }
 
 // A failed or refused start does not count. An unstable one does: it reached production, and only
-// the CLI worker needs repair.
+// the CLI worker or monitoring needs repair.
 def deliveredBefore() {
     def earlier = currentBuild.previousBuild
     while (earlier && !earlier.resultIsBetterOrEqualTo('UNSTABLE')) {
@@ -54,7 +54,7 @@ pipeline {
                     // Only the pin starts a delivery. Jenkins also polls this checkout of main if it keeps
                     // a change log, or if the pin's checkout of the same repository has no name of its own.
                     // Either way, every poll would then deploy again.
-                    checkout(scm: scm, poll: false, changelog: false)
+                    env.MAIN_REVISION = checkout(scm: scm, poll: false, changelog: false).GIT_COMMIT
                     dir('artifacts/pin') {
                         checkout([$class: 'GitSCM', branches: [[name: '*/release']], userRemoteConfigs: scm.userRemoteConfigs,
                                   extensions: [[$class: 'ScmName', name: 'release-pin']]])
@@ -71,6 +71,10 @@ pipeline {
                 DEPLOY_ENV = 'production'
                 KUBECONFIG = credentials('battlefield-production-kubeconfig')
                 BATTLEFIELD_APPLICATION_FILE = credentials('battlefield-production-application-env')
+                // Everything except monitoring, which battlefield-platform/observability changes.
+                // Older releases know both settings, so going back to one leaves monitoring alone too.
+                DEPLOY_COMPONENTS = 'infrastructure,backend,frontend,gateway,network-policy'
+                SMOKE_TEST_OBSERVABILITY = '0'
             }
             stages {
                 stage('Check release') {
@@ -195,6 +199,20 @@ pipeline {
                                     sh './scripts/ci/with-ghcr-auth.sh python3 scripts/infra/cli-worker.py verify --report artifacts/cli-worker-verify.json'
                                 }
                             }
+                        }
+                    }
+                }
+
+                stage('Monitoring check') {
+                    steps {
+                        // Read-only. Broken monitoring marks the build unstable but never fails delivery or
+                        // triggers rollback; repair it with battlefield-platform/observability. That job
+                        // applies main, so the check compares the cluster with main as well.
+                        catchError(buildResult: 'UNSTABLE', stageResult: 'UNSTABLE') {
+                            sh '''
+                                git checkout --quiet --detach "$MAIN_REVISION"
+                                python3 scripts/infra/observability.py verify --report artifacts/observability-verify.json
+                            '''
                         }
                     }
                 }

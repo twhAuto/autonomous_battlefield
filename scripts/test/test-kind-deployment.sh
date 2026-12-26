@@ -342,7 +342,7 @@ if grep -Fq 'annotate ' "${test_dir}/kube-calls"; then
   exit 1
 fi
 # Every object the rollout looks for must be one the setup job creates.
-objects="$(sed -n 's#.*battlefield-kibana:5601/api/.*/##p' "${test_dir}/kube-calls")"
+objects="$(sed -n 's#.*battlefield-kibana:5601/api/.*/##p' "${test_dir}/kube-calls" | sort -u)"
 [[ "$(wc -l <<<"${objects}")" == 2 ]]
 while read -r object; do
   grep -Fq "${object}" "${setup_file}"

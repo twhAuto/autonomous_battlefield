@@ -247,7 +247,7 @@ class LifecycleTests(unittest.TestCase):
     def test_only_platform_jobs_bind_production_credentials(self):
         users = {str(path.relative_to(ROOT)) for path in (ROOT / 'infra/jenkins').glob('Jenkinsfile.*')
                  if any(name in path.read_text() for name in runtime.PRODUCTION_CREDENTIALS)}
-        self.assertEqual(users, {seed.COMPONENTS[name] for name in ('cli', 'delivery', 'load')})
+        self.assertEqual(users, {seed.COMPONENTS[name] for name in ('cli', 'delivery', 'load', 'observability')})
 
     def test_the_installed_sources_can_seed_every_platform_job(self):
         tasks = (ROOT / 'infra/ansible/roles/ci_services/tasks/main.yml').read_text()

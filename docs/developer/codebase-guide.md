@@ -154,6 +154,7 @@ lists their helpers, offline tests and disposable rehearsals.
 | K3s VM | `scripts/infra/vm.py` → `infra/libvirt` (Terraform) | `battlefield-platform/vm` (`Jenkinsfile.vm`) | [K3s VM](../operations/k3s-vm.md) |
 | K3s platform | `scripts/infra/k3s.py` → `infra/ansible/k3s.yml`, `infra/k3s/` | `battlefield-platform/k3s` (`Jenkinsfile.k3s`) | [K3s platform](../operations/k3s-platform.md) |
 | Application delivery | [`scripts/cd/check-release.py`](../../scripts/cd/check-release.py), `deploy.sh`, `smoke-test.sh`, `rollback.sh` | `battlefield-platform/delivery` (`Jenkinsfile.delivery`) | [Release pin](../operations/jenkins.md#release-pin), [deployment](../operations/deployment.md), [K3s delivery](../operations/k3s-delivery.md) |
+| Production monitoring | `scripts/infra/observability.py` → `scripts/cd/observability.sh` | `battlefield-platform/observability` (`Jenkinsfile.observability`) | [Observability operations](../operations/observability.md#change-production-monitoring) |
 | Image signing and evidence | `scripts/ci/` publish, scan, attest and sign scripts | `main` build (`Jenkinsfile`) | [Supply chain](../operations/supply-chain-runbook.md) |
 | CLI worker VM | `scripts/infra/cli-vm.py` → `infra/ansible/cli-vm.yml` | None | [CLI VM platform](../operations/cli-vm-platform.md) |
 | CLI worker services | `server.sh cli-*` → `scripts/infra/cli-bootstrap.py`, `infra/ansible/cli.yml` | None | [CLI bootstrap](../operations/cli-bootstrap.md) |
@@ -161,10 +162,10 @@ lists their helpers, offline tests and disposable rehearsals.
 | Cloudflare tunnel, DNS and Access | `scripts/infra/cloudflare.py` → `infra/ansible/cloudflare.yml` | None | [Cloudflare platform](../operations/cloudflare-platform.md) |
 | Local HTTPS and retained CA | `scripts/infra/https.py` → `infra/ansible/https.yml` | None | [Local HTTPS](../operations/local-https-platform.md) |
 
-Application delivery never runs host, VM, K3s, CLI, Cloudflare or HTTPS provisioning; it
-only runs a read-only CLI worker check. Those are reviewed, operator-started
-workflows that coordinate with production rollout through the shared host operator
-lock (`scripts/infra/operation-lock.py`).
+Application delivery never runs host, VM, K3s, monitoring, CLI, Cloudflare or HTTPS
+provisioning; it only runs read-only CLI worker and monitoring checks. Those are
+reviewed, operator-started workflows that coordinate with production rollout through the
+shared host operator lock (`scripts/infra/operation-lock.py`).
 
 ## Common change paths
 

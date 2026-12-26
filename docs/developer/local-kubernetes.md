@@ -259,7 +259,7 @@ CPU target is `<unknown>` until metrics-server is installed.
 
 See [observability operations](../operations/observability.md) for deployment, rollout checks,
 Grafana/Kibana access, direct service inspection, and storage/security limits.
-The dev smoke check skips this stack by default; set `SMOKE_TEST_OBSERVABILITY=1`
+The smoke check skips this stack by default; set `SMOKE_TEST_OBSERVABILITY=1`
 to verify it after installing the full overlay.
 
 ## Open and verify the application
@@ -277,8 +277,9 @@ Run the same non-interactive verification used by Jenkins at any time:
 ```
 
 It verifies frontend access, API readiness, authentication, and an administrator
-route through the gateway. With `SMOKE_TEST_OBSERVABILITY=1` (the production default), it also
-checks Grafana, Kibana, metrics, and log ingestion. Each Prometheus query gets
+route through the gateway. With `SMOKE_TEST_OBSERVABILITY=1`, it also checks Grafana,
+Kibana, metrics, and log ingestion; `smoke-test.sh monitoring` checks only those. Each
+Prometheus query gets
 a 120-second startup window (set `SMOKE_TEST_PROMETHEUS_TIMEOUT_SECONDS` to
 an integer from 1 to 600 to override). Failed queries remain failures; on timeout,
 the check prints up to 50 application/node scrape targets with health, last scrape

@@ -1,0 +1,71 @@
+// Changes production monitoring with a reviewed plan. Application delivery only checks it.
+pipeline {
+    agent { label 'battlefield-production' }
+    options {
+        skipDefaultCheckout(true)
+        disableConcurrentBuilds()
+        buildDiscarder(logRotator(numToKeepStr: '20'))
+        timestamps()
+        // Delivery and the other platform jobs hold the same resource. The time limit starts
+        // once the lock is held.
+        lock(resource: 'battlefield-production-platform')
+        timeout(time: 60, unit: 'MINUTES')
+    }
+    parameters {
+        choice(name: 'ACTION', choices: ['verify', 'plan', 'apply'], description: 'verify and plan only read. apply makes a fresh plan and pauses for owner review before it changes monitoring.')
+    }
+    stages {
+        stage('Trusted checkout') {
+            steps {
+                script {
+                    if (env.JOB_NAME != 'battlefield-platform/observability' || env.CHANGE_ID) {
+                        error('Run this entry point only in the seeded platform observability job.')
+                    }
+                    deleteDir()
+                    def source = checkout scm
+                    env.PLATFORM_REVISION = source.GIT_COMMIT
+                    env.PLATFORM_PRIVATE = "${pwd(tmp: true)}/platform-${env.BUILD_NUMBER}"
+                    sh 'umask 077; mkdir -p "$PLATFORM_PRIVATE" artifacts'
+                }
+            }
+        }
+        stage('Monitoring operation') {
+            steps {
+                withCredentials([file(credentialsId: 'battlefield-production-kubeconfig', variable: 'KUBECONFIG')]) {
+                    script {
+                        // The receipt stays private. Publish the report of a failed step too: it is the diagnosis.
+                        def operation = { action ->
+                            try {
+                                withEnv(["PLATFORM_ACTION=${action}"]) {
+                                    sh 'python3 scripts/infra/observability.py "$PLATFORM_ACTION" --revision "$PLATFORM_REVISION" --receipt "$PLATFORM_PRIVATE/receipt.json" --report "artifacts/observability-$PLATFORM_ACTION.json"'
+                                }
+                            } finally {
+                                archiveArtifacts artifacts: "artifacts/observability-${action}.*", allowEmptyArchive: true
+                            }
+                        }
+                        operation(params.ACTION == 'verify' ? 'verify' : 'plan')
+                        if (params.ACTION == 'apply') {
+                            timeout(time: 10, unit: 'MINUTES') {
+                                input message: "Review the plan above and observability-plan.diff for revision ${env.PLATFORM_REVISION}. Apply this plan?", ok: 'Apply reviewed plan', submitter: 'whtan'
+                            }
+                            def current = checkout scm
+                            if (current.GIT_COMMIT != env.PLATFORM_REVISION) {
+                                error('main changed during review; start a new plan.')
+                            }
+                            operation('apply')
+                        }
+                    }
+                }
+            }
+        }
+    }
+    post {
+        always {
+            script {
+                if (env.PLATFORM_PRIVATE) {
+                    dir(env.PLATFORM_PRIVATE) { deleteDir() }
+                }
+            }
+        }
+    }
+}

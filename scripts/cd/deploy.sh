@@ -65,6 +65,13 @@ declare -A previous_revisions=()
 rollout_pids=()
 
 deployment_components_select "${deploy_components}" deployment
+if [[ "${DEPLOY_ENV}" == production ]] && deployment_component_selected observability; then
+  if [[ "${deploy_components}" != all ]]; then
+    echo 'Production monitoring has its own reviewed job: battlefield-platform/observability, or scripts/infra/observability.py.' >&2
+    exit 1
+  fi
+  unset 'DEPLOYMENT_SELECTED_COMPONENTS[observability]'
+fi
 if deployment_component_selected application || deployment_component_selected infrastructure; then
   # Apply the authoritative .env and refresh its consumers together.
   deployment_components_add infrastructure

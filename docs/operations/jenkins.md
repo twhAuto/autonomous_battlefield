@@ -54,7 +54,7 @@ configuration by hand to match it.
 | `battlefield-assurance` | [`assurance.groovy`](../../infra/jenkins/assurance.groovy), `infra/jenkins/Jenkinsfile.assurance` on trusted `main` | Manual only | Modes `offline`, `failure-drills`, `provider-eval` and `aws-promotion` |
 | `battlefield-platform/delivery` | [Platform jobs](platform-jobs.md) | Check of the [release pin](#release-pin) every 2 minutes, or manual | Deployment of the pinned release to production |
 | `battlefield-platform/load` | [Platform jobs](platform-jobs.md) | Manual only | [Load test](#production-k6-and-zap) of production |
-| Other `battlefield-platform/*` | [Platform jobs](platform-jobs.md) | Manual only | Reviewed host, VM, K3s and CLI worker plan/apply/verify |
+| Other `battlefield-platform/*` | [Platform jobs](platform-jobs.md) | Manual only | Reviewed host, VM, K3s, CLI worker and monitoring plan/apply/verify |
 
 ### Repository job
 
@@ -216,7 +216,7 @@ also holds the [host inputs](platform-jobs.md#managed-credentials).
 
 | ID | Kind | Used for |
 | --- | --- | --- |
-| `battlefield-production-kubeconfig` | secret file | Dedicated production kubeconfig; bound only during delivery and the load test |
+| `battlefield-production-kubeconfig` | secret file | Dedicated production kubeconfig; bound only during delivery, the load test and monitoring operations |
 | `battlefield-production-access-service-token` | secret file | Restricted CI service identity; bound only for production smoke, load and authenticated response capture |
 | `battlefield-production-application-env` | secret file | Production application `.env`; bound only during delivery and CLI worker repairs |
 
@@ -332,17 +332,20 @@ The `main` build runs:
 
 1. The [checks of the pinned release](#release-pin), then a checkout of its revision.
    The scripts and manifests of every later step come from that revision.
-2. Production rollout of every component with the dedicated kubeconfig, recorded
-   previous backend and frontend digests, migration gating, and Kyverno admission
-   verification.
-3. Application and observability smoke verification, then parallel k6 smoke load
-   and a ZAP baseline check.
+2. Production rollout of every component except monitoring with the dedicated
+   kubeconfig, recorded previous backend and frontend digests, migration gating, and
+   Kyverno admission verification.
+3. Application smoke verification, then parallel k6 smoke load and a ZAP baseline
+   check.
 4. An atomic update of the private, cluster-bound recovery image record, after all
    rollout and runtime checks pass.
 5. A read-only CLI worker check (`cli-worker.py verify`). A down or out-of-sync
    worker marks the build unstable, never failed, and never triggers rollback;
    repair it with [`battlefield-platform/cli`](cli-worker.md). A worker older than
    the release, or Codex other than the pinned release, is only a notice.
+6. A read-only [monitoring check](observability.md#change-production-monitoring) with the
+   scripts and manifests of `main`, whichever release is pinned. Broken monitoring also
+   only marks the build unstable; repair it with `battlefield-platform/observability`.
 
 Every rollout applies the production `.env` and restarts the application pods, even
 when no image changed. To apply a settings change, start the delivery job by hand; it
@@ -354,12 +357,7 @@ stage applies, and the
 root. The delivery job calls the shared `scripts/cd/deploy.sh`, `smoke-test.sh` and
 `rollback.sh` entry points. The registered profile's `BF_DRIVER` selects the
 cluster driver; the production profile selects K3s, and a profile without it
-defaults to Kind.
-
-Application rollouts have a five-minute budget; the observability group as a whole
-has 15 minutes, so slow image pulls don't fail the first Deployment. On failure,
-Jenkins prints descriptions and logs for every unavailable observability Deployment
-plus recent namespace events.
+defaults to Kind. Application rollouts have a five-minute budget.
 
 Before the migration Job, the deploy streams a `pg_dump` from the Postgres pod
 through `age` into `~/.local/state/battlefield/backups` on the agent, encrypted to
@@ -459,7 +457,7 @@ to the build log, because the rollback replaces those pods and their logs.
 After an automatic rollback, the pin still names the failed release. Pin the previous
 release again, so that the next delivery does not repeat the failed one.
 
-Automatic rollback does not rerun migrations or change observability, and it is skipped when
+Automatic rollback does not rerun migrations, and it is skipped when
 `DEPLOY_COMPONENTS` selects no application component. Database
 migrations are never reversed automatically, so each migration must stay
 compatible with the previous application revision.
@@ -565,9 +563,10 @@ private CA only when a target needs one.
 Jenkins runs on the server, and production Kubernetes runs in its
 Terraform-managed K3s VM. Old Kind data is retained for migration recovery, with
 its application writers and tunnel connectors stopped. After a reboot, verify those
-services and run `DEPLOY_ENV=production ./scripts/cd/smoke-test.sh` as the agent
-account. Do not run the dev bootstrap on this machine. If the production cluster
-is missing, recover its data and registered identity rather than recreating it.
+services, run `DEPLOY_ENV=production ./scripts/cd/smoke-test.sh` as the agent
+account, and start `battlefield-platform/observability` with `verify`. Do not run the dev
+bootstrap on this machine. If the production cluster is missing, recover its data and
+registered identity rather than recreating it.
 
 [Production setup](deployment.md#production-setup) covers production registration and
 configuration, and [K3s delivery](k3s-delivery.md) covers the kubeconfig credential
