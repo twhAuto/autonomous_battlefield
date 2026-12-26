@@ -12,6 +12,3 @@ configMapGenerator:
   - name: battlefield-tempo-config
     files:
       - tempo.yaml
-
-generatorOptions:
-  disableNameSuffixHash: true

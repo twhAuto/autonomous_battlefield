@@ -12,6 +12,3 @@ configMapGenerator:
   - name: battlefield-otel-collector-config
     files:
       - config.yaml
-
-generatorOptions:
-  disableNameSuffixHash: true
