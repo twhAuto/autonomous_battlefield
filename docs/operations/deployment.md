@@ -251,12 +251,14 @@ Supported components are `infrastructure`, `migration`, `backend`, `frontend`,
 `application`, `observability`, `gateway`, and `network-policy`. Selecting `backend`
 also runs the migration gate and applies the application overlay; selecting
 `frontend` also applies the application overlay. `all`, the default, deploys
-everything and `none` exits without changing the cluster. Empty entries, trailing
-commas, whitespace, and unknown names are rejected. Deployment scratch space
-contains only selected overlays and their dependencies; local secret files are
+everything and `none` exits without changing the cluster. In production, `all` leaves
+monitoring out and an explicit `observability` is refused, because
+[monitoring has its own job](observability.md#change-production-monitoring). Empty
+entries, trailing commas, whitespace, and unknown names are rejected. Deployment scratch
+space contains only selected overlays and their dependencies; local secret files are
 staged explicitly only when infrastructure is selected.
 
-Jenkins sets no value, so every delivery deploys `all`.
+The delivery job selects everything except monitoring for every release.
 [Image reuse](jenkins.md#image-reuse) describes which images a `main` build makes.
 
 The selected components have these deployment effects:
@@ -271,7 +273,7 @@ The selected components have these deployment effects:
 | `observability` | Apply Prometheus, kube-state-metrics, Grafana, Fluent Bit, Elasticsearch, Kibana, dashboards, data views, recording rules, and alerts; wait for readiness. |
 | `gateway` | Apply Envoy Gateway routes and wait for the local Gateway to become programmed. |
 | `network-policy` | Reconcile production API/frontend ingress policies without image builds or a tunnel restart. |
-| `all` | Execute every action above. |
+| `all` | Execute every action above, except `observability` in production. |
 | `none` | Build, scan, and deployment commands exit without changing Kubernetes. |
 
 Every nonempty production deployment reconciles ingress policies before application rollout;

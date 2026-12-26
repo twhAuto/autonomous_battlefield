@@ -22,9 +22,10 @@ spec.loader.exec_module(bootstrap)
 MARKER = 'battlefield-platform-managed-v1'
 COMPONENTS = {'host': 'infra/jenkins/Jenkinsfile.platform', 'vm': 'infra/jenkins/Jenkinsfile.vm',
               'k3s': 'infra/jenkins/Jenkinsfile.k3s', 'cli': 'infra/jenkins/Jenkinsfile.cli',
-              'delivery': 'infra/jenkins/Jenkinsfile.delivery', 'load': 'infra/jenkins/Jenkinsfile.load'}
-# The CLI job defaults to its read-only check. The delivery and load jobs do one thing each.
-ACTIONS = {'cli': ('verify', 'plan', 'apply'), 'delivery': (), 'load': ()}
+              'delivery': 'infra/jenkins/Jenkinsfile.delivery', 'load': 'infra/jenkins/Jenkinsfile.load',
+              'observability': 'infra/jenkins/Jenkinsfile.observability'}
+# The CLI and observability jobs default to their read-only check. The delivery and load jobs do one thing each.
+ACTIONS = {'cli': ('verify', 'plan', 'apply'), 'observability': ('verify', 'plan', 'apply'), 'delivery': (), 'load': ()}
 PURPOSE = {'delivery': 'deploys the pinned release when the pin changes', 'load': 'load test of production; manually triggered'}
 # Text parameters and their defaults, as the pipeline declares them.
 SETTINGS = {'load': {'LOAD_VUS': '20', 'LOAD_DURATION': '10m'}}

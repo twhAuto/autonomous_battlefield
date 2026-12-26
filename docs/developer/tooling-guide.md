@@ -70,7 +70,10 @@ failed smoke test may call `rollback.sh`. `scripts/cd/lib/kubernetes-deployment.
 stages the selected overlays, `scripts/lib/k3s-delivery.py` performs read-only K3s
 platform and retained-volume checks, and `scripts/lib/production_recovery.py` binds
 verified images to the applied migration ledger. `scripts/lib/deployment-components.sh`
-parses `DEPLOY_COMPONENTS`, which limits a manual deployment to part of the system.
+parses `DEPLOY_COMPONENTS`, which limits a deployment to part of the system.
+`scripts/infra/observability.py` plans, applies and checks production monitoring; it
+rolls out through `scripts/cd/observability.sh`, which shares the deployment library, and
+checks through `smoke-test.sh monitoring`.
 
 ## Images and registry
 

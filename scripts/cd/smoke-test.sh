@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
-# Checks deployed application flows through temporary port forwards and optionally
-# verifies metrics, logs, and tracing endpoints.
+# Checks a registered environment through temporary port forwards.
+#
+#   smoke-test.sh              the application, and monitoring too with SMOKE_TEST_OBSERVABILITY=1
+#   smoke-test.sh monitoring   only metrics, dashboards, logs and traces; needs no application login
 
 set -Eeuo pipefail
 
@@ -8,7 +10,13 @@ project_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)"
 source "${project_dir}/scripts/lib/deployment-environment.sh"
 battlefield_env_preflight
 
-# Verifies the registered application and optionally its observability endpoints.
+check_application=1
+check_monitoring="${SMOKE_TEST_OBSERVABILITY}"
+case "$*" in
+  "") ;;
+  monitoring) check_application=0 check_monitoring=1 ;;
+  *) echo "Usage: $0 [monitoring]" >&2; exit 2 ;;
+esac
 
 cluster_name="${KIND_CLUSTER_NAME:-battlefield}"
 namespace="${KUBERNETES_NAMESPACE:-battlefield}"
@@ -77,7 +85,7 @@ start_port_forward() {
   pids+=("$!")
 }
 
-if [[ "${CLUSTER_DRIVER:-kind}" == k3s && "${SMOKE_TEST_OBSERVABILITY}" == 1 ]]; then
+if [[ "${CLUSTER_DRIVER:-kind}" == k3s && "${check_monitoring}" == 1 ]]; then
   # Access the new cluster explicitly; localhost:8888 may still serve old Kind.
   gateway_service="$(kube -n envoy-gateway-system get services \
     -l gateway.envoyproxy.io/owning-gateway-name=battlefield-local,gateway.envoyproxy.io/owning-gateway-namespace=battlefield \
@@ -87,22 +95,18 @@ if [[ "${CLUSTER_DRIVER:-kind}" == k3s && "${SMOKE_TEST_OBSERVABILITY}" == 1 ]];
     --namespace envoy-gateway-system "service/${gateway_service}" "${gateway_port}:80"
 fi
 
-if [[ "${SMOKE_TEST_OBSERVABILITY}" == 1 ]]; then
+if [[ "${check_monitoring}" == 1 ]]; then
   start_port_forward "${runtime_dir}/prometheus-port-forward.log" \
     --namespace "${namespace}" service/battlefield-prometheus "${prometheus_port}:9090"
-fi
-
-if [[ "${SMOKE_TEST_OBSERVABILITY}" == 1 ]]; then
   start_port_forward "${runtime_dir}/tempo-port-forward.log" \
     --namespace "${namespace}" service/battlefield-tempo "${tempo_port}:3200"
-fi
-
-start_port_forward "${runtime_dir}/api-port-forward.log" \
-  --namespace "${namespace}" service/battlefield-api "${api_port}:8080"
-
-if [[ "${SMOKE_TEST_OBSERVABILITY}" == 1 ]]; then
   start_port_forward "${runtime_dir}/elasticsearch-port-forward.log" \
     --namespace "${namespace}" service/battlefield-elasticsearch "${elasticsearch_port}:9200"
+fi
+
+if [[ "${check_application}" == 1 ]]; then
+  start_port_forward "${runtime_dir}/api-port-forward.log" \
+    --namespace "${namespace}" service/battlefield-api "${api_port}:8080"
 fi
 
 wait_for_url() {
@@ -245,22 +249,54 @@ prepare_application_session() {
   echo "Administrator login through Gateway API: OK"
 }
 
-if [[ "${DEPLOY_ENV}" == production ]]; then
-  frontend_port="${SMOKE_TEST_FRONTEND_PORT:-18085}"
-  start_port_forward "${runtime_dir}/frontend-port-forward.log" \
-    --namespace "${namespace}" service/battlefield-frontend "${frontend_port}:8080"
-  wait_for_url "Frontend liveness through private port forward" "http://127.0.0.1:${frontend_port}/livez"
-else
-  wait_for_url "Frontend liveness through Gateway API" "${TARGET_URL}/livez"
-fi
-wait_for_url "API readiness" "http://127.0.0.1:${api_port}/readyz"
-prepare_application_session
-if [[ "${DEPLOY_ENV}" != production ]]; then
-  wait_for_url "Gateway API application route" "${TARGET_URL}/v1/admin/model-access" "" "${application_cookie_file}"
-fi
-wait_for_url "API metrics" "http://127.0.0.1:${api_port}/metrics"
-if [[ "${SMOKE_TEST_OBSERVABILITY}" != 1 ]]; then
+check_application_flows() {
+  if [[ "${DEPLOY_ENV}" == production ]]; then
+    frontend_port="${SMOKE_TEST_FRONTEND_PORT:-18085}"
+    start_port_forward "${runtime_dir}/frontend-port-forward.log" \
+      --namespace "${namespace}" service/battlefield-frontend "${frontend_port}:8080"
+    wait_for_url "Frontend liveness through private port forward" "http://127.0.0.1:${frontend_port}/livez"
+  else
+    wait_for_url "Frontend liveness through Gateway API" "${TARGET_URL}/livez"
+  fi
+  wait_for_url "API readiness" "http://127.0.0.1:${api_port}/readyz"
+  prepare_application_session
+  if [[ "${DEPLOY_ENV}" != production ]]; then
+    wait_for_url "Gateway API application route" "${TARGET_URL}/v1/admin/model-access" "" "${application_cookie_file}"
+  fi
+  wait_for_url "API metrics" "http://127.0.0.1:${api_port}/metrics"
+
+  # Gateway traffic may reach a different replica. Probes and /metrics bypass
+  # request instrumentation, so exercise an application route on this forward.
+  # An anonymous session returns 401 when authentication is enabled, or 200 otherwise.
+  session_status="$(curl --silent --show-error --max-time 2 --noproxy '*' \
+    --output /dev/null --write-out '%{http_code}' \
+    "http://127.0.0.1:${api_port}/v1/auth/session")"
+  if [[ "${session_status}" != 200 && "${session_status}" != 401 ]]; then
+    echo "API metrics session probe failed with HTTP ${session_status}." >&2
+    exit 1
+  fi
+
+  # Instrumentation records the request after the response is written.
+  for _ in {1..30}; do
+    if curl --fail --silent --max-time 2 --noproxy '*' \
+      --output "${runtime_dir}/api-metrics.txt" \
+      "http://127.0.0.1:${api_port}/metrics" \
+      && grep -q '^battlefield_http_server_requests_total' "${runtime_dir}/api-metrics.txt"; then
+      break
+    fi
+    sleep 1
+  done
+  if ! grep -q '^battlefield_http_server_requests_total' "${runtime_dir}/api-metrics.txt"; then
+    echo "API metrics did not contain battlefield_http_server_requests_total." >&2
+    exit 1
+  fi
+}
+
+if [[ "${check_application}" == 1 ]]; then
+  check_application_flows
   echo "${DEPLOY_ENV} application smoke test completed successfully."
+fi
+if [[ "${check_monitoring}" != 1 ]]; then
   exit 0
 fi
 wait_for_url "Prometheus readiness" "http://127.0.0.1:${prometheus_port}/-/ready"
@@ -305,32 +341,6 @@ wait_for_prometheus_query \
   'count(container_memory_working_set_bytes{namespace="battlefield",pod!=""})' \
   1
 
-# Gateway traffic may reach a different replica. Probes and /metrics bypass
-# request instrumentation, so exercise an application route on this forward.
-# An anonymous session returns 401 when authentication is enabled, or 200 otherwise.
-session_status="$(curl --silent --show-error --max-time 2 --noproxy '*' \
-  --output /dev/null --write-out '%{http_code}' \
-  "http://127.0.0.1:${api_port}/v1/auth/session")"
-if [[ "${session_status}" != 200 && "${session_status}" != 401 ]]; then
-  echo "API metrics session probe failed with HTTP ${session_status}." >&2
-  exit 1
-fi
-
-# Instrumentation records the request after the response is written.
-for _ in {1..30}; do
-  if curl --fail --silent --max-time 2 --noproxy '*' \
-    --output "${runtime_dir}/api-metrics.txt" \
-    "http://127.0.0.1:${api_port}/metrics" \
-    && grep -q '^battlefield_http_server_requests_total' "${runtime_dir}/api-metrics.txt"; then
-    break
-  fi
-  sleep 1
-done
-if ! grep -q '^battlefield_http_server_requests_total' "${runtime_dir}/api-metrics.txt"; then
-  echo "API metrics did not contain battlefield_http_server_requests_total." >&2
-  exit 1
-fi
-
 curl --fail --silent --max-time 2 \
   --noproxy '*' \
   --resolve "${grafana_host}:${gateway_port}:127.0.0.1" \
@@ -338,12 +348,15 @@ curl --fail --silent --max-time 2 \
   --data-urlencode 'type=dash-db' \
   --output "${runtime_dir}/grafana-search.json" \
   "http://${grafana_host}:${gateway_port}/api/search"
-# Every dashboard file, whoever owns it, must be provisioned.
-python3 - "${runtime_dir}/grafana-search.json" "${project_dir}/infra/deploy/base" <<'PY'
+# Grafana must provision every dashboard it mounts. A checkout can hold newer ones.
+dashboards="$(kube get deployment/battlefield-grafana --namespace "${namespace}" \
+  -o 'jsonpath={.spec.template.spec.volumes[?(@.name=="dashboards")].configMap.name}')"
+kube get configmap "${dashboards}" --namespace "${namespace}" -o json >"${runtime_dir}/grafana-dashboards.json"
+python3 - "${runtime_dir}/grafana-search.json" "${runtime_dir}/grafana-dashboards.json" <<'PY'
 import json, sys
 from pathlib import Path
 uids = {item['uid'] for item in json.loads(Path(sys.argv[1]).read_text())}
-dashboards = [json.loads(path.read_text()) for path in sorted(Path(sys.argv[2]).glob('**/*.json'))]
+dashboards = [json.loads(text) for text in json.loads(Path(sys.argv[2]).read_text())['data'].values()]
 missing = [dashboard['title'] for dashboard in dashboards if dashboard['uid'] not in uids]
 if missing:
     sys.exit('Grafana did not provision these dashboards: ' + ', '.join(missing))
@@ -393,4 +406,4 @@ wait_for_elasticsearch_logs() {
 
 wait_for_elasticsearch_logs
 
-echo "${DEPLOY_ENV} application and observability smoke test completed successfully."
+echo "${DEPLOY_ENV} monitoring check completed successfully."

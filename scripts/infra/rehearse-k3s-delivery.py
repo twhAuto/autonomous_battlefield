@@ -151,6 +151,8 @@ def exercise_delivery(command, inspect, probe, previous, current, report):
 
     print('Deploying and checking the previous verified release', flush=True)
     deploy(previous, 'all')
+    # A production delivery leaves monitoring alone, and its storage is part of the evidence.
+    command('scripts/cd/observability.sh', 'rollout')
     check('previous', previous)
     # This record belongs only to the synthetic private fixture. It is never
     # copied to production or represented as public Access acceptance.

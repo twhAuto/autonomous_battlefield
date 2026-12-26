@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 
-# Internal deployment functions. Configuration and runtime state are owned by
-# scripts/cd/deploy.sh, which is the supported entry point.
+# Internal deployment functions. The scripts that source this file own the configuration and
+# runtime state: scripts/cd/deploy.sh, and scripts/cd/observability.sh for monitoring alone.
 
 cluster_deploy_kube() {
   kubectl --context "${kube_context}" "$@"
@@ -774,20 +774,39 @@ cluster_deploy_kibana_objects_present() {
   done
 }
 
-# Restarts Kibana and runs its setup job only when needed. An annotation on the Kibana
-# Deployment records the Elasticsearch store and the setup definition of the last completed
-# setup. Kibana creates its indices at startup, so a store without that record needs a restart.
-cluster_deploy_kibana() {
-  local record_name=autonomous-battlefield.dev/kibana-setup
-  local setup_file="${runtime_dir}/infra/deploy/base/observability/kibana/setup-job.yaml"
-  local store setup recorded
-  store="$(cluster_deploy_elasticsearch_store)" || return
-  setup="$(sha256sum <"${setup_file}")" || return
-  setup="${setup%% *}"
-  recorded="$(cluster_deploy_kube get deployment/battlefield-kibana --namespace "${namespace}" \
-    -o "jsonpath={.metadata.annotations.${record_name//./\\.}}")" || return
+kibana_setup_record=autonomous-battlefield.dev/kibana-setup
 
-  if [[ "${recorded%% *}" != "${store}" ]]; then
+# Prints the record a completed setup leaves: the Elasticsearch store and the setup definition.
+cluster_deploy_kibana_wanted_record() {
+  local store setup
+  store="$(cluster_deploy_elasticsearch_store)" || return
+  setup="$(sha256sum <"${runtime_dir}/infra/deploy/base/observability/kibana/setup-job.yaml")" || return
+  printf '%s %s\n' "${store}" "${setup%% *}"
+}
+
+# Prints what Kibana needs: "restart" with a setup after it, "setup" alone, or "unchanged". An
+# annotation on the Kibana Deployment holds the record of the last completed setup. Kibana
+# creates its indices at startup, so a store without that record needs a restart.
+cluster_deploy_kibana_needs() {
+  local wanted="$1" recorded
+  recorded="$(cluster_deploy_kube get deployment/battlefield-kibana --namespace "${namespace}" \
+    -o "jsonpath={.metadata.annotations.${kibana_setup_record//./\\.}}")" || return
+  if [[ "${recorded%% *}" != "${wanted%% *}" ]]; then
+    echo restart
+  elif [[ "${recorded}" == "${wanted}" ]] && cluster_deploy_kibana_objects_present; then
+    echo unchanged
+  else
+    echo setup
+  fi
+}
+
+cluster_deploy_kibana() {
+  local setup_file="${runtime_dir}/infra/deploy/base/observability/kibana/setup-job.yaml"
+  local wanted needs
+  wanted="$(cluster_deploy_kibana_wanted_record)" || return
+  needs="$(cluster_deploy_kibana_needs "${wanted}")" || return
+
+  if [[ "${needs}" == restart ]]; then
     echo "Restarting Kibana: no completed setup is recorded for this Elasticsearch store."
     cluster_deploy_kube rollout restart deployment/battlefield-kibana --namespace "${namespace}" || return
   fi
@@ -796,7 +815,9 @@ cluster_deploy_kibana() {
     cluster_deploy_report_workload_failure deployment/battlefield-kibana "${namespace}"
     return 1
   fi
-  if [[ "${recorded}" == "${store} ${setup}" ]] && cluster_deploy_kibana_objects_present; then
+  # Kibana answers for its saved objects only once it is ready.
+  needs="$(cluster_deploy_kibana_needs "${wanted}")" || return
+  if [[ "${needs}" == unchanged ]]; then
     echo "Kibana setup is unchanged."
     return 0
   fi
@@ -804,13 +825,13 @@ cluster_deploy_kibana() {
   echo "Creating Kibana saved objects..."
   # Without a record, a setup that fails here is repeated in full by the next rollout.
   cluster_deploy_kube annotate deployment/battlefield-kibana --namespace "${namespace}" \
-    "${record_name}-" || return
+    "${kibana_setup_record}-" || return
   cluster_deploy_kube delete job battlefield-kibana-setup \
     --namespace "${namespace}" --ignore-not-found || return
   cluster_deploy_kube apply --namespace "${namespace}" -f "${setup_file}" || return
   cluster_deploy_wait_kibana_setup || return
   cluster_deploy_kube annotate deployment/battlefield-kibana --namespace "${namespace}" \
-    --overwrite "${record_name}=${store} ${setup}"
+    --overwrite "${kibana_setup_record}=${wanted}"
 }
 
 cluster_deploy_observability() {
@@ -827,7 +848,7 @@ cluster_deploy_observability() {
     battlefield-elasticsearch
   )
 
-  echo "Deploying local observability stack..."
+  echo "Deploying the observability stack..."
   cluster_deploy_kube apply -k "${rollout_overlays}/observability"
   cluster_deploy_kube apply -k "${rollout_overlays}/logging-collector"
   # Wait for the new ReplicaSets, not a possibly stale Available condition.

@@ -342,6 +342,7 @@ class VMTests(unittest.TestCase):
                     'job/battlefield-platform/job/cli/config.xml': None,
                     'job/battlefield-platform/job/delivery/config.xml': None,
                     'job/battlefield-platform/job/load/config.xml': None,
+                    'job/battlefield-platform/job/observability/config.xml': None,
                     'job/battlefield-platform/job/vm/config.xml':
                         b'<flow-definition><description>unowned</description></flow-definition>' if foreign_vm else None}
             def request(self, path, data=None, **kwargs):
@@ -365,14 +366,17 @@ class VMTests(unittest.TestCase):
                         ('job/battlefield-platform/createItem?name=k3s', seed.job_xml('k3s')),
                         ('job/battlefield-platform/createItem?name=cli', seed.job_xml('cli')),
                         ('job/battlefield-platform/createItem?name=delivery', seed.job_xml('delivery')),
-                        ('job/battlefield-platform/createItem?name=load', seed.job_xml('load'))])
+                        ('job/battlefield-platform/createItem?name=load', seed.job_xml('load')),
+                        ('job/battlefield-platform/createItem?name=observability', seed.job_xml('observability'))])
 
-    def test_cli_job_reads_its_jenkinsfile_from_main_and_defaults_to_verify(self):
-        job = ET.fromstring(seed.job_xml('cli'))
-        self.assertEqual(job.findtext('definition/scriptPath'), 'infra/jenkins/Jenkinsfile.cli')
-        self.assertEqual(job.findtext('definition/scm/branches/hudson.plugins.git.BranchSpec/name'), '*/main')
-        self.assertEqual([item.text for item in job.iter('string')], ['verify', 'plan', 'apply'])
-        self.assertEqual(job.find('triggers').findall('*'), [])
+    def test_jobs_with_a_check_read_their_jenkinsfile_from_main_and_default_to_verify(self):
+        for name in ('cli', 'observability'):
+            with self.subTest(job=name):
+                job = ET.fromstring(seed.job_xml(name))
+                self.assertEqual(job.findtext('definition/scriptPath'), 'infra/jenkins/Jenkinsfile.' + name)
+                self.assertEqual(job.findtext('definition/scm/branches/hudson.plugins.git.BranchSpec/name'), '*/main')
+                self.assertEqual([item.text for item in job.iter('string')], ['verify', 'plan', 'apply'])
+                self.assertEqual(job.find('triggers').findall('*'), [])
 
     def test_only_the_delivery_job_starts_by_itself_and_only_for_its_pin(self):
         for name in seed.COMPONENTS:

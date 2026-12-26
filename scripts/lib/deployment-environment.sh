@@ -76,7 +76,7 @@ battlefield_env_load() {
     battlefield_env_lock IMAGE_SOURCE local || return
     battlefield_env_lock ENFORCE_SUPPLY_CHAIN_POLICY 0 || return
   fi
-  export SMOKE_TEST_OBSERVABILITY="${SMOKE_TEST_OBSERVABILITY:-$([[ "${DEPLOY_ENV}" == production ]] && echo 1 || echo 0)}"
+  export SMOKE_TEST_OBSERVABILITY="${SMOKE_TEST_OBSERVABILITY:-0}"
 }
 
 battlefield_env_verify() {

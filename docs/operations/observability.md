@@ -178,6 +178,58 @@ and anonymous Grafana configuration is accepted only for the private,
 single-operator K3s cluster; do not reuse it on a shared cluster or one reachable
 from untrusted networks.
 
+## Change production monitoring
+
+Production monitoring has its own reviewed job, `battlefield-platform/observability`.
+[Application delivery](jenkins.md#production-delivery) never changes monitoring; it ends
+with the same check as the job's `verify`. The job applies the monitoring manifests of
+`main`, the application's alerts and dashboards among them. The gateway routes and
+network rules belong to application delivery, so on a new cluster deliver the
+application first.
+
+Open the job and choose **Build with Parameters**:
+
+- **verify** (default) changes nothing. It checks targets, metrics, dashboards, logs and
+  traces, and compares the cluster with the manifests.
+- **plan** changes nothing either. It prints what an apply would create or change, the
+  programs it would restart, whose stored metrics or traces that clears, and each
+  version. `observability-plan.diff` holds the exact differences.
+- **apply** makes a fresh plan, waits up to ten minutes for the registered approver,
+  applies the plan and runs the check. It refuses the plan when the cluster or `main`
+  changed during the review.
+
+A completed apply records its revision and a checksum of the manifests in the
+`battlefield-observability-release` ConfigMap. `verify` reads that record:
+
+| `verify` finds | Result | Next step |
+| --- | --- | --- |
+| No record, or a record of other manifests than those of `main` | Notice: an apply is waiting | Run **apply** when it suits you |
+| A program that is not ready, or a failed check | Problem | Read the check's output, correct the cause in `main` or the cluster, then run **apply** |
+| The recorded manifests, but a cluster that differs from them | Problem: somebody changed it outside the job | Run **apply** to restore the manifests |
+
+A problem fails `verify` and marks a delivery unstable. Neither job rolls monitoring
+back: an apply that fails leaves the record alone, and a new apply after the correction
+completes it. The comparison covers what the manifests contain: something that was
+added by hand is neither reported nor removed, and an object deleted from the
+manifests stays until you delete it in the cluster.
+
+To change a version, change the image tag and digest in
+`infra/deploy/base/observability` or `infra/deploy/base/logging-collector`, release it to
+`main` and run **apply**. Elasticsearch and Kibana need the same version, and
+Elasticsearch cannot open data that a newer version stored; a plan that breaks either
+rule is refused. Before an Elasticsearch upgrade, read its release notes, because the
+only way back is an empty store.
+
+From a clean checkout of `origin/main` on the host, the registered operator can run the
+same operation without Jenkins:
+
+```bash
+python3 scripts/infra/observability.py verify --report /tmp/observability-verify.json
+```
+
+`plan` and `apply` also take `--revision` with the full commit, and `--receipt` with a
+private path outside the checkout that both share.
+
 ## Elasticsearch and Kibana recovery
 
 Pod replacement preserves the Elasticsearch and Kibana state described in
@@ -216,7 +268,7 @@ kubectl -n battlefield annotate deployment/battlefield-kibana \
 ```
 
 On Kind, run `DEPLOY_COMPONENTS=observability ./scripts/dev/deploy-local.sh`. In
-production, start the [delivery job](jenkins.md#production-delivery) by hand.
+production, [apply monitoring](#change-production-monitoring).
 
 ## Find a battle trace
 
@@ -291,8 +343,8 @@ Prometheus discovery. For a cluster with CA-issued kubelet certificates, provisi
 that approved CA bundle instead. Do not copy a certificate from an unauthenticated
 network handshake or use the public system root bundle as a production default.
 After adding nodes or rotating serving certificates, refresh the approved bundle
-and redeploy observability. A trust failure is a deployment failure, not a reason
-to disable certificate verification.
+and [apply monitoring](#change-production-monitoring). A trust failure is a deployment
+failure, not a reason to disable certificate verification.
 
 API scrape verification checks every nonterminating API pod against its
 actual IP and current readiness, the deployment generation and desired replica

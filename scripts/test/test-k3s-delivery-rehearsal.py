@@ -157,7 +157,7 @@ class RehearsalTests(unittest.TestCase):
         report, command, _ = self.execute([state(OLD), state(OLD), state(OLD)], current=copy.copy(OLD))
         self.assertFalse(report['distinct_release_rollback'])
         self.assertNotIn('current', report['checkpoints'])
-        self.assertEqual(len(command.call_args_list), 4)
+        self.assertEqual(len(command.call_args_list), 5)
 
     def test_changed_migrations_or_replaced_claims_stop_before_rollback(self):
         for change in ('migration', 'claim'):
@@ -180,7 +180,7 @@ class RehearsalTests(unittest.TestCase):
         command = Mock()
         with self.assertRaisesRegex(ValueError, 'readiness failed'):
             self.execute([state(OLD)], command=command, probe=Mock(side_effect=ValueError('readiness failed')))
-        self.assertEqual(command.call_count, 1)
+        self.assertEqual([Path(c.args[0]).name for c in command.call_args_list], ['with-ghcr-auth.sh', 'observability.sh'])
 
 
 if __name__ == '__main__':

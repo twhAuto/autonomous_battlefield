@@ -210,8 +210,18 @@ class DeliveryPipelineTests(unittest.TestCase):
         order = self.positions('check-release.py artifacts/pin/release artifacts/release.env', 'git checkout --quiet --detach "$RELEASE_REVISION"',
                                'capture-rollback-images.sh', './scripts/cd/deploy.sh "$RELEASE_REVISION"', './scripts/cd/smoke-test.sh',
                                'rollback-on-failed-verification.sh', "stage('Runtime assurance')", 'production-recovery.sh record "$RELEASE_REVISION"',
-                               'cli-worker.py verify')
+                               'cli-worker.py verify', 'observability.py verify')
         self.assertEqual(order, sorted(order))
+
+    def test_monitoring_is_only_checked_and_with_the_files_of_main(self):
+        # Whatever release is pinned, a delivery selects every component except monitoring.
+        self.assertIn("DEPLOY_COMPONENTS = 'infrastructure,backend,frontend,gateway,network-policy'", self.pipeline)
+        self.assertIn("SMOKE_TEST_OBSERVABILITY = '0'", self.pipeline)
+        stage = self.pipeline[self.pipeline.index("stage('Monitoring check')"):]
+        order = [stage.index(text) for text in ("catchError(buildResult: 'UNSTABLE', stageResult: 'UNSTABLE')",
+                 'git checkout --quiet --detach "$MAIN_REVISION"', 'observability.py verify')]
+        self.assertEqual(order, sorted(order))
+        self.assertIn('env.MAIN_REVISION = checkout(scm: scm, poll: false, changelog: false).GIT_COMMIT', self.pipeline)
 
 
 if __name__ == '__main__':
