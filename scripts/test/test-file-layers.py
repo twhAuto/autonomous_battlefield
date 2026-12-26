@@ -239,6 +239,13 @@ class SeparateCheckoutTest(unittest.TestCase):
         self.assertTrue(outputs[0])
         self.assertEqual(*outputs)
 
+    def test_pipelines_keep_the_reports_of_scripts_in_the_application_checkout(self):
+        steps = [(path.name, line) for path in sorted((ROOT / 'infra/jenkins').glob('Jenkinsfile.*'))
+                 for line in path.read_text().splitlines() if 'BATTLEFIELD_APPLICATION_DIR:-.}/scripts/' in line]
+        self.assertTrue(steps)
+        for name, line in steps:
+            self.assertIn('ASSURANCE_ARTIFACT_DIR="$WORKSPACE/artifacts" ', line, name)
+
 
 if __name__ == '__main__':
     unittest.main()

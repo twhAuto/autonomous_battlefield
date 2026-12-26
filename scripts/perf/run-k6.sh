@@ -10,7 +10,7 @@ battlefield_env_preflight
 # shellcheck source=../ci/tool-versions.env
 source "${project_dir}/scripts/ci/tool-versions.env"
 test_file="${1:-backend/test/performance/k6-smoke.js}"
-report_dir="${project_dir}/artifacts/performance"
+report_dir="${ASSURANCE_ARTIFACT_DIR:-${project_dir}/artifacts}/performance"
 mkdir -p "${report_dir}"
 
 if [[ ! -f "${project_dir}/${test_file}" ]]; then
