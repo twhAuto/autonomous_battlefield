@@ -206,7 +206,7 @@ shared host operator lock (`scripts/infra/operation-lock.py`).
 
 ### Add a model provider
 
-1. Add a provider adapter implementing `ai.TurnProvider`, or a CLI branch implementing `DecisionRunner` behavior.
+1. Add a provider adapter implementing `agents.TurnProvider` in [`internal/platform/agents/providers`](../../backend/internal/platform/agents/providers), or a CLI branch implementing `DecisionRunner` behavior.
 2. Extend profile validation and availability rules.
 3. Extend the agent's default runner factory.
 4. Add environment/configuration and deployment secret fields.
