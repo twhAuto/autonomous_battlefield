@@ -8,6 +8,9 @@ import re
 
 NS = 'battlefield-platform-checks'
 BUSYBOX = 'docker.io/library/busybox@sha256:dc88b80842580654294472735332ec7c7789a4010ec9a68b69f9b88c19abede6'
+# Downloading this image proves that the cluster's registry login works. It is a fixed backend image and
+# not the delivered one, so that a delivery causes no difference here.
+PRIVATE_IMAGE = 'ghcr.io/twh09/autonomous-battlefield-backend@sha256:9ca1191defdc2d250a76d966b94880059aeab2e935bfc6de662b7457b4789196'
 
 
 def validate(settings, networks):

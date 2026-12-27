@@ -1,9 +1,11 @@
 // Literal Kubernetes env-file format: no shell evaluation, interpolation or unquoting.
 const fs = require('node:fs');
 const path = require('node:path');
-const {validateRules} = require('./application-rules.cjs');
+// The checkout that holds the application's files, as in application-files.sh.
+const application = process.env.BATTLEFIELD_APPLICATION_DIR || path.resolve(__dirname, '../..');
+const {validateRules} = require(path.join(application, 'scripts/lib/application-rules.cjs'));
 // The application's own list of its settings; nothing here names one of them.
-const {settings, ignored} = require('../../backend/settings/environment.json');
+const {settings, ignored} = require(path.join(application, 'backend/settings/environment.json'));
 const settingsByName = new Map(settings.map(setting => [setting.name, setting]));
 const profileFields = 'BF_ENV BF_CONTEXT BF_CLUSTER BF_UID BF_DOCKER_HOST BF_URL BF_KUBECONFIG BF_DISPOSABLE BF_TUNNEL_ID BF_TUNNEL_CREDENTIALS_FILE BF_TUNNEL_IMAGE BF_KUBELET_CA_FILE BF_DRIVER BF_BACKUP_RECIPIENT'.split(' ');
 

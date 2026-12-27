@@ -12,6 +12,7 @@ import time
 import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
+APPLICATION = Path(os.environ.get('BATTLEFIELD_APPLICATION_DIR') or ROOT)
 BACKEND = 'ghcr.io/test/backend@sha256:' + 'a' * 64
 # age's documented example public key; the fake age below only checks it is passed.
 RECIPIENT = 'age1ql3z7hjy54pw3hyww5ayyfg7zqgvc7w3j2elw8zmrj2kg5sfn9aqmcac8p'
@@ -33,8 +34,10 @@ class DeliveryTests(unittest.TestCase):
         self.addCleanup(self.tmp.cleanup)
         self.directory = Path(self.tmp.name)
         self.project = self.directory / 'project'
-        for name in ('scripts', 'infra/k3s', 'infra/deploy', 'backend/settings'):
+        for name in ('scripts', 'infra/k3s', 'infra/deploy'):
             shutil.copytree(ROOT / name, self.project / name, ignore=shutil.ignore_patterns('__pycache__'))
+        self.application = self.directory / 'application'
+        self.separate_application()
         # Use the real interprocess lock, scoped to the disposable controller home.
         lock = self.project / 'scripts/infra/operation-lock.py'
         lock.write_text('import pathlib,runpy\npathlib.Path.home=lambda:pathlib.Path(' + repr(str(self.directory)) + ')\n'
@@ -138,10 +141,24 @@ elif 'apply' in args and '-f' in args and args[args.index('-f')+1]=='-': sys.std
         self.env = {k:v for k,v in os.environ.items() if not k.startswith(excluded) and k not in
                     ('KUBECONFIG','CLUSTER_DRIVER','IMAGE_SOURCE','ENFORCE_SUPPLY_CHAIN_POLICY','TARGET_URL','ZAP_TARGET_URL','LANGFUSE_ENABLED')}
         self.env.update(PATH=str(self.bins)+':'+os.environ['PATH'], FIXTURE=str(self.directory), CALLS=str(self.log),
-            BATTLEFIELD_ENV_FILE=str(self.profile), DEPLOY_ENV='production', BACKEND_IMAGE_REF=BACKEND,
+            BATTLEFIELD_APPLICATION_DIR=str(self.application), BATTLEFIELD_ENV_FILE=str(self.profile), DEPLOY_ENV='production', BACKEND_IMAGE_REF=BACKEND,
             FRONTEND_IMAGE_REF=FRONTEND, GHCR_USER='fixture', GHCR_TOKEN='synthetic', DOCKER_CONFIG=str(self.directory),
             COSIGN_PUBLIC_KEY_FILE=str(self.ca), VERIFY_ARTIFACT_DIR=str(self.directory/'verification'),
             BATTLEFIELD_BACKUP_DIR=str(self.directory/'backups'), LANGFUSE_ENABLED='0', ROLLOUT_TIMEOUT='10s')
+
+    def separate_application(self):
+        """Keep the application's files in a checkout of their own, so that delivery finds them only there."""
+        manifests = subprocess.run(['bash', '-c', 'source "$1"; printf "%s\n" "${application_manifests[@]}"', '_',
+                                    str(ROOT / 'scripts/lib/application-files.sh')],
+                                   env=os.environ | {'BATTLEFIELD_APPLICATION_DIR': str(APPLICATION)},
+                                   check=True, capture_output=True, text=True).stdout.split()
+        for name in (*manifests, 'backend/settings'):
+            shutil.copytree(APPLICATION / name, self.application / name)
+            shutil.rmtree(self.project / name, ignore_errors=True)
+        rules = 'scripts/lib/application-rules.cjs'
+        (self.application / rules).parent.mkdir(parents=True)
+        shutil.copy(APPLICATION / rules, self.application / rules)
+        (self.project / rules).unlink(missing_ok=True)
 
     def command(self, name, code, values=None):
         p=self.bins/name
@@ -172,6 +189,8 @@ elif 'apply' in args and '-f' in args and args[args.index('-f')+1]=='-': sys.std
         self.assertFalse(any(c[0]=='kind' for c in self.calls))
         self.assertFalse(any('https://github.com/kyverno' in ' '.join(c) for c in self.calls))
         self.assertFalse(any('terraform' in c or 'ansible-playbook' in c for c in self.calls))
+        # The revision to deploy is looked up in the application's history.
+        self.assertEqual({tuple(c[1:3]) for c in self.calls if c[0]=='git'},{('-C',str(self.application))})
         infrastructure=(self.directory/'infrastructure.yaml').read_text()
         self.assertIn('catalogProfile: openai-api', infrastructure)
         self.assertIn('storageClassName: battlefield-retained',infrastructure)

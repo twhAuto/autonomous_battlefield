@@ -11,7 +11,7 @@ source "${project_dir}/scripts/lib/deployment-environment.sh"
 battlefield_env_preflight
 # shellcheck source=../ci/tool-versions.env
 source "${project_dir}/scripts/ci/tool-versions.env"
-report_dir="${project_dir}/artifacts/security/zap"
+report_dir="${ASSURANCE_ARTIFACT_DIR:-${project_dir}/artifacts}/security/zap"
 mkdir -p "${report_dir}"
 
 if [[ "${DEPLOY_ENV:-dev}" == production ]]; then

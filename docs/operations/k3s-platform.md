@@ -11,11 +11,9 @@ platform code does not run an apply.
 
 ## Run the job
 
-Prerequisites: successful host and VM verification; the existing Jenkins
-`battlefield-ghcr` username/password credential; and a successful production delivery
-that recorded the verified backend digest in the registered production
-`recovery.json`. The job uses that image for its private pull check. It needs no
-new Cloudflare token or workstation SSH key.
+Prerequisites: successful host and VM verification, and the Jenkins
+`battlefield-ghcr` username/password credential. The job needs no Cloudflare token or
+workstation SSH key.
 
 When the job definitions change on `main`, open the [SSH tunnel to Jenkins](k3s-vm.md#install-or-upgrade-the-jenkins-job)
 and update them:
@@ -166,7 +164,10 @@ path before requiring the denied path to fail, DNS
 resolution, gateway routing, private image readiness and a fresh authenticated
 registry manifest request using the current pull secret, retained data identity,
 controller readiness, metrics and K3s service state. The private-image probe
-runs a static test command instead of starting the backend application. Registry
+runs a static test command instead of starting the backend application. Its image is
+the signed backend image pinned as `PRIVATE_IMAGE` in
+[`k3s-config.py`](../../scripts/infra/k3s-config.py), so a delivery does not change this
+platform. If the registry no longer has that image, pin a newer one and apply. Registry
 verification uses HTTPS, rejects credential-forwarding redirects, and limits
 Bearer-token exchange to the GHCR token endpoint; cached pods alone do not prove
 the current credential still works.

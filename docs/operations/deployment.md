@@ -137,10 +137,12 @@ neither builds on the other:
 ```text
 infra/deploy/
 ├── base/
-│   ├── infrastructure/     Namespace, non-secret configuration, PostgreSQL and staged Secrets
+│   ├── infrastructure/     Namespace, PostgreSQL and staged Secrets
 │   ├── migration/          One-shot schema migration Job
 │   ├── application/        Workloads, Services, Ingress, HPA, and PDBs
 │   ├── application-monitoring/  The application's alert rules and dashboards
+│   ├── application-route/  The application's hostname route
+│   ├── application-settings/  The application's non-secret settings
 │   ├── observability/      Composed metrics and logging backends
 │   │   ├── prometheus/     Metrics collection
 │   │   ├── kube-state-metrics/  Namespaced Kubernetes object state
@@ -151,7 +153,7 @@ infra/deploy/
 │   │   ├── kibana/         Logging UI and data-view provisioning
 │   │   └── collector-rbac/ Collector access to application pod metadata
 │   ├── logging-collector/  Node log collector and isolated namespace
-│   └── gateway/            Gateway API routes through Envoy Gateway
+│   └── gateway/            Envoy Gateway with the monitoring routes
 └── overlays/
     ├── local/              Kind: storage classes and sizes, no Ingress
     └── k3s/                Production K3s: retained storage, no Ingress

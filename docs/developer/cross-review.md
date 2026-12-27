@@ -1,8 +1,7 @@
 # Codex and Claude cross-review
 
 Use one agent to implement and the other to review the committed result. This is
-the default agent handoff for PR changes on the development machine; it does not
-use the production battle-agent VM. AGENTS.md instructs the author to
+the default agent handoff for PR changes on the development machine. AGENTS.md instructs the author to
 invoke it after committing/pushing a ready revision, not on each file save. It is
 agent-driven automation, not a background watcher or an enforced GitHub check.
 The reviewer writes an advisory report, not an approval or a merge. Existing test,

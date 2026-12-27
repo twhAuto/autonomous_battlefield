@@ -161,6 +161,7 @@ for selection in application migration gateway observability infrastructure all;
       [[ ! -e "${overlay}" ]]
     fi
   done
+  [[ "$(ls "${runtime_dir}/infra/deploy/overlays")" == local ]]
   if deployment_component_selected application; then
     [[ -d "${rollback_overlay}" ]]
   else

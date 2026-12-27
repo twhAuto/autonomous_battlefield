@@ -3,6 +3,9 @@
 # Internal deployment functions. The scripts that source this file own the configuration and
 # runtime state: scripts/cd/deploy.sh, and scripts/cd/observability.sh for monitoring alone.
 
+# shellcheck source=scripts/lib/application-files.sh
+source "$(dirname -- "${BASH_SOURCE[0]}")/../../lib/application-files.sh"
+
 cluster_deploy_kube() {
   kubectl --context "${kube_context}" "$@"
 }
@@ -86,14 +89,14 @@ cluster_deploy_validate_inputs() {
     return 1
   fi
 
-  if ! git -C "${project_dir}" cat-file -e "${image_tag}^{commit}" 2>/dev/null; then
-    echo "The commit ${image_tag} is not available in this Git repository." >&2
+  if ! git -C "${application_dir}" cat-file -e "${image_tag}^{commit}" 2>/dev/null; then
+    echo "The commit ${image_tag} is not available in the application's Git repository." >&2
     return 1
   fi
 
   if [[ "${image_source}" == "local" ]] && deployment_component_selected backend; then
     if [[ ! "${backend_image_tag}" =~ ^[0-9a-f]{40}$ ]] \
-      || ! git -C "${project_dir}" cat-file -e "${backend_image_tag}^{commit}" 2>/dev/null; then
+      || ! git -C "${application_dir}" cat-file -e "${backend_image_tag}^{commit}" 2>/dev/null; then
       echo "BACKEND_IMAGE_TAG must be an available full Git commit SHA." >&2
       return 1
     fi
@@ -101,7 +104,7 @@ cluster_deploy_validate_inputs() {
 
   if [[ "${image_source}" == "local" ]] && deployment_component_selected frontend; then
     if [[ ! "${frontend_image_tag}" =~ ^[0-9a-f]{40}$ ]] \
-      || ! git -C "${project_dir}" cat-file -e "${frontend_image_tag}^{commit}" 2>/dev/null; then
+      || ! git -C "${application_dir}" cat-file -e "${frontend_image_tag}^{commit}" 2>/dev/null; then
       echo "FRONTEND_IMAGE_TAG must be an available full Git commit SHA." >&2
       return 1
     fi
@@ -318,19 +321,13 @@ cluster_deploy_prepare_overlays() {
   local base="${runtime_dir}/infra/deploy/base" overlay=local component
   [[ "${CLUSTER_DRIVER:-kind}" == k3s ]] && overlay=k3s
   rollout_overlays="${runtime_dir}/infra/deploy/overlays/${overlay}"
-  mkdir -p "${rollout_overlays}"
-  # Stage only manifests: a checkout may hold private environment files, and the ones a
-  # deployment needs are written explicitly below.
-  cp -R "${project_dir}/infra/deploy/base" "${runtime_dir}/infra/deploy/"
-  find "${base}" -name '*.env' -delete
+  # The environment files that a deployment needs are written explicitly below.
+  stage_manifests "${runtime_dir}"
+  find "${runtime_dir}/infra/deploy/overlays" -mindepth 1 -maxdepth 1 ! -name "${overlay}" -exec rm -rf -- {} +
   for component in infrastructure migration application observability gateway; do
-    deployment_component_selected "${component}" || continue
-    mkdir "${rollout_overlays}/${component}"
-    cp "${project_dir}/infra/deploy/overlays/${overlay}/${component}/kustomization.yaml" "${rollout_overlays}/${component}/"
+    deployment_component_selected "${component}" || rm -rf -- "${rollout_overlays:?}/${component}"
   done
-  if deployment_component_selected observability; then
-    cp -R "${project_dir}/infra/deploy/overlays/${overlay}/logging-collector" "${rollout_overlays}/"
-  fi
+  deployment_component_selected observability || rm -rf -- "${rollout_overlays:?}/logging-collector"
   # Base manifests describe production; a dev deployment rewrites BATTLEFIELD_ENV and the
   # trace environment label (BATTLEFIELD_ENVIRONMENT) on every application workload.
   if deployment_component_selected application && [[ "${DEPLOY_ENV:-dev}" == dev ]]; then

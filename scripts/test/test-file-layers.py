@@ -3,10 +3,11 @@
 
 Infra is planned to have its own repository. A file on one side may therefore name a file
 on the other only where a `link` line allows it, and a link that nothing uses is refused.
+Both sides get a copy of a shared file, so it may name neither.
 
-The check reads paths written in a file. It cannot see a path built from variables. It
-skips Markdown, whose links test-doc-links.py checks, and directories with files from both
-sides.
+The check reads paths written in a file, and in a kustomization.yaml also the names of files
+beside it. It cannot see a path built from variables. It skips Markdown, whose links
+test-doc-links.py checks, and directories with files from both sides.
 
 Infra scripts, Ansible roles and Jenkins jobs must also work for any application, so they may
 not name a model, a player role or a part of the game.
@@ -15,16 +16,19 @@ not name a model, a player role or a part of the game.
 import os
 import posixpath
 import re
+import shutil
 import subprocess
 import sys
+import tempfile
 import unittest
 from fnmatch import fnmatchcase
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 LIST = 'scripts/test/file-layers.txt'
-LAYERS = ('infra', 'platform', 'game', 'dev-tools')
+LAYERS = ('infra', 'platform', 'game', 'dev-tools', 'shared')
 PATH = re.compile(r'(?:[\w.@-]+/)+[\w.@-]*[\w-]')
+NAME = re.compile(r'[\w.-]*[\w-]')
 # 'a' / 'b' and "a", "b" are how Python and Go join paths.
 JOINED = re.compile(r'''['"]\s*[/,]\s*['"]''')
 AUTOMATION = re.compile(r'scripts/(?!test/)|infra/(?:ansible|jenkins)/')
@@ -66,9 +70,14 @@ def assign(files, rules):
 
 
 def sides(layers):
-    """Map each file, and each directory whose files are all on one side, to whether it is infra."""
+    """Map each file, and each directory whose files are all on one side, to whether it is infra.
+
+    A shared file is on neither side.
+    """
     found = {}
     for path, layer in layers.items():
+        if layer == 'shared':
+            continue
         found[path] = {layer == 'infra'}
         parent = posixpath.dirname(path)
         while parent:
@@ -87,6 +96,9 @@ def named_paths(path, text, known):
             candidate = posixpath.normpath(candidate)
             if candidate in known and '/' in candidate:
                 found.add(candidate)
+    if posixpath.basename(path) == 'kustomization.yaml':
+        beside = (posixpath.join(posixpath.dirname(path), name) for name in NAME.findall(text))
+        found.update(name for name in beside if name in known and '/' in name)
     return found
 
 
@@ -96,7 +108,7 @@ def crossings(layers, read):
     return {(path, target)
             for path in layers if path != LIST and not path.endswith('.md')
             for target in named_paths(path, read(path), known)
-            if known[target] != known[path]}
+            if known[target] != known.get(path)}
 
 
 def game_words(layers, read):
@@ -190,9 +202,49 @@ class FileLayersTest(unittest.TestCase):
                           for word in ('battles', 'gpt-6-sol', 'players', 'sonnet')],
                          self.check('infra scripts/\ninfra infra/\ngame scripts/game/', tree))
 
+    def test_a_kustomization_names_the_files_beside_it(self):
+        known = {'base/a/route.yaml': False, 'base/a/gateway.yaml': True}
+        text = '# The gateway.\nresources:\n  - gateway.yaml\n  - route.yaml\n'
+        self.assertEqual(set(known), named_paths('base/a/kustomization.yaml', text, known))
+        self.assertEqual(set(), named_paths('base/a/notes.txt', text, known))
+
+    def test_everyone_may_name_a_shared_file_which_may_name_neither_side(self):
+        rules = 'game app/\ninfra ops/\nshared lib/'
+        tree = {'app/main.py': 'lib/a.sh', 'ops/b.sh': 'lib/a.sh', 'lib/a.sh': 'lib/c.sh', 'lib/c.sh': ''}
+        self.assertEqual([], self.check(rules, tree))
+        self.assertEqual([f'lib/a.sh names {path}, which is on the other side of the infra boundary'
+                          for path in ('app/main.py', 'ops/b.sh')],
+                         self.check(rules, tree | {'lib/a.sh': 'app/main.py ops/b.sh'}))
+
     def test_refuses_an_unknown_layer(self):
         with self.assertRaisesRegex(ValueError, 'file-layers.txt:1'):
             parse('backend app/')
+
+
+class SeparateCheckoutTest(unittest.TestCase):
+    def test_infra_renders_the_same_manifests_without_the_application_beside_it(self):
+        render = 'scripts/ci/render-security-manifests.sh'
+        files = tracked_files()
+        layers, _ = assign(files, parse(read_text(LIST))[0])
+        with tempfile.TemporaryDirectory(prefix='battlefield-separate-') as directory:
+            infra, application = Path(directory, 'infra'), Path(directory, 'application')
+            for path in files:
+                checkouts = {'infra': [infra], 'shared': [infra, application]}.get(layers[path], [application])
+                for checkout in checkouts:
+                    (checkout / path).parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copy2(ROOT / path, checkout / path, follow_symlinks=False)
+            environment = {key: value for key, value in os.environ.items() if key != 'BATTLEFIELD_APPLICATION_DIR'}
+            outputs = [subprocess.run([str(checkout / render)], env=environment | settings, check=True, stdout=subprocess.PIPE).stdout
+                       for checkout, settings in ((ROOT, {}), (infra, {'BATTLEFIELD_APPLICATION_DIR': str(application)}))]
+        self.assertTrue(outputs[0])
+        self.assertEqual(*outputs)
+
+    def test_pipelines_keep_the_reports_of_scripts_in_the_application_checkout(self):
+        steps = [(path.name, line) for path in sorted((ROOT / 'infra/jenkins').glob('Jenkinsfile.*'))
+                 for line in path.read_text().splitlines() if 'BATTLEFIELD_APPLICATION_DIR:-.}/scripts/' in line]
+        self.assertTrue(steps)
+        for name, line in steps:
+            self.assertIn('ASSURANCE_ARTIFACT_DIR="$WORKSPACE/artifacts" ', line, name)
 
 
 if __name__ == '__main__':

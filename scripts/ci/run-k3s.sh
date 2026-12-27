@@ -16,8 +16,8 @@ from pathlib import Path
 sys.path.insert(0, 'scripts/infra')
 import k3s
 try:
-    value = k3s.registry_from_recovery(Path.home() / '.config/autonomous-battlefield/production/recovery.json',
-                                       os.environ['GHCR_USER'], os.environ['GHCR_TOKEN'])
+    value = k3s.config.registry({'username': os.environ['GHCR_USER'], 'password': os.environ['GHCR_TOKEN'],
+                                 'probe_image': k3s.config.PRIVATE_IMAGE})
 except ValueError as error:
     raise SystemExit(str(error))
 k3s.tools.atomic(Path(os.environ['PLATFORM_PRIVATE']) / 'registry.json', k3s.vm.json_bytes(value))

@@ -21,6 +21,8 @@ import urllib.error
 import urllib.request
 
 ROOT = Path(__file__).resolve().parents[2]
+# The checkout that holds the application's files and history.
+APPLICATION = Path(os.environ.get('BATTLEFIELD_APPLICATION_DIR') or ROOT)
 # This directory contains our platform.py. Keep it from shadowing the standard
 # library's platform module when uuid is loaded by the VM fixture on Python 3.12.
 sys.path = [entry for entry in sys.path if Path(entry).resolve() != Path(__file__).resolve().parent]
@@ -221,7 +223,7 @@ def main():
     args = parser.parse_args()
     previous, current = releases(args)
     for release in (previous, current):
-        base.run('git', '-C', str(ROOT), 'cat-file', '-e', release['revision'] + '^{commit}')
+        base.run('git', '-C', str(APPLICATION), 'cat-file', '-e', release['revision'] + '^{commit}')
     os.umask(0o077)
     if args.evidence_dir.resolve().is_relative_to(ROOT):
         raise ValueError('Evidence must be outside the checkout')
