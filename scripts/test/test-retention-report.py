@@ -11,6 +11,7 @@ import unittest
 ROOT = Path(__file__).resolve().parents[2]
 RUNNING = 'sha256:' + 'a' * 64
 ROLLBACK = 'sha256:' + 'b' * 64
+LOGIN_TEST = 'sha256:' + 'c' * 64
 
 
 class RetentionReportTests(unittest.TestCase):
@@ -21,6 +22,9 @@ class RetentionReportTests(unittest.TestCase):
         self.script = self.root / 'scripts/ops/ghcr-retention-report.sh'
         self.script.parent.mkdir(parents=True)
         shutil.copy2(ROOT / 'scripts/ops/ghcr-retention-report.sh', self.script)
+        self.k3s = self.root / 'scripts/infra/k3s-config.py'
+        self.k3s.parent.mkdir()
+        self.k3s.write_text(f"PRIVATE_IMAGE = 'example/backend@{LOGIN_TEST}'\n")
         library = self.root / 'scripts/lib/deployment-environment.sh'
         library.parent.mkdir()
         # Cluster identity admission is covered by test-deployment-environment.sh.
@@ -77,7 +81,7 @@ else:
         result = self.run_report()
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual((self.report / 'protected-digests.txt').read_text().splitlines(),
-                         [RUNNING, ROLLBACK])
+                         [RUNNING, ROLLBACK, LOGIN_TEST])
         self.assertTrue((self.report / 'README.txt').is_file())
         self.assertFalse((self.cwd / 'artifacts').exists())
 
@@ -86,7 +90,7 @@ else:
         result = self.run_report()
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual((self.cwd / 'custom-report/protected-digests.txt').read_text().splitlines(),
-                         [RUNNING, ROLLBACK])
+                         [RUNNING, ROLLBACK, LOGIN_TEST])
 
     def test_failed_read_does_not_publish_a_partial_report(self):
         for failure in ('cluster', 'registry', 'empty', 'tags'):
@@ -109,6 +113,10 @@ else:
                 self.env.update(FAIL_READ=failure, REPORT_DIR=str(self.report))
                 self.assertNotEqual(self.run_report().returncode, 0)
                 self.assertEqual({p.name: p.read_text() for p in self.report.iterdir()}, original)
+        self.env.pop('FAIL_READ')
+        self.k3s.write_text('')  # Without the pin the report would call that image unprotected.
+        self.assertNotEqual(self.run_report().returncode, 0)
+        self.assertEqual({p.name: p.read_text() for p in self.report.iterdir()}, original)
 
     def siblings(self):
         return sorted(p.name for p in self.report.parent.iterdir() if p.name != '.retention.lock')

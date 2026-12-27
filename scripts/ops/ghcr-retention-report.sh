@@ -44,6 +44,9 @@ if [[ ! -s "${protected_file}" ]]; then
   echo "Retention inventory incomplete: no digest-pinned running images found; previous report preserved." >&2
   exit 1
 fi
+# The cluster runs one more image, outside the application, to test its registry login.
+python3 -c 'import runpy, sys; print(runpy.run_path(sys.argv[1])["PRIVATE_IMAGE"].split("@")[1])' \
+  "${project_dir}/scripts/infra/k3s-config.py" >>"${protected_file}"
 rollback_file="${project_dir}/artifacts/deployment/rollback-images.env"
 if [[ -f "${rollback_file}" ]]; then
   sed -n 's/.*@\(sha256:[0-9a-f]\{64\}\).*/\1/p' "${rollback_file}" >>"${protected_file}"

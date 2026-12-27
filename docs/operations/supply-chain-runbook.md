@@ -48,7 +48,8 @@ verification layout.
 Run `scripts/ops/ghcr-retention-report.sh` with a
 registered deployment environment and `GH_TOKEN` carrying `read:packages` access.
 The shared environment resolver verifies the selected cluster. The script writes
-package-version inventories and protected running/rollback digests under
+package-version inventories and the protected digests (running, rollback, and the
+[K3s registry test](k3s-platform.md#verification-and-private-outputs)) under
 the checkout's `artifacts/retention/` (`REPORT_DIR` overrides the destination;
 relative overrides resolve from the caller's directory; `GHCR_OWNER` overrides
 the package owner). The rollback file also resolves from the checkout. A failed

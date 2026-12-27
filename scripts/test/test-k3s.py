@@ -9,6 +9,8 @@ import json
 import os
 from pathlib import Path
 import stat
+import subprocess
+import sys
 import tempfile
 import time
 import unittest
@@ -200,7 +202,6 @@ class ConfigurationTests(unittest.TestCase):
         self.assertEqual([x['metadata']['namespace'] for x in secret['items']], ['battlefield-platform-checks'])
 
     def test_controller_job_lifecycle_is_stable_and_changes_with_immutable_spec(self):
-        import subprocess
         binary = Path(os.environ.get('BATTLEFIELD_TEST_ANSIBLE_BIN') or k3s.bootstrap.tools_bin()) / 'python'
         code = r"""
 import importlib.util,json
@@ -377,21 +378,42 @@ class RegistryTests(unittest.TestCase):
 
 
 class WorkflowTests(unittest.TestCase):
-    def test_recovery_record_errors_are_safe_and_actionable(self):
+    def test_the_job_tests_the_registry_login_with_the_same_image_whatever_was_delivered(self):
+        # Stands in for the operation: keeps the registry inputs it was given and writes a report.
+        python = '''#!/bin/sh
+[ "$1" = - ] && exec "$REAL_PYTHON" "$@"
+while [ $# -gt 0 ]; do
+  case "$1" in --registry-file) cp "$2" "$SEEN" ;; --report) echo '{}' >"$2" ;; esac
+  shift
+done
+'''
         with tempfile.TemporaryDirectory() as tmp:
-            path = Path(tmp) / 'recovery.json'
-            bodies = [None, 'invalid private json', '{}', '[]', '{"backend":"private invalid value"}']
-            for body in bodies:
-                if body is not None:
-                    path.write_text(body)
-                    path.chmod(0o600)
-                with self.assertRaisesRegex(ValueError, 'successful production delivery') as raised:
-                    k3s.registry_from_recovery(path, 'fixture', 'synthetic-private')
-                self.assertNotIn('synthetic-private', str(raised.exception))
-                self.assertNotIn('invalid value', str(raised.exception))
-            image = 'ghcr.io/twh09/autonomous-battlefield-backend@sha256:' + 'a' * 64
-            path.write_text(json.dumps({'backend': image}))
-            self.assertEqual(k3s.registry_from_recovery(path, 'fixture', 'synthetic-private')['probe_image'], image)
+            root = Path(tmp)
+            for name in ('bin', 'private', 'home/.config/autonomous-battlefield/production'):
+                (root / name).mkdir(parents=True)
+            (root / 'scripts').symlink_to(ROOT / 'scripts')
+            (root / 'bin/python3').write_text(python)
+            (root / 'bin/python3').chmod(0o755)
+            inputs = {name: root / name for name in ('PLATFORM_INVENTORY', 'PLATFORM_VAULT_PASSWORD', 'PLATFORM_SUDO_PASSWORD')}
+            for path in inputs.values():
+                path.touch()
+            environment = os.environ | {name: str(path) for name, path in inputs.items()} | {
+                'PATH': f"{root / 'bin'}:{os.environ['PATH']}", 'REAL_PYTHON': sys.executable, 'HOME': str(root / 'home'),
+                'SEEN': str(root / 'seen.json'), 'PLATFORM_PRIVATE': str(root / 'private'), 'PLATFORM_ACTION': 'plan',
+                'PLATFORM_REVISION': 'a' * 40, 'GHCR_USER': 'fixture', 'GHCR_TOKEN': 'synthetic-private'}
+            record = root / 'home/.config/autonomous-battlefield/production/recovery.json'
+            for delivered in (None, 'b', 'c'):
+                if delivered:
+                    record.write_text(json.dumps({'backend': 'ghcr.io/twh09/autonomous-battlefield-backend@sha256:' + delivered * 64}))
+                    record.chmod(0o600)
+                with self.subTest(delivered=delivered):
+                    result = subprocess.run(['bash', str(ROOT / 'scripts/ci/run-k3s.sh')], cwd=root, env=environment,
+                                            capture_output=True, text=True, timeout=30)
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertEqual(json.loads((root / 'seen.json').read_text()), {
+                        'username': 'fixture', 'password': 'synthetic-private', 'probe_image': k3s.config.PRIVATE_IMAGE})
+                    self.assertNotIn('synthetic-private', result.stdout + result.stderr)
+                    self.assertFalse((root / 'private/registry.json').exists())
 
     def test_private_variables_are_removed_after_environment_or_write_failure(self):
         with tempfile.TemporaryDirectory() as tmp:

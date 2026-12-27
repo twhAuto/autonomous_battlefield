@@ -20,14 +20,6 @@ config = vm.load('k3s-config')
 bootstrap, lock, platform, tools = vm.bootstrap, vm.lock, vm.platform, vm.tools
 
 
-def registry_from_recovery(path, username, password):
-    try:
-        record = json.loads(bootstrap.private_file(path).read_text())
-        return config.registry({'username': username, 'password': password, 'probe_image': record['backend']})
-    except (OSError, ValueError, KeyError, TypeError):
-        raise ValueError('K3s requires private GHCR credentials and a successful production delivery with a verified backend recovery record; see docs/operations/k3s-platform.md') from None
-
-
 def pins_and_assets(directory):
     pins = json.loads((ROOT / 'infra/k3s/pins.json').read_text())
     if set(pins) != {'schema', 'k3s', 'envoy', 'kyverno'} or pins['schema'] != 1:
