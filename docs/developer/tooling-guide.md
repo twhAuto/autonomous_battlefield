@@ -16,7 +16,7 @@ These files run the game on a workstation and check it. They form the dev tools
 | Checks | `scripts/test/`, `backend/test/`, and lint and security scans in `scripts/ci/` | `with-test-postgres.sh`, `lint-go.sh`, `test-deployment.sh` | [Contributor CI](ci.md) |
 | AI evaluation | `backend/cmd/aieval`, `backend/evals/`, `backend/internal/ai/eval/` | `aieval` | [AI comparisons](ai-comparisons.md) |
 | Load and security tests | `backend/test/performance/`, `scripts/perf/`, `scripts/security/` | `run-k6.sh`, `zap-baseline.sh` | [Observability](../operations/observability.md) |
-| Agent workflow | `AGENTS.md`, `.agents/`, `scripts/review/` | `cross-review.py` | [Cross-review](cross-review.md) |
+| Agent workflow | `AGENTS.md`, `.agents/`, `scripts/review/` | `cross-review.py`, `shared-files.py` | [Agent tooling](#agent-tooling), [Cross-review](cross-review.md) |
 
 Put a new tool in its group's folder. No service that runs in production may depend on
 a dev tool, and a dev tool must not store production credentials.
@@ -230,7 +230,15 @@ Production hardening entry points:
 - `test-production-hardening.py` covers TLS staging, recovery mismatches and policy-only
   reconciliation.
 
-## Cross-review tooling
+## Agent tooling
+
+The [wh-dev-tools](https://github.com/twhAuto/wh-dev-tools) repository owns the files that
+all OrdinalFrontier repositories use for agent work: the shared section of `AGENTS.md`,
+most skills, the cross-review runner and the pull request template. This repository holds
+a copy of one version. `.shared-files.json` names that version and lists the files.
+Change them there, then copy the merged version with
+`python3 scripts/dev/shared-files.py update`. The deployment checks run
+`shared-files.py check`, which fails when a copy was edited here.
 
 `scripts/review/cross-review.py` runs the opposite agent's review of a committed
 diff and publishes it to the PR; `scripts/test/test-cross-review.py` covers it. The

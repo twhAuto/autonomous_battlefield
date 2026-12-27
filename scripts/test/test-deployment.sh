@@ -8,6 +8,7 @@ done
 for suite in jenkins-pipelines base-image-pins base-image-drift dev-environment image-signing image-reuse release-file zap-scan cross-review cli-agent ai-policy database-harness ai-manifest doc-links file-layers; do
   python3 "${project_dir}/scripts/test/test-${suite}.py"
 done
+python3 "${project_dir}/scripts/dev/shared-files.py" check
 node --test "${project_dir}/scripts/test/application-rules.test.cjs"
 # These checks use PyYAML from the pinned Ansible environment.
 tools_python="$("${project_dir}/scripts/infra/server.sh" tools)/python"
