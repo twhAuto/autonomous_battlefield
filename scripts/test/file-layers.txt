@@ -30,6 +30,7 @@ platform   backend/internal/members/
 platform   backend/internal/observability/
 platform   backend/internal/pagination/
 platform   backend/internal/people/
+platform   backend/internal/platform/
 platform   backend/internal/postgres/
 platform   backend/internal/signedtoken/
 # Battle context, plans and prompts, and the route table with the game's permissions.

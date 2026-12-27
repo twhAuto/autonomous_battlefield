@@ -26,14 +26,11 @@ introduce a new boundary.
 | [`ai/agent`](../../backend/internal/ai/agent) |  |  |  | ✓ |  |
 | [`ai/agentview`](../../backend/internal/ai/agentview) | ✓ | ✓ | ✓ | ✓ | ✓ |
 | [`ai/briefing`](../../backend/internal/ai/briefing) | ✓ | ✓ | ✓ |  | ✓ |
-| [`ai/capability`](../../backend/internal/ai/capability) |  |  | ✓ |  | ✓ |
-| [`ai/cliisolation`](../../backend/internal/ai/cliisolation) | ✓ | ✓ | ✓ | ✓ | ✓ |
 | [`ai/decision`](../../backend/internal/ai/decision) |  | ✓ | ✓ |  | ✓ |
 | [`ai/eval`](../../backend/internal/ai/eval) |  |  |  |  | ✓ |
 | [`ai/mcpserver`](../../backend/internal/ai/mcpserver) |  |  | ✓ |  | ✓ |
 | [`ai/profile`](../../backend/internal/ai/profile) | ✓ | ✓ | ✓ | ✓ |  |
 | [`ai/prompts`](../../backend/internal/ai/prompts) | ✓ | ✓ | ✓ | ✓ | ✓ |
-| [`ai/providers`](../../backend/internal/ai/providers) |  |  |  | ✓ | ✓ |
 | [`ai/runner`](../../backend/internal/ai/runner) |  |  |  | ✓ | ✓ |
 | [`analytics`](../../backend/internal/analytics) | ✓ |  |  |  |  |
 | [`analytics/api`](../../backend/internal/analytics/api) | ✓ |  |  |  |  |
@@ -72,6 +69,10 @@ introduce a new boundary.
 | [`observability/tracing`](../../backend/internal/observability/tracing) | ✓ | ✓ | ✓ | ✓ | ✓ |
 | [`pagination`](../../backend/internal/pagination) | ✓ | ✓ | ✓ |  |  |
 | [`people`](../../backend/internal/people) | ✓ |  |  |  |  |
+| [`platform/agents`](../../backend/internal/platform/agents) | ✓ | ✓ | ✓ | ✓ | ✓ |
+| [`platform/agents/capability`](../../backend/internal/platform/agents/capability) |  |  | ✓ |  | ✓ |
+| [`platform/agents/cliisolation`](../../backend/internal/platform/agents/cliisolation) | ✓ | ✓ | ✓ | ✓ | ✓ |
+| [`platform/agents/providers`](../../backend/internal/platform/agents/providers) |  |  |  | ✓ | ✓ |
 | [`postgres`](../../backend/internal/postgres) | ✓ | ✓ | ✓ |  |  |
 | [`signedtoken`](../../backend/internal/signedtoken) | ✓ | ✓ | ✓ | ✓ | ✓ |
 <!-- component-map:end -->

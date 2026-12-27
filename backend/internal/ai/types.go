@@ -4,14 +4,12 @@ package ai
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
-	"os"
-	"strings"
 	"time"
 
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/game"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/game/controller"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents"
 )
 
 const (
@@ -33,7 +31,7 @@ type DecisionSession struct {
 	RequestID       string
 	CapabilityToken string
 	MCPURL          string
-	Profile         ModelProfile
+	Profile         agents.ModelProfile
 }
 
 type DecisionResult struct {
@@ -44,84 +42,14 @@ type DecisionResult struct {
 	// the decision is accepted, turning the result into plan_not_submitted.
 	Accepted      bool
 	ErrorCategory string
-	Usage         Usage
+	Usage         agents.Usage
 	ProviderData  map[string]any
-}
-
-type ModelTurnRequest struct {
-	SystemPrompt string
-	Messages     []Message
-	Tools        []ToolDefinition
-	MaxTokens    int
-}
-
-type ModelTurnResult struct {
-	Text      string
-	ToolCalls []ToolCall
-	Usage     Usage
-	// Model is the model the provider reports having run, when its response names one.
-	Model string
-	// ProviderContent is the whole turn in the provider's own format, for providers
-	// whose later requests must repeat it unchanged, such as Claude thinking blocks.
-	ProviderContent json.RawMessage
-}
-
-// Message is one entry in a provider-neutral conversation. Role is "user",
-// "assistant" or "tool". An assistant message carries any text and the tool calls it
-// requested, plus the turn's ProviderContent when its provider returned one; a tool
-// message answers one call, identified by ToolCallID and Name, with the result in
-// Content. CacheBoundaries are increasing byte offsets in Content, each ending a
-// prefix that later decisions send unchanged, which a provider with explicit prompt
-// caching marks.
-type Message struct {
-	Role            string          `json:"role"`
-	Content         string          `json:"content"`
-	ToolCalls       []ToolCall      `json:"toolCalls,omitempty"`
-	ToolCallID      string          `json:"toolCallId,omitempty"`
-	Name            string          `json:"name,omitempty"`
-	ProviderContent json.RawMessage `json:"providerContent,omitempty"`
-	CacheBoundaries []int           `json:"-"`
-}
-
-type ToolDefinition struct {
-	Name        string          `json:"name"`
-	Description string          `json:"description"`
-	InputSchema json.RawMessage `json:"inputSchema"`
-}
-
-type ToolCall struct {
-	ID        string          `json:"id"`
-	Name      string          `json:"name"`
-	Arguments json.RawMessage `json:"arguments"`
-	// Signature is opaque provider state, such as a Gemini thought signature, that
-	// must be sent back with the call in later requests of the same conversation.
-	Signature string `json:"signature,omitempty"`
-}
-
-type Usage struct {
-	// Scope identifies whether usage is summed API calls or a CLI session envelope.
-	Scope                 string `json:"scope,omitempty" yaml:"scope,omitempty"`
-	TokensReported        bool   `json:"tokensReported,omitempty" yaml:"tokensReported,omitempty"`
-	CachedInputTokens     *int64 `json:"cachedInputTokens,omitempty" yaml:"cachedInputTokens,omitempty"`
-	ReasoningOutputTokens *int64 `json:"reasoningOutputTokens,omitempty" yaml:"reasoningOutputTokens,omitempty"`
-	ModelCalls            *int64 `json:"modelCalls,omitempty" yaml:"modelCalls,omitempty"`
-	CLIInvocations        int64  `json:"cliInvocations,omitempty" yaml:"cliInvocations,omitempty"`
-
-	InputTokens  int64 `json:"inputTokens,omitempty" yaml:"inputTokens,omitempty"`
-	OutputTokens int64 `json:"outputTokens,omitempty" yaml:"outputTokens,omitempty"`
-	Requests     int64 `json:"requests,omitempty" yaml:"requests,omitempty"`
 }
 
 // DecisionRunner is implemented by the shared API agent loop and CLI-owned
 // loops. The engine only schedules durable records; it never calls a model.
 type DecisionRunner interface {
 	Run(context.Context, DecisionSession) (DecisionResult, error)
-}
-
-// TurnProvider is the narrow extension point for APIs whose tool loop is
-// driven by the shared agent runner.
-type TurnProvider interface {
-	NextTurn(context.Context, ModelTurnRequest) (ModelTurnResult, error)
 }
 
 type DecisionContext struct {
@@ -218,7 +146,7 @@ type DecisionRecord struct {
 	ResolvedPlan        *controller.PlanProposal
 	FallbackSource      string
 	ErrorCategory       string
-	Usage               Usage
+	Usage               agents.Usage
 	ProviderMetadata    map[string]any
 	IdempotencyKey      string
 	CapabilityHash      string
@@ -227,57 +155,6 @@ type DecisionRecord struct {
 	Tracestate          string
 	CreatedAt           time.Time
 	ResolvedAt          *time.Time
-}
-
-// ModelOption is an operator-approved model and its provider-supported efforts.
-// Aliases are other identifiers that select the option, such as a CLI model alias it
-// replaced, so selections and access rules saved with one keep resolving to ID.
-type ModelOption struct {
-	ID                     string   `json:"id" yaml:"id"`
-	Aliases                []string `json:"aliases,omitempty" yaml:"aliases"`
-	ReasoningEfforts       []string `json:"reasoningEfforts,omitempty" yaml:"reasoningEfforts"`
-	DefaultReasoningEffort string   `json:"defaultReasoningEffort,omitempty" yaml:"defaultReasoningEffort"`
-}
-
-type ModelProfile struct {
-	CatalogProfile                  string        `json:"-" yaml:"catalogProfile,omitempty"`
-	PrefetchContext                 *bool         `json:"-" yaml:"prefetchContext,omitempty"`
-	ModelOptions                    []ModelOption `json:"modelOptions,omitempty" yaml:"modelOptions"`
-	ReasoningEffort                 string        `json:"-" yaml:"-"`
-	AllowedRoles                    []string      `json:"-" yaml:"allowedRoles"`
-	ID                              string        `json:"id" yaml:"id"`
-	DisplayName                     string        `json:"displayName" yaml:"displayName"`
-	Provider                        string        `json:"provider" yaml:"provider"`
-	Runtime                         string        `json:"runtime" yaml:"runtime"`
-	Model                           string        `json:"-" yaml:"model,omitempty"`
-	CredentialEnvironmentVariable   string        `json:"-" yaml:"credentialEnvironmentVariable"`
-	AvailabilityEnvironmentVariable string        `json:"-" yaml:"availabilityEnvironmentVariable"`
-	SupportedVersionPrefix          string        `json:"-" yaml:"supportedVersionPrefix"`
-	Scope                           string        `json:"scope" yaml:"scope"`
-	MaxOutputTokens                 int           `json:"-" yaml:"maxOutputTokens"`
-	MaxSteps                        int           `json:"-" yaml:"maxSteps"`
-	Enabled                         bool          `json:"-" yaml:"enabled"`
-	ModelLabel                      string        `json:"modelLabel" yaml:"-"`
-	Available                       bool          `json:"available" yaml:"-"`
-	ToolCapability                  bool          `json:"toolCapability" yaml:"-"`
-	UnavailableReason               string        `json:"unavailableReason,omitempty" yaml:"-"`
-
-	// ModelRoles holds the model access policy's roles for individual model options. A
-	// model without an entry allows every role the profile allows.
-	ModelRoles map[string][]string `json:"-" yaml:"-"`
-}
-
-// PrefetchesContext reports whether battle sessions receive their frozen context
-// inline. Prefetch is the default; only an explicit prefetchContext: false opts out.
-func (p ModelProfile) PrefetchesContext() bool {
-	return p.PrefetchContext == nil || *p.PrefetchContext
-}
-
-// AvailabilityFlagSet reports whether the profile's availability variable is "true",
-// ignoring case and surrounding space. Configuration and the profile catalog both
-// decide availability through it.
-func (p ModelProfile) AvailabilityFlagSet() bool {
-	return strings.EqualFold(strings.TrimSpace(os.Getenv(p.AvailabilityEnvironmentVariable)), "true")
 }
 
 type ReferenceIdentity struct {

@@ -4,11 +4,13 @@ import (
 	"context"
 	"encoding/json"
 
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/trace"
+
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai/prompts"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/observability/tracing"
-	"go.opentelemetry.io/otel/attribute"
-	"go.opentelemetry.io/otel/trace"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents"
 )
 
 func generationSpan(ctx context.Context, session ai.DecisionSession, scope string) (context.Context, trace.Span) {
@@ -25,7 +27,7 @@ func generationSpan(ctx context.Context, session ai.DecisionSession, scope strin
 		attribute.String("langfuse.trace.metadata.prompt_version", promptVersion),
 		attribute.String("langfuse.trace.metadata.tool_schema", ai.ToolSchema))
 }
-func finishGeneration(span trace.Span, usage ai.Usage, failed bool) {
+func finishGeneration(span trace.Span, usage agents.Usage, failed bool) {
 	// Root decision spans carry no billable usage: summing observations cannot
 	// double count the API calls or CLI aggregate recorded here.
 	if usage.TokensReported || usage.InputTokens != 0 || usage.OutputTokens != 0 {

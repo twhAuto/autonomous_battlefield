@@ -14,6 +14,7 @@ import (
 
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/config/settings"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents"
 )
 
 func TestLoadReadsConfigFile(t *testing.T) {
@@ -289,8 +290,11 @@ func TestParseModelsDefaultsProfilesAndValidation(t *testing.T) {
 		var raw fileConfig
 		raw.AI.Environment = "cluster"
 		raw.AI.DecisionTimeout = "2s"
-		raw.AI.Profiles = []ai.ModelProfile{
-			{ID: "profile", DisplayName: "Profile", Provider: "openai", Runtime: "api", Scope: "cluster", Model: "model-x", ModelOptions: []ai.ModelOption{{ID: "model-x"}}, MaxSteps: 3, MaxOutputTokens: 100},
+		raw.AI.Profiles = []agents.ModelProfile{
+			{
+				ID: "profile", DisplayName: "Profile", Provider: "openai", Runtime: "api", Scope: "cluster",
+				Model: "model-x", ModelOptions: []agents.ModelOption{{ID: "model-x"}}, MaxSteps: 3, MaxOutputTokens: 100,
+			},
 		}
 		return raw
 	}
@@ -680,7 +684,7 @@ func TestShippedModelSelections(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%s: %v", path, err)
 		}
-		profiles := make(map[string]ai.ModelProfile)
+		profiles := make(map[string]agents.ModelProfile)
 		for _, p := range models.Profiles {
 			profiles[p.ID] = p
 		}
@@ -695,26 +699,26 @@ func TestShippedModelSelections(t *testing.T) {
 		for _, level := range []string{"low", "medium", "high", "xhigh"} {
 			model := "gemini-4-neon-" + level
 			checkModelSelection(t, path, agy, model, "")
-			if _, _, err := ai.ResolveModelSelection(agy, model, "low"); err == nil {
+			if _, _, err := agents.ResolveModelSelection(agy, model, "low"); err == nil {
 				t.Errorf("%s: %s accepted a separate effort", path, model)
 			}
 		}
 	}
 }
 
-func checkModelEfforts(t *testing.T, path string, p ai.ModelProfile, model string) {
+func checkModelEfforts(t *testing.T, path string, p agents.ModelProfile, model string) {
 	t.Helper()
 	for _, effort := range []string{"low", "medium", "high"} {
 		checkModelSelection(t, path, p, model, effort)
 	}
-	if _, _, err := ai.ResolveModelSelection(p, model, "xhigh"); err == nil {
+	if _, _, err := agents.ResolveModelSelection(p, model, "xhigh"); err == nil {
 		t.Errorf("%s: %s accepted xhigh for %s", path, p.ID, model)
 	}
 }
 
-func checkModelSelection(t *testing.T, path string, p ai.ModelProfile, model, effort string) {
+func checkModelSelection(t *testing.T, path string, p agents.ModelProfile, model, effort string) {
 	t.Helper()
-	got, level, err := ai.ResolveModelSelection(p, model, effort)
+	got, level, err := agents.ResolveModelSelection(p, model, effort)
 	if err != nil || got != model || level != effort {
 		t.Errorf("%s: %s selection (%s, %q) resolved to (%s, %q, %v)", path, p.ID, model, effort, got, level, err)
 	}

@@ -8,12 +8,12 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/authn"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents"
 )
 
 func TestAccessPolicyControlsSelectionsWithoutChangingConfiguration(t *testing.T) {
-	base := NewCatalog("cluster", []ai.ModelProfile{{ID: "api", DisplayName: "API", Provider: "openai", Runtime: "api", Scope: "cluster", Enabled: true}})
+	base := NewCatalog("cluster", []agents.ModelProfile{{ID: "api", DisplayName: "API", Provider: "openai", Runtime: "api", Scope: "cluster", Enabled: true}})
 	policy := AccessPolicy{Providers: map[string]bool{"openai": true}, Profiles: map[string]Access{"api": {Enabled: true, AllowedRoles: []string{"player"}}}}
 	var failure error
 	registry := base.WithAccessPolicy(func() (AccessPolicy, error) { return policy, failure })
@@ -59,14 +59,14 @@ func TestAccessPolicyControlsSelectionsWithoutChangingConfiguration(t *testing.T
 func modelOptionsCatalog(t *testing.T) *Registry {
 	t.Helper()
 	t.Setenv("MODEL_ROLES_CLI_AVAILABLE", "true")
-	return NewCatalog("cluster", []ai.ModelProfile{{
+	return NewCatalog("cluster", []agents.ModelProfile{{
 		ID: "cli", DisplayName: "CLI", Provider: "claude-cli", Runtime: "cli", Scope: "local", Enabled: true, Model: "opus",
 		AvailabilityEnvironmentVariable: "MODEL_ROLES_CLI_AVAILABLE", SupportedVersionPrefix: "2.",
-		ModelOptions: []ai.ModelOption{{ID: "haiku"}, {ID: "opus", ReasoningEfforts: []string{"low"}}},
+		ModelOptions: []agents.ModelOption{{ID: "haiku"}, {ID: "opus", ReasoningEfforts: []string{"low"}}},
 	}})
 }
 
-func optionIDs(p ai.ModelProfile) []string {
+func optionIDs(p agents.ModelProfile) []string {
 	ids := []string{}
 	for _, option := range p.ModelOptions {
 		ids = append(ids, option.ID)
@@ -107,10 +107,10 @@ func TestModelRolesNarrowEachRoleToItsModels(t *testing.T) {
 
 func TestModelRolesSavedUnderAnAliasApplyToItsOption(t *testing.T) {
 	t.Setenv("MODEL_ROLES_CLI_AVAILABLE", "true")
-	registry := NewCatalog("cluster", []ai.ModelProfile{{
+	registry := NewCatalog("cluster", []agents.ModelProfile{{
 		ID: "cli", DisplayName: "CLI", Provider: "claude-cli", Runtime: "cli", Scope: "local", Enabled: true, Model: "claude-sonnet-5-5",
 		AvailabilityEnvironmentVariable: "MODEL_ROLES_CLI_AVAILABLE", SupportedVersionPrefix: "2.",
-		ModelOptions: []ai.ModelOption{{ID: "claude-sonnet-5-5", Aliases: []string{"sonnet"}}, {ID: "claude-fable-5-2", Aliases: []string{"fable"}}},
+		ModelOptions: []agents.ModelOption{{ID: "claude-sonnet-5-5", Aliases: []string{"sonnet"}}, {ID: "claude-fable-5-2", Aliases: []string{"fable"}}},
 	}})
 	// A rule saved while the catalog listed aliases keeps restricting the option that replaced it.
 	policy := AccessPolicy{Profiles: map[string]Access{"cli": {Enabled: true, AllowedRoles: []string{"admin", "player"}, Models: map[string]ModelAccess{

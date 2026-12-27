@@ -12,6 +12,7 @@ import (
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/game"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/game/controller"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents"
 )
 
 type memoryRepository struct {
@@ -60,10 +61,10 @@ func (r *memoryRepository) ResolveDecisionFallback(context.Context, string, int6
 func (r *memoryRepository) ClaimModelDecision(context.Context, string, []string, bool, time.Duration) (ai.DecisionRecord, error) {
 	return r.record, r.err
 }
-func (r *memoryRepository) FinishDecisionFailure(context.Context, string, string, ai.Usage, map[string]any) error {
+func (r *memoryRepository) FinishDecisionFailure(context.Context, string, string, agents.Usage, map[string]any) error {
 	return r.err
 }
-func (r *memoryRepository) RecordDecisionUsage(context.Context, string, ai.Usage, map[string]any) error {
+func (r *memoryRepository) RecordDecisionUsage(context.Context, string, agents.Usage, map[string]any) error {
 	return r.err
 }
 func (r *memoryRepository) RecordDecisionValidation(context.Context, string) (int, error) {
@@ -149,7 +150,7 @@ type boundedCLIRepository struct {
 	failed string
 }
 
-func (r *boundedCLIRepository) FinishDecisionFailure(_ context.Context, _ string, category string, _ ai.Usage, _ map[string]any) error {
+func (r *boundedCLIRepository) FinishDecisionFailure(_ context.Context, _ string, category string, _ agents.Usage, _ map[string]any) error {
 	r.failed = category
 	return nil
 }

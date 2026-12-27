@@ -7,8 +7,9 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai"
 	"go.yaml.in/yaml/v3"
+
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents"
 )
 
 //go:embed model-catalog.yaml
@@ -17,13 +18,13 @@ var modelCatalog string
 // Only model choices and the default model come from the catalog. Provider and
 // runtime constrain which profiles may use the entry.
 type catalogEntry struct {
-	Provider     string           `yaml:"provider"`
-	Runtime      string           `yaml:"runtime"`
-	Model        string           `yaml:"model"`
-	ModelOptions []ai.ModelOption `yaml:"modelOptions"`
+	Provider     string               `yaml:"provider"`
+	Runtime      string               `yaml:"runtime"`
+	Model        string               `yaml:"model"`
+	ModelOptions []agents.ModelOption `yaml:"modelOptions"`
 }
 
-func resolveCatalogProfiles(configured []ai.ModelProfile) ([]ai.ModelProfile, error) {
+func resolveCatalogProfiles(configured []agents.ModelProfile) ([]agents.ModelProfile, error) {
 	var catalog map[string]catalogEntry
 	decoder := yaml.NewDecoder(strings.NewReader(modelCatalog))
 	decoder.KnownFields(true)
@@ -48,7 +49,7 @@ func resolveCatalogProfiles(configured []ai.ModelProfile) ([]ai.ModelProfile, er
 	return profiles, nil
 }
 
-func (entry catalogEntry) apply(p *ai.ModelProfile) error {
+func (entry catalogEntry) apply(p *agents.ModelProfile) error {
 	if p.Model != "" || p.ModelOptions != nil {
 		return fmt.Errorf("cannot combine a catalog reference with model or modelOptions")
 	}
@@ -65,6 +66,6 @@ func (entry catalogEntry) apply(p *ai.ModelProfile) error {
 	return nil
 }
 
-func listsModel(options []ai.ModelOption, id string) bool {
-	return slices.ContainsFunc(options, func(o ai.ModelOption) bool { return o.ID == id })
+func listsModel(options []agents.ModelOption, id string) bool {
+	return slices.ContainsFunc(options, func(o agents.ModelOption) bool { return o.ID == id })
 }

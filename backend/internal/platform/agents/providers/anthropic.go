@@ -14,8 +14,8 @@ import (
 	"github.com/anthropics/anthropic-sdk-go/v2"
 	"github.com/anthropics/anthropic-sdk-go/v2/option"
 
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/observability/tracing"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents"
 )
 
 type Anthropic struct {
@@ -25,14 +25,14 @@ type Anthropic struct {
 	Client          *http.Client
 }
 
-func (p *Anthropic) NextTurn(ctx context.Context, turn ai.ModelTurnRequest) (ai.ModelTurnResult, error) {
+func (p *Anthropic) NextTurn(ctx context.Context, turn agents.ModelTurnRequest) (agents.ModelTurnResult, error) {
 	tools, err := anthropicTools(turn.Tools)
 	if err != nil {
-		return ai.ModelTurnResult{}, err
+		return agents.ModelTurnResult{}, err
 	}
 	messages, err := anthropicMessages(turn.Messages)
 	if err != nil {
-		return ai.ModelTurnResult{}, err
+		return agents.ModelTurnResult{}, err
 	}
 	// Current Claude models reject a forced tool_choice, so the default auto choice
 	// applies and the prompt requires the tool call. Thinking keeps each model's
@@ -50,7 +50,7 @@ func (p *Anthropic) NextTurn(ctx context.Context, turn ai.ModelTurnRequest) (ai.
 	client := p.client()
 	response, err := client.Messages.New(ctx, params)
 	if err != nil {
-		return ai.ModelTurnResult{}, anthropicError(err)
+		return agents.ModelTurnResult{}, anthropicError(err)
 	}
 	return anthropicResult(response)
 }
@@ -101,7 +101,7 @@ func anthropicError(err error) error {
 
 // anthropicMessages sends the conversation as user and assistant turns. Results of
 // one turn's tool calls are grouped into the following user turn, in call order.
-func anthropicMessages(messages []ai.Message) ([]anthropic.MessageParam, error) {
+func anthropicMessages(messages []agents.Message) ([]anthropic.MessageParam, error) {
 	var params []anthropic.MessageParam
 	var results []anthropic.ContentBlockParamUnion
 	flush := func() {
@@ -135,7 +135,7 @@ func anthropicMessages(messages []ai.Message) ([]anthropic.MessageParam, error) 
 // from the cache. The rest of the message, which only this request sends, is not
 // cached. Claude accepts at most four breakpoints; decision prompts carry two.
 // Boundaries out of order or out of range are ignored.
-func anthropicUserBlocks(message ai.Message) []anthropic.ContentBlockParamUnion {
+func anthropicUserBlocks(message agents.Message) []anthropic.ContentBlockParamUnion {
 	var blocks []anthropic.ContentBlockParamUnion
 	start := 0
 	for _, end := range message.CacheBoundaries {
@@ -152,7 +152,7 @@ func anthropicUserBlocks(message ai.Message) []anthropic.ContentBlockParamUnion 
 // anthropicAssistantBlocks repeats a Claude turn's own content unchanged, because a
 // later request must carry its thinking blocks exactly as returned. A turn without
 // that content is rebuilt from its text and tool calls.
-func anthropicAssistantBlocks(message ai.Message) ([]anthropic.ContentBlockParamUnion, error) {
+func anthropicAssistantBlocks(message agents.Message) ([]anthropic.ContentBlockParamUnion, error) {
 	var blocks []anthropic.ContentBlockParamUnion
 	if len(message.ProviderContent) > 0 {
 		err := json.Unmarshal(message.ProviderContent, &blocks)
@@ -167,7 +167,7 @@ func anthropicAssistantBlocks(message ai.Message) ([]anthropic.ContentBlockParam
 	return blocks, nil
 }
 
-func anthropicTools(definitions []ai.ToolDefinition) ([]anthropic.ToolUnionParam, error) {
+func anthropicTools(definitions []agents.ToolDefinition) ([]anthropic.ToolUnionParam, error) {
 	tools := make([]anthropic.ToolUnionParam, 0, len(definitions))
 	for _, definition := range definitions {
 		var schema map[string]any
@@ -188,8 +188,8 @@ func anthropicTools(definitions []ai.ToolDefinition) ([]anthropic.ToolUnionParam
 	return tools, nil
 }
 
-func anthropicResult(response *anthropic.Message) (ai.ModelTurnResult, error) {
-	result := ai.ModelTurnResult{Usage: anthropicUsage(response), Model: string(response.Model)}
+func anthropicResult(response *anthropic.Message) (agents.ModelTurnResult, error) {
+	result := agents.ModelTurnResult{Usage: anthropicUsage(response), Model: string(response.Model)}
 	if response.StopReason == anthropic.StopReasonRefusal {
 		return result, ErrRefusal
 	}
@@ -200,7 +200,7 @@ func anthropicResult(response *anthropic.Message) (ai.ModelTurnResult, error) {
 		case anthropic.TextBlock:
 			result.Text += variant.Text
 		case anthropic.ToolUseBlock:
-			result.ToolCalls = append(result.ToolCalls, ai.ToolCall{ID: variant.ID, Name: variant.Name, Arguments: json.RawMessage(variant.JSON.Input.Raw())})
+			result.ToolCalls = append(result.ToolCalls, agents.ToolCall{ID: variant.ID, Name: variant.Name, Arguments: json.RawMessage(variant.JSON.Input.Raw())})
 		}
 	}
 	content, err := json.Marshal(blocks)
@@ -208,13 +208,13 @@ func anthropicResult(response *anthropic.Message) (ai.ModelTurnResult, error) {
 	return result, err
 }
 
-func anthropicUsage(response *anthropic.Message) ai.Usage {
+func anthropicUsage(response *anthropic.Message) agents.Usage {
 	if !response.JSON.Usage.Valid() {
-		return ai.Usage{Requests: 1}
+		return agents.Usage{Requests: 1}
 	}
 	usage := response.Usage
 	// Anthropic input_tokens excludes cache reads and writes; normalize to total input.
-	result := ai.Usage{InputTokens: usage.InputTokens + usage.CacheReadInputTokens + usage.CacheCreationInputTokens, OutputTokens: usage.OutputTokens, Requests: 1, TokensReported: true}
+	result := agents.Usage{InputTokens: usage.InputTokens + usage.CacheReadInputTokens + usage.CacheCreationInputTokens, OutputTokens: usage.OutputTokens, Requests: 1, TokensReported: true}
 	if usage.JSON.CacheReadInputTokens.Valid() {
 		result.CachedInputTokens = &usage.CacheReadInputTokens
 	}

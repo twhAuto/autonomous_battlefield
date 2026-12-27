@@ -13,15 +13,15 @@ import (
 	"strings"
 	"time"
 
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai"
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai/cliisolation"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/authn"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents/cliisolation"
 )
 
 var ErrUnavailable = errors.New("model profile unavailable")
 
 type Registry struct {
-	profiles     map[string]ai.ModelProfile
+	profiles     map[string]agents.ModelProfile
 	accessPolicy func() (AccessPolicy, error)
 }
 
@@ -32,19 +32,19 @@ const (
 	profileCatalog
 )
 
-func NewRegistry(environment string, configured []ai.ModelProfile) *Registry {
+func NewRegistry(environment string, configured []agents.ModelProfile) *Registry {
 	return newProfileRegistry(environment, configured, profileExecutor)
 }
 
 // NewCatalog evaluates profiles for battle selection. In a cluster it
 // may advertise an operator-enabled local CLI profile supplied by an external
 // host worker, without claiming that the API pod itself can execute the CLI.
-func NewCatalog(environment string, configured []ai.ModelProfile) *Registry {
+func NewCatalog(environment string, configured []agents.ModelProfile) *Registry {
 	return newProfileRegistry(environment, configured, profileCatalog)
 }
 
-func newProfileRegistry(environment string, configured []ai.ModelProfile, purpose profileRegistryPurpose) *Registry {
-	registry := &Registry{profiles: make(map[string]ai.ModelProfile, len(configured))}
+func newProfileRegistry(environment string, configured []agents.ModelProfile, purpose profileRegistryPurpose) *Registry {
+	registry := &Registry{profiles: make(map[string]agents.ModelProfile, len(configured))}
 	for _, raw := range configured {
 		profile := evaluateProfile(strings.TrimSpace(environment), raw, purpose)
 		registry.profiles[profile.ID] = profile
@@ -52,7 +52,7 @@ func newProfileRegistry(environment string, configured []ai.ModelProfile, purpos
 	return registry
 }
 
-func (r *Registry) Get(id string) (ai.ModelProfile, bool) {
+func (r *Registry) Get(id string) (agents.ModelProfile, bool) {
 	profile, ok := r.profiles[id]
 	if ok && r.accessPolicy != nil {
 		policy, err := r.accessPolicy()
@@ -61,16 +61,16 @@ func (r *Registry) Get(id string) (ai.ModelProfile, bool) {
 	return profile, ok
 }
 
-func (r *Registry) Require(id string) (ai.ModelProfile, error) {
+func (r *Registry) Require(id string) (agents.ModelProfile, error) {
 	profile, ok := r.Get(id)
 	if !ok || !profile.Available {
-		return ai.ModelProfile{}, ErrUnavailable
+		return agents.ModelProfile{}, ErrUnavailable
 	}
 	return profile, nil
 }
 
-func (r *Registry) List() []ai.ModelProfile {
-	result := make([]ai.ModelProfile, 0, len(r.profiles))
+func (r *Registry) List() []agents.ModelProfile {
+	result := make([]agents.ModelProfile, 0, len(r.profiles))
 	var policy AccessPolicy
 	var err error
 	if r.accessPolicy != nil {
@@ -100,7 +100,7 @@ func (r *Registry) AvailableIDs() []string {
 	return result
 }
 
-func evaluateProfile(environment string, profile ai.ModelProfile, purpose profileRegistryPurpose) ai.ModelProfile {
+func evaluateProfile(environment string, profile agents.ModelProfile, purpose profileRegistryPurpose) agents.ModelProfile {
 	profile.ID = strings.TrimSpace(profile.ID)
 	profile.Model = strings.TrimSpace(profile.Model)
 	profile.ModelLabel = profile.Model
@@ -122,7 +122,7 @@ func evaluateProfile(environment string, profile ai.ModelProfile, purpose profil
 	return evaluateLocalCLIProfile(profile)
 }
 
-func evaluateExternalCLIProfile(profile ai.ModelProfile, purpose profileRegistryPurpose) ai.ModelProfile {
+func evaluateExternalCLIProfile(profile agents.ModelProfile, purpose profileRegistryPurpose) agents.ModelProfile {
 	if purpose != profileCatalog || !profile.AvailabilityFlagSet() {
 		profile.UnavailableReason = "host CLI agent is not connected"
 		return profile
@@ -138,7 +138,7 @@ func evaluateExternalCLIProfile(profile ai.ModelProfile, purpose profileRegistry
 	return profile
 }
 
-func evaluateAPIProfile(environment string, profile ai.ModelProfile) ai.ModelProfile {
+func evaluateAPIProfile(environment string, profile agents.ModelProfile) agents.ModelProfile {
 	if !slices.Contains([]string{"openai", "gemini", "anthropic"}, profile.Provider) {
 		profile.UnavailableReason = "unsupported API provider"
 		return profile
@@ -155,7 +155,7 @@ func evaluateAPIProfile(environment string, profile ai.ModelProfile) ai.ModelPro
 	return profile
 }
 
-func evaluateLocalCLIProfile(profile ai.ModelProfile) ai.ModelProfile {
+func evaluateLocalCLIProfile(profile agents.ModelProfile) agents.ModelProfile {
 	binary := cliisolation.Binary(profile.Provider)
 	if binary == "" {
 		profile.UnavailableReason = "unsupported CLI provider"
@@ -184,7 +184,7 @@ func evaluateLocalCLIProfile(profile ai.ModelProfile) ai.ModelProfile {
 }
 
 // Allowed is also enforced on submitted IDs, not just catalog visibility.
-func Allowed(ctx context.Context, p ai.ModelProfile) bool {
+func Allowed(ctx context.Context, p agents.ModelProfile) bool {
 	a, ok := authn.ActorFromContext(ctx)
 	if !ok {
 		return false

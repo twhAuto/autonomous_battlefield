@@ -16,10 +16,8 @@ const geminiDirectory = ".gemini"
 
 // PrepareAntigravity uses the OS keyring or a private copy of the CLI-native
 // fallback login. HOME and XDG configuration paths remain private per invocation.
+// The session may call only the named tools; without names it may call none.
 func PrepareAntigravity(home, mcpURL, capability string, toolNames ...string) ([]string, error) {
-	if len(toolNames) == 0 {
-		toolNames = []string{"get_decision_context", "submit_strategy_plan", "get_unit_details"}
-	}
 	allowed := []string{}
 	for _, name := range toolNames {
 		allowed = append(allowed, "mcp(battlefield/"+name+")")

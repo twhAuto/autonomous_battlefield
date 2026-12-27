@@ -11,9 +11,10 @@ import (
 	"time"
 
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai"
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai/capability"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai/profile"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai/prompts"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents/capability"
 )
 
 func TestGenerationWorkerScopesSessionAndReportsOutcomes(t *testing.T) {
@@ -27,7 +28,7 @@ func TestGenerationWorkerScopesSessionAndReportsOutcomes(t *testing.T) {
 // generationReport is the generation-finish callback body the executor sends.
 type generationReport struct {
 	RequestID, Category string
-	Usage               ai.Usage
+	Usage               agents.Usage
 	Metadata            map[string]any
 }
 
@@ -35,7 +36,7 @@ func checkGenerationOutcome(t *testing.T, mode string) {
 	t.Helper()
 	profiles := profile.NewRegistry(
 		"cluster",
-		[]ai.ModelProfile{{ID: "writer", DisplayName: "Writer", Provider: "openai", Runtime: "api", Model: "model-x", Scope: "cluster", Enabled: true, MaxSteps: 12, MaxOutputTokens: 4000}},
+		[]agents.ModelProfile{{ID: "writer", DisplayName: "Writer", Provider: "openai", Runtime: "api", Model: "model-x", Scope: "cluster", Enabled: true, MaxSteps: 12, MaxOutputTokens: 4000}},
 	)
 	var report generationReport
 	w := &Executor{MCPURL: "http://mcp/mcp", Secret: "secret", Profiles: profiles, Client: generationFinishClient(t, &report)}
@@ -76,8 +77,8 @@ func generationFinishClient(t *testing.T, report *generationReport) *http.Client
 
 // generationRunnerFactory requires bounded generation profiles and fails as mode asks;
 // its runner requires a generation session with a draft-scoped capability.
-func generationRunnerFactory(t *testing.T, mode string) func(ai.ModelProfile) (ai.DecisionRunner, error) {
-	return func(p ai.ModelProfile) (ai.DecisionRunner, error) {
+func generationRunnerFactory(t *testing.T, mode string) func(agents.ModelProfile) (ai.DecisionRunner, error) {
+	return func(p agents.ModelProfile) (ai.DecisionRunner, error) {
 		if p.MaxSteps != 3 || p.MaxOutputTokens != 1200 {
 			t.Fatal("unbounded generation", p)
 		}
@@ -89,7 +90,7 @@ func generationRunnerFactory(t *testing.T, mode string) func(ai.ModelProfile) (a
 			if mode == "model_failure" {
 				return ai.DecisionResult{ErrorCategory: "invalid_output"}, errors.New("invalid")
 			}
-			return ai.DecisionResult{Accepted: true, Usage: ai.Usage{Requests: 2}}, nil
+			return ai.DecisionResult{Accepted: true, Usage: agents.Usage{Requests: 2}}, nil
 		}), nil
 	}
 }

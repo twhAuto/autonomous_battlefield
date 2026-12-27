@@ -21,11 +21,12 @@ import (
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai/agentview"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai/briefing"
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai/capability"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai/decision"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai/mcpserver"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai/prompts"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/game"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents/capability"
 )
 
 // ComparisonVariant creates a fresh runner per sample; conversation state cannot
@@ -244,7 +245,7 @@ func (r Runner) compareSample(ctx context.Context, c Case, observation ai.Decisi
 		RequestID:       c.RequestID,
 		MCPURL:          "http://" + listener.Addr().String(),
 		CapabilityToken: token,
-		Profile:         ai.ModelProfile{MaxSteps: options.MaxSteps, MaxOutputTokens: options.MaxTokens},
+		Profile:         agents.ModelProfile{MaxSteps: options.MaxSteps, MaxOutputTokens: options.MaxTokens},
 	})
 	repository.mu.Lock()
 	defer repository.mu.Unlock()
@@ -336,7 +337,7 @@ func (r *comparisonRepository) RecordDecisionValidation(context.Context, string)
 	r.calls = append(r.calls, "submit_strategy_plan")
 	return r.validationFailures, nil
 }
-func (r *comparisonRepository) FinishDecisionFailure(_ context.Context, _ string, category string, _ ai.Usage, _ map[string]any) error {
+func (r *comparisonRepository) FinishDecisionFailure(_ context.Context, _ string, category string, _ agents.Usage, _ map[string]any) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.record.Status = "failed"

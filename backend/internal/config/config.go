@@ -10,10 +10,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai"
+	"go.yaml.in/yaml/v3"
+
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/authn"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/generation"
-	"go.yaml.in/yaml/v3"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents"
 )
 
 // APIConfig configures the API server.
@@ -122,12 +123,12 @@ type fileConfig struct {
 		AIGatewayAddress   string `yaml:"aiGatewayAddress"`
 		// LegacyMCPAddress is the pre-rename key for aiGatewayAddress. Deployed
 		// ConfigMaps keep it until every rollback target accepts the new key.
-		LegacyMCPAddress                    string            `yaml:"mcpAddress"`
-		MCPURL                              string            `yaml:"mcpUrl"`
-		DecisionTimeout                     string            `yaml:"decisionTimeout"`
-		CapabilitySecretEnvironmentVariable string            `yaml:"capabilitySecretEnvironmentVariable"`
-		AllowedOrigins                      []string          `yaml:"allowedOrigins"`
-		Profiles                            []ai.ModelProfile `yaml:"profiles"`
+		LegacyMCPAddress                    string                `yaml:"mcpAddress"`
+		MCPURL                              string                `yaml:"mcpUrl"`
+		DecisionTimeout                     string                `yaml:"decisionTimeout"`
+		CapabilitySecretEnvironmentVariable string                `yaml:"capabilitySecretEnvironmentVariable"`
+		AllowedOrigins                      []string              `yaml:"allowedOrigins"`
+		Profiles                            []agents.ModelProfile `yaml:"profiles"`
 	} `yaml:"ai"`
 }
 

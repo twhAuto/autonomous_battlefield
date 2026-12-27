@@ -19,7 +19,7 @@ func TestPrepareAntigravityRestrictsToolsAndEnvironment(t *testing.T) {
 	t.Setenv("BATTLEFIELD_MCP_CAPABILITY_SECRET", "root-secret")
 	t.Setenv("ANTIGRAVITY_LS_ADDRESS", "personal-session")
 	t.Setenv("DBUS_SESSION_BUS_ADDRESS", "unix:path=/keyring")
-	env, err := PrepareAntigravity(home, `http://localhost/mcp?quoted="yes"`, `quoted-"-token`)
+	env, err := PrepareAntigravity(home, `http://localhost/mcp?quoted="yes"`, `quoted-"-token`, "read_job", "submit_answer")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -34,6 +34,19 @@ func TestPrepareAntigravityRestrictsToolsAndEnvironment(t *testing.T) {
 	}
 	assertPrivateAntigravitySettings(t, home)
 	assertAntigravityMCPToken(t, home)
+}
+
+// A login check names no tools and connects no MCP server, so nothing may be allowed.
+func TestPrepareAntigravityWithoutToolsAllowsNone(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	home := t.TempDir()
+	if _, err := PrepareAntigravity(home, "", ""); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(filepath.Join(home, ".gemini/antigravity-cli/settings.json"))
+	if err != nil || !strings.Contains(string(data), `"allow":[]`) {
+		t.Fatalf("settings = %s, %v; want an empty allowlist", data, err)
+	}
 }
 
 func assertPrivateAntigravitySettings(t *testing.T, home string) {
@@ -55,7 +68,7 @@ func assertPrivateAntigravitySettings(t *testing.T, home string) {
 	if err := json.Unmarshal(data, &settings); err != nil {
 		t.Fatal(err)
 	}
-	if settings.ToolPermission != "" || strings.Join(settings.Permissions.Allow, ",") != "mcp(battlefield/get_decision_context),mcp(battlefield/submit_strategy_plan),mcp(battlefield/get_unit_details)" {
+	if settings.ToolPermission != "" || strings.Join(settings.Permissions.Allow, ",") != "mcp(battlefield/read_job),mcp(battlefield/submit_answer)" {
 		t.Fatal("MCP allowlist widened")
 	}
 	deny := strings.Join(settings.Permissions.Deny, ",")

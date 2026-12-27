@@ -13,10 +13,12 @@ import (
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
+
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai"
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai/capability"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/game"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/game/controller"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents/capability"
 )
 
 type fakeRepository struct {
@@ -70,7 +72,7 @@ func (r *fakeRepository) ClaimModelDecision(_ context.Context, _ string, profile
 	}
 	return record, err
 }
-func (r *fakeRepository) FinishDecisionFailure(context.Context, string, string, ai.Usage, map[string]any) error {
+func (r *fakeRepository) FinishDecisionFailure(context.Context, string, string, agents.Usage, map[string]any) error {
 	r.failures++
 	return r.failErr
 }
@@ -78,7 +80,7 @@ func (r *fakeRepository) RecordDecisionValidation(context.Context, string) (int,
 	r.validations++
 	return r.validations, nil
 }
-func (r *fakeRepository) RecordDecisionUsage(context.Context, string, ai.Usage, map[string]any) error {
+func (r *fakeRepository) RecordDecisionUsage(context.Context, string, agents.Usage, map[string]any) error {
 	r.usage++
 	return r.usageErr
 }

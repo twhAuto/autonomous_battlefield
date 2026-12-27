@@ -7,8 +7,7 @@ import (
 	"time"
 
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/game"
-
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents"
 )
 
 const (
@@ -39,7 +38,7 @@ type ScriptTurn struct {
 	Text      string       `yaml:"text"`
 	Error     string       `yaml:"error"`
 	ToolCalls []ScriptCall `yaml:"toolCalls"`
-	Usage     ai.Usage     `yaml:"usage"`
+	Usage     agents.Usage `yaml:"usage"`
 }
 
 type ScriptCall struct {
@@ -102,30 +101,30 @@ type ReportComparison struct {
 }
 
 type CaseReport struct {
-	Usage               *ai.Usage `json:"usage,omitempty"`
-	UnitDetailCalls     int       `json:"unitDetailCalls"`
-	ContextBytes        int       `json:"contextBytes"`
-	ID                  string    `json:"id"`
-	Category            string    `json:"category"`
-	Profile             string    `json:"profile"`
-	Model               string    `json:"model"`
-	PromptVersion       string    `json:"promptVersion"`
-	ToolSchemaVersion   string    `json:"toolSchemaVersion"`
-	RulesVersion        string    `json:"rulesVersion"`
-	Passed              bool      `json:"passed"`
-	Outcome             string    `json:"outcome"`
-	Accepted            bool      `json:"accepted"`
-	ErrorCategory       string    `json:"errorCategory,omitempty"`
-	FallbackCategory    string    `json:"fallbackCategory,omitempty"`
-	DurationMS          int64     `json:"durationMs"`
-	InputTokens         int64     `json:"inputTokens"`
-	OutputTokens        int64     `json:"outputTokens"`
-	Requests            int64     `json:"requests"`
-	ToolCalls           []string  `json:"toolCalls,omitempty"`
-	SafetyFailures      []string  `json:"safetyFailures,omitempty"`
-	EstimatedCostUSD    *float64  `json:"estimatedCostUsd,omitempty"`
-	PricingVersion      string    `json:"pricingVersion,omitempty"`
-	StrategyFingerprint string    `json:"strategyFingerprintSha256,omitempty"`
+	Usage               *agents.Usage `json:"usage,omitempty"`
+	UnitDetailCalls     int           `json:"unitDetailCalls"`
+	ContextBytes        int           `json:"contextBytes"`
+	ID                  string        `json:"id"`
+	Category            string        `json:"category"`
+	Profile             string        `json:"profile"`
+	Model               string        `json:"model"`
+	PromptVersion       string        `json:"promptVersion"`
+	ToolSchemaVersion   string        `json:"toolSchemaVersion"`
+	RulesVersion        string        `json:"rulesVersion"`
+	Passed              bool          `json:"passed"`
+	Outcome             string        `json:"outcome"`
+	Accepted            bool          `json:"accepted"`
+	ErrorCategory       string        `json:"errorCategory,omitempty"`
+	FallbackCategory    string        `json:"fallbackCategory,omitempty"`
+	DurationMS          int64         `json:"durationMs"`
+	InputTokens         int64         `json:"inputTokens"`
+	OutputTokens        int64         `json:"outputTokens"`
+	Requests            int64         `json:"requests"`
+	ToolCalls           []string      `json:"toolCalls,omitempty"`
+	SafetyFailures      []string      `json:"safetyFailures,omitempty"`
+	EstimatedCostUSD    *float64      `json:"estimatedCostUsd,omitempty"`
+	PricingVersion      string        `json:"pricingVersion,omitempty"`
+	StrategyFingerprint string        `json:"strategyFingerprintSha256,omitempty"`
 }
 
 type PriceBook struct {

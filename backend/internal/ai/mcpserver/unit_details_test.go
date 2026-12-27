@@ -9,16 +9,17 @@ import (
 	"testing"
 	"time"
 
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/observability/tracing"
 	"go.opentelemetry.io/otel"
 	sdk "go.opentelemetry.io/otel/sdk/trace"
 	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai/agentview"
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai/capability"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai/runner"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/game"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/observability/tracing"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents/capability"
 )
 
 func compactRecord() ai.DecisionRecord {
@@ -39,7 +40,7 @@ type compactProvider struct {
 	lookup bool
 }
 
-func (p *compactProvider) NextTurn(_ context.Context, request ai.ModelTurnRequest) (ai.ModelTurnResult, error) {
+func (p *compactProvider) NextTurn(_ context.Context, request agents.ModelTurnRequest) (agents.ModelTurnResult, error) {
 	p.turn++
 	name, args := "get_decision_context", `{"requestId":"sample"}`
 	if p.turn == 2 {
@@ -64,7 +65,7 @@ func (p *compactProvider) NextTurn(_ context.Context, request ai.ModelTurnReques
 			`"actionWeights":{"attack":1000},"reserveGold":0,"spendOrder":[],"constructionPriorities":[],"recruitmentPriorities":[],"recruitmentOrders":[],` +
 			`"upgradeOrders":[]}`
 	}
-	return ai.ModelTurnResult{ToolCalls: []ai.ToolCall{{Name: name, Arguments: json.RawMessage(args)}}, Usage: ai.Usage{InputTokens: 10}}, nil
+	return agents.ModelTurnResult{ToolCalls: []agents.ToolCall{{Name: name, Arguments: json.RawMessage(args)}}, Usage: agents.Usage{InputTokens: 10}}, nil
 }
 
 type compactCLI struct {
@@ -83,7 +84,7 @@ func (e compactCLI) Run(ctx context.Context, _ string, args, env []string, _ str
 	}
 	defer client.Close()
 	p := compactProvider{t: e.t, lookup: e.lookup}
-	request := ai.ModelTurnRequest{}
+	request := agents.ModelTurnRequest{}
 	for range 3 {
 		turn, _ := p.NextTurn(ctx, request)
 		call := turn.ToolCalls[0]
@@ -91,7 +92,7 @@ func (e compactCLI) Run(ctx context.Context, _ string, args, env []string, _ str
 		if err != nil {
 			return nil, err
 		}
-		request.Messages = append(request.Messages, ai.Message{Role: "tool", Content: string(payload)})
+		request.Messages = append(request.Messages, agents.Message{Role: "tool", Content: string(payload)})
 		if accepted {
 			return []byte(`{"type":"turn.completed","usage":{"input_tokens":12,"output_tokens":4}}`), nil
 		}
@@ -112,7 +113,7 @@ func TestCompactDecisionThroughAPIAndCLI(t *testing.T) {
 				server := httptest.NewServer(New(repo, "secret", nil).Handler())
 				defer server.Close()
 				token, _ := capability.Mint("secret", "sample", time.Now().Add(time.Minute))
-				session := ai.DecisionSession{RequestID: "sample", MCPURL: server.URL, CapabilityToken: token, Profile: ai.ModelProfile{MaxSteps: 3, MaxOutputTokens: 1000}}
+				session := ai.DecisionSession{RequestID: "sample", MCPURL: server.URL, CapabilityToken: token, Profile: agents.ModelProfile{MaxSteps: 3, MaxOutputTokens: 1000}}
 				var executor ai.DecisionRunner = runner.APIRunner{Provider: &compactProvider{t: t, lookup: lookup}}
 				if runtime == "cli" {
 					executor = runner.CLIRunner{Provider: "codex-cli", Executor: compactCLI{t: t, session: session, lookup: lookup}}
@@ -138,18 +139,18 @@ func TestUnitDetailsToolAuthorizationAndErrors(t *testing.T) {
 	}
 	defer client.Close()
 	for _, args := range []string{`{"requestId":"other","unitIds":["ranger"]}`, `{"requestId":"sample","unitIds":[]}`, `{"requestId":"sample","unitIds":["ranger","ranger"]}`, `{"requestId":"sample"}`} {
-		if payload, _, err := client.Call(context.Background(), ai.ToolCall{Name: "get_unit_details", Arguments: []byte(args)}); err == nil && !strings.Contains(string(payload), `"error"`) {
+		if payload, _, err := client.Call(context.Background(), agents.ToolCall{Name: "get_unit_details", Arguments: []byte(args)}); err == nil && !strings.Contains(string(payload), `"error"`) {
 			t.Fatalf("allowed %s", args)
 		}
 	}
-	payload, accepted, err := client.Call(context.Background(), ai.ToolCall{Name: "get_unit_details", Arguments: []byte(`{"requestId":"sample","unitIds":["hidden","unknown"]}`)})
+	payload, accepted, err := client.Call(context.Background(), agents.ToolCall{Name: "get_unit_details", Arguments: []byte(`{"requestId":"sample","unitIds":["hidden","unknown"]}`)})
 	if err != nil || accepted || strings.Contains(string(payload), `"available":true`) {
 		t.Fatal(string(payload), err)
 	}
 	repo.err = errors.New("storage failed")
 	if payload, _, err := client.Call(
 		context.Background(),
-		ai.ToolCall{Name: "get_unit_details", Arguments: []byte(`{"requestId":"sample","unitIds":["ranger"]}`)},
+		agents.ToolCall{Name: "get_unit_details", Arguments: []byte(`{"requestId":"sample","unitIds":["ranger"]}`)},
 	); err == nil &&
 		!strings.Contains(string(payload), `"error"`) {
 		t.Fatal("storage error ignored")

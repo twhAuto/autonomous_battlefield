@@ -13,6 +13,7 @@ import (
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai/agentview"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/faction"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents"
 )
 
 // All instructions are embedded and versioned together. The digest changes even
@@ -113,12 +114,12 @@ func SessionDecision(session ai.DecisionSession, inline []byte) string {
 
 // SessionDecisionMessage is SessionDecision as the first user message, with a cache
 // boundary after each segment that later decisions repeat.
-func SessionDecisionMessage(session ai.DecisionSession, inline []byte) ai.Message {
+func SessionDecisionMessage(session ai.DecisionSession, inline []byte) agents.Message {
 	if session.JobType == "faction_background" {
-		return ai.Message{Role: "user", Content: SessionDecision(session, inline)}
+		return agents.Message{Role: "user", Content: SessionDecision(session, inline)}
 	}
 	segments := decisionSegments(session, inline)
-	message := ai.Message{Role: "user", Content: strings.Join(segments, "")}
+	message := agents.Message{Role: "user", Content: strings.Join(segments, "")}
 	offset := 0
 	for _, segment := range segments[:len(segments)-1] {
 		offset += len(segment)

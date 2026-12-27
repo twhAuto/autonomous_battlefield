@@ -13,6 +13,7 @@ import (
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai/prompts"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/observability/tracing"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents"
 )
 
 func (e *Executor) runGeneration(parent context.Context, job job) {
@@ -62,7 +63,7 @@ func (e *Executor) runGeneration(parent context.Context, job job) {
 	e.logger().InfoContext(parent, "background_generation_finished", "request_id", job.RequestID, "category", category, "report_status", response.StatusCode)
 }
 
-func (e *Executor) executeGeneration(ctx context.Context, job job, profile ai.ModelProfile, duration time.Duration) (ai.DecisionResult, string) {
+func (e *Executor) executeGeneration(ctx context.Context, job job, profile agents.ModelProfile, duration time.Duration) (ai.DecisionResult, string) {
 	token := job.CapabilityToken
 	if token == "" {
 		return ai.DecisionResult{}, "capability"

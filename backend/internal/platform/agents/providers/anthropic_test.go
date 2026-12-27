@@ -12,7 +12,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents"
 )
 
 const anthropicToolTurn = `{"id":"msg_1","type":"message","role":"assistant","model":"claude-opus-5-5","stop_reason":"tool_use",` +
@@ -79,7 +79,7 @@ func TestAnthropicMarksCacheBoundariesOnly(t *testing.T) {
 	var request map[string]any
 	turn := providerRequest()
 	content := "policy\nreference\nfaction and request"
-	turn.Messages[0] = ai.Message{Role: "user", Content: content, CacheBoundaries: []int{len("policy\n"), len("policy\nreference\n")}}
+	turn.Messages[0] = agents.Message{Role: "user", Content: content, CacheBoundaries: []int{len("policy\n"), len("policy\nreference\n")}}
 	if _, err := (&Anthropic{APIKey: "key", Client: anthropicCapture(t, `{"content":[]}`, &request)}).NextTurn(context.Background(), turn); err != nil {
 		t.Fatal(err)
 	}
@@ -134,8 +134,8 @@ func TestAnthropicDecodesTurnAndReplaysItUnchanged(t *testing.T) {
 	}
 	next := providerRequest()
 	next.Messages = append(next.Messages,
-		ai.Message{Role: "assistant", Content: result.Text, ToolCalls: result.ToolCalls, ProviderContent: result.ProviderContent},
-		ai.Message{Role: "tool", ToolCallID: "toolu_1", Name: "get_decision_context", Content: `{}`},
+		agents.Message{Role: "assistant", Content: result.Text, ToolCalls: result.ToolCalls, ProviderContent: result.ProviderContent},
+		agents.Message{Role: "tool", ToolCallID: "toolu_1", Name: "get_decision_context", Content: `{}`},
 	)
 	if _, err := provider.NextTurn(context.Background(), next); err != nil {
 		t.Fatal(err)
@@ -155,7 +155,7 @@ func TestAnthropicDecodesTurnAndReplaysItUnchanged(t *testing.T) {
 
 func TestAnthropicRejectsUnreadableReplayContent(t *testing.T) {
 	request := providerRequest()
-	request.Messages = append(request.Messages, ai.Message{Role: "assistant", ProviderContent: json.RawMessage(`{"not":"blocks"}`)})
+	request.Messages = append(request.Messages, agents.Message{Role: "assistant", ProviderContent: json.RawMessage(`{"not":"blocks"}`)})
 	if _, err := (&Anthropic{Client: clientWith(http.StatusOK, `{}`, nil)}).NextTurn(context.Background(), request); err == nil {
 		t.Fatal("unreadable provider content was sent")
 	}

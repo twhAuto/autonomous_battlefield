@@ -4,8 +4,8 @@ import (
 	"context"
 	"slices"
 
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/authn"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents"
 )
 
 // AccessPolicy restricts new selections; deployment configuration still determines
@@ -30,7 +30,7 @@ type ModelAccess struct {
 func (r *Registry) WithAccessPolicy(read func() (AccessPolicy, error)) *Registry {
 	return &Registry{profiles: r.profiles, accessPolicy: read}
 }
-func applyAccess(p ai.ModelProfile, policy AccessPolicy, err error) ai.ModelProfile {
+func applyAccess(p agents.ModelProfile, policy AccessPolicy, err error) agents.ModelProfile {
 	if err != nil {
 		p.Available = false
 		p.UnavailableReason = "model access policy could not be loaded"
@@ -59,7 +59,7 @@ func applyAccess(p ai.ModelProfile, policy AccessPolicy, err error) ai.ModelProf
 // OptionModels keys policy entries by the configured model options they apply to and
 // drops the rest. An entry saved under an alias applies to its option, unless the
 // option has its own entry.
-func OptionModels(p ai.ModelProfile, models map[string]ModelAccess) map[string]ModelAccess {
+func OptionModels(p agents.ModelProfile, models map[string]ModelAccess) map[string]ModelAccess {
 	result := map[string]ModelAccess{}
 	for _, option := range p.ModelOptions {
 		for _, id := range append([]string{option.ID}, option.Aliases...) {
@@ -77,7 +77,7 @@ func OptionModels(p ai.ModelProfile, models map[string]ModelAccess) map[string]M
 
 // modelRoles keeps the policy entries of configured model options. A fresh map leaves
 // the shared configuration untouched; an entry's empty list denies everyone.
-func modelRoles(p ai.ModelProfile, models map[string]ModelAccess) map[string][]string {
+func modelRoles(p agents.ModelProfile, models map[string]ModelAccess) map[string][]string {
 	options := OptionModels(p, models)
 	if options == nil {
 		return nil
@@ -93,11 +93,11 @@ func modelRoles(p ai.ModelProfile, models map[string]ModelAccess) map[string][]s
 // the caller's role, and so must the model's own policy entry when it has one. An alias
 // is checked as its option. A model that is not a configured option has no entry;
 // selection still rejects it.
-func ModelAllowed(ctx context.Context, p ai.ModelProfile, model string) bool {
+func ModelAllowed(ctx context.Context, p agents.ModelProfile, model string) bool {
 	if !Allowed(ctx, p) {
 		return false
 	}
-	roles, restricted := p.ModelRoles[ai.CanonicalModel(p, model)]
+	roles, restricted := p.ModelRoles[agents.CanonicalModel(p, model)]
 	if !restricted {
 		return true
 	}
@@ -108,11 +108,11 @@ func ModelAllowed(ctx context.Context, p ai.ModelProfile, model string) bool {
 // ForRole narrows p to what the caller may select: the model options the caller's role
 // may use, with the configured model replaced by the first of them when the role may
 // not use it. It reports false when the caller may use no model of p.
-func ForRole(ctx context.Context, p ai.ModelProfile) (ai.ModelProfile, bool) {
+func ForRole(ctx context.Context, p agents.ModelProfile) (agents.ModelProfile, bool) {
 	if !Allowed(ctx, p) {
 		return p, false
 	}
-	var options []ai.ModelOption
+	var options []agents.ModelOption
 	for _, option := range p.ModelOptions {
 		if ModelAllowed(ctx, p, option.ID) {
 			options = append(options, option)

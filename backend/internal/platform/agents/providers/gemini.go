@@ -11,7 +11,7 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents"
 )
 
 type Gemini struct {
@@ -36,10 +36,10 @@ type geminiCandidate struct {
 	} `json:"content"`
 }
 
-func (p *Gemini) NextTurn(ctx context.Context, turn ai.ModelTurnRequest) (ai.ModelTurnResult, error) {
+func (p *Gemini) NextTurn(ctx context.Context, turn agents.ModelTurnRequest) (agents.ModelTurnResult, error) {
 	declarations, err := geminiToolDeclarations(turn.Tools)
 	if err != nil {
-		return ai.ModelTurnResult{}, err
+		return agents.ModelTurnResult{}, err
 	}
 	generation := map[string]any{"maxOutputTokens": turn.MaxTokens}
 	if p.ReasoningEffort != "" {
@@ -53,7 +53,7 @@ func (p *Gemini) NextTurn(ctx context.Context, turn ai.ModelTurnRequest) (ai.Mod
 		"generationConfig":  generation,
 	})
 	if err != nil {
-		return ai.ModelTurnResult{}, err
+		return agents.ModelTurnResult{}, err
 	}
 	endpoint := p.Endpoint
 	if endpoint == "" {
@@ -61,7 +61,7 @@ func (p *Gemini) NextTurn(ctx context.Context, turn ai.ModelTurnRequest) (ai.Mod
 	}
 	request, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(body))
 	if err != nil {
-		return ai.ModelTurnResult{}, err
+		return agents.ModelTurnResult{}, err
 	}
 	request.Header.Set("x-goog-api-key", p.APIKey)
 	request.Header.Set("Content-Type", "application/json")
@@ -76,7 +76,7 @@ func (p *Gemini) NextTurn(ctx context.Context, turn ai.ModelTurnRequest) (ai.Mod
 		} `json:"usageMetadata"`
 	}
 	if err := doJSON(p.Client, request, "Gemini", &decoded); err != nil {
-		return ai.ModelTurnResult{}, err
+		return agents.ModelTurnResult{}, err
 	}
 	if decoded.Usage == nil {
 		result, err := geminiResult(decoded.Candidates, 0, 0)
@@ -98,7 +98,7 @@ func (p *Gemini) NextTurn(ctx context.Context, turn ai.ModelTurnRequest) (ai.Mod
 // geminiContents sends the conversation as alternating user and model turns. Earlier
 // calls become functionCall parts with their thought signatures, and their results
 // become functionResponse parts grouped into the following user turn, in call order.
-func geminiContents(messages []ai.Message) []map[string]any {
+func geminiContents(messages []agents.Message) []map[string]any {
 	var contents []map[string]any
 	var responses []any
 	flush := func() {
@@ -125,7 +125,7 @@ func geminiContents(messages []ai.Message) []map[string]any {
 	return contents
 }
 
-func geminiModelParts(message ai.Message) []any {
+func geminiModelParts(message agents.Message) []any {
 	var parts []any
 	if strings.TrimSpace(message.Content) != "" {
 		parts = append(parts, map[string]any{"text": message.Content})
@@ -153,7 +153,7 @@ func geminiResponse(content string) map[string]any {
 	return map[string]any{"result": content}
 }
 
-func geminiToolDeclarations(tools []ai.ToolDefinition) ([]map[string]any, error) {
+func geminiToolDeclarations(tools []agents.ToolDefinition) ([]map[string]any, error) {
 	declarations := make([]map[string]any, 0, len(tools))
 	for _, tool := range tools {
 		var schema any
@@ -168,8 +168,8 @@ func geminiToolDeclarations(tools []ai.ToolDefinition) ([]map[string]any, error)
 	return declarations, nil
 }
 
-func geminiResult(candidates []geminiCandidate, inputTokens, outputTokens int64) (ai.ModelTurnResult, error) {
-	result := ai.ModelTurnResult{Usage: ai.Usage{InputTokens: inputTokens, OutputTokens: outputTokens, Requests: 1, TokensReported: true}}
+func geminiResult(candidates []geminiCandidate, inputTokens, outputTokens int64) (agents.ModelTurnResult, error) {
+	result := agents.ModelTurnResult{Usage: agents.Usage{InputTokens: inputTokens, OutputTokens: outputTokens, Requests: 1, TokensReported: true}}
 	for _, candidate := range candidates {
 		if candidate.FinishReason == "SAFETY" || candidate.FinishReason == "BLOCKLIST" || candidate.FinishReason == "PROHIBITED_CONTENT" {
 			return result, ErrRefusal
@@ -178,7 +178,7 @@ func geminiResult(candidates []geminiCandidate, inputTokens, outputTokens int64)
 			result.Text += part.Text
 			if part.FunctionCall != nil {
 				arguments, _ := json.Marshal(part.FunctionCall.Args)
-				result.ToolCalls = append(result.ToolCalls, ai.ToolCall{Name: part.FunctionCall.Name, Arguments: arguments, Signature: part.ThoughtSignature})
+				result.ToolCalls = append(result.ToolCalls, agents.ToolCall{Name: part.FunctionCall.Name, Arguments: arguments, Signature: part.ThoughtSignature})
 			}
 		}
 	}

@@ -6,12 +6,12 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents"
 )
 
 func TestCatalogProfilesPreserveRuntimeSettingsAndInlineProfiles(t *testing.T) {
-	inline := ai.ModelProfile{ID: "custom", Provider: "codex-cli", Runtime: "cli", Model: "private-model"}
-	configured := []ai.ModelProfile{
+	inline := agents.ModelProfile{ID: "custom", Provider: "codex-cli", Runtime: "cli", Model: "private-model"}
+	configured := []agents.ModelProfile{
 		{ID: "custom-claude", Provider: "claude-cli", Runtime: "cli", CatalogProfile: "claude", Enabled: false, MaxSteps: 7},
 		{ID: "custom-api", Provider: "openai", Runtime: "api", CatalogProfile: "openai-api", CredentialEnvironmentVariable: "MY_KEY"},
 		inline,
@@ -21,13 +21,13 @@ func TestCatalogProfilesPreserveRuntimeSettingsAndInlineProfiles(t *testing.T) {
 		t.Fatal(err)
 	}
 	cli, api := profiles[0], profiles[1]
-	if cli.ID != "custom-claude" || cli.Enabled || cli.MaxSteps != 7 || cli.Model == "" || !ai.HasModelOption(cli, cli.Model) {
+	if cli.ID != "custom-claude" || cli.Enabled || cli.MaxSteps != 7 || cli.Model == "" || !agents.HasModelOption(cli, cli.Model) {
 		t.Fatalf("resolved CLI = %+v", cli)
 	}
-	if got := ai.CanonicalModel(cli, "sonnet"); got == "sonnet" || !ai.HasModelOption(cli, got) {
+	if got := agents.CanonicalModel(cli, "sonnet"); got == "sonnet" || !agents.HasModelOption(cli, got) {
 		t.Errorf("alias resolved to %q", got)
 	}
-	if api.CredentialEnvironmentVariable != "MY_KEY" || api.Model == "" || !ai.HasModelOption(api, api.Model) {
+	if api.CredentialEnvironmentVariable != "MY_KEY" || api.Model == "" || !agents.HasModelOption(api, api.Model) {
 		t.Fatalf("resolved API = %+v", api)
 	}
 	if profiles[2].Model != inline.Model || profiles[2].ModelOptions != nil || configured[0].Model != "" {
@@ -38,17 +38,17 @@ func TestCatalogProfilesPreserveRuntimeSettingsAndInlineProfiles(t *testing.T) {
 func TestInvalidCatalogReferencesFailAtStartup(t *testing.T) {
 	for _, tc := range []struct {
 		ref, provider, runtime, model string
-		options                       []ai.ModelOption
+		options                       []agents.ModelOption
 		want                          string
 	}{
 		{"unknown", "codex-cli", "cli", "", nil, "unknown catalogProfile"},
 		{"codex", "claude-cli", "cli", "", nil, "requires provider"},
 		{"codex", "codex-cli", "api", "", nil, "requires provider"},
 		{"codex", "codex-cli", "cli", "other", nil, "cannot combine"},
-		{"openai-api", "openai", "api", "", []ai.ModelOption{}, "cannot combine"},
+		{"openai-api", "openai", "api", "", []agents.ModelOption{}, "cannot combine"},
 	} {
 		var raw fileConfig
-		raw.AI.Profiles = []ai.ModelProfile{{ID: "bad", Provider: tc.provider, Runtime: tc.runtime, CatalogProfile: tc.ref, Model: tc.model, ModelOptions: tc.options}}
+		raw.AI.Profiles = []agents.ModelProfile{{ID: "bad", Provider: tc.provider, Runtime: tc.runtime, CatalogProfile: tc.ref, Model: tc.model, ModelOptions: tc.options}}
 		if _, err := parseModels(raw, false); err == nil || !strings.Contains(err.Error(), tc.want) {
 			t.Errorf("%+v: %v", tc, err)
 		}
@@ -56,19 +56,19 @@ func TestInvalidCatalogReferencesFailAtStartup(t *testing.T) {
 }
 
 func TestCatalogRequiresOptionsAndListedDefault(t *testing.T) {
-	for _, p := range []ai.ModelProfile{{Provider: "codex-cli", Runtime: "cli"}, {Provider: "openai", Runtime: "api"}} {
+	for _, p := range []agents.ModelProfile{{Provider: "codex-cli", Runtime: "cli"}, {Provider: "openai", Runtime: "api"}} {
 		entry := catalogEntry{Provider: p.Provider, Runtime: p.Runtime, Model: "missing"}
 		if err := entry.apply(&p); err == nil {
 			t.Fatalf("%s: accepted an empty catalog", p.Runtime)
 		}
-		entry.ModelOptions = []ai.ModelOption{{ID: "other"}}
+		entry.ModelOptions = []agents.ModelOption{{ID: "other"}}
 		if err := entry.apply(&p); err == nil {
 			t.Fatalf("%s: accepted an unlisted default", p.Runtime)
 		}
 	}
 }
 
-func shippedProfiles(t *testing.T, path string) []ai.ModelProfile {
+func shippedProfiles(t *testing.T, path string) []agents.ModelProfile {
 	t.Helper()
 	raw, err := decode(path)
 	if err != nil {
@@ -91,7 +91,7 @@ func TestShippedConfigurationsShareCatalogEntries(t *testing.T) {
 		t.Errorf("%d local profiles, %d in the cluster", len(local), len(cluster))
 	}
 	for _, p := range slices.Concat(local, vm) {
-		i := slices.IndexFunc(cluster, func(other ai.ModelProfile) bool { return other.ID == p.ID })
+		i := slices.IndexFunc(cluster, func(other agents.ModelProfile) bool { return other.ID == p.ID })
 		if i < 0 || p.CatalogProfile == "" || p.CatalogProfile != cluster[i].CatalogProfile {
 			t.Errorf("profile %q does not share the cluster's catalog entry", p.ID)
 		}

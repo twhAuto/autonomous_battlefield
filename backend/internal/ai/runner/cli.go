@@ -20,8 +20,9 @@ import (
 	"strings"
 
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai"
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai/cliisolation"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai/prompts"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents/cliisolation"
 )
 
 const disableFlag = "--disable"
@@ -265,7 +266,7 @@ func antigravityResult(output []byte) (ai.DecisionResult, error) {
 	for _, line := range strings.Split(string(output), "\n") {
 		var envelope resultEnvelope
 		if json.Unmarshal([]byte(line), &envelope) == nil && envelope.Status != "" {
-			usage := ai.Usage{Scope: "cli_session", CLIInvocations: 1, Requests: 1}
+			usage := agents.Usage{Scope: "cli_session", CLIInvocations: 1, Requests: 1}
 			if envelope.Usage.Input != nil && envelope.Usage.Output != nil {
 				usage.InputTokens = *envelope.Usage.Input
 				usage.OutputTokens = *envelope.Usage.Output
@@ -280,7 +281,7 @@ func antigravityResult(output []byte) (ai.DecisionResult, error) {
 			return ai.DecisionResult{Accepted: true, Usage: usage}, nil
 		}
 	}
-	return ai.DecisionResult{ErrorCategory: "cli", Usage: ai.Usage{Scope: "cli_session", CLIInvocations: 1, Requests: 1}}, fmt.Errorf("no terminal result from Antigravity")
+	return ai.DecisionResult{ErrorCategory: "cli", Usage: agents.Usage{Scope: "cli_session", CLIInvocations: 1, Requests: 1}}, fmt.Errorf("no terminal result from Antigravity")
 }
 
 func replaceEnvironment(values []string, key, value string) []string {

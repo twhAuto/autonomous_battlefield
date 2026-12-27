@@ -11,9 +11,10 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai"
+
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai/profile"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/authn"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents"
 )
 
 type rowFunc func(...any) error
@@ -49,9 +50,9 @@ func (d *fakeDB) QueryRow(_ context.Context, q string, args ...any) pgx.Row {
 	})
 }
 func registry() *profile.Registry {
-	return profile.NewCatalog("cluster", []ai.ModelProfile{
+	return profile.NewCatalog("cluster", []agents.ModelProfile{
 		{ID: "api", DisplayName: "API", Provider: "openai", Runtime: "api", Scope: "cluster", Enabled: true},
-		{ID: "cli", DisplayName: "CLI", Provider: "codex-cli", Runtime: "cli", Scope: "local", Enabled: true, Model: "fast", ModelOptions: []ai.ModelOption{{ID: "fast"}, {ID: "deep"}}},
+		{ID: "cli", DisplayName: "CLI", Provider: "codex-cli", Runtime: "cli", Scope: "local", Enabled: true, Model: "fast", ModelOptions: []agents.ModelOption{{ID: "fast"}, {ID: "deep"}}},
 	})
 }
 func request(h *Handler, method string, body any, role authn.Role) *httptest.ResponseRecorder {

@@ -10,12 +10,12 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai/profile"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/apierror"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/authn"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/generation"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/httpapi"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents"
 )
 
 type Handler struct {
@@ -46,9 +46,9 @@ func actor(w http.ResponseWriter, r *http.Request) (string, bool) {
 // availability reports the generation profile and whether the caller may use it.
 // Generation runs the profile's configured model, so the caller's role must be allowed
 // that model as well as the profile.
-func (h *Handler) availability(r *http.Request) (ai.ModelProfile, bool) {
+func (h *Handler) availability(r *http.Request) (agents.ModelProfile, bool) {
 	if !h.config.Enabled || h.profiles == nil {
-		return ai.ModelProfile{}, false
+		return agents.ModelProfile{}, false
 	}
 	p, err := h.profiles.Require(h.config.ProfileID)
 	return p, err == nil && (p.Runtime == "api" || p.Runtime == "cli") && profile.ModelAllowed(r.Context(), p, p.Model)

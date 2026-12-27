@@ -10,7 +10,7 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents"
 )
 
 type OpenAI struct {
@@ -30,10 +30,10 @@ type openAIOutput struct {
 	} `json:"content"`
 }
 
-func (p *OpenAI) NextTurn(ctx context.Context, turn ai.ModelTurnRequest) (ai.ModelTurnResult, error) {
+func (p *OpenAI) NextTurn(ctx context.Context, turn agents.ModelTurnRequest) (agents.ModelTurnResult, error) {
 	tools, err := openAITools(turn.Tools)
 	if err != nil {
-		return ai.ModelTurnResult{}, err
+		return agents.ModelTurnResult{}, err
 	}
 	payload := map[string]any{"model": p.Model, "instructions": turn.SystemPrompt, "input": openAIInput(turn.Messages), "tools": tools, "tool_choice": "auto", "max_output_tokens": turn.MaxTokens}
 	if p.ReasoningEffort != "" {
@@ -41,7 +41,7 @@ func (p *OpenAI) NextTurn(ctx context.Context, turn ai.ModelTurnRequest) (ai.Mod
 	}
 	body, err := json.Marshal(payload)
 	if err != nil {
-		return ai.ModelTurnResult{}, err
+		return agents.ModelTurnResult{}, err
 	}
 	endpoint := p.Endpoint
 	if endpoint == "" {
@@ -49,7 +49,7 @@ func (p *OpenAI) NextTurn(ctx context.Context, turn ai.ModelTurnRequest) (ai.Mod
 	}
 	request, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(body))
 	if err != nil {
-		return ai.ModelTurnResult{}, err
+		return agents.ModelTurnResult{}, err
 	}
 	request.Header.Set("Authorization", "Bearer "+p.APIKey)
 	request.Header.Set("Content-Type", "application/json")
@@ -68,7 +68,7 @@ func (p *OpenAI) NextTurn(ctx context.Context, turn ai.ModelTurnRequest) (ai.Mod
 		} `json:"usage"`
 	}
 	if err := doJSON(p.Client, request, "OpenAI", &decoded); err != nil {
-		return ai.ModelTurnResult{}, err
+		return agents.ModelTurnResult{}, err
 	}
 	if decoded.Usage == nil {
 		result, err := openAIResult(decoded.Output, 0, 0)
@@ -86,7 +86,7 @@ func (p *OpenAI) NextTurn(ctx context.Context, turn ai.ModelTurnRequest) (ai.Mod
 // openAIInput sends the conversation as Responses input items: messages keep their
 // roles, earlier calls become function_call items, and results become
 // function_call_output items matched by call_id.
-func openAIInput(messages []ai.Message) []map[string]any {
+func openAIInput(messages []agents.Message) []map[string]any {
 	items := make([]map[string]any, 0, len(messages))
 	for _, message := range messages {
 		switch message.Role {
@@ -106,7 +106,7 @@ func openAIInput(messages []ai.Message) []map[string]any {
 	return items
 }
 
-func openAITools(definitions []ai.ToolDefinition) ([]map[string]any, error) {
+func openAITools(definitions []agents.ToolDefinition) ([]map[string]any, error) {
 	tools := make([]map[string]any, 0, len(definitions))
 	for _, tool := range definitions {
 		var schema any
@@ -121,8 +121,8 @@ func openAITools(definitions []ai.ToolDefinition) ([]map[string]any, error) {
 	return tools, nil
 }
 
-func openAIResult(output []openAIOutput, inputTokens, outputTokens int64) (ai.ModelTurnResult, error) {
-	result := ai.ModelTurnResult{Usage: ai.Usage{InputTokens: inputTokens, OutputTokens: outputTokens, Requests: 1, TokensReported: true}}
+func openAIResult(output []openAIOutput, inputTokens, outputTokens int64) (agents.ModelTurnResult, error) {
+	result := agents.ModelTurnResult{Usage: agents.Usage{InputTokens: inputTokens, OutputTokens: outputTokens, Requests: 1, TokensReported: true}}
 	for _, item := range output {
 		for _, content := range item.Content {
 			if content.Type == "refusal" {
@@ -130,7 +130,7 @@ func openAIResult(output []openAIOutput, inputTokens, outputTokens int64) (ai.Mo
 			}
 		}
 		if item.Type == "function_call" {
-			result.ToolCalls = append(result.ToolCalls, ai.ToolCall{ID: item.CallID, Name: item.Name, Arguments: json.RawMessage(item.Arguments)})
+			result.ToolCalls = append(result.ToolCalls, agents.ToolCall{ID: item.CallID, Name: item.Name, Arguments: json.RawMessage(item.Arguments)})
 		}
 	}
 	return result, nil

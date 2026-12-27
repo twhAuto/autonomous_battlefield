@@ -21,15 +21,17 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai"
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai/profile"
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai/providers"
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai/runner"
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/observability/redact"
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/observability/tracing"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/trace"
 	"golang.org/x/sync/errgroup"
+
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai/profile"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai/runner"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/observability/redact"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/observability/tracing"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents/providers"
 )
 
 const bearerPrefix = "Bearer "
@@ -49,7 +51,7 @@ type Executor struct {
 	PollInterval, ClaimWait, DecisionTimeout time.Duration
 	Concurrency                              int
 	Client                                   *http.Client
-	RunnerFactory                            func(ai.ModelProfile) (ai.DecisionRunner, error)
+	RunnerFactory                            func(agents.ModelProfile) (ai.DecisionRunner, error)
 	Logger                                   *slog.Logger
 	ready                                    atomic.Bool
 	// slots guards draining and active: a claim starts only while not draining, so
@@ -261,7 +263,7 @@ type jobRun struct {
 	logger    *slog.Logger
 	started   time.Time
 	requestID string
-	profile   ai.ModelProfile
+	profile   agents.ModelProfile
 }
 
 // logFailure includes a bounded, credential-redacted error detail so operators can
@@ -368,13 +370,13 @@ func (e *Executor) runJob(parent context.Context, job job) {
 
 // resolveJobProfile applies the job's frozen model choice. It fails when the profile no
 // longer lists the model, rather than running another one.
-func resolveJobProfile(profile ai.ModelProfile, job job) (ai.ModelProfile, error) {
+func resolveJobProfile(profile agents.ModelProfile, job job) (agents.ModelProfile, error) {
 	if job.ModelIdentifier == "" && job.ReasoningEffort == "" {
 		return profile, nil
 	}
-	model, _, err := ai.ResolveModelSelection(profile, job.ModelIdentifier, job.ReasoningEffort)
+	model, _, err := agents.ResolveModelSelection(profile, job.ModelIdentifier, job.ReasoningEffort)
 	if err != nil {
-		return ai.ModelProfile{}, err
+		return agents.ModelProfile{}, err
 	}
 	profile.Model, profile.ModelLabel = model, model
 	// Empty effort is the frozen model-default choice, even if configuration changed.
@@ -464,12 +466,12 @@ func runnerOutcome(ctx context.Context, err error, accepted bool) string {
 	return "completed"
 }
 
-func defaultRunner(profile ai.ModelProfile) (ai.DecisionRunner, error) {
+func defaultRunner(profile agents.ModelProfile) (ai.DecisionRunner, error) {
 	if profile.Runtime == "cli" {
 		return runner.CLIRunner{Provider: profile.Provider, Model: profile.Model, ReasoningEffort: profile.ReasoningEffort, PrefetchContext: profile.PrefetchesContext()}, nil
 	}
 	key, model := os.Getenv(profile.CredentialEnvironmentVariable), profile.Model
-	var provider ai.TurnProvider
+	var provider agents.TurnProvider
 	switch profile.Provider {
 	case "openai":
 		provider = &providers.OpenAI{APIKey: key, Model: model, ReasoningEffort: profile.ReasoningEffort}

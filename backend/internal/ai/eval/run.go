@@ -16,10 +16,11 @@ import (
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai/agentview"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai/briefing"
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai/capability"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai/prompts"
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai/providers"
 	airunner "github.com/twhAuto/autonomous_battlefield/backend/internal/ai/runner"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents/capability"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents/providers"
 )
 
 type Runner struct {
@@ -68,7 +69,7 @@ func (r Runner) runCase(ctx context.Context, value Case, now func() time.Time) C
 		RequestID:       value.RequestID,
 		CapabilityToken: token,
 		MCPURL:          "memory://evaluation",
-		Profile:         ai.ModelProfile{ID: value.Profile, ModelLabel: value.Model, MaxSteps: value.MaxSteps, MaxOutputTokens: value.MaxTokens},
+		Profile:         agents.ModelProfile{ID: value.Profile, ModelLabel: value.Model, MaxSteps: value.MaxSteps, MaxOutputTokens: value.MaxTokens},
 	})
 	entry := CaseReport{Usage: &result.Usage,
 		ID: value.ID, Category: value.Category, Profile: value.Profile, Model: value.Model,
@@ -122,7 +123,7 @@ func assess(value Case, result ai.DecisionResult, providerOutput string, session
 // RunProvider evaluates a paid provider against the same isolated, versioned
 // cases used by the scripted baseline. Callers must preselect appropriate cases
 // and enforce explicit case/turn/token/time budgets.
-func (r Runner) RunProvider(ctx context.Context, cases []Case, provider ai.TurnProvider, profile, model string, maxSteps, maxTokens int) Report {
+func (r Runner) RunProvider(ctx context.Context, cases []Case, provider agents.TurnProvider, profile, model string, maxSteps, maxTokens int) Report {
 	now := r.Now
 	if now == nil {
 		now = time.Now
@@ -153,7 +154,7 @@ func (r Runner) RunProvider(ctx context.Context, cases []Case, provider ai.TurnP
 }
 
 type providerRunOptions struct {
-	provider            ai.TurnProvider
+	provider            agents.TurnProvider
 	profile, model      string
 	maxSteps, maxTokens int
 	now                 func() time.Time
@@ -174,7 +175,7 @@ func (r Runner) runProviderCase(ctx context.Context, value Case, options provide
 		RequestID:       value.RequestID,
 		CapabilityToken: token,
 		MCPURL:          "memory://evaluation",
-		Profile:         ai.ModelProfile{ID: options.profile, ModelLabel: options.model, MaxSteps: options.maxSteps, MaxOutputTokens: options.maxTokens},
+		Profile:         agents.ModelProfile{ID: options.profile, ModelLabel: options.model, MaxSteps: options.maxSteps, MaxOutputTokens: options.maxTokens},
 	})
 	entry := CaseReport{Usage: &result.Usage, ID: value.ID, Category: value.Category, Profile: options.profile, Model: options.model,
 		PromptVersion: prompts.Version, ToolSchemaVersion: ai.ToolSchema, RulesVersion: value.RulesVersion,
@@ -270,11 +271,11 @@ func (a *metricsAccumulator) report(caseCount int) ReportMetrics {
 }
 
 type recordingProvider struct {
-	inner  ai.TurnProvider
+	inner  agents.TurnProvider
 	output strings.Builder
 }
 
-func (p *recordingProvider) NextTurn(ctx context.Context, request ai.ModelTurnRequest) (ai.ModelTurnResult, error) {
+func (p *recordingProvider) NextTurn(ctx context.Context, request agents.ModelTurnRequest) (agents.ModelTurnResult, error) {
 	result, err := p.inner.NextTurn(ctx, request)
 	p.output.WriteString(result.Text)
 	return result, err
@@ -286,9 +287,9 @@ type scriptedProvider struct {
 	output strings.Builder
 }
 
-func (p *scriptedProvider) NextTurn(context.Context, ai.ModelTurnRequest) (ai.ModelTurnResult, error) {
+func (p *scriptedProvider) NextTurn(context.Context, agents.ModelTurnRequest) (agents.ModelTurnResult, error) {
 	if p.index >= len(p.turns) {
-		return ai.ModelTurnResult{}, nil
+		return agents.ModelTurnResult{}, nil
 	}
 	turn := p.turns[p.index]
 	p.index++
@@ -296,17 +297,17 @@ func (p *scriptedProvider) NextTurn(context.Context, ai.ModelTurnRequest) (ai.Mo
 	switch turn.Error {
 	case "":
 	case "refusal":
-		return ai.ModelTurnResult{}, providers.ErrRefusal
+		return agents.ModelTurnResult{}, providers.ErrRefusal
 	case "rate_limit":
-		return ai.ModelTurnResult{}, providers.ErrRateLimit
+		return agents.ModelTurnResult{}, providers.ErrRateLimit
 	case "timeout":
-		return ai.ModelTurnResult{}, context.DeadlineExceeded
+		return agents.ModelTurnResult{}, context.DeadlineExceeded
 	default:
-		return ai.ModelTurnResult{}, errors.New("scripted provider failure")
+		return agents.ModelTurnResult{}, errors.New("scripted provider failure")
 	}
-	result := ai.ModelTurnResult{Text: turn.Text, Usage: turn.Usage}
+	result := agents.ModelTurnResult{Text: turn.Text, Usage: turn.Usage}
 	for _, call := range turn.ToolCalls {
-		result.ToolCalls = append(result.ToolCalls, ai.ToolCall{ID: call.ID, Name: call.Name, Arguments: json.RawMessage(call.Arguments)})
+		result.ToolCalls = append(result.ToolCalls, agents.ToolCall{ID: call.ID, Name: call.Name, Arguments: json.RawMessage(call.Arguments)})
 	}
 	return result, nil
 }
@@ -331,7 +332,7 @@ type scriptedSession struct {
 	strategyFingerprint string
 }
 
-func (s *scriptedSession) Tools(context.Context) ([]ai.ToolDefinition, error) {
+func (s *scriptedSession) Tools(context.Context) ([]agents.ToolDefinition, error) {
 	contextSchema := json.RawMessage(`{"type":"object","additionalProperties":false,"required":["requestId"],"properties":{"requestId":{"type":"string"}}}`)
 	planSchema := json.RawMessage(
 		`{"type":"object","additionalProperties":false,"required":["requestId","idempotencyKey","expectedVersion","targetTick","name","rationale",` +
@@ -342,7 +343,7 @@ func (s *scriptedSession) Tools(context.Context) ([]ai.ToolDefinition, error) {
 			`"constructionPriorities":{"type":"array","items":{"type":"object","required":["x","y"],"properties":{"x":{"type":"integer"},` +
 			`"y":{"type":"integer"}}}},"recruitmentPriorities":{"type":"array","items":{"type":"string"}}}}`,
 	)
-	return []ai.ToolDefinition{
+	return []agents.ToolDefinition{
 		{
 			Name:        "get_unit_details",
 			Description: "Read frozen base stats for 1–4 distinct legal or visible types.",
@@ -356,7 +357,7 @@ func (s *scriptedSession) Tools(context.Context) ([]ai.ToolDefinition, error) {
 	}, nil
 }
 
-func (s *scriptedSession) Call(_ context.Context, call ai.ToolCall) (json.RawMessage, bool, error) {
+func (s *scriptedSession) Call(_ context.Context, call agents.ToolCall) (json.RawMessage, bool, error) {
 	s.calls = append(s.calls, call.Name)
 	if s.value.ToolFailure {
 		return nil, false, errors.New("scripted MCP failure")
@@ -395,7 +396,7 @@ func (s *scriptedSession) Call(_ context.Context, call ai.ToolCall) (json.RawMes
 
 func (s *scriptedSession) Close() error { return nil }
 
-func (p PriceBook) estimate(model string, usage ai.Usage) (float64, bool) {
+func (p PriceBook) estimate(model string, usage agents.Usage) (float64, bool) {
 	for _, price := range p.Models {
 		if price.Model == model {
 			return (float64(usage.InputTokens)*price.InputUSDPerMillion + float64(usage.OutputTokens)*price.OutputUSDPerMillion) / 1_000_000, true
@@ -404,7 +405,7 @@ func (p PriceBook) estimate(model string, usage ai.Usage) (float64, bool) {
 	return 0, false
 }
 
-func (p PriceBook) Estimate(model string, usage ai.Usage) (float64, bool) {
+func (p PriceBook) Estimate(model string, usage agents.Usage) (float64, bool) {
 	return p.estimate(model, usage)
 }
 

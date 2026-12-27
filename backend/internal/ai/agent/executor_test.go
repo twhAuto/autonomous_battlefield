@@ -21,8 +21,9 @@ import (
 
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai/profile"
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai/providers"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai/runner"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents/providers"
 )
 
 type fakeRunner struct {
@@ -93,7 +94,7 @@ func TestWorkerClaimsRunsAndReportsUsage(t *testing.T) {
 	client := &http.Client{Transport: usageReportingTransport{cancel: cancel, claims: &claims, usage: &usage}}
 	profiles := profile.NewRegistry(
 		"cluster",
-		[]ai.ModelProfile{{ID: "profile", DisplayName: "Profile", Provider: "openai", Runtime: "api", Scope: "cluster", Enabled: true, MaxSteps: 1, MaxOutputTokens: 1}},
+		[]agents.ModelProfile{{ID: "profile", DisplayName: "Profile", Provider: "openai", Runtime: "api", Scope: "cluster", Enabled: true, MaxSteps: 1, MaxOutputTokens: 1}},
 	)
 	worker := &Executor{
 		MCPURL:          "http://mcp/mcp",
@@ -104,8 +105,8 @@ func TestWorkerClaimsRunsAndReportsUsage(t *testing.T) {
 		DecisionTimeout: time.Second,
 		Concurrency:     2,
 		Client:          client,
-		RunnerFactory: func(ai.ModelProfile) (ai.DecisionRunner, error) {
-			return fakeRunner{result: ai.DecisionResult{Accepted: true, Usage: ai.Usage{Requests: 1}}}, nil
+		RunnerFactory: func(agents.ModelProfile) (ai.DecisionRunner, error) {
+			return fakeRunner{result: ai.DecisionResult{Accepted: true, Usage: agents.Usage{Requests: 1}}}, nil
 		},
 	}
 	if err := worker.Run(ctx); err != nil {
@@ -121,10 +122,10 @@ func TestWorkerValidationAndDefaultProvider(t *testing.T) {
 	if err := worker.Run(context.Background()); err == nil {
 		t.Fatal("low concurrency accepted")
 	}
-	if _, err := defaultRunner(ai.ModelProfile{Runtime: "api", Provider: "unknown"}); err == nil {
+	if _, err := defaultRunner(agents.ModelProfile{Runtime: "api", Provider: "unknown"}); err == nil {
 		t.Fatal("unknown provider accepted")
 	}
-	for _, profile := range []ai.ModelProfile{
+	for _, profile := range []agents.ModelProfile{
 		{Runtime: "cli", Provider: "claude-cli"},
 		{Runtime: "cli", Provider: "codex-cli"},
 		{Runtime: "api", Provider: "openai"},
@@ -136,7 +137,7 @@ func TestWorkerValidationAndDefaultProvider(t *testing.T) {
 		}
 	}
 	t.Setenv("RUNNER_KEY", "key")
-	apiProfile := ai.ModelProfile{Runtime: "api", Provider: "anthropic", CredentialEnvironmentVariable: "RUNNER_KEY", Model: "claude-opus-5-5", ReasoningEffort: "high"}
+	apiProfile := agents.ModelProfile{Runtime: "api", Provider: "anthropic", CredentialEnvironmentVariable: "RUNNER_KEY", Model: "claude-opus-5-5", ReasoningEffort: "high"}
 	decisionRunner, err := defaultRunner(apiProfile)
 	apiRunner, ok := decisionRunner.(runner.APIRunner)
 	if err != nil || !ok || !apiRunner.PrefetchContext {
@@ -145,13 +146,13 @@ func TestWorkerValidationAndDefaultProvider(t *testing.T) {
 	if provider := apiRunner.Provider.(*providers.Anthropic); provider.APIKey != "key" || provider.Model != "claude-opus-5-5" || provider.ReasoningEffort != "high" {
 		t.Fatalf("API provider=%+v", provider)
 	}
-	decisionRunner, err = defaultRunner(ai.ModelProfile{Runtime: "cli", Provider: "codex-cli", Model: "gpt-5.6-luna"})
+	decisionRunner, err = defaultRunner(agents.ModelProfile{Runtime: "cli", Provider: "codex-cli", Model: "gpt-5.6-luna"})
 	cliRunner, ok := decisionRunner.(runner.CLIRunner)
 	if err != nil || !ok || cliRunner.Model != "gpt-5.6-luna" || !cliRunner.PrefetchContext {
 		t.Fatalf("CLI runner=%#v err=%v", decisionRunner, err)
 	}
 	optOut := false
-	decisionRunner, _ = defaultRunner(ai.ModelProfile{Runtime: "cli", Provider: "codex-cli", PrefetchContext: &optOut})
+	decisionRunner, _ = defaultRunner(agents.ModelProfile{Runtime: "cli", Provider: "codex-cli", PrefetchContext: &optOut})
 	if decisionRunner.(runner.CLIRunner).PrefetchContext {
 		t.Fatal("explicit prefetchContext: false still prefetched")
 	}
@@ -205,7 +206,7 @@ func TestWorkerDoesNotClaimBeyondAvailableConcurrency(t *testing.T) {
 
 	profiles := profile.NewRegistry(
 		"cluster",
-		[]ai.ModelProfile{{ID: "profile", DisplayName: "Profile", Provider: "openai", Runtime: "api", Scope: "cluster", Enabled: true, MaxSteps: 1, MaxOutputTokens: 1}},
+		[]agents.ModelProfile{{ID: "profile", DisplayName: "Profile", Provider: "openai", Runtime: "api", Scope: "cluster", Enabled: true, MaxSteps: 1, MaxOutputTokens: 1}},
 	)
 	worker := &Executor{
 		MCPURL:          "http://mcp/mcp",
@@ -215,7 +216,7 @@ func TestWorkerDoesNotClaimBeyondAvailableConcurrency(t *testing.T) {
 		DecisionTimeout: time.Second,
 		Concurrency:     4,
 		Client:          client,
-		RunnerFactory: func(ai.ModelProfile) (ai.DecisionRunner, error) {
+		RunnerFactory: func(agents.ModelProfile) (ai.DecisionRunner, error) {
 			return runnerFunc(func(ctx context.Context, _ ai.DecisionSession) (ai.DecisionResult, error) {
 				started <- struct{}{}
 				select {
@@ -296,7 +297,7 @@ func TestRunJobReportsUnavailableAndRunnerFailures(t *testing.T) {
 	})}
 	profiles := profile.NewRegistry(
 		"cluster",
-		[]ai.ModelProfile{{ID: "profile", DisplayName: "Profile", Provider: "openai", Runtime: "api", Scope: "cluster", Enabled: true, MaxSteps: 1, MaxOutputTokens: 1}},
+		[]agents.ModelProfile{{ID: "profile", DisplayName: "Profile", Provider: "openai", Runtime: "api", Scope: "cluster", Enabled: true, MaxSteps: 1, MaxOutputTokens: 1}},
 	)
 	worker := &Executor{
 		MCPURL:          "http://mcp/mcp",
@@ -305,13 +306,13 @@ func TestRunJobReportsUnavailableAndRunnerFailures(t *testing.T) {
 		DecisionTimeout: time.Second,
 		Client:          client,
 		Logger:          slog.New(slog.NewJSONHandler(&logs, nil)),
-		RunnerFactory: func(ai.ModelProfile) (ai.DecisionRunner, error) {
+		RunnerFactory: func(agents.ModelProfile) (ai.DecisionRunner, error) {
 			return fakeRunner{err: errors.New("provider said 429\nwith Bearer secret-value")}, nil
 		},
 	}
 	worker.runJob(context.Background(), job{CapabilityToken: "server-issued-capability", RequestID: "request", ProfileID: "missing"})
 	worker.runJob(context.Background(), job{CapabilityToken: "server-issued-capability", RequestID: "request", ProfileID: "profile"})
-	worker.RunnerFactory = func(ai.ModelProfile) (ai.DecisionRunner, error) { return nil, errors.New("factory") }
+	worker.RunnerFactory = func(agents.ModelProfile) (ai.DecisionRunner, error) { return nil, errors.New("factory") }
 	worker.runJob(context.Background(), job{CapabilityToken: "server-issued-capability", RequestID: "request", ProfileID: "profile"})
 	if failures.Load() != 3 {
 		t.Fatalf("failures=%d", failures.Load())
@@ -332,7 +333,7 @@ func TestShutdownStillReportsInterruptedDecisions(t *testing.T) {
 		path   string
 	}{
 		{name: "interrupted run", err: context.Canceled, path: "/internal/agent/fail"},
-		{name: "accepted plan", result: ai.DecisionResult{Accepted: true, Usage: ai.Usage{Requests: 1}}, path: "/internal/agent/usage"},
+		{name: "accepted plan", result: ai.DecisionResult{Accepted: true, Usage: agents.Usage{Requests: 1}}, path: "/internal/agent/usage"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			var reported []string
@@ -345,7 +346,7 @@ func TestShutdownStillReportsInterruptedDecisions(t *testing.T) {
 			})}
 			profiles := profile.NewRegistry(
 				"cluster",
-				[]ai.ModelProfile{{ID: "profile", DisplayName: "Profile", Provider: "openai", Runtime: "api", Scope: "cluster", Enabled: true, MaxSteps: 1, MaxOutputTokens: 1}},
+				[]agents.ModelProfile{{ID: "profile", DisplayName: "Profile", Provider: "openai", Runtime: "api", Scope: "cluster", Enabled: true, MaxSteps: 1, MaxOutputTokens: 1}},
 			)
 			worker := &Executor{
 				MCPURL:          "http://mcp/mcp",
@@ -354,7 +355,7 @@ func TestShutdownStillReportsInterruptedDecisions(t *testing.T) {
 				DecisionTimeout: time.Second,
 				Client:          client,
 				Logger:          slog.New(slog.DiscardHandler),
-				RunnerFactory: func(ai.ModelProfile) (ai.DecisionRunner, error) {
+				RunnerFactory: func(agents.ModelProfile) (ai.DecisionRunner, error) {
 					return fakeRunner{result: test.result, err: test.err}, nil
 				},
 			}
@@ -388,7 +389,7 @@ func TestCompletionWithoutPlanFailsImmediately(t *testing.T) {
 		if strings.HasSuffix(r.URL.Path, "/fail") {
 			var body struct {
 				Category string
-				Usage    ai.Usage
+				Usage    agents.Usage
 			}
 			if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 				t.Fatal(err)
@@ -402,7 +403,7 @@ func TestCompletionWithoutPlanFailsImmediately(t *testing.T) {
 		return &http.Response{StatusCode: status, Body: io.NopCloser(strings.NewReader("")), Header: make(http.Header)}, nil
 	})}}
 	ctx := context.Background()
-	w.finishJob(ctx, ctx, jobRun{logger: slog.New(slog.NewJSONHandler(&logs, nil)), started: time.Now(), requestID: "request"}, ai.DecisionResult{Accepted: true, Usage: ai.Usage{Requests: 1}}, nil)
+	w.finishJob(ctx, ctx, jobRun{logger: slog.New(slog.NewJSONHandler(&logs, nil)), started: time.Now(), requestID: "request"}, ai.DecisionResult{Accepted: true, Usage: agents.Usage{Requests: 1}}, nil)
 	if !failed || strings.Contains(logs.String(), "decision_runner_completed") {
 		t.Fatal("false success was not converted to failure")
 	}
@@ -454,7 +455,7 @@ func TestTransientClaimFailureDoesNotCancelSibling(t *testing.T) {
 	})}
 	profiles := profile.NewRegistry(
 		"cluster",
-		[]ai.ModelProfile{{ID: "profile", DisplayName: "Profile", Provider: "openai", Runtime: "api", Scope: "cluster", Enabled: true, MaxSteps: 1, MaxOutputTokens: 1}},
+		[]agents.ModelProfile{{ID: "profile", DisplayName: "Profile", Provider: "openai", Runtime: "api", Scope: "cluster", Enabled: true, MaxSteps: 1, MaxOutputTokens: 1}},
 	)
 	w := &Executor{
 		MCPURL:          "http://mcp/mcp",
@@ -463,7 +464,7 @@ func TestTransientClaimFailureDoesNotCancelSibling(t *testing.T) {
 		Client:          client,
 		PollInterval:    time.Millisecond,
 		DecisionTimeout: time.Minute,
-		RunnerFactory: func(ai.ModelProfile) (ai.DecisionRunner, error) {
+		RunnerFactory: func(agents.ModelProfile) (ai.DecisionRunner, error) {
 			return runnerFunc(func(ctx context.Context, _ ai.DecisionSession) (ai.DecisionResult, error) {
 				started <- ctx
 				<-ctx.Done()
@@ -545,7 +546,7 @@ func TestDrainStopsNewClaimsAndLetsRunningDecisionsFinish(t *testing.T) {
 	finish := make(chan struct{})
 	profiles := profile.NewRegistry(
 		"cluster",
-		[]ai.ModelProfile{{ID: "profile", DisplayName: "Profile", Provider: "openai", Runtime: "api", Scope: "cluster", Enabled: true, MaxSteps: 1, MaxOutputTokens: 1}},
+		[]agents.ModelProfile{{ID: "profile", DisplayName: "Profile", Provider: "openai", Runtime: "api", Scope: "cluster", Enabled: true, MaxSteps: 1, MaxOutputTokens: 1}},
 	)
 	worker := &Executor{
 		MCPURL:          "http://mcp/mcp",
@@ -556,7 +557,7 @@ func TestDrainStopsNewClaimsAndLetsRunningDecisionsFinish(t *testing.T) {
 		DecisionTimeout: time.Second,
 		Concurrency:     1,
 		Client:          client,
-		RunnerFactory: func(ai.ModelProfile) (ai.DecisionRunner, error) {
+		RunnerFactory: func(agents.ModelProfile) (ai.DecisionRunner, error) {
 			return signallingRunner(started, finish), nil
 		},
 	}
@@ -596,7 +597,7 @@ func TestWorkerExecutesFrozenSelectionOrFailsUnavailable(t *testing.T) {
 	t.Setenv("SELECTION_CLI_AVAILABLE", "true")
 	profiles := profile.NewCatalog(
 		"cluster",
-		[]ai.ModelProfile{
+		[]agents.ModelProfile{
 			{
 				ID:                              "cli",
 				DisplayName:                     "CLI",
@@ -607,7 +608,7 @@ func TestWorkerExecutesFrozenSelectionOrFailsUnavailable(t *testing.T) {
 				Model:                           "fast",
 				SupportedVersionPrefix:          "codex-cli 0.155.",
 				AvailabilityEnvironmentVariable: "SELECTION_CLI_AVAILABLE",
-				ModelOptions:                    []ai.ModelOption{{ID: "deep", Aliases: []string{"deep-alias"}, ReasoningEfforts: []string{"low"}}},
+				ModelOptions:                    []agents.ModelOption{{ID: "deep", Aliases: []string{"deep-alias"}, ReasoningEfforts: []string{"low"}}},
 			},
 		},
 	)
@@ -622,7 +623,7 @@ func TestWorkerExecutesFrozenSelectionOrFailsUnavailable(t *testing.T) {
 		worker := &Executor{Profiles: profiles, DecisionTimeout: time.Second, MCPURL: "http://mcp/mcp", Client: &http.Client{Transport: agentRoundTrip(func(req *http.Request) (*http.Response, error) {
 			reportPath = req.URL.Path
 			return agentResponse(204, ""), nil
-		})}, RunnerFactory: func(p ai.ModelProfile) (ai.DecisionRunner, error) {
+		})}, RunnerFactory: func(p agents.ModelProfile) (ai.DecisionRunner, error) {
 			invoked = true
 			if p.Model != "deep" || p.ReasoningEffort != "low" {
 				t.Fatalf("wrong selection: %+v", p)
@@ -653,7 +654,7 @@ func TestWorkerExecutesFrozenSelectionOrFailsUnavailable(t *testing.T) {
 func TestAPIWorkerExecutesFrozenModelOption(t *testing.T) {
 	profiles := profile.NewRegistry(
 		"cluster",
-		[]ai.ModelProfile{
+		[]agents.ModelProfile{
 			{
 				ID:           "api",
 				DisplayName:  "API",
@@ -662,7 +663,7 @@ func TestAPIWorkerExecutesFrozenModelOption(t *testing.T) {
 				Scope:        "cluster",
 				Enabled:      true,
 				Model:        "default",
-				ModelOptions: []ai.ModelOption{{ID: "default"}, {ID: "deep", ReasoningEfforts: []string{"high"}}},
+				ModelOptions: []agents.ModelOption{{ID: "default"}, {ID: "deep", ReasoningEfforts: []string{"high"}}},
 			},
 		},
 	)
@@ -679,7 +680,7 @@ func TestAPIWorkerExecutesFrozenModelOption(t *testing.T) {
 		worker := &Executor{Profiles: profiles, DecisionTimeout: time.Second, MCPURL: "http://mcp/mcp", Client: &http.Client{Transport: agentRoundTrip(func(req *http.Request) (*http.Response, error) {
 			reportPath = req.URL.Path
 			return agentResponse(204, ""), nil
-		})}, RunnerFactory: func(p ai.ModelProfile) (ai.DecisionRunner, error) {
+		})}, RunnerFactory: func(p agents.ModelProfile) (ai.DecisionRunner, error) {
 			invoked = true
 			if p.Model != test.wantModel || p.ReasoningEffort != test.effort {
 				t.Fatalf("%+v: wrong selection %+v", test, p)
@@ -694,7 +695,7 @@ func TestAPIWorkerExecutesFrozenModelOption(t *testing.T) {
 }
 
 func TestStatusReportsServedAndUnavailableProfiles(t *testing.T) {
-	profiles := profile.NewRegistry("cluster", []ai.ModelProfile{
+	profiles := profile.NewRegistry("cluster", []agents.ModelProfile{
 		{ID: "profile", DisplayName: "Profile", Provider: "openai", Runtime: "api", Scope: "cluster", Enabled: true, MaxSteps: 1, MaxOutputTokens: 1},
 		{ID: "off", DisplayName: "Off", Provider: "openai", Runtime: "api", Scope: "cluster", MaxSteps: 1, MaxOutputTokens: 1},
 	})

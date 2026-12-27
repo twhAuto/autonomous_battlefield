@@ -11,6 +11,7 @@ import (
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai/agentview"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai/prompts"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents"
 )
 
 // prefetchDelivery reports how a battle session receives its context: inline when
@@ -25,7 +26,7 @@ func prefetchDelivery(prefetch bool, session ai.DecisionSession) string {
 
 func fetchSessionContext(ctx context.Context, client DecisionToolSession, session ai.DecisionSession) (json.RawMessage, error) {
 	arguments, _ := json.Marshal(map[string]string{"requestId": session.RequestID})
-	payload, _, err := client.Call(ctx, ai.ToolCall{Name: prompts.SessionToolNames(session)[0], Arguments: arguments})
+	payload, _, err := client.Call(ctx, agents.ToolCall{Name: prompts.SessionToolNames(session)[0], Arguments: arguments})
 	if err != nil {
 		return nil, err
 	}
