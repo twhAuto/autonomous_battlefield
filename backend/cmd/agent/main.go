@@ -15,12 +15,13 @@ import (
 	"time"
 
 	"github.com/twhAuto/autonomous_battlefield/backend/cmd/internal/startup"
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai/agent"
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai/profile"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai/jobs"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/config"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/observability/logging"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/observability/tracing"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents/cliisolation"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents/profile"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents/worker"
 )
 
 func main() {
@@ -78,7 +79,7 @@ const shutdownTimeout = 20 * time.Second
 
 // run executes agent jobs until ctx is cancelled, then waits for in-flight jobs.
 func run(ctx context.Context, configuration config.AgentConfig) error {
-	if err := agent.ProtectCredentials(configuration.Production); err != nil {
+	if err := worker.ProtectCredentials(configuration.Production); err != nil {
 		return fmt.Errorf("protect agent credentials: %w", err)
 	}
 	stopTracing, err := startup.Tracing(ctx, "battlefield-agent")
@@ -86,7 +87,11 @@ func run(ctx context.Context, configuration config.AgentConfig) error {
 		return err
 	}
 	defer stopTracing()
-	executor := &agent.Executor{
+	executor := &worker.Executor{
+		Jobs: worker.Jobs{
+			Decision:   worker.JobType{Name: jobs.DecisionType, Task: jobs.Decision},
+			Generation: worker.JobType{Name: jobs.BackgroundType, Task: jobs.Background},
+		},
 		PolicyPolling:   true,
 		MCPURL:          configuration.Agent.MCPURL,
 		Secret:          configuration.Agent.Secret,
@@ -117,14 +122,14 @@ func run(ctx context.Context, configuration config.AgentConfig) error {
 }
 
 // statusHandler serves the worker's drain state as JSON.
-func statusHandler(status func() agent.Status) http.HandlerFunc {
+func statusHandler(status func() worker.Status) http.HandlerFunc {
 	return func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(status())
 	}
 }
 
-// jobRunner is the part of agent.Executor the process lifecycle needs.
+// jobRunner is the part of worker.Executor the process lifecycle needs.
 type jobRunner interface {
 	Run(context.Context) error
 }

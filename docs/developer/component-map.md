@@ -23,15 +23,13 @@ introduce a new boundary.
 | --- | :-: | :-: | :-: | :-: | :-: |
 | [`admin`](../../backend/internal/admin) | ✓ |  |  |  |  |
 | [`ai`](../../backend/internal/ai) | ✓ | ✓ | ✓ | ✓ | ✓ |
-| [`ai/agent`](../../backend/internal/ai/agent) |  |  |  | ✓ |  |
 | [`ai/agentview`](../../backend/internal/ai/agentview) | ✓ | ✓ | ✓ | ✓ | ✓ |
 | [`ai/briefing`](../../backend/internal/ai/briefing) | ✓ | ✓ | ✓ |  | ✓ |
 | [`ai/decision`](../../backend/internal/ai/decision) |  | ✓ | ✓ |  | ✓ |
 | [`ai/eval`](../../backend/internal/ai/eval) |  |  |  |  | ✓ |
+| [`ai/jobs`](../../backend/internal/ai/jobs) |  |  |  | ✓ | ✓ |
 | [`ai/mcpserver`](../../backend/internal/ai/mcpserver) |  |  | ✓ |  | ✓ |
-| [`ai/profile`](../../backend/internal/ai/profile) | ✓ | ✓ | ✓ | ✓ |  |
 | [`ai/prompts`](../../backend/internal/ai/prompts) | ✓ | ✓ | ✓ | ✓ | ✓ |
-| [`ai/runner`](../../backend/internal/ai/runner) |  |  |  | ✓ | ✓ |
 | [`analytics`](../../backend/internal/analytics) | ✓ |  |  |  |  |
 | [`analytics/api`](../../backend/internal/analytics/api) | ✓ |  |  |  |  |
 | [`analytics/repo`](../../backend/internal/analytics/repo) | ✓ |  |  |  |  |
@@ -72,7 +70,10 @@ introduce a new boundary.
 | [`platform/agents`](../../backend/internal/platform/agents) | ✓ | ✓ | ✓ | ✓ | ✓ |
 | [`platform/agents/capability`](../../backend/internal/platform/agents/capability) |  |  | ✓ |  | ✓ |
 | [`platform/agents/cliisolation`](../../backend/internal/platform/agents/cliisolation) | ✓ | ✓ | ✓ | ✓ | ✓ |
+| [`platform/agents/profile`](../../backend/internal/platform/agents/profile) | ✓ | ✓ | ✓ | ✓ |  |
 | [`platform/agents/providers`](../../backend/internal/platform/agents/providers) |  |  |  | ✓ | ✓ |
+| [`platform/agents/runner`](../../backend/internal/platform/agents/runner) |  |  |  | ✓ | ✓ |
+| [`platform/agents/worker`](../../backend/internal/platform/agents/worker) |  |  |  | ✓ |  |
 | [`postgres`](../../backend/internal/postgres) | ✓ | ✓ | ✓ |  |  |
 | [`signedtoken`](../../backend/internal/signedtoken) | ✓ | ✓ | ✓ | ✓ | ✓ |
 <!-- component-map:end -->

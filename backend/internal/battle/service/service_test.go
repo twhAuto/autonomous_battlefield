@@ -9,13 +9,13 @@ import (
 	"testing"
 
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai"
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai/profile"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/authn"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/faction"
 	factionservice "github.com/twhAuto/autonomous_battlefield/backend/internal/faction/service"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/game"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/game/controller"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents/profile"
 )
 
 var serviceParticipantIDs = [2]string{
@@ -365,10 +365,10 @@ func TestDecisionHistoryIsSafeAndValidated(t *testing.T) {
 			Provider:         "claude-cli",
 			Runtime:          "cli",
 			ModelIdentifier:  "opus",
-			ProviderMetadata: map[string]any{"contextDelivery": "prefetch", ai.ResolvedModelKey: "claude-opus-5"},
+			ProviderMetadata: map[string]any{"contextDelivery": "prefetch", agents.ResolvedModelKey: "claude-opus-5"},
 			Usage:            agents.Usage{Requests: 1},
 		},
-		{ID: "malformed", FactionID: "faction", TargetTick: 20, Status: "accepted", ProviderMetadata: map[string]any{ai.ResolvedModelKey: "claude opus <b>"}},
+		{ID: "malformed", FactionID: "faction", TargetTick: 20, Status: "accepted", ProviderMetadata: map[string]any{agents.ResolvedModelKey: "claude opus <b>"}},
 	}}
 	service := NewService(repository, &battleFactionRepo{}, &fakeScenarioCatalog{}, 10_000, Options{}).(DecisionHistoryService)
 	history, err := service.ListDecisionHistory(authn.WithActor(context.Background(), authn.Actor{ID: "test-admin", Role: authn.Admin}), "7f22e693-bacd-46bb-b942-64fa613cd388", 1)

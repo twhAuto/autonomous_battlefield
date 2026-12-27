@@ -7,25 +7,19 @@ import (
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/trace"
 
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai"
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai/prompts"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/observability/tracing"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents"
 )
 
-func generationSpan(ctx context.Context, session ai.DecisionSession, scope string) (context.Context, trace.Span) {
-	promptVersion := prompts.Version
-	if session.JobType == "faction_background" {
-		promptVersion = prompts.GenerationVersion
-	}
+func generationSpan(ctx context.Context, session agents.Session, scope string) (context.Context, trace.Span) {
 	return tracing.StartAI(ctx, "battlefield.model."+scope, "generation",
 		attribute.String("langfuse.observation.model.name", session.Profile.Model),
 		attribute.String("battlefield.reasoning_effort", session.Profile.ReasoningEffort),
 		attribute.String("langfuse.trace.metadata.profile_id", session.Profile.ID),
 		attribute.String("langfuse.trace.metadata.provider", session.Profile.Provider),
 		attribute.String("langfuse.observation.metadata.usage_scope", scope),
-		attribute.String("langfuse.trace.metadata.prompt_version", promptVersion),
-		attribute.String("langfuse.trace.metadata.tool_schema", ai.ToolSchema))
+		attribute.String("langfuse.trace.metadata.prompt_version", session.Task.PromptVersion),
+		attribute.String("langfuse.trace.metadata.tool_schema", session.Task.ToolSchema))
 }
 func finishGeneration(span trace.Span, usage agents.Usage, failed bool) {
 	// Root decision spans carry no billable usage: summing observations cannot

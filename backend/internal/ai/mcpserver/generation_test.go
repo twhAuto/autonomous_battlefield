@@ -13,10 +13,11 @@ import (
 	"time"
 
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai"
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai/runner"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai/jobs"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/generation"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents/capability"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents/runner"
 )
 
 type generationRepo struct {
@@ -97,7 +98,7 @@ func (e generationCLI) Run(ctx context.Context, _ string, args, env []string, _ 
 			token = strings.TrimPrefix(v, "BATTLEFIELD_MCP_AUTHORIZATION=Bearer ")
 		}
 	}
-	client, err := (runner.MCPClient{}).Connect(ctx, e.endpoint, token)
+	client, err := (runner.MCPClient{}).Connect(ctx, agents.Session{Task: jobs.BackgroundTask("draft"), MCPURL: e.endpoint, CapabilityToken: token})
 	if err != nil {
 		return nil, err
 	}
@@ -135,8 +136,8 @@ func checkGenerationThroughRuntime(t *testing.T, runtime string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	session := ai.DecisionSession{JobType: generation.JobType, RequestID: "draft", MCPURL: server.URL, CapabilityToken: token, Profile: agents.ModelProfile{MaxSteps: 3, MaxOutputTokens: 1000}}
-	var executor ai.DecisionRunner = runner.APIRunner{Provider: &generationProvider{t: t}}
+	session := agents.Session{Task: jobs.BackgroundTask("draft"), RequestID: "draft", MCPURL: server.URL, CapabilityToken: token, Profile: agents.ModelProfile{MaxSteps: 3, MaxOutputTokens: 1000}}
+	var executor agents.Runner = runner.APIRunner{Provider: &generationProvider{t: t}}
 	if runtime == "cli" {
 		executor = runner.CLIRunner{Provider: "codex-cli", Executor: generationCLI{t: t, endpoint: server.URL}}
 	}
@@ -144,7 +145,7 @@ func checkGenerationThroughRuntime(t *testing.T, runtime string) {
 	if err != nil || !result.Accepted || repo.value != "A new history" {
 		t.Fatal(result, err, repo.value)
 	}
-	client, err := (runner.MCPClient{}).Connect(context.Background(), server.URL, token)
+	client, err := (runner.MCPClient{}).Connect(context.Background(), session)
 	if err != nil {
 		t.Fatal(err)
 	}

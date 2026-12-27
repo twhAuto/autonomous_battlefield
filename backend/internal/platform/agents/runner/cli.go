@@ -19,8 +19,6 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai"
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai/prompts"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents/cliisolation"
 )
@@ -69,7 +67,7 @@ type CLIRunner struct {
 	Connector       MCPConnector
 }
 
-func (r CLIRunner) Run(ctx context.Context, session ai.DecisionSession) (result ai.DecisionResult, runErr error) {
+func (r CLIRunner) Run(ctx context.Context, session agents.Session) (result agents.Result, runErr error) {
 	ctx, span := generationSpan(ctx, session, "cli_session")
 	timing := &processTiming{}
 	ctx = context.WithValue(ctx, processTimingKey{}, timing)
@@ -79,12 +77,12 @@ func (r CLIRunner) Run(ctx context.Context, session ai.DecisionSession) (result 
 	defer func() { finishGeneration(span, result.Usage, runErr != nil || !result.Accepted) }()
 	temporary, err := os.MkdirTemp("", "battlefield-agent-")
 	if err != nil {
-		return ai.DecisionResult{ErrorCategory: "cli_isolation"}, err
+		return agents.Result{ErrorCategory: "cli_isolation"}, err
 	}
 	defer os.RemoveAll(temporary)
 	workspace := filepath.Join(temporary, "workspace")
 	if err := os.Mkdir(workspace, 0o700); err != nil {
-		return ai.DecisionResult{}, err
+		return agents.Result{}, err
 	}
 	executor := r.Executor
 	if executor == nil {
@@ -92,7 +90,7 @@ func (r CLIRunner) Run(ctx context.Context, session ai.DecisionSession) (result 
 	}
 	invocation, category, err := r.prepareInvocation(ctx, session, temporary, workspace)
 	if err != nil {
-		return ai.DecisionResult{ErrorCategory: category}, err
+		return agents.Result{ErrorCategory: category}, err
 	}
 	span.SetAttributes(attribute.Int("battlefield.prompt.bytes", len(invocation.prompt)))
 	output, err := executor.Run(ctx, cliisolation.Binary(r.Provider), invocation.args, invocation.environment, workspace)
@@ -122,7 +120,7 @@ type cliInvocation struct {
 	prompt            string
 }
 
-func (r CLIRunner) prepareInvocation(ctx context.Context, session ai.DecisionSession, temporary, workspace string) (cliInvocation, string, error) {
+func (r CLIRunner) prepareInvocation(ctx context.Context, session agents.Session, temporary, workspace string) (cliInvocation, string, error) {
 	prompt, err := r.sessionPrompt(ctx, session)
 	if err != nil {
 		return cliInvocation{}, "mcp_context", err
@@ -173,7 +171,7 @@ func (r CLIRunner) prepareInvocation(ctx context.Context, session ai.DecisionSes
 			"-c",
 			`mcp_servers.battlefield.env_http_headers={Authorization="BATTLEFIELD_MCP_AUTHORIZATION"}`,
 			"-c",
-			`mcp_servers.battlefield.enabled_tools=["` + strings.Join(prompts.SessionToolNames(session), `","`) + `"]`,
+			`mcp_servers.battlefield.enabled_tools=["` + strings.Join(session.Task.Tools, `","`) + `"]`,
 			"-c",
 			`mcp_servers.battlefield.default_tools_approval_mode="approve"`,
 			prompt,
@@ -194,7 +192,7 @@ func (r CLIRunner) prepareInvocation(ctx context.Context, session ai.DecisionSes
 		}
 		environment = cliisolation.ClaudeEnvironment()
 	case cliisolation.ProviderAntigravity:
-		environment, err = cliisolation.PrepareAntigravity(temporary, session.MCPURL, session.CapabilityToken, prompts.SessionToolNames(session)...)
+		environment, err = cliisolation.PrepareAntigravity(temporary, session.MCPURL, session.CapabilityToken, session.Task.Tools...)
 		if err != nil {
 			return cliInvocation{}, "cli_isolation", err
 		}
@@ -216,14 +214,14 @@ func antigravityPrintTimeout(ctx context.Context) string {
 	return max(time.Second, time.Until(deadline).Truncate(time.Second)).String()
 }
 
-func (r CLIRunner) contextDelivery(session ai.DecisionSession) string {
+func (r CLIRunner) contextDelivery(session agents.Session) string {
 	if r.Provider == cliisolation.ProviderAntigravity {
 		return "prefetch"
 	}
 	return prefetchDelivery(r.PrefetchContext, session)
 }
 
-func (r CLIRunner) sessionPrompt(ctx context.Context, session ai.DecisionSession) (string, error) {
+func (r CLIRunner) sessionPrompt(ctx context.Context, session agents.Session) (string, error) {
 	var payload json.RawMessage
 	if r.contextDelivery(session) == "prefetch" {
 		var err error
@@ -232,10 +230,10 @@ func (r CLIRunner) sessionPrompt(ctx context.Context, session ai.DecisionSession
 			return "", err
 		}
 	}
-	return prompts.SessionSystem(session) + "\n" + prompts.SessionDecision(session, payload), nil
+	return session.Task.SystemPrompt + "\n" + session.Task.FirstMessage(payload).Content, nil
 }
 
-func recordCLIExecutionMetadata(result *ai.DecisionResult, timing *processTiming, delivery string) {
+func recordCLIExecutionMetadata(result *agents.Result, timing *processTiming, delivery string) {
 	if result.ProviderData == nil {
 		result.ProviderData = map[string]any{}
 	}
@@ -254,7 +252,7 @@ func withModel(arguments []string, model string) []string {
 }
 
 // Combined output can include diagnostic lines before the single JSON envelope.
-func antigravityResult(output []byte) (ai.DecisionResult, error) {
+func antigravityResult(output []byte) (agents.Result, error) {
 	type resultEnvelope struct {
 		Status        string            `json:"status"`
 		DeniedActions []json.RawMessage `json:"denied_actions"`
@@ -273,15 +271,15 @@ func antigravityResult(output []byte) (ai.DecisionResult, error) {
 				usage.TokensReported = true
 			}
 			if len(envelope.DeniedActions) > 0 {
-				return ai.DecisionResult{ErrorCategory: "cli_permission", Usage: usage}, fmt.Errorf("required tool action denied by Antigravity")
+				return agents.Result{ErrorCategory: "cli_permission", Usage: usage}, fmt.Errorf("required tool action denied by Antigravity")
 			}
 			if envelope.Status != "SUCCESS" {
-				return ai.DecisionResult{ErrorCategory: "cli", Usage: usage}, fmt.Errorf("status %s from Antigravity", envelope.Status)
+				return agents.Result{ErrorCategory: "cli", Usage: usage}, fmt.Errorf("status %s from Antigravity", envelope.Status)
 			}
-			return ai.DecisionResult{Accepted: true, Usage: usage}, nil
+			return agents.Result{Accepted: true, Usage: usage}, nil
 		}
 	}
-	return ai.DecisionResult{ErrorCategory: "cli", Usage: agents.Usage{Scope: "cli_session", CLIInvocations: 1, Requests: 1}}, fmt.Errorf("no terminal result from Antigravity")
+	return agents.Result{ErrorCategory: "cli", Usage: agents.Usage{Scope: "cli_session", CLIInvocations: 1, Requests: 1}}, fmt.Errorf("no terminal result from Antigravity")
 }
 
 func replaceEnvironment(values []string, key, value string) []string {
@@ -295,14 +293,14 @@ func replaceEnvironment(values []string, key, value string) []string {
 	return append(result, prefix+value)
 }
 
-// Fetch the scoped observation with our SDK for inline delivery. Antigravity
+// Fetch the scoped context with our SDK for inline delivery. Antigravity
 // requires this because it offloads larger MCP responses to unreadable local files.
-func (r CLIRunner) prefetchContext(ctx context.Context, session ai.DecisionSession) (json.RawMessage, error) {
+func (r CLIRunner) prefetchContext(ctx context.Context, session agents.Session) (json.RawMessage, error) {
 	connector := r.Connector
 	if connector == nil {
 		connector = MCPClient{}
 	}
-	client, err := connector.Connect(ctx, session.MCPURL, session.CapabilityToken)
+	client, err := connector.Connect(ctx, session)
 	if err != nil {
 		return nil, err
 	}

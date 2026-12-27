@@ -13,7 +13,6 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/observability/tracing"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents"
 )
@@ -31,37 +30,43 @@ func (t bearerTransport) RoundTrip(request *http.Request) (*http.Response, error
 
 type MCPClient struct{}
 
-type DecisionToolSession interface {
+// ToolSession is a connection to one job's tools. Call also reports whether the job's
+// submit tool accepted the answer.
+type ToolSession interface {
 	Tools(context.Context) ([]agents.ToolDefinition, error)
 	Call(context.Context, agents.ToolCall) (json.RawMessage, bool, error)
 	Close() error
 }
 
 type MCPConnector interface {
-	Connect(context.Context, string, string) (DecisionToolSession, error)
+	Connect(context.Context, agents.Session) (ToolSession, error)
 }
 
-type sdkSession struct{ session *mcp.ClientSession }
+type sdkSession struct {
+	session *mcp.ClientSession
+	task    agents.Task
+}
 
 func (s sdkSession) Tools(ctx context.Context) ([]agents.ToolDefinition, error) {
-	return toolDefinitions(ctx, s.session)
+	return toolDefinitions(ctx, s.session, s.task.Tools)
 }
 func (s sdkSession) Call(ctx context.Context, call agents.ToolCall) (json.RawMessage, bool, error) {
-	return callTool(ctx, s.session, call)
+	return callTool(ctx, s.session, call, s.task.SubmitTool)
 }
 func (s sdkSession) Close() error { return s.session.Close() }
 
-func (MCPClient) Connect(ctx context.Context, endpoint, token string) (DecisionToolSession, error) {
-	client := mcp.NewClient(&mcp.Implementation{Name: "battlefield-agent", Version: ai.ToolSchema}, nil)
-	httpClient := tracing.HTTPClient(bearerTransport{token: token, base: http.DefaultTransport})
-	session, err := client.Connect(ctx, &mcp.StreamableClientTransport{Endpoint: endpoint, HTTPClient: httpClient, MaxRetries: 1, DisableStandaloneSSE: true}, nil)
+func (MCPClient) Connect(ctx context.Context, session agents.Session) (ToolSession, error) {
+	client := mcp.NewClient(&mcp.Implementation{Name: "battlefield-agent", Version: session.Task.ToolSchema}, nil)
+	httpClient := tracing.HTTPClient(bearerTransport{token: session.CapabilityToken, base: http.DefaultTransport})
+	connection, err := client.Connect(ctx, &mcp.StreamableClientTransport{Endpoint: session.MCPURL, HTTPClient: httpClient, MaxRetries: 1, DisableStandaloneSSE: true}, nil)
 	if err != nil {
 		return nil, err
 	}
-	return sdkSession{session: session}, nil
+	return sdkSession{session: connection, task: session.Task}, nil
 }
 
-func toolDefinitions(ctx context.Context, session *mcp.ClientSession) ([]agents.ToolDefinition, error) {
+// toolDefinitions lists the server's tools and rejects any set other than the task's own.
+func toolDefinitions(ctx context.Context, session *mcp.ClientSession, want []string) ([]agents.ToolDefinition, error) {
 	listed, err := session.ListTools(ctx, nil)
 	if err != nil {
 		return nil, err
@@ -79,14 +84,13 @@ func toolDefinitions(ctx context.Context, session *mcp.ClientSession) ([]agents.
 		names = append(names, tool.Name)
 	}
 	slices.Sort(names)
-	valid := slices.Equal(names, []string{"get_decision_context", "get_unit_details", "submit_strategy_plan"}) || slices.Equal(names, []string{"get_background_context", "submit_faction_background"})
-	if !valid {
+	if !slices.Equal(names, slices.Sorted(slices.Values(want))) {
 		return nil, fmt.Errorf("MCP exposed an unsupported tool set")
 	}
 	return result, nil
 }
 
-func callTool(ctx context.Context, session *mcp.ClientSession, call agents.ToolCall) (json.RawMessage, bool, error) {
+func callTool(ctx context.Context, session *mcp.ClientSession, call agents.ToolCall, submitTool string) (json.RawMessage, bool, error) {
 	var arguments map[string]any
 	if err := json.Unmarshal(call.Arguments, &arguments); err != nil {
 		return nil, false, err
@@ -106,8 +110,10 @@ func callTool(ctx context.Context, session *mcp.ClientSession, call agents.ToolC
 		return nil, false, err
 	}
 	accepted := false
-	if call.Name == "submit_strategy_plan" || call.Name == "submit_faction_background" {
-		var submission ai.SubmissionResult
+	if call.Name == submitTool {
+		var submission struct {
+			Accepted bool `json:"accepted"`
+		}
 		if json.Unmarshal(payload, &submission) == nil {
 			accepted = submission.Accepted
 		}

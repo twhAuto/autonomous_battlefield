@@ -10,7 +10,7 @@ import (
 	"testing"
 
 	aieval "github.com/twhAuto/autonomous_battlefield/backend/internal/ai/eval"
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai/runner"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents/runner"
 )
 
 func TestComparisonContextDeliveryAndEffort(t *testing.T) {

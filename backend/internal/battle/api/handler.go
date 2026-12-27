@@ -10,7 +10,6 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai/profile"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/apierror"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/authn"
 	battleservice "github.com/twhAuto/autonomous_battlefield/backend/internal/battle/service"
@@ -18,6 +17,7 @@ import (
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/httpapi"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/league"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents/profile"
 )
 
 const (

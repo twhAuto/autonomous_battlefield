@@ -65,7 +65,7 @@ func TestComparisonCountsActualLookupCalls(t *testing.T) {
 	c.UnitReference = agentview.FreezeUnitReference(rules, c)
 	payload, _ := json.Marshal(map[string]any{"context": c})
 	fixture.ContextJSON = string(payload)
-	variants := []ComparisonVariant{{ID: "compact", Runtime: "api", NewRunner: func() ai.DecisionRunner { return sampleRunner{rename: "lookup", lookup: true} }}}
+	variants := []ComparisonVariant{{ID: "compact", Runtime: "api", NewRunner: func() agents.Runner { return sampleRunner{rename: "lookup", lookup: true} }}}
 	report, err := (Runner{}).Compare(context.Background(), []Case{fixture}, variants, ComparisonOptions{Repetitions: 1, MaxSteps: 4, MaxTokens: 100, Timeout: 5 * time.Second})
 	if err != nil || !report.Passed || report.Variants[0].Metrics.UnitDetailCalls != 1 || report.Variants[0].Metrics.LookupRate != 1 || report.Variants[0].Samples[0].ContextBytes == 0 {
 		t.Fatal(report, err)

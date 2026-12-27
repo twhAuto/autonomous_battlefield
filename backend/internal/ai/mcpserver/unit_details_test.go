@@ -15,11 +15,12 @@ import (
 
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai/agentview"
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai/runner"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai/jobs"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/game"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/observability/tracing"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents/capability"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents/runner"
 )
 
 func compactRecord() ai.DecisionRecord {
@@ -70,7 +71,7 @@ func (p *compactProvider) NextTurn(_ context.Context, request agents.ModelTurnRe
 
 type compactCLI struct {
 	t       *testing.T
-	session ai.DecisionSession
+	session agents.Session
 	lookup  bool
 }
 
@@ -78,7 +79,7 @@ func (e compactCLI) Run(ctx context.Context, _ string, args, env []string, _ str
 	if !strings.Contains(strings.Join(args, " "), "get_unit_details") {
 		e.t.Fatal("CLI tool not enabled")
 	}
-	client, err := (runner.MCPClient{}).Connect(ctx, e.session.MCPURL, e.session.CapabilityToken)
+	client, err := (runner.MCPClient{}).Connect(ctx, e.session)
 	if err != nil {
 		return nil, err
 	}
@@ -113,8 +114,11 @@ func TestCompactDecisionThroughAPIAndCLI(t *testing.T) {
 				server := httptest.NewServer(New(repo, "secret", nil).Handler())
 				defer server.Close()
 				token, _ := capability.Mint("secret", "sample", time.Now().Add(time.Minute))
-				session := ai.DecisionSession{RequestID: "sample", MCPURL: server.URL, CapabilityToken: token, Profile: agents.ModelProfile{MaxSteps: 3, MaxOutputTokens: 1000}}
-				var executor ai.DecisionRunner = runner.APIRunner{Provider: &compactProvider{t: t, lookup: lookup}}
+				session := agents.Session{
+					Task: jobs.DecisionTask(ai.DecisionRequest{RequestID: "sample"}), RequestID: "sample", MCPURL: server.URL, CapabilityToken: token,
+					Profile: agents.ModelProfile{MaxSteps: 3, MaxOutputTokens: 1000},
+				}
+				var executor agents.Runner = runner.APIRunner{Provider: &compactProvider{t: t, lookup: lookup}}
 				if runtime == "cli" {
 					executor = runner.CLIRunner{Provider: "codex-cli", Executor: compactCLI{t: t, session: session, lookup: lookup}}
 				}
@@ -133,7 +137,7 @@ func TestUnitDetailsToolAuthorizationAndErrors(t *testing.T) {
 	server := httptest.NewServer(New(repo, "secret", nil).Handler())
 	defer server.Close()
 	token, _ := capability.Mint("secret", "sample", time.Now().Add(time.Minute))
-	client, err := (runner.MCPClient{}).Connect(context.Background(), server.URL, token)
+	client, err := (runner.MCPClient{}).Connect(context.Background(), agents.Session{Task: jobs.DecisionTask(ai.DecisionRequest{RequestID: "sample"}), MCPURL: server.URL, CapabilityToken: token})
 	if err != nil {
 		t.Fatal(err)
 	}

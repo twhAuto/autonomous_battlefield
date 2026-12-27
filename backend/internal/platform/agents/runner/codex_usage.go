@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents"
 )
 
@@ -30,8 +29,8 @@ type codexTurn struct {
 
 // Codex JSONL turn.completed usage is the CLI turn aggregate, not a count
 // of underlying model calls. Ignore item events (including private reasoning).
-func codexResult(output []byte) (ai.DecisionResult, error) {
-	result := ai.DecisionResult{Usage: agents.Usage{Scope: "cli_session", CLIInvocations: 1, Requests: 1}}
+func codexResult(output []byte) (agents.Result, error) {
+	result := agents.Result{Usage: agents.Usage{Scope: "cli_session", CLIInvocations: 1, Requests: 1}}
 	turn := codexTurn{}
 	for _, line := range strings.Split(string(output), "\n") {
 		var event codexEvent

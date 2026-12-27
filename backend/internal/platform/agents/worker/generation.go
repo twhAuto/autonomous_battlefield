@@ -1,7 +1,7 @@
 // Runs claimed background-generation jobs in scoped model sessions and reports their usage
 // or failure to the AI gateway.
 
-package agent
+package worker
 
 import (
 	"bytes"
@@ -10,8 +10,6 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai"
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai/prompts"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/observability/tracing"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents"
 )
@@ -27,7 +25,7 @@ func (e *Executor) runGeneration(parent context.Context, job job) {
 	defer stopPolicy()
 	ctx, cancel := e.executionContext(policy, job, duration)
 	defer cancel()
-	result := ai.DecisionResult{}
+	result := agents.Result{}
 	category := ""
 	metadata := map[string]any{}
 	profile, err := e.Profiles.Require(job.ProfileID)
@@ -39,7 +37,7 @@ func (e *Executor) runGeneration(parent context.Context, job job) {
 		metadata["provider"] = profile.Provider
 		metadata["runtime"] = profile.Runtime
 		metadata["modelIdentifier"] = profile.Model
-		metadata["promptVersion"] = prompts.GenerationVersion
+		metadata["promptVersion"] = job.task.PromptVersion
 		result, category = e.executeGeneration(ctx, job, profile, duration)
 	}
 	if ctx.Err() != nil {
@@ -63,10 +61,10 @@ func (e *Executor) runGeneration(parent context.Context, job job) {
 	e.logger().InfoContext(parent, "background_generation_finished", "request_id", job.RequestID, "category", category, "report_status", response.StatusCode)
 }
 
-func (e *Executor) executeGeneration(ctx context.Context, job job, profile agents.ModelProfile, duration time.Duration) (ai.DecisionResult, string) {
+func (e *Executor) executeGeneration(ctx context.Context, job job, profile agents.ModelProfile, duration time.Duration) (agents.Result, string) {
 	token := job.CapabilityToken
 	if token == "" {
-		return ai.DecisionResult{}, "capability"
+		return agents.Result{}, "capability"
 	}
 	factory := e.RunnerFactory
 	if factory == nil {
@@ -74,9 +72,9 @@ func (e *Executor) executeGeneration(ctx context.Context, job job, profile agent
 	}
 	executor, err := factory(profile)
 	if err != nil {
-		return ai.DecisionResult{}, "provider_unavailable"
+		return agents.Result{}, "provider_unavailable"
 	}
-	result, err := executor.Run(ctx, ai.DecisionSession{JobType: "faction_background", RequestID: job.RequestID, CapabilityToken: token, MCPURL: e.serviceURL("/generation-mcp"), Profile: profile})
+	result, err := executor.Run(ctx, agents.Session{RequestID: job.RequestID, CapabilityToken: token, MCPURL: e.serviceURL("/generation-mcp"), Profile: profile, Task: job.task})
 	if err == nil && result.Accepted {
 		return result, ""
 	}

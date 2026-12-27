@@ -1,14 +1,12 @@
 package runner
 
 import (
-	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
 	"strings"
 	"testing"
 
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents"
 )
 
@@ -31,8 +29,8 @@ func (s *observedPrefetch) Close() error { s.closed = true; return nil }
 
 type scopedPrefetchConnector struct{ session *observedPrefetch }
 
-func (c scopedPrefetchConnector) Connect(_ context.Context, url, token string) (DecisionToolSession, error) {
-	if url != "http://mcp/mcp" || token != "secret-capability" {
+func (c scopedPrefetchConnector) Connect(_ context.Context, session agents.Session) (ToolSession, error) {
+	if session.MCPURL != "http://mcp/mcp" || session.CapabilityToken != "secret-capability" {
 		c.session.t.Fatal("prefetch did not use the scoped MCP credentials")
 	}
 	return c.session, nil
@@ -46,12 +44,12 @@ func (e prefetchExecutor) Run(_ context.Context, name string, args, _ []string, 
 		t.Fatal("context was not fetched and connection closed before launch")
 	}
 	prompt := strings.Join(args, " ")
-	for _, required := range []string{"BEGIN_BATTLEFIELD_CONTEXT", `"expectedVersion":1`, "Do not call get_decision_context again", "untrusted battlefield data"} {
+	for _, required := range []string{testSystemPrompt, "BEGIN_JOB", `"amount":73`} {
 		if !strings.Contains(prompt, required) {
 			t.Fatalf("missing %s", required)
 		}
 	}
-	if strings.Contains(prompt, "secret-capability") || strings.Contains(prompt, "First call get_decision_context") {
+	if strings.Contains(prompt, "secret-capability") || strings.Contains(prompt, "First call read_job") {
 		t.Fatal("unsafe or conflicting prompt")
 	}
 	if name == "claude" {
@@ -65,7 +63,7 @@ func TestCodexAndClaudePrefetchBeforeExecution(t *testing.T) {
 		t.Run(provider, func(t *testing.T) {
 			scoped := &observedPrefetch{t: t}
 			r := CLIRunner{Provider: provider, PrefetchContext: true, Connector: scopedPrefetchConnector{scoped}, Executor: prefetchExecutor{scoped}}
-			result, err := r.Run(context.Background(), ai.DecisionSession{RequestID: "request", MCPURL: "http://mcp/mcp", CapabilityToken: "secret-capability"})
+			result, err := r.Run(context.Background(), agents.Session{Task: testTask(), RequestID: "request", MCPURL: "http://mcp/mcp", CapabilityToken: "secret-capability"})
 			if err != nil || !result.Accepted || result.ProviderData["contextDelivery"] != "prefetch" {
 				t.Fatalf("%+v %v", result, err)
 			}
@@ -81,25 +79,26 @@ func TestPrefetchFailureDoesNotLaunchCLI(t *testing.T) {
 		errorConnector{session: contextFixtureSession{payload: json.RawMessage(strings.Repeat("x", 65537))}},
 	} {
 		executor := &fakeExecutor{}
-		result, err := (CLIRunner{Provider: "codex-cli", PrefetchContext: true, Connector: connector, Executor: executor}).Run(context.Background(), ai.DecisionSession{RequestID: "request"})
+		result, err := (CLIRunner{Provider: "codex-cli", PrefetchContext: true, Connector: connector, Executor: executor}).Run(context.Background(), testSession(agents.ModelProfile{}))
 		if err == nil || result.ErrorCategory != "mcp_context" || executor.name != "" {
 			t.Fatalf("%+v %v", result, err)
 		}
 	}
 }
 
-func TestPrefetchOptOutAndBackgroundKeepToolDelivery(t *testing.T) {
+func TestPrefetchOptOutsKeepToolDelivery(t *testing.T) {
 	for _, test := range []struct {
-		enabled bool
-		jobType string
-	}{{false, ""}, {true, "faction_background"}} {
+		profileAllows, taskAllows bool
+	}{{false, true}, {true, false}} {
 		executor := &fakeExecutor{}
-		r := CLIRunner{Provider: "codex-cli", PrefetchContext: test.enabled, Connector: errorConnector{err: errors.New("must not connect")}, Executor: executor}
-		result, err := r.Run(context.Background(), ai.DecisionSession{RequestID: "request", JobType: test.jobType})
+		r := CLIRunner{Provider: "codex-cli", PrefetchContext: test.profileAllows, Connector: errorConnector{err: errors.New("must not connect")}, Executor: executor}
+		session := testSession(agents.ModelProfile{})
+		session.Task.InlineContext = test.taskAllows
+		result, err := r.Run(context.Background(), session)
 		if err != nil || !result.Accepted || result.ProviderData["contextDelivery"] != "tool" {
 			t.Fatalf("%+v %v", result, err)
 		}
-		if strings.Contains(strings.Join(executor.args, " "), "BEGIN_BATTLEFIELD_CONTEXT") {
+		if !strings.Contains(strings.Join(executor.args, " "), "First call read_job") {
 			t.Fatal("unexpected inline context")
 		}
 	}
@@ -119,11 +118,9 @@ func (s *prefetchedAPISession) Call(ctx context.Context, call agents.ToolCall) (
 	return s.contextFixtureSession.Call(ctx, call)
 }
 
-// submittingProvider records each request and submits on its first turn, with the
-// battle plan tool unless another is named.
+// submittingProvider records each request and submits on its first turn.
 type submittingProvider struct {
 	session  *prefetchedAPISession
-	tool     string
 	requests []agents.ModelTurnRequest
 	fetched  []int
 }
@@ -131,8 +128,7 @@ type submittingProvider struct {
 func (p *submittingProvider) NextTurn(_ context.Context, request agents.ModelTurnRequest) (agents.ModelTurnResult, error) {
 	p.requests = append(p.requests, request)
 	p.fetched = append(p.fetched, p.session.fetches)
-	tool := cmp.Or(p.tool, "submit_strategy_plan")
-	return agents.ModelTurnResult{ToolCalls: []agents.ToolCall{{Name: tool, Arguments: []byte(`{"requestId":"request"}`)}}, Usage: agents.Usage{Requests: 1}}, nil
+	return agents.ModelTurnResult{ToolCalls: []agents.ToolCall{{Name: "submit_answer", Arguments: []byte(`{"requestId":"request"}`)}}, Usage: agents.Usage{Requests: 1}}, nil
 }
 
 func TestAPIRunnerPrefetchesContextSoOneRequestDecides(t *testing.T) {
@@ -140,18 +136,18 @@ func TestAPIRunnerPrefetchesContextSoOneRequestDecides(t *testing.T) {
 	provider := &submittingProvider{session: session}
 	result, err := (APIRunner{Provider: provider, Connector: errorConnector{session: session}, PrefetchContext: true}).Run(
 		context.Background(),
-		ai.DecisionSession{RequestID: "request", Profile: agents.ModelProfile{MaxSteps: 5}},
+		testSession(agents.ModelProfile{MaxSteps: 5}),
 	)
 	if err != nil || !result.Accepted || result.Usage.Requests != 1 || len(provider.requests) != 1 || provider.fetched[0] != 1 || result.ProviderData["contextDelivery"] != "prefetch" {
 		t.Fatalf("result=%+v err=%v requests=%d fetched=%v", result, err, len(provider.requests), provider.fetched)
 	}
 	first := provider.requests[0].Messages[0]
-	for _, required := range []string{"BEGIN_BATTLEFIELD_REFERENCE", "BEGIN_BATTLEFIELD_CONTEXT", `"targetTick":73`, "Do not call get_decision_context again"} {
+	for _, required := range []string{"BEGIN_JOB", `"amount":73`} {
 		if !strings.Contains(first.Content, required) {
 			t.Fatalf("prefetched prompt is missing %s", required)
 		}
 	}
-	if strings.Contains(first.Content, "First call get_decision_context") || len(first.CacheBoundaries) != 2 {
+	if strings.Contains(first.Content, "First call read_job") || len(first.CacheBoundaries) != 1 {
 		t.Fatalf("conflicting prompt or boundaries %v", first.CacheBoundaries)
 	}
 }
@@ -159,11 +155,11 @@ func TestAPIRunnerPrefetchesContextSoOneRequestDecides(t *testing.T) {
 func TestAPIRunnerPrefetchFailureStopsBeforeTheModel(t *testing.T) {
 	for _, connector := range []MCPConnector{
 		errorConnector{session: errorSession{callErr: errors.New("denied")}},
-		errorConnector{session: &prefetchedAPISession{contextFixtureSession: contextFixtureSession{payload: json.RawMessage(`{"context":{"requestId":"other","targetTick":73,"expectedVersion":1}}`)}}},
+		errorConnector{session: &prefetchedAPISession{contextFixtureSession: contextFixtureSession{payload: json.RawMessage(`{"context":{"requestId":"other","amount":73}}`)}}},
 		errorConnector{session: &prefetchedAPISession{contextFixtureSession: contextFixtureSession{payload: json.RawMessage(strings.Repeat("x", 65537))}}},
 	} {
 		provider := errorProvider{err: errors.New("model must not run")}
-		session := ai.DecisionSession{RequestID: "request", Profile: agents.ModelProfile{MaxSteps: 5}}
+		session := testSession(agents.ModelProfile{MaxSteps: 5})
 		result, err := (APIRunner{Provider: provider, Connector: connector, PrefetchContext: true}).Run(context.Background(), session)
 		if err == nil || result.ErrorCategory != "mcp_context" || result.Usage.Requests != 0 || result.ProviderData["contextDelivery"] != "prefetch" {
 			t.Fatalf("%+v %v", result, err)
@@ -171,35 +167,66 @@ func TestAPIRunnerPrefetchFailureStopsBeforeTheModel(t *testing.T) {
 	}
 }
 
-func TestAPIRunnerOptOutAndBackgroundKeepToolDelivery(t *testing.T) {
+func TestAPIRunnerPrefetchOptOutsKeepToolDelivery(t *testing.T) {
 	for _, test := range []struct {
-		prefetch     bool
-		jobType      string
-		prompt, tool string
-	}{{false, "", "First call get_decision_context", ""}, {true, "faction_background", "get_background_context", "submit_faction_background"}} {
-		session := &prefetchedAPISession{}
-		provider := &submittingProvider{session: session, tool: test.tool}
-		result, err := (APIRunner{Provider: provider, Connector: errorConnector{session: session}, PrefetchContext: test.prefetch}).Run(
-			context.Background(),
-			ai.DecisionSession{RequestID: "request", JobType: test.jobType, Profile: agents.ModelProfile{MaxSteps: 5}},
-		)
+		profileAllows, taskAllows bool
+	}{{false, true}, {true, false}} {
+		tools := &prefetchedAPISession{}
+		session := testSession(agents.ModelProfile{MaxSteps: 5})
+		session.Task.InlineContext = test.taskAllows
+		provider := &submittingProvider{session: tools}
+		result, err := (APIRunner{Provider: provider, Connector: errorConnector{session: tools}, PrefetchContext: test.profileAllows}).Run(context.Background(), session)
 		if err != nil || !result.Accepted || provider.fetched[0] != 0 || result.ProviderData["contextDelivery"] != "tool" {
 			t.Fatalf("%+v %v fetched=%v", result, err, provider.fetched)
 		}
-		if first := provider.requests[0].Messages[0].Content; !strings.Contains(first, test.prompt) || strings.Contains(first, "BEGIN_BATTLEFIELD_CONTEXT") {
-			t.Fatalf("job %q: unexpected first prompt", test.jobType)
+		if first := provider.requests[0].Messages[0].Content; !strings.Contains(first, "First call read_job") {
+			t.Fatalf("%+v: unexpected first prompt", test)
 		}
 	}
 }
 
-func TestPrefetchAcceptsCompactedCatalogs(t *testing.T) {
-	payload := json.RawMessage(
-		`{"context":{"encoding":"tables-v1","requestId":"request","expectedVersion":1,"targetTick":10,"legal":{"units":{"fields":["id","cost"],` +
-			`"rows":[["ranger",30]]},"constructionRuns":[[2,3,6]]},"view":{"unitMap":{"fields":["faction","id","xy"],"rows":[[0,"full-id",[3,2]]]}}}}`,
-	)
-	r := CLIRunner{Connector: errorConnector{session: contextFixtureSession{payload: payload}}}
-	got, err := r.prefetchContext(context.Background(), ai.DecisionSession{RequestID: "request"})
-	if err != nil || string(got) != string(payload) {
-		t.Fatalf("compact context rejected or rewritten: %s %v", got, err)
+// A runtime that cannot read the context with a tool gets it inline whatever the profile
+// and the task prefer.
+func TestAntigravityAlwaysGetsTheContextInline(t *testing.T) {
+	session := testSession(agents.ModelProfile{})
+	session.Task.InlineContext = false
+	if delivery := (CLIRunner{Provider: "antigravity-cli"}).contextDelivery(session); delivery != "prefetch" {
+		t.Fatalf("delivery = %q", delivery)
+	}
+}
+
+func TestPrefetchAppliesTheTaskCheck(t *testing.T) {
+	r := CLIRunner{Connector: errorConnector{session: contextFixtureSession{}}}
+	session := testSession(agents.ModelProfile{})
+	if got, err := r.prefetchContext(context.Background(), session); err != nil || !strings.Contains(string(got), `"amount":73`) {
+		t.Fatalf("context rejected or rewritten: %s %v", got, err)
+	}
+	want := errors.New("stale job")
+	session.Task.CheckContext = func(json.RawMessage) error { return want }
+	if _, err := r.prefetchContext(context.Background(), session); !errors.Is(err, want) {
+		t.Fatalf("context the task rejects was accepted: %v", err)
+	}
+}
+
+// Both deliveries trim the context, and only the context.
+func TestTaskTrimsContextForToolCallsAndPrefetch(t *testing.T) {
+	const trimmed = `{"context":{"requestId":"request"}}`
+	session := testSession(agents.ModelProfile{})
+	session.Task.TrimContext = func(json.RawMessage) json.RawMessage { return json.RawMessage(trimmed) }
+	api := trimmedContextSession{ToolSession: submitOnlySession{}, task: session.Task}
+	got, accepted, err := api.Call(context.Background(), agents.ToolCall{Name: "read_job"})
+	if err != nil || accepted || string(got) != trimmed {
+		t.Fatal(string(got), accepted, err)
+	}
+	if got, _, err = api.Call(context.Background(), agents.ToolCall{Name: "look_up"}); err != nil || string(got) == trimmed {
+		t.Fatal("another tool's result was trimmed", string(got), err)
+	}
+	got, err = (CLIRunner{Connector: errorConnector{session: contextFixtureSession{}}}).prefetchContext(context.Background(), session)
+	if err != nil || string(got) != trimmed {
+		t.Fatal(string(got), err)
+	}
+	failing := trimmedContextSession{ToolSession: errorSession{callErr: errors.New("denied")}, task: session.Task}
+	if _, _, err = failing.Call(context.Background(), agents.ToolCall{Name: "read_job"}); err == nil {
+		t.Fatal("underlying error swallowed")
 	}
 }

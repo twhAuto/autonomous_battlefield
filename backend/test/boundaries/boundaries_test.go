@@ -51,11 +51,26 @@ var forbidden = map[string][]string{
 		"internal/platform/agents/capability",
 	},
 	// The gateway serves tools and dispatch; it neither runs battles nor calls models.
-	"cmd/aigateway": {"internal/battle/worker", "internal/battle/api", "internal/app", "internal/ai/runner", "internal/platform/agents/providers", "internal/ai/agent"},
+	"cmd/aigateway": {"internal/battle/worker", "internal/battle/api", "internal/app", "internal/platform/agents/runner", "internal/platform/agents/providers", "internal/platform/agents/worker"},
 	// The engine runs battles; model execution and the tool server live elsewhere.
-	"cmd/engine": {"internal/app", "internal/battle/api", "internal/ai/mcpserver", "internal/platform/agents/capability", "internal/ai/runner", "internal/platform/agents/providers", "internal/ai/agent"},
+	"cmd/engine": {
+		"internal/app",
+		"internal/battle/api",
+		"internal/ai/mcpserver",
+		"internal/platform/agents/capability",
+		"internal/platform/agents/runner",
+		"internal/platform/agents/providers",
+		"internal/platform/agents/worker",
+	},
 	// The API serves HTTP; it neither runs battles nor calls models.
-	"cmd/server": {"internal/battle/worker", "internal/ai/mcpserver", "internal/platform/agents/capability", "internal/ai/runner", "internal/platform/agents/providers", "internal/ai/agent"},
+	"cmd/server": {
+		"internal/battle/worker",
+		"internal/ai/mcpserver",
+		"internal/platform/agents/capability",
+		"internal/platform/agents/runner",
+		"internal/platform/agents/providers",
+		"internal/platform/agents/worker",
+	},
 	// The persistence adapter implements the engine's contract without importing it.
 	"internal/battle/repo": {"internal/battle/worker"},
 	// Shared AI contracts import none of the subpackages built on them.
@@ -111,8 +126,9 @@ func TestForbiddenDependencies(t *testing.T) {
 var layers = map[string][]string{
 	// Any package can log, count, trace, redact, or read the request ID without an import cycle.
 	"internal/observability/...": {},
-	// The platform serves any game, so it must not know this one.
-	"internal/platform/...": {"internal/observability/...", "internal/signedtoken"},
+	// The platform serves any game, so it must not know this one. Model profiles read the
+	// signed-in person's role from authn, which reports refusals through apierror.
+	"internal/platform/...": {"internal/observability/...", "internal/signedtoken", "internal/authn", "internal/apierror"},
 }
 
 func TestLayersDependOnlyOnWhatTheyMay(t *testing.T) {

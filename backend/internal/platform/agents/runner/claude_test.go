@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents"
 )
 
 type claudeResultCase struct {
@@ -65,14 +65,14 @@ func TestClaudeResultRecordsResolvedModel(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			result, _ := claudeResult([]byte(`{"type":"result","subtype":"success","modelUsage":` + tc.modelUsage + `}`))
-			if got := ai.ResolvedModel(result.ProviderData); got != tc.want {
+			if got := agents.ResolvedModel(result.ProviderData); got != tc.want {
 				t.Fatalf("resolved model %q, want %q (metadata %v)", got, tc.want, result.ProviderData)
 			}
 		})
 	}
 	// A failed session still reports the model it ran.
 	result, err := claudeResult([]byte(`{"type":"result","subtype":"success","is_error":true,"result":"API Error: 500","modelUsage":{"claude-opus-5":{"outputTokens":3}}}`))
-	if err == nil || ai.ResolvedModel(result.ProviderData) != "claude-opus-5" {
+	if err == nil || agents.ResolvedModel(result.ProviderData) != "claude-opus-5" {
 		t.Fatalf("result=%+v err=%v", result, err)
 	}
 	// Without modelUsage nothing is recorded.
@@ -120,7 +120,7 @@ func (e *claudeExecutor) requireArguments(name string, args, environment []strin
 	if strings.Contains(strings.Join(args, " "), "secret-capability") || strings.Contains(strings.Join(environment, " "), "private-api-key") {
 		e.t.Fatal("secret leaked")
 	}
-	if !strings.Contains(flags["--allowedTools"], "mcp__battlefield__submit_strategy_plan") {
+	if !strings.Contains(flags["--allowedTools"], "mcp__battlefield__submit_answer") {
 		e.t.Fatal(flags)
 	}
 	return flags
@@ -148,7 +148,7 @@ func TestClaudeRunnerIsolationAndCleanup(t *testing.T) {
 		executor := &claudeExecutor{t: t, fail: fail}
 		result, err := (CLIRunner{Provider: "claude-cli", Model: "sonnet", Executor: executor}).Run(
 			context.Background(),
-			ai.DecisionSession{MCPURL: "http://localhost/mcp", CapabilityToken: "secret-capability"},
+			agents.Session{Task: testTask(), MCPURL: "http://localhost/mcp", CapabilityToken: "secret-capability"},
 		)
 		if (err != nil) != fail || result.Accepted == fail {
 			t.Fatalf("%+v %v", result, err)
@@ -157,19 +157,19 @@ func TestClaudeRunnerIsolationAndCleanup(t *testing.T) {
 			t.Fatalf("temporary MCP configuration remains: %v", err)
 		}
 	}
-	if _, err := claudeArguments(t.TempDir()+"/missing", "prompt", "sonnet", ai.DecisionSession{}); err == nil {
+	if _, err := claudeArguments(t.TempDir()+"/missing", "prompt", "sonnet", testSession(agents.ModelProfile{})); err == nil {
 		t.Fatal("expected write failure")
 	}
 }
 
-func TestClaudeGenerationTools(t *testing.T) {
-	args, err := claudeArguments(t.TempDir(), "prompt", "sonnet", ai.DecisionSession{JobType: "faction_background"})
+func TestClaudeAllowsOnlyTheTaskTools(t *testing.T) {
+	args, err := claudeArguments(t.TempDir(), "prompt", "sonnet", testSession(agents.ModelProfile{}))
 	if err != nil {
 		t.Fatal(err)
 	}
 	for i, arg := range args {
 		if arg == "--allowedTools" {
-			if args[i+1] != "mcp__battlefield__get_background_context,mcp__battlefield__submit_faction_background" {
+			if args[i+1] != "mcp__battlefield__read_job,mcp__battlefield__submit_answer,mcp__battlefield__look_up" {
 				t.Fatal(args[i+1])
 			}
 			return

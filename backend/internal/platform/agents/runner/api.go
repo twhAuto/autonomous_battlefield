@@ -12,9 +12,6 @@ import (
 
 	"go.opentelemetry.io/otel/attribute"
 
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai"
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai/agentview"
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai/prompts"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents/providers"
 )
@@ -22,12 +19,12 @@ import (
 type APIRunner struct {
 	Provider  agents.TurnProvider
 	Connector MCPConnector
-	// PrefetchContext fetches a battle decision's context before the first turn and
-	// sends it in the prompt, so the model can submit a plan in one request.
+	// PrefetchContext fetches the context of a task that allows it before the first turn
+	// and sends it in the prompt, so the model can answer in one request.
 	PrefetchContext bool
 }
 
-func (r APIRunner) Run(ctx context.Context, session ai.DecisionSession) (ai.DecisionResult, error) {
+func (r APIRunner) Run(ctx context.Context, session agents.Session) (agents.Result, error) {
 	delivery := prefetchDelivery(r.PrefetchContext, session)
 	result, err := r.run(ctx, session, delivery)
 	if result.ProviderData == nil {
@@ -37,31 +34,31 @@ func (r APIRunner) Run(ctx context.Context, session ai.DecisionSession) (ai.Deci
 	return result, err
 }
 
-func (r APIRunner) run(ctx context.Context, session ai.DecisionSession, delivery string) (ai.DecisionResult, error) {
+func (r APIRunner) run(ctx context.Context, session agents.Session, delivery string) (agents.Result, error) {
 	connector := r.Connector
 	if connector == nil {
 		connector = MCPClient{}
 	}
-	clientSession, err := connector.Connect(ctx, session.MCPURL, session.CapabilityToken)
+	clientSession, err := connector.Connect(ctx, session)
 	if err != nil {
-		return ai.DecisionResult{ErrorCategory: "mcp_connect"}, err
+		return agents.Result{ErrorCategory: "mcp_connect"}, err
 	}
 	defer clientSession.Close()
 	tools, err := clientSession.Tools(ctx)
 	if err != nil {
-		return ai.DecisionResult{ErrorCategory: "mcp_discovery"}, err
+		return agents.Result{ErrorCategory: "mcp_discovery"}, err
 	}
 	first, err := firstMessage(ctx, clientSession, session, delivery)
 	if err != nil {
-		return ai.DecisionResult{ErrorCategory: "mcp_context"}, err
+		return agents.Result{ErrorCategory: "mcp_context"}, err
 	}
-	clientSession = identityContextSession{DecisionToolSession: clientSession, identity: session}
+	clientSession = trimmedContextSession{ToolSession: clientSession, task: session.Task}
 	messages := []agents.Message{first}
 	usage := agents.Usage{Scope: "api_calls", ModelCalls: new(int64)}
 	resolvedModel := ""
 	// Every outcome after the first turn carries the summed usage and the model the
 	// provider last reported.
-	finish := func(result ai.DecisionResult, err error) (ai.DecisionResult, error) {
+	finish := func(result agents.Result, err error) (agents.Result, error) {
 		result.Usage = usage
 		result.RecordResolvedModel(resolvedModel)
 		return result, err
@@ -72,37 +69,37 @@ func (r APIRunner) run(ctx context.Context, session ai.DecisionSession, delivery
 		toolJSON, _ := json.Marshal(tools)
 		span.SetAttributes(
 			attribute.String("battlefield.context_delivery", delivery),
-			attribute.Int("battlefield.prompt.system_bytes", len(prompts.SessionSystem(session))),
+			attribute.Int("battlefield.prompt.system_bytes", len(session.Task.SystemPrompt)),
 			attribute.Int("battlefield.prompt.message_json_bytes", len(messageJSON)),
 			attribute.Int("battlefield.prompt.tool_schema_json_bytes", len(toolJSON)),
 		)
-		turn, err := r.Provider.NextTurn(turnCtx, agents.ModelTurnRequest{SystemPrompt: prompts.SessionSystem(session), Messages: messages, Tools: tools, MaxTokens: session.Profile.MaxOutputTokens})
+		turn, err := r.Provider.NextTurn(turnCtx, agents.ModelTurnRequest{SystemPrompt: session.Task.SystemPrompt, Messages: messages, Tools: tools, MaxTokens: session.Profile.MaxOutputTokens})
 		finishGeneration(span, turn.Usage, err != nil)
 		addTurnUsage(&usage, turn.Usage)
 		if turn.Model != "" {
 			resolvedModel = turn.Model
 		}
 		if err != nil {
-			return finish(ai.DecisionResult{ErrorCategory: providerErrorCategory(ctx, err)}, err)
+			return finish(agents.Result{ErrorCategory: providerErrorCategory(ctx, err)}, err)
 		}
 		if len(turn.ToolCalls) == 0 {
-			return finish(ai.DecisionResult{ErrorCategory: "no_progress"}, fmt.Errorf("provider returned no tool call"))
+			return finish(agents.Result{ErrorCategory: "no_progress"}, fmt.Errorf("provider returned no tool call"))
 		}
 		calls := withCallIDs(turn.ToolCalls, step)
 		messages = append(messages, agents.Message{Role: "assistant", Content: turn.Text, ToolCalls: calls, ProviderContent: turn.ProviderContent})
-		accepted, updatedMessages, err := executeToolCalls(ctx, clientSession, calls, messages, prompts.SessionToolNames(session))
+		accepted, updatedMessages, err := executeToolCalls(ctx, clientSession, calls, messages, session.Task.Tools)
 		if err != nil {
-			return finish(ai.DecisionResult{ErrorCategory: toolErrorCategory(err)}, err)
+			return finish(agents.Result{ErrorCategory: toolErrorCategory(err)}, err)
 		}
 		messages = updatedMessages
 		if accepted {
-			return finish(ai.DecisionResult{Accepted: true}, nil)
+			return finish(agents.Result{Accepted: true}, nil)
 		}
 	}
-	return finish(ai.DecisionResult{ErrorCategory: "step_limit"}, fmt.Errorf("provider exceeded %d steps", session.Profile.MaxSteps))
+	return finish(agents.Result{ErrorCategory: "step_limit"}, fmt.Errorf("provider exceeded %d steps", session.Profile.MaxSteps))
 }
 
-// addTurnUsage adds one model call and its reported usage to the decision's total.
+// addTurnUsage adds one model call and its reported usage to the session's total.
 func addTurnUsage(total *agents.Usage, turn agents.Usage) {
 	*total.ModelCalls++
 	total.TokensReported = total.TokensReported || turn.TokensReported
@@ -113,10 +110,10 @@ func addTurnUsage(total *agents.Usage, turn agents.Usage) {
 	total.Requests += max(1, turn.Requests)
 }
 
-// firstMessage renders the decision prompt, with the context inline when it is
+// firstMessage renders the task's first message, with the context inline when it is
 // prefetched. The fetch goes through the raw session: fetchSessionContext applies the
-// identity deduplication that identityContextSession adds to model tool calls.
-func firstMessage(ctx context.Context, client DecisionToolSession, session ai.DecisionSession, delivery string) (agents.Message, error) {
+// trimming that trimmedContextSession adds to model tool calls.
+func firstMessage(ctx context.Context, client ToolSession, session agents.Session, delivery string) (agents.Message, error) {
 	var inline json.RawMessage
 	if delivery == "prefetch" {
 		var err error
@@ -124,7 +121,7 @@ func firstMessage(ctx context.Context, client DecisionToolSession, session ai.De
 			return agents.Message{}, err
 		}
 	}
-	return prompts.SessionDecisionMessage(session, inline), nil
+	return session.Task.FirstMessage(inline), nil
 }
 
 func providerErrorCategory(ctx context.Context, err error) string {
@@ -142,21 +139,22 @@ func providerErrorCategory(ctx context.Context, err error) string {
 
 var errUnauthorizedTool = errors.New("unauthorized tool")
 
-type identityContextSession struct {
-	DecisionToolSession
-	identity ai.DecisionSession
+// trimmedContextSession trims the context a model reads with a tool call as the task asks.
+type trimmedContextSession struct {
+	ToolSession
+	task agents.Task
 }
 
-func (s identityContextSession) Call(ctx context.Context, call agents.ToolCall) (json.RawMessage, bool, error) {
-	payload, accepted, err := s.DecisionToolSession.Call(ctx, call)
-	if err == nil && call.Name == "get_decision_context" {
-		payload = agentview.SessionContextPayload(s.identity, payload)
+func (s trimmedContextSession) Call(ctx context.Context, call agents.ToolCall) (json.RawMessage, bool, error) {
+	payload, accepted, err := s.ToolSession.Call(ctx, call)
+	if err == nil && call.Name == s.task.ContextTool {
+		payload = trimContext(s.task, payload)
 	}
 	return payload, accepted, err
 }
 
 // executeToolCalls runs calls only for tools in allowed; an empty list allows none.
-func executeToolCalls(ctx context.Context, session DecisionToolSession, calls []agents.ToolCall, messages []agents.Message, allowed []string) (bool, []agents.Message, error) {
+func executeToolCalls(ctx context.Context, session ToolSession, calls []agents.ToolCall, messages []agents.Message, allowed []string) (bool, []agents.Message, error) {
 	for _, call := range calls {
 		if !slices.Contains(allowed, call.Name) {
 			return false, messages, fmt.Errorf("%w: provider requested unsupported tool %q", errUnauthorizedTool, call.Name)

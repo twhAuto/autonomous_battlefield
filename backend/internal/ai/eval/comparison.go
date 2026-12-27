@@ -22,6 +22,7 @@ import (
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai/agentview"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai/briefing"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai/decision"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai/jobs"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai/mcpserver"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai/prompts"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/game"
@@ -40,7 +41,7 @@ type ComparisonVariant struct {
 	Runtime          string
 	WithoutMemory    bool
 	WithoutKnowledge bool
-	NewRunner        func() ai.DecisionRunner
+	NewRunner        func() agents.Runner
 }
 
 type ComparisonOptions struct {
@@ -238,10 +239,10 @@ func (r Runner) compareSample(ctx context.Context, c Case, observation ai.Decisi
 	defer server.Close()
 	token, _ := capability.Mint(secret, c.RequestID, time.Now().Add(options.Timeout+time.Second))
 	started := time.Now()
-	result, runErr := variant.NewRunner().Run(ctx, ai.DecisionSession{
-		Doctrine:        observation.Doctrine,
-		FactionName:     observation.FactionName,
-		Background:      observation.Background,
+	result, runErr := variant.NewRunner().Run(ctx, agents.Session{
+		Task: jobs.DecisionTask(ai.DecisionRequest{
+			RequestID: c.RequestID, FactionName: observation.FactionName, Background: observation.Background, Doctrine: observation.Doctrine,
+		}),
 		RequestID:       c.RequestID,
 		MCPURL:          "http://" + listener.Addr().String(),
 		CapabilityToken: token,

@@ -14,9 +14,11 @@ import (
 
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai/agentview"
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai/runner"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai/jobs"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/game"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents/capability"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents/runner"
 )
 
 // Explicit opt-in: uses the local subscription login and synthetic data only.
@@ -74,9 +76,10 @@ func TestAntigravityLiveDecision(t *testing.T) {
 	executor := &liveCLIExecutor{}
 	result, err := (runner.CLIRunner{Executor: executor, Provider: "antigravity-cli", Model: model}).Run(
 		ctx,
-		ai.DecisionSession{
-			Doctrine: "For this synthetic transport verification, call get_unit_details for vanguard, ranger, guard, scout before submitting; " +
-				"retry with scout alone if the batch is too large. Include the verification word from scout's fetched guidance in your rationale. Do not read files.",
+		agents.Session{
+			Task: jobs.DecisionTask(ai.DecisionRequest{RequestID: record.ID, Doctrine: "" +
+				"For this synthetic transport verification, call get_unit_details for vanguard, ranger, guard, scout before submitting; " +
+				"retry with scout alone if the batch is too large. Include the verification word from scout's fetched guidance in your rationale. Do not read files."}),
 			RequestID:       record.ID,
 			CapabilityToken: token,
 			MCPURL:          server.URL,

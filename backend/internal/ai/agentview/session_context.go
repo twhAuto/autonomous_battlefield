@@ -6,12 +6,9 @@ import (
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai"
 )
 
-// Omit exact identity copies already supplied in the prompt's faction identity. Never
+// WithoutIdentity omits exact copies of what the prompt's faction identity already says. Never
 // summarize user-authored identity or change the canonical inspector response.
-func SessionContextPayload(session ai.DecisionSession, payload json.RawMessage) json.RawMessage {
-	if session.JobType == "faction_background" {
-		return payload
-	}
+func WithoutIdentity(request ai.DecisionRequest, payload json.RawMessage) json.RawMessage {
 	var envelope map[string]json.RawMessage
 	if json.Unmarshal(payload, &envelope) != nil {
 		return payload
@@ -21,7 +18,7 @@ func SessionContextPayload(session ai.DecisionSession, payload json.RawMessage) 
 		return payload
 	}
 	changed := false
-	for key, value := range map[string]string{"factionName": session.FactionName, "background": session.Background, "doctrine": session.Doctrine} {
+	for key, value := range map[string]string{"factionName": request.FactionName, "background": request.Background, "doctrine": request.Doctrine} {
 		if value != "" && sameContextJSON(observation[key], contextJSON(value)) {
 			delete(observation, key)
 			changed = true

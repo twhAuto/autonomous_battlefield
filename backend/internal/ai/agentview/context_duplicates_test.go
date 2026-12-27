@@ -49,18 +49,18 @@ func TestContextDuplicatesPreserveDifferentFacts(t *testing.T) {
 
 func TestSessionContextIdentityIsSuppliedExactlyOnce(t *testing.T) {
 	payload := json.RawMessage(`{"context":{"factionName":"WH","background":"Full story","doctrine":"Defend","requestId":"r"}}`)
-	s := ai.DecisionSession{FactionName: "WH", Background: "Full story", Doctrine: "Defend"}
-	got := SessionContextPayload(s, payload)
+	s := ai.DecisionRequest{FactionName: "WH", Background: "Full story", Doctrine: "Defend"}
+	got := WithoutIdentity(s, payload)
 	if string(got) != `{"context":{"requestId":"r"}}` {
 		t.Fatal(string(got))
 	}
-	for _, session := range []ai.DecisionSession{{}, {FactionName: "Other", Background: "Different", Doctrine: "Attack"}, {JobType: "faction_background", Background: "Full story"}} {
-		if string(SessionContextPayload(session, payload)) != string(payload) {
+	for _, request := range []ai.DecisionRequest{{}, {FactionName: "Other", Background: "Different", Doctrine: "Attack"}} {
+		if string(WithoutIdentity(request, payload)) != string(payload) {
 			t.Fatal("unsupplied identity removed")
 		}
 	}
 	for _, input := range []string{"invalid", `{}`, `{"context":null}`} {
-		if string(SessionContextPayload(s, []byte(input))) != input {
+		if string(WithoutIdentity(s, []byte(input))) != input {
 			t.Fatal("invalid envelope changed")
 		}
 	}

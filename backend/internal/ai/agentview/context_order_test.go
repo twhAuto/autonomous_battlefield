@@ -74,7 +74,7 @@ func mergeBlocks(t *testing.T, left, right map[string]any) map[string]any {
 func TestContextOrderingSurvivesSessionIdentityDedup(t *testing.T) {
 	value := ai.DecisionContext{RequestID: "request", FactionName: "North", Background: "Story", Doctrine: "Defend"}
 	payload := contextJSON(map[string]any{"context": Observation(value)})
-	dedup := SessionContextPayload(ai.DecisionSession{FactionName: "North", Background: "Story", Doctrine: "Defend"}, payload)
+	dedup := WithoutIdentity(ai.DecisionRequest{FactionName: "North", Background: "Story", Doctrine: "Defend"}, payload)
 	for _, raw := range []json.RawMessage{payload, dedup} {
 		text := string(raw)
 		previous := -1

@@ -1,6 +1,6 @@
 // Checks the executor scopes background sessions to generation jobs and report their outcomes.
 
-package agent
+package worker
 
 import (
 	"context"
@@ -10,11 +10,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai"
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai/profile"
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai/prompts"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents/capability"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents/profile"
 )
 
 func TestGenerationWorkerScopesSessionAndReportsOutcomes(t *testing.T) {
@@ -39,10 +37,10 @@ func checkGenerationOutcome(t *testing.T, mode string) {
 		[]agents.ModelProfile{{ID: "writer", DisplayName: "Writer", Provider: "openai", Runtime: "api", Model: "model-x", Scope: "cluster", Enabled: true, MaxSteps: 12, MaxOutputTokens: 4000}},
 	)
 	var report generationReport
-	w := &Executor{MCPURL: "http://mcp/mcp", Secret: "secret", Profiles: profiles, Client: generationFinishClient(t, &report)}
+	w := &Executor{Jobs: testJobs(), MCPURL: "http://mcp/mcp", Secret: "secret", Profiles: profiles, Client: generationFinishClient(t, &report)}
 	w.RunnerFactory = generationRunnerFactory(t, mode)
 	token, _ := capability.Mint("secret", "generation:draft", time.Now().Add(time.Minute))
-	j := job{CapabilityToken: token, RequestID: "draft", ProfileID: "writer", JobType: "faction_background", ExecutionTimeoutSeconds: 120}
+	j := job{CapabilityToken: token, RequestID: "draft", ProfileID: "writer", JobType: "write", ExecutionTimeoutSeconds: 120, task: agents.Task{PromptVersion: "write-v1"}}
 	if mode == "missing_profile" {
 		j.ProfileID = "unknown"
 	}
@@ -52,12 +50,12 @@ func checkGenerationOutcome(t *testing.T, mode string) {
 		ctx, cancel = context.WithCancel(ctx)
 		cancel()
 	}
-	w.runGeneration(ctx, j)
+	w.runClaimedJob(ctx, j)
 	want := map[string]string{"success": "", "model_failure": "invalid_output", "factory_failure": "provider_unavailable", "missing_profile": "profile_unavailable", "timeout": "timeout"}[mode]
 	if report.RequestID != "draft" || report.Category != want {
 		t.Fatal(report)
 	}
-	if mode == "success" && (report.Usage.Requests != 2 || report.Metadata["promptVersion"] != prompts.GenerationVersion || report.Metadata["modelIdentifier"] != "model-x") {
+	if mode == "success" && (report.Usage.Requests != 2 || report.Metadata["promptVersion"] != "write-v1" || report.Metadata["modelIdentifier"] != "model-x") {
 		t.Fatal(report)
 	}
 }
@@ -77,26 +75,26 @@ func generationFinishClient(t *testing.T, report *generationReport) *http.Client
 
 // generationRunnerFactory requires bounded generation profiles and fails as mode asks;
 // its runner requires a generation session with a draft-scoped capability.
-func generationRunnerFactory(t *testing.T, mode string) func(agents.ModelProfile) (ai.DecisionRunner, error) {
-	return func(p agents.ModelProfile) (ai.DecisionRunner, error) {
+func generationRunnerFactory(t *testing.T, mode string) func(agents.ModelProfile) (agents.Runner, error) {
+	return func(p agents.ModelProfile) (agents.Runner, error) {
 		if p.MaxSteps != 3 || p.MaxOutputTokens != 1200 {
 			t.Fatal("unbounded generation", p)
 		}
 		if mode == "factory_failure" {
 			return nil, errors.New("unavailable")
 		}
-		return runnerFunc(func(ctx context.Context, s ai.DecisionSession) (ai.DecisionResult, error) {
+		return runnerFunc(func(ctx context.Context, s agents.Session) (agents.Result, error) {
 			checkGenerationSession(t, s)
 			if mode == "model_failure" {
-				return ai.DecisionResult{ErrorCategory: "invalid_output"}, errors.New("invalid")
+				return agents.Result{ErrorCategory: "invalid_output"}, errors.New("invalid")
 			}
-			return ai.DecisionResult{Accepted: true, Usage: agents.Usage{Requests: 2}}, nil
+			return agents.Result{Accepted: true, Usage: agents.Usage{Requests: 2}}, nil
 		}), nil
 	}
 }
 
-func checkGenerationSession(t *testing.T, s ai.DecisionSession) {
-	if s.JobType != "faction_background" || s.MCPURL != "http://mcp/generation-mcp" || s.Doctrine != "" {
+func checkGenerationSession(t *testing.T, s agents.Session) {
+	if s.Task.PromptVersion != "write-v1" || s.MCPURL != "http://mcp/generation-mcp" {
 		t.Fatal(s)
 	}
 	id, err := capability.Verify("secret", s.CapabilityToken, time.Now())
