@@ -27,7 +27,7 @@ introduce a new boundary.
 | [`ai/briefing`](../../backend/internal/ai/briefing) | ✓ | ✓ | ✓ |  | ✓ |
 | [`ai/decision`](../../backend/internal/ai/decision) |  | ✓ | ✓ |  | ✓ |
 | [`ai/eval`](../../backend/internal/ai/eval) |  |  |  |  | ✓ |
-| [`ai/jobs`](../../backend/internal/ai/jobs) |  |  |  | ✓ | ✓ |
+| [`ai/jobs`](../../backend/internal/ai/jobs) |  |  | ✓ | ✓ | ✓ |
 | [`ai/mcpserver`](../../backend/internal/ai/mcpserver) |  |  | ✓ |  | ✓ |
 | [`ai/prompts`](../../backend/internal/ai/prompts) | ✓ | ✓ | ✓ | ✓ | ✓ |
 | [`analytics`](../../backend/internal/analytics) | ✓ |  |  |  |  |
@@ -70,6 +70,7 @@ introduce a new boundary.
 | [`platform/agents`](../../backend/internal/platform/agents) | ✓ | ✓ | ✓ | ✓ | ✓ |
 | [`platform/agents/capability`](../../backend/internal/platform/agents/capability) |  |  | ✓ |  | ✓ |
 | [`platform/agents/cliisolation`](../../backend/internal/platform/agents/cliisolation) | ✓ | ✓ | ✓ | ✓ | ✓ |
+| [`platform/agents/dispatch`](../../backend/internal/platform/agents/dispatch) |  |  | ✓ |  | ✓ |
 | [`platform/agents/profile`](../../backend/internal/platform/agents/profile) | ✓ | ✓ | ✓ | ✓ |  |
 | [`platform/agents/providers`](../../backend/internal/platform/agents/providers) |  |  |  | ✓ | ✓ |
 | [`platform/agents/runner`](../../backend/internal/platform/agents/runner) |  |  |  | ✓ | ✓ |

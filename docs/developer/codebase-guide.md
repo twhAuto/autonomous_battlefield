@@ -31,10 +31,10 @@ autonomous_battlefield/
 │   │   ├── analytics/{api,service,repo}/ # Completed-battle summaries; the analytics package aggregates
 │   │   ├── game/               # Deterministic state transitions
 │   │   │   └── controller/     # Infrastructure-free controller contracts
-│   │   ├── platform/agents/    # Agent code that knows nothing about the game: the worker,
-│   │   │                       # runners, model profiles, providers and capability tokens
+│   │   ├── platform/agents/    # Agent code that knows nothing about the game: job dispatch,
+│   │   │                       # the worker, runners, model profiles, providers and tokens
 │   │   ├── ai/                 # Shared decision contracts; subpackages for validation, model
-│   │   │                       # views, prompts, jobs, the AI gateway server and evaluations
+│   │   │                       # views, prompts, jobs, the AI gateway's tools and evaluations
 │   │   ├── admin/              # Model-access handler, service, and repository
 │   │   ├── members/            # Player membership and reconciliation
 │   │   ├── generation/         # Faction background generation jobs and quotas
@@ -237,7 +237,7 @@ shared host operator lock (`scripts/infra/operation-lock.py`).
 1. [`backend/internal/ai/types.go`](../../backend/internal/ai/types.go)
 2. [`backend/internal/battle/worker/decisions.go`](../../backend/internal/battle/worker/decisions.go), starting at `resolveDecisionWindow`
 3. [`backend/internal/battle/repo/decisions.go`](../../backend/internal/battle/repo/decisions.go)
-4. [`backend/internal/ai/mcpserver/dispatch.go`](../../backend/internal/ai/mcpserver/dispatch.go) (claims), then [`server.go`](../../backend/internal/ai/mcpserver/server.go) (tools)
+4. [`backend/internal/platform/agents/dispatch/claims.go`](../../backend/internal/platform/agents/dispatch/claims.go) (claims), then [`queues.go`](../../backend/internal/ai/mcpserver/queues.go) (what a claim holds) and [`server.go`](../../backend/internal/ai/mcpserver/server.go) (tools)
 5. [`backend/internal/platform/agents/worker/executor.go`](../../backend/internal/platform/agents/worker/executor.go)
 6. [`backend/internal/ai/jobs/jobs.go`](../../backend/internal/ai/jobs/jobs.go)
 7. [`backend/internal/platform/agents/runner/api.go`](../../backend/internal/platform/agents/runner/api.go)

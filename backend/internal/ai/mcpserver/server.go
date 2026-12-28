@@ -35,9 +35,7 @@ type Server struct {
 	generations    generation.WorkerRepository
 	decisions      *decision.Service
 	secret         string
-	agentSecret    string
 	allowedOrigins map[string]bool
-	wakeups        *decisionWakeups
 	logger         *slog.Logger
 }
 
@@ -53,7 +51,7 @@ func NewWithLogger(repository ai.DecisionRepository, secret string, origins []st
 	if logger == nil {
 		logger = slog.Default()
 	}
-	return &Server{decisions: decision.NewService(repository), secret: secret, allowedOrigins: allowed, wakeups: newDecisionWakeups(), logger: logger}
+	return &Server{decisions: decision.NewService(repository), secret: secret, allowedOrigins: allowed, logger: logger}
 }
 
 func (s *Server) Handler() http.Handler {
