@@ -30,17 +30,12 @@ type fakeRepository struct {
 	claimErr        error
 	claimedProfiles []string
 	claimedAPI      bool
-	claimFn         func([]string) (ai.DecisionRecord, error)
 	err             error
-	failErr         error
-	usageErr        error
 	noDeadline      bool
-	agentDisabled   bool
-	policyErr       error
 }
 
 func (r *fakeRepository) AgentEnabled(context.Context) (bool, error) {
-	return !r.agentDisabled, r.policyErr
+	return true, nil
 }
 
 func (r *fakeRepository) CreateOrReuseDecision(context.Context, ai.CreateDecisionParams) (ai.DecisionRecord, error) {
@@ -63,9 +58,6 @@ func (r *fakeRepository) ClaimModelDecision(_ context.Context, _ string, profile
 	r.claimedProfiles = append([]string(nil), profiles...)
 	r.claimedAPI = includeAPI
 	record, err := r.record, r.claimErr
-	if r.claimFn != nil {
-		record, err = r.claimFn(profiles)
-	}
 	if !r.noDeadline {
 		expiry := time.Now().Add(time.Minute)
 		record.LeaseExpiresAt = &expiry
@@ -74,7 +66,7 @@ func (r *fakeRepository) ClaimModelDecision(_ context.Context, _ string, profile
 }
 func (r *fakeRepository) FinishDecisionFailure(context.Context, string, string, agents.Usage, map[string]any) error {
 	r.failures++
-	return r.failErr
+	return nil
 }
 func (r *fakeRepository) RecordDecisionValidation(context.Context, string) (int, error) {
 	r.validations++
@@ -82,7 +74,7 @@ func (r *fakeRepository) RecordDecisionValidation(context.Context, string) (int,
 }
 func (r *fakeRepository) RecordDecisionUsage(context.Context, string, agents.Usage, map[string]any) error {
 	r.usage++
-	return r.usageErr
+	return nil
 }
 
 func TestStreamableMCPToolsAreAuthenticatedAndScoped(t *testing.T) {

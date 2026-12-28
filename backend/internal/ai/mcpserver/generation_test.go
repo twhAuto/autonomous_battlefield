@@ -1,5 +1,4 @@
-// Checks background-generation tools, capability scoping, agent control, and prompt
-// claiming when battle work is absent.
+// Checks the background-generation tools through both runners, and their capability scoping.
 
 package mcpserver
 
@@ -12,7 +11,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai/jobs"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/generation"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents"
@@ -24,12 +22,10 @@ type generationRepo struct {
 	job      generation.Job
 	value    string
 	fail     error
-	claimed  int
 	finished bool
 }
 
 func (r *generationRepo) Claim(_ context.Context, _ string, p []string) (generation.Job, error) {
-	r.claimed++
 	if len(p) != 1 || p[0] != "writer" {
 		return generation.Job{}, generation.ErrNotFound
 	}
@@ -162,7 +158,7 @@ func checkGenerationThroughRuntime(t *testing.T, runtime string) {
 	}
 }
 
-func TestGenerationCapabilityAndControlPlane(t *testing.T) {
+func TestGenerationToolsRequireTheirOwnCapability(t *testing.T) {
 	repo := &generationRepo{job: generation.Job{ID: "draft", ProfileID: "writer", ExecutionSeconds: 120}}
 	service := New(&fakeRepository{}, "secret", nil).WithGenerations(repo)
 	for _, id := range []string{"", "battle-request"} {
@@ -183,50 +179,5 @@ func TestGenerationCapabilityAndControlPlane(t *testing.T) {
 	service.GenerationHandler().ServeHTTP(w, req)
 	if w.Code != 403 {
 		t.Fatal(w.Code)
-	}
-	// Generation-only claims never consume battle decisions; omitted types remain battle-only.
-	battle := &fakeRepository{record: ai.DecisionRecord{ID: "battle", ProfileID: "writer"}}
-	for _, body := range []string{
-		`{"selectionVersion":1,"workerId":"w","profileIds":["writer"],"jobTypes":["faction_background"]}`,
-		`{"selectionVersion":1,"workerId":"w","profileIds":["writer"]}`,
-		`{"selectionVersion":1,"workerId":"w","profileIds":["writer"],"jobTypes":["battle_decision","faction_background"]}`,
-	} {
-		req = httptest.NewRequest("POST", "/claim", strings.NewReader(body))
-		req.Header.Set("Authorization", "Bearer worker-secret")
-		w = httptest.NewRecorder()
-		service.WithAgentSecret("worker-secret").AgentHandler(battle).ServeHTTP(w, req)
-		if w.Code != 200 {
-			t.Fatal(w.Code, w.Body.String())
-		}
-	}
-	if repo.claimed != 1 {
-		t.Fatal("legacy/mixed worker ignored battle priority", repo.claimed)
-	}
-	for _, tc := range []struct {
-		body, auth string
-		status     int
-	}{{`{"requestId":"draft"}`, "Bearer worker-secret", 204}, {`{"requestId":"other"}`, "Bearer worker-secret", 409}, {`{`, "Bearer worker-secret", 400}, {`{}`, "", 401}} {
-		req = httptest.NewRequest("POST", "/generation-finish", strings.NewReader(tc.body))
-		req.Header.Set("Authorization", tc.auth)
-		w = httptest.NewRecorder()
-		service.WithAgentSecret("worker-secret").AgentHandler(battle).ServeHTTP(w, req)
-		if w.Code != tc.status {
-			t.Fatal(w.Code, w.Body.String())
-		}
-	}
-}
-
-func TestReadyGenerationDoesNotWaitBehindEmptyBattlePoll(t *testing.T) {
-	drafts := &generationRepo{job: generation.Job{ID: "draft", ProfileID: "writer"}}
-	battles := &fakeRepository{claimErr: ai.ErrNoDecision}
-	service := New(battles, "secret", nil).WithGenerations(drafts)
-	req := httptest.NewRequest("POST", "/claim", strings.NewReader(`{"selectionVersion":1,"workerId":"w","profileIds":["writer"],"jobTypes":["battle_decision","faction_background"],"waitSeconds":20}`))
-	req.Header.Set("Authorization", "Bearer worker-secret")
-	ctx, cancel := context.WithTimeout(req.Context(), time.Second)
-	defer cancel()
-	w := httptest.NewRecorder()
-	service.WithAgentSecret("worker-secret").AgentHandler(battles).ServeHTTP(w, req.WithContext(ctx))
-	if w.Code != 200 || ctx.Err() != nil || !strings.Contains(w.Body.String(), `"jobType":"faction_background"`) {
-		t.Fatal(w.Code, w.Body.String(), ctx.Err())
 	}
 }

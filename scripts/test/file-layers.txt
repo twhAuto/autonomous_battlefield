@@ -22,7 +22,6 @@ game       docs/
 game       frontend/
 
 platform   backend/internal/admin/
-platform   backend/internal/ai/
 platform   backend/internal/apierror/
 platform   backend/internal/authn/
 platform   backend/internal/httpapi/
@@ -33,12 +32,7 @@ platform   backend/internal/people/
 platform   backend/internal/platform/
 platform   backend/internal/postgres/
 platform   backend/internal/signedtoken/
-# Battle context, plans and prompts, and the route table with the game's permissions.
-game       backend/internal/ai/agentview/
-game       backend/internal/ai/briefing/
-game       backend/internal/ai/decision/
-game       backend/internal/ai/jobs/
-game       backend/internal/ai/prompts/
+# The route table with the game's permissions.
 game       backend/internal/authn/authorization*
 
 dev-tools  .agents/

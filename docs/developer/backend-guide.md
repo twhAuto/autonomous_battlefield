@@ -47,15 +47,16 @@ Agent and AI gateway commands expose a separate `/healthz` endpoint; they do not
 ### AI-oriented code
 
 [`backend/internal/platform/agents`](../../backend/internal/platform/agents) holds what any game could use to work with
-models: the worker that leases jobs, the shared API tool loop and isolated CLI runners, the
-MCP client, model profiles, provider HTTP adapters and capability tokens. It imports no game
-code, which `test/boundaries` enforces.
+models: the dispatch API that hands out jobs, the worker that leases them, the shared API
+tool loop and isolated CLI runners, the MCP client, model profiles, provider HTTP adapters and
+capability tokens. It imports no game code, which `test/boundaries` enforces.
 
 [`backend/internal/ai`](../../backend/internal/ai) holds what is about this game: the decision
-contracts, what models see and are told, plan validation, and the MCP server. Its
-[`jobs`](../../backend/internal/ai/jobs/jobs.go) package joins the two: it describes each kind of
+contracts, what models see and are told, plan validation, and the MCP server. Two places join
+it to the general code. [`jobs`](../../backend/internal/ai/jobs/jobs.go) describes each kind of
 job as an `agents.Task`, with its prompts, tools and context check, and `cmd/agent` hands
-those to the worker.
+those to the worker. [`mcpserver/queues.go`](../../backend/internal/ai/mcpserver/queues.go)
+offers the stored jobs as queues, and `cmd/aigateway` hands those to the dispatch API.
 
 Both package roots contain only shared types and interfaces, avoiding provider-specific types in the engine or battle service.
 
@@ -201,10 +202,27 @@ Packages under `internal/platform` serve any game. They may import only each oth
 | [`agents`](../../backend/internal/platform/agents) | `session.go`: `Runner`, the execution boundary the worker uses, and the `Session`, `Task` and `Result` it exchanges. `turn.go`: model turns, messages, tools, usage and the `TurnProvider` interface. `profile.go`: model profiles and their options. `selection.go`: which model and effort a profile allows |
 | [`agents/capability`](../../backend/internal/platform/agents/capability/capability.go) | `Mint` and `Verify` for request-scoped HMAC capability tokens |
 | [`agents/cliisolation`](../../backend/internal/platform/agents/cliisolation/) | Subscription CLI provider identifiers and binaries, environment allowlists, Antigravity's private home, and saved-login checks (`CheckAuth`) for the Codex, Claude and Antigravity CLIs |
+| [`agents/dispatch`](#internalplatformagentsdispatch-handing-out-jobs) | The API of the AI gateway that hands jobs to workers and takes their reports |
 | [`agents/profile`](../../backend/internal/platform/agents/profile/profiles.go) | API/CLI profile validation and availability (`Registry`, `NewCatalog`, `NewRegistry`) and the administrator access policy |
 | [`agents/providers`](#internalplatformagentsproviders-external-api-adapters) | Adapters for the OpenAI, Gemini and Claude APIs |
 | [`agents/runner`](#internalplatformagentsrunner-model-execution-mechanisms) | The API tool loop, the CLI runners and their MCP client |
 | [`agents/worker`](#internalplatformagentsworker-the-agents-job-executor) | The job executor of `cmd/agent` |
+
+### `internal/platform/agents/dispatch`: handing out jobs
+
+`cmd/aigateway` serves `dispatch.Server` under `/internal/agent/`. It is plain JSON over HTTP,
+not MCP, and authenticates workers with their shared secret. The `DecisionQueue` and
+`GenerationQueue` it is given lease the jobs and store the outcomes, so the package knows
+neither the database nor what a job is about.
+
+| File | Responsibility |
+| --- | --- |
+| [`dispatch.go`](../../backend/internal/platform/agents/dispatch/dispatch.go) | The queue interfaces, routes, worker authentication and the operator's switch |
+| [`claims.go`](../../backend/internal/platform/agents/dispatch/claims.go) | Claim checks, the order of the queues, long polling and capability minting |
+| [`reports.go`](../../backend/internal/platform/agents/dispatch/reports.go) | Failures, usage and the end of generation jobs |
+
+A claim that finds no decision holds the request open. A PostgreSQL notification closes an
+in-memory wake-up channel, and every waiting claim then reads its queue again.
 
 ### `internal/platform/agents/worker`: the agent's job executor
 
@@ -321,17 +339,19 @@ editor, service, and generation validation.
 
 `decision.Service` deliberately receives only a `decision.SubmissionRepository`, which cannot modify battles or simulation state.
 
-### `internal/ai/mcpserver`: model and agent boundary
+### `internal/ai/mcpserver`: model tools and job queues
 
-The package exposes separate HTTP surfaces:
+The package serves two sets of MCP tools:
 
 - `/mcp` ([`server.go`](../../backend/internal/ai/mcpserver/server.go)) is the
   request-capability-protected battle model tool surface;
 - `/generation-mcp` ([`generation.go`](../../backend/internal/ai/mcpserver/generation.go))
-  exposes only background context and submission tools;
-- `/internal/agent/*` ([`dispatch.go`](../../backend/internal/ai/mcpserver/dispatch.go))
-  is the shared-secret agent dispatch API for claims, capability minting and result
-  metadata. It is plain JSON over HTTP, not MCP.
+  exposes only background context and submission tools.
+
+[`queues.go`](../../backend/internal/ai/mcpserver/queues.go) offers battle decisions and
+background drafts to the
+[dispatch API](#internalplatformagentsdispatch-handing-out-jobs) and decides which fields a
+claim carries.
 
 Both MCP surfaces authenticate through one `capabilityHandler` in `server.go`: origin
 allowlist, `Bearer` capability verification, and a check that the token's kind
@@ -352,7 +372,7 @@ capability-scoped lookup. The saved-context service and frontend inspector show
 reconstructed context separately from optional reference details. All evaluation
 variants use the current projection, with lookup and total input-token metrics.
 
-The tool server validates request scope before calling `decision.Service`. In the dispatch API, PostgreSQL notifications close an in-memory wake-up channel so long-polling claim requests promptly query durable state.
+The tool server validates request scope before calling `decision.Service`.
 
 ### `internal/game/controller`: strategy-plan contract
 

@@ -20,6 +20,7 @@ import (
 	generationrepo "github.com/twhAuto/autonomous_battlefield/backend/internal/generation/repo"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/observability/logging"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/observability/tracing"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents/dispatch"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/postgres"
 )
 
@@ -41,19 +42,28 @@ func run(ctx context.Context, configuration config.AIGatewayConfig) error {
 	}
 	defer db.Close()
 	repository := battlerepo.NewPostgres(db)
-	server := mcpserver.New(repository, configuration.Gateway.CapabilitySecret, configuration.Gateway.AllowedOrigins).
-		WithAgentSecret(configuration.Gateway.AgentSecret).
-		WithGenerations(generationrepo.NewPostgres(db))
+	generations := generationrepo.NewPostgres(db)
+	server := mcpserver.New(repository, configuration.Gateway.CapabilitySecret, configuration.Gateway.AllowedOrigins).WithGenerations(generations)
+	dispatcher, err := dispatch.New(dispatch.Config{
+		CapabilitySecret: configuration.Gateway.CapabilitySecret,
+		WorkerSecret:     configuration.Gateway.AgentSecret,
+		Enabled:          repository.AgentEnabled,
+		Decisions:        mcpserver.DecisionJobs(repository),
+		Generations:      mcpserver.BackgroundJobs(generations),
+	})
+	if err != nil {
+		return err
+	}
 	notificationErrors := make(chan error, 1)
 	go func() {
 		notificationErrors <- postgres.ListenForNotifications(ctx, db, ai.DecisionReadyChannel, func(string) {
-			server.NotifyDecisionAvailable()
+			dispatcher.NotifyDecisionAvailable()
 		})
 	}()
 	mux := http.NewServeMux()
 	mux.Handle("/mcp", server.Handler())
 	mux.Handle("/generation-mcp", server.GenerationHandler())
-	mux.Handle("/internal/agent/", http.StripPrefix("/internal/agent", server.AgentHandler(repository)))
+	mux.Handle("/internal/agent/", http.StripPrefix("/internal/agent", dispatcher.Handler()))
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) })
 	mux.HandleFunc("GET /readyz", readinessHandler(db, 2*time.Second))
 	httpServer := &http.Server{
