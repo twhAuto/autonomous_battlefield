@@ -65,7 +65,7 @@ autonomous_battlefield/
 │   ├── libvirt/               # Pinned Terraform VM, network and retained disks
 │   ├── k3s/                   # Cluster settings and pinned platform assets
 │   ├── jenkins/               # Auxiliary pipelines, job definitions and plugin pins
-│   ├── local/                 # Standalone PostgreSQL, optional Redis and DBHub
+│   ├── local/                 # Cluster services for Kind; standalone PostgreSQL, optional Redis and DBHub
 │   └── aws/                   # AWS provisioning with Terraform
 ├── scripts/
 │   ├── infra/                  # Server registration, inspection and Ansible entry point
@@ -103,8 +103,6 @@ Infra scripts look for the game's files and Git history in the checkout that
 `BATTLEFIELD_APPLICATION_DIR` names, an absolute path. Without it they use their own
 checkout. [`application-files.sh`](../../scripts/lib/application-files.sh) lists the
 game's Kubernetes folders and combines them with infra's before a deployment renders them.
-Pipelines that run the game's load and security scripts from that checkout set
-`ASSURANCE_ARTIFACT_DIR`, so the reports land in the workspace they archive.
 
 [`file-layers.txt`](../../scripts/test/file-layers.txt) gives each file its layer. It also
 lists the links across the infra boundary: the ones that stay, and the ones still to be
@@ -156,8 +154,8 @@ each internal package, and the rules that keep them apart.
 ## Infrastructure and delivery entry points
 
 Production runs these entry points from [`ordinalfrontier-infra`](https://github.com/twhAuto/ordinalfrontier-infra).
-This repository has copies for the local cluster and the tests; image signing and evidence
-belong to its own pipeline. Each area has one entry point and one runbook. The
+This repository holds copies that its own scripts and pipeline do not use; only image
+signing and evidence belong to its pipeline. Each area has one entry point and one runbook. The
 [server rebuild contract](../operations/server-rebuild-contract.md) connects them to
 state ownership and recovery; the [tooling guide](tooling-guide.md#platform-automation)
 lists their helpers, offline tests and disposable rehearsals.

@@ -91,13 +91,12 @@ isolate shared role/grant changes. A failed backend test stops the coverage run;
 the published `Unavailable` backend coverage result is not evidence of a low
 coverage percentage. Inspect the failing test before changing any coverage gate.
 
-All deployment regression suites run through `./scripts/test/test-deployment.sh`
-on both PR and `main` builds, using fixtures and no production secrets. It covers
-tunnel preparation, policy boundaries, recovery approval, authenticated capture,
-per-replica scrape checks, offline Helm bootstrap, Langfuse detection and internal
-documentation links and anchors. The
-chart-rendering validator `scripts/test/test-langfuse-security.py` remains an
-explicit chart-upgrade check; see [Langfuse operations](../operations/langfuse.md).
+Scripts, pipelines, Kubernetes files and docs are checked by
+`./scripts/test/test-deployment.sh` on both PR and `main` builds, with fixtures and no
+production secrets. It covers the local deployment, image build, signing and release
+file, the Jenkins pipelines, alert rules, deployed settings and internal documentation
+links and anchors. The scripts that run production are checked in
+[`ordinalfrontier-infra`](https://github.com/twhAuto/ordinalfrontier-infra/blob/main/docs/operations/jenkins.md#pull-requests-of-this-repository).
 
 ## What the pipeline runs
 
@@ -114,9 +113,9 @@ default Trivy pin for local image scans (`TRIVY_IMAGE` overrides it locally).
 Frontend dependencies install with `npm ci --ignore-scripts` in the pipeline and the
 frontend image, so no dependency's install script runs; a dependency that needs one
 fails there. The
-source-security stage owns the shared manifest rendering, schema checks and policy
-checks on both PR and `main` builds; the deployment-script checks exercise
-staging, component selection and scanner launchers separately.
+source-security stage renders the game's Kubernetes files and runs the schema and policy
+checks on them on both PR and `main` builds; the deployment-script checks exercise the
+local deployment and the scanner launchers separately.
 `SECURITY_ARTIFACT_DIR` relocates the security reports, including the rendered
 manifest that Trivy and Conftest consume.
 
@@ -139,8 +138,8 @@ discovers `.sig` and `.att` tags, not referrer-only evidence. Both forms are sig
 with the same Jenkins-managed key and cover the same digest.
 
 [`scripts/ci/with-ghcr-auth.sh`](../../scripts/ci/with-ghcr-auth.sh) gives
-publishing, image scanning and startup checks, signing, deployment, rollback and
-AWS promotion a mode-700 temporary `DOCKER_CONFIG`. It logs in through standard
+publishing, image scanning and startup checks, and signing a mode-700 temporary
+`DOCKER_CONFIG`. It logs in through standard
 input, forwards arguments and exit status, and removes the credentials on success,
 failure or cancellation, so GHCR credentials never reach the agent's
 `~/.docker/config.json`. Docker may still warn that the temporary configuration is
@@ -161,11 +160,11 @@ Image source labels come from Git `origin`, normalizing HTTPS and common SSH URL
 Credential-bearing or unsupported URLs are rejected without printing them.
 Publishing requires a source URL; local builds without an origin omit the label.
 
-With stub commands, `test-image-metadata.sh` runs the real build and publish scripts and
-`test-kyverno-policy.py` the policy rendering, covering repository overrides, preserved
-images, source metadata and invalid input. `test-docker-context.sh` builds
-synthetic scratch contexts to check that each component excludes local environment
-files while keeping source and examples. PR and `main` builds run all three.
+With stub commands, `test-image-metadata.sh` runs the real build and publish scripts,
+covering repository overrides, source metadata and invalid input.
+`test-docker-context.sh` builds synthetic scratch contexts to check that each component
+excludes local environment files while keeping source and examples. PR and `main` builds
+run both.
 
 ### Go lint
 
@@ -236,14 +235,12 @@ Development k6 and ZAP containers use host networking on the Linux agent and map
 `battlefield.localhost` to `127.0.0.1`, matching kind's loopback-only gateway, so
 the Docker daemon must run on the agent's host. Both run with the invoking user's
 UID and GID so their bind-mounted reports stay writable and owned by Jenkins; ZAP
-uses container-local `/tmp` for its home and working directory. `TARGET_URL` and
-`ZAP_TARGET_URL` override the targets. A refused connection to `172.17.0.1:8888`
-means an outdated launcher is using the Docker bridge gateway.
+uses container-local `/tmp` for its home and working directory. Both test the address
+of the [registered cluster](local-setup.md#wsl-setup-and-normal-use).
 
 `./scripts/test/test-runtime-assurance.sh` checks launcher networking, report
-ownership, target overrides and failure propagation without starting scanners or
-contacting a deployment. Production k6 and ZAP are described under
-[production delivery](../operations/jenkins.md#production-k6-and-zap).
+ownership and failure propagation without starting scanners or contacting a deployment.
+Production has [its own load test and scan](https://github.com/twhAuto/ordinalfrontier-infra/blob/main/docs/operations/jenkins.md#production-k6-and-zap).
 
 ## Frontend image checks
 
@@ -283,16 +280,9 @@ committing the intended source so the worktree is clean:
 ./scripts/ci/lint-go.sh
 ./scripts/test/with-test-postgres.sh ./scripts/test/test-go-coverage.sh
 (cd frontend && npm ci --ignore-scripts && npm run format:check && npm run lint && npm test -- --coverage && npm run build)
-BUILD_NUMBER=1 ./scripts/ci/build-images.sh
+./scripts/dev/deploy-local.sh
 ./scripts/ci/scan-images.sh "$(git rev-parse HEAD)"
-ROLLBACK_ON_FAILURE=1 ./scripts/cd/deploy.sh "$(git rev-parse HEAD)"
-./scripts/cd/smoke-test.sh
 ```
-
-Set `DEPLOY_COMPONENTS=frontend`, `backend`, `observability`, or another
-supported comma-separated selection on the build, scan, and deploy commands to
-exercise an incremental path. Run
-`./scripts/test/test-deployment-components.sh` to verify the selection rules.
 
 These commands exercise local build/deploy checks after dev environment setup;
 they do not publish, sign, or verify production registry artifacts or validate Jenkins

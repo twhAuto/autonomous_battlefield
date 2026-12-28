@@ -3,9 +3,8 @@
 Use this walkthrough to deploy and inspect the application on the development
 Kind cluster from WSL. Start with [local setup](local-setup.md) to register the
 cluster and prepare `.env`; this page covers the individual stages behind
-`./scripts/dev/deploy-local.sh`. How delivery works in general, including
-component selection and production differences, is in
-[application deployment](../operations/deployment.md).
+`./scripts/dev/deploy-local.sh`. Production delivery is described in
+[`ordinalfrontier-infra`](https://github.com/twhAuto/ordinalfrontier-infra/blob/main/docs/operations/deployment.md).
 
 The recommended local cluster is [`kind`](https://kind.sigs.k8s.io/docs/user/quick-start/),
 which runs Kubernetes nodes as Docker containers.
@@ -93,7 +92,7 @@ the same number ([limits and the stop switch](../operations/access.md#limits-and
 explains why):
 
 ```bash
-DEPLOY_ENV=dev BATTLEFIELD_POSTGRES_POD=battlefield-postgres-0 ./scripts/ops/ai-policy.sh cli-slots 8
+./scripts/dev/ai-policy.sh cli-slots 8
 ./scripts/dev/run-k8s-cli-agent.sh auto
 ```
 
@@ -114,86 +113,50 @@ to the CLI with `--model`. Install and sign in with [Claude setup](../operations
 [Antigravity setup](../operations/antigravity-cli.md). Do not reuse these
 credentials outside the disposable local cluster.
 
-## Build commit-addressed images
-
-Commit the intended source first and confirm the worktree is clean:
+## Deploy a revision
 
 ```bash
-git status --short
-./scripts/ci/build-images.sh
+./scripts/dev/deploy-local.sh
 ```
 
-To simulate CI build 27 locally after committing the changes:
+The script deploys the checkout it is in. It stops at the first stage that fails:
+
+1. Check `.env`, the identity of the registered cluster and its gateway controller.
+2. Build both images, uncommitted changes included, tag them with the full SHA of the
+   checked-out commit, and load them into Kind.
+3. Apply the Secrets from `.env` and [`infra/local/cluster`](../../infra/local/cluster):
+   namespace, settings, PostgreSQL and the HTTP gateway.
+4. Run the [migration job](#migration-gate). If it fails, the application is not changed.
+5. Apply the application, restart its pods so that they read the Secrets and settings,
+   and wait for each rollout.
+6. Run [`check-local.sh`](#open-and-verify-the-application).
+
+Set `ROLLOUT_TIMEOUT`, for example `600s`, to wait longer for each rollout on a slow
+connection. To deploy another commit, check it out first.
+
+### Build only the images
 
 ```bash
+./scripts/ci/build-images.sh
+# With the build number that a CI build would have:
 CI_BUILD_NUMBER=27 ./scripts/ci/build-images.sh
 ```
 
-The build refuses a dirty worktree by default because a Git SHA cannot identify
-uncommitted source. For an intentional local experiment only, set
-`ALLOW_DIRTY=1`; do not publish an image produced that way.
-
-Local dev deploys the full-SHA tag loaded into Kind. Image names, `VERSION` and
-build-number aliases are described in
-[image identity and releases](../operations/deployment.md#image-identity-and-releases).
-
-## Deploy a revision
-
-The deployment script defaults to a full deployment of the checked-out commit:
-it loads both tagged images into `kind`, applies infrastructure, runs the
-migration gate, waits for the application rollouts, deploys Prometheus,
-Grafana, Fluent Bit, Elasticsearch, and Kibana, and programs the local Gateway
-API routes:
-
-```bash
-./scripts/cd/deploy.sh
-```
-
-Application rollouts default to five minutes. The observability stack has a
-separate 15-minute budget because a new single-node Kind cluster may serialize
-the Prometheus, Grafana, Elastic, OpenTelemetry, and Tempo image pulls. Override
-these with positive seconds values such as `ROLLOUT_TIMEOUT=600s` and
-`OBSERVABILITY_ROLLOUT_TIMEOUT=1200s` on a slower connection.
-Each observability Deployment must finish its new rollout; waits run concurrently
-within that budget. Cancellation stops outstanding rollout waits. Timeout
-output includes the failed workload descriptions, container logs,
-and recent namespace events.
-
-Pass a previous full SHA to deploy a locally built revision explicitly:
-
-```bash
-./scripts/cd/deploy.sh "$(git rev-parse HEAD)"
-```
-
-For an incremental manual deployment, set `DEPLOY_COMPONENTS`. The image build
-and scan scripts consume the same value and ignore non-image components:
-
-```bash
-# Frontend source changed: build, scan, and roll only the frontend.
-DEPLOY_COMPONENTS=frontend ./scripts/ci/build-images.sh
-DEPLOY_COMPONENTS=frontend ./scripts/ci/scan-images.sh "$(git rev-parse HEAD)"
-DEPLOY_COMPONENTS=frontend ./scripts/cd/deploy.sh "$(git rev-parse HEAD)"
-
-# Only dashboards, alert rules, or observability manifests changed.
-DEPLOY_COMPONENTS=observability ./scripts/cd/deploy.sh "$(git rev-parse HEAD)"
-```
-
-See [deployment components](../operations/deployment.md#deployment-components) for
-every component name.
+On its own, the build refuses a dirty worktree, because a Git SHA cannot identify
+uncommitted source. `ALLOW_DIRTY=1` turns that off for a local experiment; do not
+publish an image produced that way. Image names, `VERSION` and build-number aliases are
+described in [image identity and releases](../operations/deployment.md#image-identity-and-releases).
 
 ## Inspect each stage
 
 The following sections show individual stages for diagnosis. Direct `kubectl`
-commands do not use the scripts' environment resolver. In a dedicated dev shell,
-select the registered kubeconfig before running the inspection or cleanup commands:
+commands do not use the registration, so select its kubeconfig in a dedicated shell
+before running the inspection or cleanup commands:
 
 ```bash
 export KUBECONFIG="$HOME/.config/autonomous-battlefield/dev/kubeconfig"
 kubectl config current-context  # must be battlefield-dev
 ```
-
-For production inspection, use the production profile as described in
-[production setup](../operations/deployment.md#production-setup); local cleanup commands below are for dev.
 
 ### PostgreSQL and configuration
 
@@ -257,10 +220,9 @@ CPU target is `<unknown>` until metrics-server is installed.
 
 ### Observability
 
-See [observability operations](../operations/observability.md) for deployment, rollout checks,
-Grafana/Kibana access, direct service inspection, and storage/security limits.
-The smoke check skips this stack by default; set `SMOKE_TEST_OBSERVABILITY=1`
-to verify it after installing the full overlay.
+`deploy-local.sh` leaves monitoring as it is. Install and inspect it from
+`ordinalfrontier-infra`, which reads the same registration: see
+[Run the local stack](https://github.com/twhAuto/ordinalfrontier-infra/blob/main/docs/operations/observability.md#run-the-local-stack).
 
 ## Open and verify the application
 
@@ -270,27 +232,15 @@ to loopback without an `/etc/hosts` entry. The frontend Nginx process retains
 its internal `/v1` proxy so direct Service access and cloud deployment overlays
 continue to work.
 
-Run the same non-interactive verification used by Jenkins at any time:
+Check the running game at any time:
 
 ```bash
-./scripts/cd/smoke-test.sh
+./scripts/dev/check-local.sh
 ```
 
-It verifies frontend access, API readiness, authentication, and an administrator
-route through the gateway. With `SMOKE_TEST_OBSERVABILITY=1`, it also checks Grafana,
-Kibana, metrics, and log ingestion; `smoke-test.sh monitoring` checks only those. Each
-Prometheus query gets
-a 120-second startup window (set `SMOKE_TEST_PROMETHEUS_TIMEOUT_SECONDS` to
-an integer from 1 to 600 to override). Failed queries remain failures; on timeout,
-the check prints up to 50 application/node scrape targets with health, last scrape
-time and bounded scrape errors. Fetching those diagnostics takes at most five
-additional seconds. Temporary diagnostic
-port-forwards are removed automatically. When
-the optional `battlefield-auth` Secret enables authentication, the smoke test
-reads its administrator credentials without printing them, logs in through the
-gateway, and keeps the resulting session cookie only in its private temporary
-directory. The check fails with an explicit configuration error if that Secret
-enables Secure cookies while verification is using the local HTTP gateway.
+It waits for the pods, loads the page, signs in as the administrator and makes an API
+request that reads the database, all through the gateway. The login comes from the
+cluster's `battlefield-auth` Secret and is not printed.
 
 ## Diagnose a local deployment
 

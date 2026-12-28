@@ -6,12 +6,8 @@ owns signal paths, metric and log contracts, trace relationships and proposed SL
 
 ## Run the local stack
 
-After [dev environment registration and secret preparation](../developer/local-setup.md#wsl-setup-and-normal-use),
-build and deploy the complete stack with:
-
-```bash
-DEPLOY_COMPONENTS=all SMOKE_TEST_OBSERVABILITY=1 ./scripts/dev/deploy-local.sh
-```
+[Set up the local cluster](../developer/local-setup.md#wsl-setup-and-normal-use), then
+[install the stack from `ordinalfrontier-infra`](https://github.com/twhAuto/ordinalfrontier-infra/blob/main/docs/operations/observability.md#run-the-local-stack).
 
 Visit `http://grafana.localhost:8888` and open **Autonomous Battlefield /
 Autonomous Battlefield Overview** for application SLIs, **Autonomous
@@ -267,7 +263,7 @@ kubectl -n battlefield annotate deployment/battlefield-kibana \
   autonomous-battlefield.dev/kibana-setup-
 ```
 
-On Kind, run `DEPLOY_COMPONENTS=observability ./scripts/dev/deploy-local.sh`. In
+On Kind, [install the local stack](#run-the-local-stack) again. In
 production, [apply monitoring](#change-production-monitoring).
 
 ## Find a battle trace

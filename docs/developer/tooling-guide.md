@@ -21,18 +21,17 @@ These files run the game on a workstation and check it. They form the dev tools
 Put a new tool in its group's folder. No service that runs in production may depend on
 a dev tool, and a dev tool must not store production credentials.
 
-## Environment tooling
+## Local cluster scripts
 
-`scripts/lib/deployment-environment.sh` owns profile loading, conflicting-override
-checks, cluster UID verification, and dev Docker identity verification.
-`scripts/cd/setup-environment.sh` registers an existing cluster without changing
-its original kubeconfig. In `scripts/dev/`, `prepare-dev-secrets.sh` provisions private
-dev files and `create-kind-cluster.sh` starts or bootstraps dev without recreation.
-Deployment, rollback, smoke, dev CLI agents, retention reports, and runtime assurance
-share the resolver. `test-deployment-environment.sh` exercises its rejection paths and
-`test-dev-environment.py` the dev helpers. See the [configuration model](../architecture/configuration.md)
-for file ownership, [local setup](local-setup.md) for dev commands, and
-[production setup](../operations/deployment.md#production-setup) for production setup.
+[`local-cluster.sh`](../../scripts/dev/local-cluster.sh) reads the registration of the
+local cluster, refuses variables that point somewhere else, and compares the cluster's
+identity with the registered one. Every script that works on the cluster sources it,
+including `run-k6.sh` and `zap-baseline.sh`.
+[`local-settings.cjs`](../../scripts/dev/local-settings.cjs) checks `.env` against the
+[settings list](../architecture/configuration.md#change-a-setting) and prints it as
+Kubernetes Secrets. `test-dev-environment.py` and `local-settings.test.cjs` run both
+with stand-ins for Docker and Kubernetes. See [local setup](local-setup.md) for the
+commands and the [configuration model](../architecture/configuration.md) for the files.
 
 ## Deployment code
 
@@ -49,19 +48,17 @@ The key application manifests are:
 - `agent-deployment.yaml`;
 - `ai-gateway-deployment.yaml`, `ai-gateway-service.yaml`, and `ai-gateway-network-policy.yaml`.
   The transitional `battlefield-mcp` alias Service lives in
-  `infra/deploy/transition/`; the deploy script applies it only after the gateway
-  rollout is ready;
+  `infra/deploy/transition/`, and for Kind in `infra/local/cluster/`;
 - frontend deployment and service;
 - `ingress.yaml` for external routing;
 - `api-hpa.yaml` for API horizontal autoscaling;
 - `api-pdb.yaml` and `frontend-pdb.yaml` for disruption budgets;
 - migration overlay job.
 
-[`deploy-local.sh`](../../scripts/dev/deploy-local.sh) is the development entry point.
-It reads the Git-ignored project-root `.env`; `scripts/lib/application-env.cjs`
-parses both environments' literal settings, validates credentials, and separates
-Kubernetes Secret fields, using the
-[settings list](../architecture/configuration.md#change-a-setting). [`run-k8s-cli-agent.sh`](../../scripts/dev/run-k8s-cli-agent.sh)
+[`deploy-local.sh`](../../scripts/dev/deploy-local.sh) is the development entry point;
+[Deploy a revision](local-kubernetes.md#deploy-a-revision) lists its stages.
+[`infra/local/cluster`](../../infra/local/cluster) holds what the game needs around it on
+Kind. [`run-k8s-cli-agent.sh`](../../scripts/dev/run-k8s-cli-agent.sh)
 bridges authenticated host subscription CLIs to a Kubernetes MCP service.
 `scripts/cd/deploy.sh`, `smoke-test.sh` and `rollback.sh` are the driver-neutral
 entry points the delivery job uses: `capture-rollback-images.sh` records the running
@@ -118,7 +115,7 @@ checks through `smoke-test.sh monitoring`.
 
 ## Platform automation
 
-Each workflow has offline tests that `scripts/test/test-deployment.sh` runs, most
+Each workflow has offline tests that `scripts/test/test-infra.sh` runs, most
 through `test-server-bootstrap.sh`. Where privileged behavior matters, an opt-in
 rehearsal runs only against a disposable, identity-bound VM or cloud fixture. The [codebase guide](codebase-guide.md#infrastructure-and-delivery-entry-points)
 lists entry points and runbooks.
@@ -175,7 +172,7 @@ Other test locations:
   and the shared Trivy pin with scanner stubs.
 - `scripts/lib/access_service.py` validates private CI credentials;
   `scripts/ops/verify-access-service.py` checks private denial and public service
-  authentication. `test-access-service.py` and `test-runtime-assurance.sh` cover them.
+  authentication. `test-access-service.py` covers them.
 - Performance scenarios and SQL fixtures live in `backend/test/performance`, with
   launchers in `scripts/perf`. AI cases live in `backend/evals`; see
   [AI comparisons](ai-comparisons.md). Browser tests live in `frontend/e2e`, with
@@ -205,8 +202,9 @@ asserts exact API/frontend peer selectors and ports to prevent broadening access
 
 Production hardening entry points:
 
-- `scripts/test/test-deployment.sh` is the shared PR/main regression gate for scripts and
-  deployment. It ends with `test-infra.sh`, which runs the infra layer's own suites.
+- `scripts/test/test-deployment.sh` is the shared PR/main regression gate for scripts,
+  pipelines, Kubernetes files and docs. `test-infra.sh` runs the infra layer's own
+  suites, which this repository's pipeline does not run.
 - `scripts/cd/reconcile-network-policies.sh` applies only the separately rendered
   `network-policies.json`; `deploy-tunnel.sh` applies connector inputs with checksum
   annotations instead of an unconditional restart.
@@ -221,12 +219,7 @@ Production hardening entry points:
   print the applied migrations for the release pin check.
 - `scripts/ops/prepare-limited-production.sh` checks production cluster identity,
   then validates and renders private launch files (`test-production-preparation.py`).
-  `scripts/ops/ai-policy.sh` is the private operator stop/status/usage/CLI-slot
-  interface (`test-ai-policy.py`);
   `scripts/ops/verify-agent-isolation.py` tests the CLI worker guest boundary.
-- `scripts/security/capture-zap-traffic.py` verifies and sanitizes authenticated CI
-  reads for an offline ZAP passive scan. `test-zap-scan.py` covers destination binding,
-  redirect rejection, credential exclusion and scanner failure propagation.
 - `test-production-hardening.py` covers TLS staging, recovery mismatches and policy-only
   reconciliation.
 

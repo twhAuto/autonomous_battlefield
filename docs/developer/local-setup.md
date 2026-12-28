@@ -2,8 +2,8 @@
 
 Use the registered Kind environment to build and run working-tree changes.
 The [configuration model](../architecture/configuration.md) describes file locations,
-credential precedence and cluster identity checks. For production, see
-[production setup](../operations/deployment.md#production-setup).
+credential precedence and cluster identity checks. Production is set up and delivered
+from [`ordinalfrontier-infra`](https://github.com/twhAuto/ordinalfrontier-infra/blob/main/docs/operations/deployment.md).
 
 ## WSL setup and normal use
 
@@ -21,11 +21,10 @@ For a fresh checkout, create the dev cluster and its registration:
 ./scripts/dev/deploy-local.sh
 ```
 
-The cluster helper also resumes stopped nodes and prepares the gateway. It refuses
-to replace a missing registered cluster or recreate its data. If you already have
-a running, prepared Kind cluster but no registration, register it once with
-`./scripts/cd/setup-environment.sh dev kind-battlefield` before preparing secrets.
-Registration never overwrites an existing profile or kubeconfig.
+The cluster helper also resumes stopped nodes and installs the gateway controller. A
+Kind cluster named `battlefield` that has no registration gets one. The helper refuses
+to replace a registered cluster that is missing, to recreate its data, or to overwrite a
+registration.
 
 Open `http://battlefield.localhost:8888`. Edit the root `.env`, then rerun
 `./scripts/dev/deploy-local.sh`. For a missing `.env`, preparation recovers existing
@@ -133,19 +132,20 @@ These are process defaults; the normal Kind workflow uses the gateway URL above.
 
 ## Optional observability
 
-The [observability runbook](../operations/observability.md#run-the-local-stack) covers
-the complete local stack, dashboards, log searches and troubleshooting.
+Grafana, Kibana, Tempo and Langfuse run on the same cluster but are installed from
+`ordinalfrontier-infra`. Its [observability runbook](https://github.com/twhAuto/ordinalfrontier-infra/blob/main/docs/operations/observability.md#run-the-local-stack)
+covers the local stack, dashboards, log searches and troubleshooting.
 
 ## Verify changes
 
 Follow [local CI checks](ci.md#run-local-build-and-deployment-checks-without-jenkins)
-for lint, coverage, builds and smoke checks. Environment changes also need the
-deployment regression suite:
+for lint, coverage and builds. Changes to scripts, pipelines, Kubernetes files or docs
+also need the deployment checks:
 
 ```bash
 ./scripts/test/test-deployment.sh
 ```
 
-It covers environment resolution, component selection, deployment, production
-preparation, tunnels, command wrappers and runtime assurance using isolated fixtures.
-Dev smoke checks cover readiness, authentication and scenario access.
+They need PyYAML (Ubuntu package `python3-yaml`) but no cluster, because stand-ins take
+the place of Docker and Kubernetes. To check the game that runs on the cluster, use
+[`check-local.sh`](local-kubernetes.md#open-and-verify-the-application).
