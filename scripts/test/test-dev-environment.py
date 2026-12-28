@@ -25,6 +25,7 @@ case "$*" in
  *"apply -f -"*) n="$(ls "$TEST_APPLIED" | wc -l)"; cat >"$TEST_APPLIED/$n" ;;
  *"exec -i"*) cat >>"$TEST_LOG" ;;
  *"get pvc"*) printf '%s' "${TEST_VOLUME:-}" ;;
+ *"get secret battlefield-database battlefield-auth"*) [[ -z "${TEST_SECRETS_UNREADABLE:-}" ]] || { echo 'connection refused' >&2; exit 1; } ;;
  *"get secret battlefield-auth -o json"*) printf '%s' "${TEST_LOGIN:-}" ;;
  *"get crd"*) [[ -z "${TEST_NO_GATEWAY:-}" ]] ;;
  *"wait --for=condition=complete"*) [[ -z "${TEST_MIGRATION_FAILS:-}" ]] ;;
@@ -174,6 +175,9 @@ class DeploymentTests(LocalClusterTests):
 
     def test_secrets_are_created_once_and_never_for_a_volume_with_an_unknown_password(self):
         self.run_script('prepare-dev-secrets.sh', error='recover the password', TEST_VOLUME='persistentvolumeclaim/data')
+        self.assertFalse((self.project / '.env').exists())
+        # Secrets that could not be read are not missing Secrets.
+        self.run_script('prepare-dev-secrets.sh', error='connection refused', TEST_SECRETS_UNREADABLE='1')
         self.assertFalse((self.project / '.env').exists())
         self.run_script('prepare-dev-secrets.sh')
         before = self.settings()

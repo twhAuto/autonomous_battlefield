@@ -18,6 +18,7 @@ if [[ -f "${env_file}" ]]; then
 fi
 
 database_volume="$(kube get pvc data-battlefield-postgres-0 --ignore-not-found -o name)"
-kube get secret battlefield-database battlefield-auth battlefield-ai --ignore-not-found -o json |
-  node "${settings}" create "${env_file}" "${database_volume}"
+# In a step of its own, so that a failed request stops here instead of looking like no Secrets.
+live_secrets="$(kube get secret battlefield-database battlefield-auth battlefield-ai --ignore-not-found -o json)"
+printf '%s' "${live_secrets}" | node "${settings}" create "${env_file}" "${database_volume}"
 echo 'Project .env is ready. Credentials that the cluster already uses were kept.'
