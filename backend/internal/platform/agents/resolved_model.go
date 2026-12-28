@@ -1,8 +1,8 @@
-package ai
+package agents
 
 import "regexp"
 
-// ResolvedModelKey is the decision metadata key for the model the provider reports
+// ResolvedModelKey is the result metadata key for the model the provider reports
 // having run. It can differ from the selected model when the selection is an alias,
 // such as a Claude Code model alias, whose meaning depends on the installed CLI.
 const ResolvedModelKey = "resolvedModel"
@@ -21,7 +21,7 @@ func ResolvedModel(metadata map[string]any) string {
 
 // RecordResolvedModel stores a provider-reported model in the result metadata. An
 // empty or malformed identifier records nothing.
-func (r *DecisionResult) RecordResolvedModel(model string) {
+func (r *Result) RecordResolvedModel(model string) {
 	if !resolvedModelPattern.MatchString(model) {
 		return
 	}

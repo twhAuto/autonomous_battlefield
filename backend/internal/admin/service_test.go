@@ -6,9 +6,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai/profile"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/authn"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents/profile"
 )
 
 type policyRepository struct {

@@ -15,7 +15,6 @@ import (
 	"github.com/twhAuto/autonomous_battlefield/backend/cmd/internal/startup"
 	"github.com/twhAuto/autonomous_battlefield/backend/cmd/internal/startup/database"
 	"github.com/twhAuto/autonomous_battlefield/backend/gamedata"
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai/profile"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/app"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/authn"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/battle/catalog"
@@ -25,6 +24,7 @@ import (
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/members"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/observability/logging"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/observability/metrics"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents/profile"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/postgres"
 )
 

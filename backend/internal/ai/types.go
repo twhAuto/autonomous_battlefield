@@ -3,7 +3,6 @@
 package ai
 
 import (
-	"context"
 	"fmt"
 	"time"
 
@@ -23,33 +22,13 @@ const (
 	InvalidSubmissionLimit = 3
 )
 
-type DecisionSession struct {
-	FactionName     string
-	Background      string
-	JobType         string
-	Doctrine        string
-	RequestID       string
-	CapabilityToken string
-	MCPURL          string
-	Profile         agents.ModelProfile
-}
-
-type DecisionResult struct {
-	// Accepted means different things per runtime. API runners set it from the
-	// gateway's submission result, so it means the plan was accepted. CLI runners set
-	// it when the CLI ends successfully, which proves nothing about submission; the
-	// agent executor then reports usage, and the gateway rejects that report unless
-	// the decision is accepted, turning the result into plan_not_submitted.
-	Accepted      bool
-	ErrorCategory string
-	Usage         agents.Usage
-	ProviderData  map[string]any
-}
-
-// DecisionRunner is implemented by the shared API agent loop and CLI-owned
-// loops. The engine only schedules durable records; it never calls a model.
-type DecisionRunner interface {
-	Run(context.Context, DecisionSession) (DecisionResult, error)
+// DecisionRequest is what a worker knows about a battle decision before it reads the
+// decision's context: which one it is, and the faction whose identity the prompt states.
+type DecisionRequest struct {
+	RequestID   string
+	FactionName string
+	Background  string
+	Doctrine    string
 }
 
 type DecisionContext struct {

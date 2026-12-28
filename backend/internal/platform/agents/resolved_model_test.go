@@ -1,4 +1,4 @@
-package ai
+package agents
 
 import (
 	"strings"
@@ -28,7 +28,7 @@ func TestResolvedModelExposesOnlyWellFormedIdentifiers(t *testing.T) {
 }
 
 func TestRecordResolvedModelKeepsExistingMetadata(t *testing.T) {
-	var result DecisionResult
+	var result Result
 	result.RecordResolvedModel("")
 	result.RecordResolvedModel("not a model")
 	if result.ProviderData != nil {
@@ -39,7 +39,7 @@ func TestRecordResolvedModelKeepsExistingMetadata(t *testing.T) {
 	if result.ProviderData["contextDelivery"] != "prefetch" || ResolvedModel(result.ProviderData) != "claude-sonnet-5-5" {
 		t.Fatalf("metadata=%v", result.ProviderData)
 	}
-	var fresh DecisionResult
+	var fresh Result
 	fresh.RecordResolvedModel("claude-haiku-5-5")
 	if ResolvedModel(fresh.ProviderData) != "claude-haiku-5-5" {
 		t.Fatalf("metadata=%v", fresh.ProviderData)

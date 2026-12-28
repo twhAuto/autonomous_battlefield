@@ -1,7 +1,7 @@
 // Checks model job claiming, concurrency limits, runner selection, cancellation outcomes,
 // and usage-report retries.
 
-package agent
+package worker
 
 import (
 	"bytes"
@@ -14,26 +14,38 @@ import (
 	"net"
 	"net/http"
 	"reflect"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
 
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai"
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai/profile"
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai/runner"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents/profile"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents/providers"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents/runner"
 )
 
+// testJobs builds each task from the claim's own fields, which only the job type knows.
+func testJobs() Jobs {
+	task := func(kind string) JobType {
+		return JobType{Name: kind, Task: func(claim json.RawMessage) (agents.Task, error) {
+			var value struct{ Question string }
+			err := json.Unmarshal(claim, &value)
+			return agents.Task{SystemPrompt: kind + ": " + value.Question}, err
+		}}
+	}
+	return Jobs{Decision: task("answer"), Generation: task("write")}
+}
+
 type fakeRunner struct {
-	result ai.DecisionResult
+	result agents.Result
 	err    error
 }
 
-type runnerFunc func(context.Context, ai.DecisionSession) (ai.DecisionResult, error)
+type runnerFunc func(context.Context, agents.Session) (agents.Result, error)
 
-func (f runnerFunc) Run(ctx context.Context, session ai.DecisionSession) (ai.DecisionResult, error) {
+func (f runnerFunc) Run(ctx context.Context, session agents.Session) (agents.Result, error) {
 	return f(ctx, session)
 }
 
@@ -66,23 +78,23 @@ func (transport usageReportingTransport) claimResponse(request *http.Request) *h
 		ProfileIDs        []string `json:"profileIds"`
 		WaitSeconds       int      `json:"waitSeconds"`
 		APIModelSelection bool     `json:"apiModelSelection"`
+		JobTypes          []string `json:"jobTypes"`
 	}
 	if json.NewDecoder(request.Body).Decode(&claimRequest) != nil || len(claimRequest.ProfileIDs) != 1 || claimRequest.ProfileIDs[0] != "profile" || claimRequest.WaitSeconds < 1 ||
-		!claimRequest.APIModelSelection {
+		!claimRequest.APIModelSelection || !slices.Equal(claimRequest.JobTypes, []string{"answer", "write"}) {
 		return agentResponse(http.StatusBadRequest, "")
 	}
 	if transport.claims.Add(1) != 1 {
 		return agentResponse(http.StatusNoContent, "")
 	}
-	encoded, _ := json.Marshal(job{CapabilityToken: "server-issued-capability", RequestID: "request", ProfileID: "profile"})
-	return agentResponse(http.StatusOK, string(encoded))
+	return agentResponse(http.StatusOK, `{"capabilityToken":"server-issued-capability","requestId":"request","profileId":"profile","question":"Why?"}`)
 }
 
 func agentResponse(status int, body string) *http.Response {
 	return &http.Response{StatusCode: status, Body: io.NopCloser(strings.NewReader(body)), Header: make(http.Header)}
 }
 
-func (r fakeRunner) Run(context.Context, ai.DecisionSession) (ai.DecisionResult, error) {
+func (r fakeRunner) Run(context.Context, agents.Session) (agents.Result, error) {
 	return r.result, r.err
 }
 
@@ -97,6 +109,7 @@ func TestWorkerClaimsRunsAndReportsUsage(t *testing.T) {
 		[]agents.ModelProfile{{ID: "profile", DisplayName: "Profile", Provider: "openai", Runtime: "api", Scope: "cluster", Enabled: true, MaxSteps: 1, MaxOutputTokens: 1}},
 	)
 	worker := &Executor{
+		Jobs:            testJobs(),
 		MCPURL:          "http://mcp/mcp",
 		Secret:          "secret",
 		WorkerID:        "agent",
@@ -105,8 +118,13 @@ func TestWorkerClaimsRunsAndReportsUsage(t *testing.T) {
 		DecisionTimeout: time.Second,
 		Concurrency:     2,
 		Client:          client,
-		RunnerFactory: func(agents.ModelProfile) (ai.DecisionRunner, error) {
-			return fakeRunner{result: ai.DecisionResult{Accepted: true, Usage: agents.Usage{Requests: 1}}}, nil
+		RunnerFactory: func(agents.ModelProfile) (agents.Runner, error) {
+			return runnerFunc(func(_ context.Context, session agents.Session) (agents.Result, error) {
+				if session.Task.SystemPrompt != "answer: Why?" || session.MCPURL != "http://mcp/mcp" {
+					t.Errorf("session = %+v", session)
+				}
+				return agents.Result{Accepted: true, Usage: agents.Usage{Requests: 1}}, nil
+			}), nil
 		},
 	}
 	if err := worker.Run(ctx); err != nil {
@@ -117,11 +135,19 @@ func TestWorkerClaimsRunsAndReportsUsage(t *testing.T) {
 	}
 }
 
-func TestWorkerValidationAndDefaultProvider(t *testing.T) {
-	worker := &Executor{Concurrency: 1}
-	if err := worker.Run(context.Background()); err == nil {
-		t.Fatal("low concurrency accepted")
+func TestWorkerNeedsItsSettings(t *testing.T) {
+	for want, worker := range map[string]*Executor{
+		"concurrency": {Jobs: testJobs()},
+		"job types":   {Concurrency: 1},
+		"registry":    {Concurrency: 1, Jobs: testJobs()},
+	} {
+		if err := worker.Run(context.Background()); err == nil || !strings.Contains(err.Error(), want) {
+			t.Fatalf("worker without %s: %v", want, err)
+		}
 	}
+}
+
+func TestDefaultRunnerFollowsTheProfile(t *testing.T) {
 	if _, err := defaultRunner(agents.ModelProfile{Runtime: "api", Provider: "unknown"}); err == nil {
 		t.Fatal("unknown provider accepted")
 	}
@@ -209,6 +235,7 @@ func TestWorkerDoesNotClaimBeyondAvailableConcurrency(t *testing.T) {
 		[]agents.ModelProfile{{ID: "profile", DisplayName: "Profile", Provider: "openai", Runtime: "api", Scope: "cluster", Enabled: true, MaxSteps: 1, MaxOutputTokens: 1}},
 	)
 	worker := &Executor{
+		Jobs:            testJobs(),
 		MCPURL:          "http://mcp/mcp",
 		Secret:          "secret",
 		WorkerID:        "agent",
@@ -216,14 +243,14 @@ func TestWorkerDoesNotClaimBeyondAvailableConcurrency(t *testing.T) {
 		DecisionTimeout: time.Second,
 		Concurrency:     4,
 		Client:          client,
-		RunnerFactory: func(agents.ModelProfile) (ai.DecisionRunner, error) {
-			return runnerFunc(func(ctx context.Context, _ ai.DecisionSession) (ai.DecisionResult, error) {
+		RunnerFactory: func(agents.ModelProfile) (agents.Runner, error) {
+			return runnerFunc(func(ctx context.Context, _ agents.Session) (agents.Result, error) {
 				started <- struct{}{}
 				select {
 				case <-release:
 				case <-ctx.Done():
 				}
-				return ai.DecisionResult{Accepted: true}, nil
+				return agents.Result{Accepted: true}, nil
 			}), nil
 		},
 	}
@@ -255,7 +282,7 @@ func TestWorkerClaimAndReportingFailures(t *testing.T) {
 			return &http.Response{StatusCode: status, Body: io.NopCloser(strings.NewReader(body)), Header: make(http.Header)}, nil
 		})}
 	}
-	worker := &Executor{MCPURL: "http://mcp/mcp", Secret: "secret", WorkerID: "agent", DecisionTimeout: time.Second}
+	worker := &Executor{Jobs: testJobs(), MCPURL: "http://mcp/mcp", Secret: "secret", WorkerID: "agent", DecisionTimeout: time.Second}
 	worker.Client = clientFor(http.StatusInternalServerError, "", nil)
 	if _, _, err := worker.claim(context.Background(), []string{"profile"}); err == nil {
 		t.Fatal("claim status accepted")
@@ -264,16 +291,24 @@ func TestWorkerClaimAndReportingFailures(t *testing.T) {
 	if _, _, err := worker.claim(context.Background(), []string{"profile"}); err == nil {
 		t.Fatal("bad claim accepted")
 	}
+	worker.Client = clientFor(http.StatusOK, `{"requestId":"request","question":7}`, nil)
+	if _, _, err := worker.claim(context.Background(), []string{"profile"}); err == nil {
+		t.Fatal("claim that its job type cannot read accepted")
+	}
+	worker.Client = clientFor(http.StatusOK, `{"requestId":"request","jobType":"write","question":"What?"}`, nil)
+	if claimed, ok, err := worker.claim(context.Background(), []string{"profile"}); err != nil || !ok || claimed.task.SystemPrompt != "write: What?" {
+		t.Fatalf("claimed=%+v ok=%t err=%v", claimed, ok, err)
+	}
 	want := errors.New("network")
 	worker.Client = clientFor(0, "", want)
 	if _, _, err := worker.claim(context.Background(), []string{"profile"}); !errors.Is(err, want) {
 		t.Fatal(err)
 	}
 	worker.Client = clientFor(http.StatusInternalServerError, "", nil)
-	if err := worker.fail(context.Background(), "request", "provider", ai.DecisionResult{}); err == nil {
+	if err := worker.fail(context.Background(), "request", "provider", agents.Result{}); err == nil {
 		t.Fatal("fail status accepted")
 	}
-	if err := worker.reportUsage(context.Background(), "request", ai.DecisionResult{}); err == nil {
+	if err := worker.reportUsage(context.Background(), "request", agents.Result{}); err == nil {
 		t.Fatal("usage status accepted")
 	}
 }
@@ -300,19 +335,20 @@ func TestRunJobReportsUnavailableAndRunnerFailures(t *testing.T) {
 		[]agents.ModelProfile{{ID: "profile", DisplayName: "Profile", Provider: "openai", Runtime: "api", Scope: "cluster", Enabled: true, MaxSteps: 1, MaxOutputTokens: 1}},
 	)
 	worker := &Executor{
+		Jobs:            testJobs(),
 		MCPURL:          "http://mcp/mcp",
 		Secret:          "secret",
 		Profiles:        profiles,
 		DecisionTimeout: time.Second,
 		Client:          client,
 		Logger:          slog.New(slog.NewJSONHandler(&logs, nil)),
-		RunnerFactory: func(agents.ModelProfile) (ai.DecisionRunner, error) {
+		RunnerFactory: func(agents.ModelProfile) (agents.Runner, error) {
 			return fakeRunner{err: errors.New("provider said 429\nwith Bearer secret-value")}, nil
 		},
 	}
 	worker.runJob(context.Background(), job{CapabilityToken: "server-issued-capability", RequestID: "request", ProfileID: "missing"})
 	worker.runJob(context.Background(), job{CapabilityToken: "server-issued-capability", RequestID: "request", ProfileID: "profile"})
-	worker.RunnerFactory = func(agents.ModelProfile) (ai.DecisionRunner, error) { return nil, errors.New("factory") }
+	worker.RunnerFactory = func(agents.ModelProfile) (agents.Runner, error) { return nil, errors.New("factory") }
 	worker.runJob(context.Background(), job{CapabilityToken: "server-issued-capability", RequestID: "request", ProfileID: "profile"})
 	if failures.Load() != 3 {
 		t.Fatalf("failures=%d", failures.Load())
@@ -328,12 +364,12 @@ func TestRunJobReportsUnavailableAndRunnerFailures(t *testing.T) {
 func TestShutdownStillReportsInterruptedDecisions(t *testing.T) {
 	for _, test := range []struct {
 		name   string
-		result ai.DecisionResult
+		result agents.Result
 		err    error
 		path   string
 	}{
 		{name: "interrupted run", err: context.Canceled, path: "/internal/agent/fail"},
-		{name: "accepted plan", result: ai.DecisionResult{Accepted: true, Usage: agents.Usage{Requests: 1}}, path: "/internal/agent/usage"},
+		{name: "accepted plan", result: agents.Result{Accepted: true, Usage: agents.Usage{Requests: 1}}, path: "/internal/agent/usage"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			var reported []string
@@ -349,13 +385,14 @@ func TestShutdownStillReportsInterruptedDecisions(t *testing.T) {
 				[]agents.ModelProfile{{ID: "profile", DisplayName: "Profile", Provider: "openai", Runtime: "api", Scope: "cluster", Enabled: true, MaxSteps: 1, MaxOutputTokens: 1}},
 			)
 			worker := &Executor{
+				Jobs:            testJobs(),
 				MCPURL:          "http://mcp/mcp",
 				Secret:          "secret",
 				Profiles:        profiles,
 				DecisionTimeout: time.Second,
 				Client:          client,
 				Logger:          slog.New(slog.DiscardHandler),
-				RunnerFactory: func(agents.ModelProfile) (ai.DecisionRunner, error) {
+				RunnerFactory: func(agents.ModelProfile) (agents.Runner, error) {
 					return fakeRunner{result: test.result, err: test.err}, nil
 				},
 			}
@@ -403,7 +440,7 @@ func TestCompletionWithoutPlanFailsImmediately(t *testing.T) {
 		return &http.Response{StatusCode: status, Body: io.NopCloser(strings.NewReader("")), Header: make(http.Header)}, nil
 	})}}
 	ctx := context.Background()
-	w.finishJob(ctx, ctx, jobRun{logger: slog.New(slog.NewJSONHandler(&logs, nil)), started: time.Now(), requestID: "request"}, ai.DecisionResult{Accepted: true, Usage: agents.Usage{Requests: 1}}, nil)
+	w.finishJob(ctx, ctx, jobRun{logger: slog.New(slog.NewJSONHandler(&logs, nil)), started: time.Now(), requestID: "request"}, agents.Result{Accepted: true, Usage: agents.Usage{Requests: 1}}, nil)
 	if !failed || strings.Contains(logs.String(), "decision_runner_completed") {
 		t.Fatal("false success was not converted to failure")
 	}
@@ -422,7 +459,7 @@ func TestUsageRetriesTransientEOF(t *testing.T) {
 		}
 		return &http.Response{StatusCode: http.StatusNoContent, Body: io.NopCloser(strings.NewReader(""))}, nil
 	})}}
-	if err := w.reportUsage(context.Background(), "request", ai.DecisionResult{}); err != nil || attempts != 2 {
+	if err := w.reportUsage(context.Background(), "request", agents.Result{}); err != nil || attempts != 2 {
 		t.Fatalf("retry failed %d %v", attempts, err)
 	}
 }
@@ -458,17 +495,18 @@ func TestTransientClaimFailureDoesNotCancelSibling(t *testing.T) {
 		[]agents.ModelProfile{{ID: "profile", DisplayName: "Profile", Provider: "openai", Runtime: "api", Scope: "cluster", Enabled: true, MaxSteps: 1, MaxOutputTokens: 1}},
 	)
 	w := &Executor{
+		Jobs:            testJobs(),
 		MCPURL:          "http://mcp/mcp",
 		Profiles:        profiles,
 		Concurrency:     2,
 		Client:          client,
 		PollInterval:    time.Millisecond,
 		DecisionTimeout: time.Minute,
-		RunnerFactory: func(agents.ModelProfile) (ai.DecisionRunner, error) {
-			return runnerFunc(func(ctx context.Context, _ ai.DecisionSession) (ai.DecisionResult, error) {
+		RunnerFactory: func(agents.ModelProfile) (agents.Runner, error) {
+			return runnerFunc(func(ctx context.Context, _ agents.Session) (agents.Result, error) {
 				started <- ctx
 				<-ctx.Done()
-				return ai.DecisionResult{}, ctx.Err()
+				return agents.Result{}, ctx.Err()
 			}), nil
 		},
 	}
@@ -514,18 +552,18 @@ func TestServiceURLDerivesControlAndGenerationEndpoints(t *testing.T) {
 // signallingRunner reports each start on started, then waits for finish. Both waits
 // honor cancellation: after Resume, finished jobs are re-claimed until the test cancels,
 // and a blocking send on a full started channel would never see that cancellation.
-func signallingRunner(started chan<- struct{}, finish <-chan struct{}) ai.DecisionRunner {
-	return runnerFunc(func(ctx context.Context, _ ai.DecisionSession) (ai.DecisionResult, error) {
+func signallingRunner(started chan<- struct{}, finish <-chan struct{}) agents.Runner {
+	return runnerFunc(func(ctx context.Context, _ agents.Session) (agents.Result, error) {
 		select {
 		case started <- struct{}{}:
 		case <-ctx.Done():
-			return ai.DecisionResult{}, ctx.Err()
+			return agents.Result{}, ctx.Err()
 		}
 		select {
 		case <-finish:
-			return ai.DecisionResult{Accepted: true}, nil
+			return agents.Result{Accepted: true}, nil
 		case <-ctx.Done():
-			return ai.DecisionResult{}, ctx.Err()
+			return agents.Result{}, ctx.Err()
 		}
 	})
 }
@@ -549,6 +587,7 @@ func TestDrainStopsNewClaimsAndLetsRunningDecisionsFinish(t *testing.T) {
 		[]agents.ModelProfile{{ID: "profile", DisplayName: "Profile", Provider: "openai", Runtime: "api", Scope: "cluster", Enabled: true, MaxSteps: 1, MaxOutputTokens: 1}},
 	)
 	worker := &Executor{
+		Jobs:            testJobs(),
 		MCPURL:          "http://mcp/mcp",
 		Secret:          "secret",
 		WorkerID:        "agent",
@@ -557,7 +596,7 @@ func TestDrainStopsNewClaimsAndLetsRunningDecisionsFinish(t *testing.T) {
 		DecisionTimeout: time.Second,
 		Concurrency:     1,
 		Client:          client,
-		RunnerFactory: func(agents.ModelProfile) (ai.DecisionRunner, error) {
+		RunnerFactory: func(agents.ModelProfile) (agents.Runner, error) {
 			return signallingRunner(started, finish), nil
 		},
 	}
@@ -623,16 +662,16 @@ func TestWorkerExecutesFrozenSelectionOrFailsUnavailable(t *testing.T) {
 		worker := &Executor{Profiles: profiles, DecisionTimeout: time.Second, MCPURL: "http://mcp/mcp", Client: &http.Client{Transport: agentRoundTrip(func(req *http.Request) (*http.Response, error) {
 			reportPath = req.URL.Path
 			return agentResponse(204, ""), nil
-		})}, RunnerFactory: func(p agents.ModelProfile) (ai.DecisionRunner, error) {
+		})}, RunnerFactory: func(p agents.ModelProfile) (agents.Runner, error) {
 			invoked = true
 			if p.Model != "deep" || p.ReasoningEffort != "low" {
 				t.Fatalf("wrong selection: %+v", p)
 			}
-			return runnerFunc(func(_ context.Context, s ai.DecisionSession) (ai.DecisionResult, error) {
+			return runnerFunc(func(_ context.Context, s agents.Session) (agents.Result, error) {
 				if s.Profile.Model != "deep" {
 					t.Fatal("wrong session model")
 				}
-				return ai.DecisionResult{Accepted: true}, nil
+				return agents.Result{Accepted: true}, nil
 			}), nil
 		}}
 		claimed := time.Now()
@@ -680,12 +719,12 @@ func TestAPIWorkerExecutesFrozenModelOption(t *testing.T) {
 		worker := &Executor{Profiles: profiles, DecisionTimeout: time.Second, MCPURL: "http://mcp/mcp", Client: &http.Client{Transport: agentRoundTrip(func(req *http.Request) (*http.Response, error) {
 			reportPath = req.URL.Path
 			return agentResponse(204, ""), nil
-		})}, RunnerFactory: func(p agents.ModelProfile) (ai.DecisionRunner, error) {
+		})}, RunnerFactory: func(p agents.ModelProfile) (agents.Runner, error) {
 			invoked = true
 			if p.Model != test.wantModel || p.ReasoningEffort != test.effort {
 				t.Fatalf("%+v: wrong selection %+v", test, p)
 			}
-			return fakeRunner{result: ai.DecisionResult{Accepted: true}}, nil
+			return fakeRunner{result: agents.Result{Accepted: true}}, nil
 		}}
 		worker.runJob(context.Background(), job{RequestID: "request", ProfileID: "api", CapabilityToken: "scoped", ModelIdentifier: test.model, ReasoningEffort: test.effort})
 		if invoked != (test.reportPath == "/internal/agent/usage") || reportPath != test.reportPath {

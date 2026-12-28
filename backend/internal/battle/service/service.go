@@ -15,12 +15,12 @@ import (
 	"time"
 
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai"
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai/profile"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/authn"
 	factionservice "github.com/twhAuto/autonomous_battlefield/backend/internal/faction/service"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/game"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/observability/tracing"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents/profile"
 )
 
 var (
@@ -247,7 +247,7 @@ func (s *battleService) ListDecisionHistory(ctx context.Context, battleID string
 				Provider:          record.Provider,
 				Runtime:           record.Runtime,
 				ModelIdentifier:   record.ModelIdentifier,
-				ResolvedModel:     ai.ResolvedModel(record.ProviderMetadata),
+				ResolvedModel:     agents.ResolvedModel(record.ProviderMetadata),
 				FallbackSource:    record.FallbackSource,
 				ErrorCategory:     record.ErrorCategory,
 				ResolvedPlan:      record.ResolvedPlan,

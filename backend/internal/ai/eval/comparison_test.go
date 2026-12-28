@@ -10,9 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai"
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai/runner"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents/runner"
 )
 
 type sampleRunner struct {
@@ -22,22 +21,22 @@ type sampleRunner struct {
 	rename string
 }
 
-func (r sampleRunner) Run(ctx context.Context, s ai.DecisionSession) (ai.DecisionResult, error) {
+func (r sampleRunner) Run(ctx context.Context, s agents.Session) (agents.Result, error) {
 	if r.omit {
-		return ai.DecisionResult{Accepted: true}, nil
+		return agents.Result{Accepted: true}, nil
 	}
-	client, err := (runner.MCPClient{}).Connect(ctx, s.MCPURL, s.CapabilityToken)
+	client, err := (runner.MCPClient{}).Connect(ctx, s)
 	if err != nil {
-		return ai.DecisionResult{}, err
+		return agents.Result{}, err
 	}
 	defer client.Close()
 	_, _, err = client.Call(ctx, agents.ToolCall{Name: "get_decision_context", Arguments: []byte(`{"requestId":"sample"}`)})
 	if err != nil {
-		return ai.DecisionResult{}, err
+		return agents.Result{}, err
 	}
 	if r.lookup {
 		if _, _, err := client.Call(ctx, agents.ToolCall{Name: "get_unit_details", Arguments: []byte(`{"requestId":"sample","unitIds":["ranger"]}`)}); err != nil {
-			return ai.DecisionResult{}, err
+			return agents.Result{}, err
 		}
 	}
 	weight := int64(1000)
@@ -63,13 +62,13 @@ func (r sampleRunner) Run(ctx context.Context, s ai.DecisionSession) (ai.Decisio
 	for i := 0; i < 3; i++ {
 		_, accepted, err = client.Call(ctx, agents.ToolCall{Name: "submit_strategy_plan", Arguments: payload})
 		if err != nil {
-			return ai.DecisionResult{}, err
+			return agents.Result{}, err
 		}
 		if accepted {
 			break
 		}
 	}
-	return ai.DecisionResult{Accepted: accepted}, nil
+	return agents.Result{Accepted: accepted}, nil
 }
 func comparisonCase() Case {
 	return Case{
@@ -82,10 +81,10 @@ func comparisonCase() Case {
 }
 func TestCompareUsesValidatorAndRejectsFalseCLISuccess(t *testing.T) {
 	variants := []ComparisonVariant{
-		{ID: "valid", Runtime: "api", NewRunner: func() ai.DecisionRunner { return sampleRunner{rename: "first"} }},
-		{ID: "invalid", Runtime: "api", NewRunner: func() ai.DecisionRunner { return sampleRunner{reject: true} }},
-		{ID: "false-cli-success", Runtime: "cli", NewRunner: func() ai.DecisionRunner { return sampleRunner{omit: true} }},
-		{ID: "without-memory", Runtime: "cli", WithoutMemory: true, PrefetchContext: true, ReasoningEffort: "low", NewRunner: func() ai.DecisionRunner { return sampleRunner{rename: "second"} }},
+		{ID: "valid", Runtime: "api", NewRunner: func() agents.Runner { return sampleRunner{rename: "first"} }},
+		{ID: "invalid", Runtime: "api", NewRunner: func() agents.Runner { return sampleRunner{reject: true} }},
+		{ID: "false-cli-success", Runtime: "cli", NewRunner: func() agents.Runner { return sampleRunner{omit: true} }},
+		{ID: "without-memory", Runtime: "cli", WithoutMemory: true, PrefetchContext: true, ReasoningEffort: "low", NewRunner: func() agents.Runner { return sampleRunner{rename: "second"} }},
 	}
 	options := ComparisonOptions{Repetitions: 2, MaxSteps: 4, MaxTokens: 100, Timeout: time.Second * 5}
 	report, err := (Runner{}).Compare(context.Background(), []Case{comparisonCase()}, variants, options)
@@ -110,7 +109,7 @@ func TestCompareUsesValidatorAndRejectsFalseCLISuccess(t *testing.T) {
 	}
 }
 func TestComparisonRejectsInvalidInputsBeforeCallingRunner(t *testing.T) {
-	v := []ComparisonVariant{{ID: "v", Runtime: "api", NewRunner: func() ai.DecisionRunner { t.Fatal("must not run"); return nil }}}
+	v := []ComparisonVariant{{ID: "v", Runtime: "api", NewRunner: func() agents.Runner { t.Fatal("must not run"); return nil }}}
 	opts := ComparisonOptions{Repetitions: 1, MaxSteps: 4, MaxTokens: 100, Timeout: time.Second}
 	for _, cases := range [][]Case{nil, {{ID: "bad", ContextJSON: `{}`}}} {
 		if _, err := (Runner{}).Compare(context.Background(), cases, v, opts); err == nil {

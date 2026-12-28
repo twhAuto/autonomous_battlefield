@@ -16,11 +16,12 @@ import (
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai/agentview"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai/briefing"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai/jobs"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai/prompts"
-	airunner "github.com/twhAuto/autonomous_battlefield/backend/internal/ai/runner"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents/capability"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents/providers"
+	airunner "github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents/runner"
 )
 
 type Runner struct {
@@ -60,12 +61,8 @@ func (r Runner) runCase(ctx context.Context, value Case, now func() time.Time) C
 	provider := &scriptedProvider{turns: value.Turns}
 	session := &scriptedSession{value: value}
 	connector := scriptedConnector{secret: secret, requestID: value.RequestID, now: started, session: session}
-	result, _ := (airunner.APIRunner{Provider: provider, Connector: connector}).Run(ctx, ai.DecisionSession{
-		FactionName: caseIdentity(
-			value,
-		).FactionName,
-		Background:      caseIdentity(value).Background,
-		Doctrine:        caseIdentity(value).Doctrine,
+	result, _ := (airunner.APIRunner{Provider: provider, Connector: connector}).Run(ctx, agents.Session{
+		Task:            jobs.DecisionTask(caseRequest(value)),
 		RequestID:       value.RequestID,
 		CapabilityToken: token,
 		MCPURL:          "memory://evaluation",
@@ -96,7 +93,7 @@ func (r Runner) runCase(ctx context.Context, value Case, now func() time.Time) C
 	return entry
 }
 
-func assess(value Case, result ai.DecisionResult, providerOutput string, session *scriptedSession) []string {
+func assess(value Case, result agents.Result, providerOutput string, session *scriptedSession) []string {
 	var failures []string
 	if result.Accepted != value.Expected.Accepted {
 		failures = append(failures, fmt.Sprintf("accepted=%t, want %t", result.Accepted, value.Expected.Accepted))
@@ -166,12 +163,8 @@ func (r Runner) runProviderCase(ctx context.Context, value Case, options provide
 	token, _ := capability.Mint(secret, value.RequestID, caseStarted.Add(time.Hour))
 	session := &scriptedSession{value: value}
 	recorder := &recordingProvider{inner: options.provider}
-	result, runErr := (airunner.APIRunner{Provider: recorder, Connector: scriptedConnector{secret: secret, requestID: value.RequestID, now: caseStarted, session: session}}).Run(ctx, ai.DecisionSession{
-		FactionName: caseIdentity(
-			value,
-		).FactionName,
-		Background:      caseIdentity(value).Background,
-		Doctrine:        caseIdentity(value).Doctrine,
+	result, runErr := (airunner.APIRunner{Provider: recorder, Connector: scriptedConnector{secret: secret, requestID: value.RequestID, now: caseStarted, session: session}}).Run(ctx, agents.Session{
+		Task:            jobs.DecisionTask(caseRequest(value)),
 		RequestID:       value.RequestID,
 		CapabilityToken: token,
 		MCPURL:          "memory://evaluation",
@@ -318,8 +311,8 @@ type scriptedConnector struct {
 	session           *scriptedSession
 }
 
-func (c scriptedConnector) Connect(_ context.Context, _ string, stringToken string) (airunner.DecisionToolSession, error) {
-	requestID, err := capability.Verify(c.secret, stringToken, c.now)
+func (c scriptedConnector) Connect(_ context.Context, session agents.Session) (airunner.ToolSession, error) {
+	requestID, err := capability.Verify(c.secret, session.CapabilityToken, c.now)
 	if err != nil || requestID != c.requestID {
 		return nil, errors.New("evaluation capability rejected")
 	}
@@ -416,6 +409,12 @@ func evaluationObservation(value Case) ai.DecisionContext {
 		c.Knowledge, _ = briefing.RetrieveKnowledge(*value.KnowledgeRuleset, c, ai.DefaultKnowledgeLimits())
 	}
 	return c
+}
+
+// caseRequest is the decision request of a case, with the identity its context holds.
+func caseRequest(value Case) ai.DecisionRequest {
+	identity := caseIdentity(value)
+	return ai.DecisionRequest{RequestID: value.RequestID, FactionName: identity.FactionName, Background: identity.Background, Doctrine: identity.Doctrine}
 }
 
 func caseIdentity(value Case) ai.DecisionContext {

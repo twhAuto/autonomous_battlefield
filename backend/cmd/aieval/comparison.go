@@ -17,10 +17,10 @@ import (
 
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai"
 	aieval "github.com/twhAuto/autonomous_battlefield/backend/internal/ai/eval"
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai/runner"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents/cliisolation"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents/providers"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents/runner"
 )
 
 type comparisonConfig struct {
@@ -105,7 +105,7 @@ func makeComparisonVariant(v comparisonVariantConfig, prices aieval.PriceBook) (
 	}
 	if v.Provider == "scripted" {
 		result.Model = "scripted"
-		result.NewRunner = func() ai.DecisionRunner { return runner.APIRunner{Provider: &comparisonBaseline{}} }
+		result.NewRunner = func() agents.Runner { return runner.APIRunner{Provider: &comparisonBaseline{}} }
 		return result, nil
 	}
 	if os.Getenv("AI_EVAL_ALLOW_LIVE") != "1" {
@@ -119,7 +119,7 @@ func makeComparisonVariant(v comparisonVariantConfig, prices aieval.PriceBook) (
 		return makeAPIComparisonVariant(v, prices, result)
 	case cliisolation.ProviderCodex, cliisolation.ProviderAntigravity, cliisolation.ProviderClaude:
 		result.Runtime = "cli"
-		result.NewRunner = func() ai.DecisionRunner {
+		result.NewRunner = func() agents.Runner {
 			return runner.CLIRunner{Provider: v.Provider, Model: v.Model, ReasoningEffort: v.ReasoningEffort, PrefetchContext: v.PrefetchContext}
 		}
 	default:
@@ -143,7 +143,7 @@ func makeAPIComparisonVariant(v comparisonVariantConfig, prices aieval.PriceBook
 	if key == "" {
 		return result, fmt.Errorf("%s is required", keyName)
 	}
-	result.NewRunner = func() ai.DecisionRunner {
+	result.NewRunner = func() agents.Runner {
 		var provider agents.TurnProvider = &providers.OpenAI{APIKey: key, Model: v.Model}
 		if v.Provider == "gemini" {
 			provider = &providers.Gemini{APIKey: key, Model: v.Model}

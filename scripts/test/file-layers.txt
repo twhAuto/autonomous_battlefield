@@ -37,6 +37,7 @@ platform   backend/internal/signedtoken/
 game       backend/internal/ai/agentview/
 game       backend/internal/ai/briefing/
 game       backend/internal/ai/decision/
+game       backend/internal/ai/jobs/
 game       backend/internal/ai/prompts/
 game       backend/internal/authn/authorization*
 

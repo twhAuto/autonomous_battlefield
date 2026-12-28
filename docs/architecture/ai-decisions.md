@@ -61,7 +61,7 @@ another resolution.
 
 ## Model execution
 
-`internal/ai/agent` (`agent.Executor`) owns decision claims, concurrency, timeouts
+`internal/platform/agents/worker` (`worker.Executor`) owns decision claims, concurrency, timeouts
 and outcome reporting. A worker runs `ai.agentConcurrency` jobs at once (1–8, 1
 when omitted). CLI jobs also need one of the `runtime_policy.cli_concurrency`
 leases (1–8, default 4), which PostgreSQL shares across every worker, battle
@@ -82,12 +82,15 @@ a worker's time; keep the database, AI gateway and VM clocks synchronized.
 [CLI worker operations](../operations/cli-worker.md) give the production worker's
 current setting.
 
-The executor runs either an `APIRunner` or a `CLIRunner` from `internal/ai/runner`;
-both implement the same provider-neutral runner contract.
+The executor runs either an `APIRunner` or a `CLIRunner` from
+`internal/platform/agents/runner`; both implement the same provider-neutral runner
+contract. Worker and runners know nothing about battles: `internal/ai/jobs` describes
+each job type as a task, which holds its prompts, its tools and the check its context
+must pass.
 
 ### API runtime
 
-`APIRunner` (`internal/ai/runner/api.go`) runs one tool loop for every API
+`APIRunner` (`internal/platform/agents/runner/api.go`) runs one tool loop for every API
 provider:
 
 1. connect to MCP with the request-scoped capability;
@@ -158,7 +161,7 @@ version pin, model alias and personal-memory caveat are in
 
 Every runtime uses an embedded decision policy assembled by
 `internal/ai/prompts/prompts.go`. The persisted `prompts.Version`
-(`battlefield-agent-v10.<digest>`) hashes sample tool, fallback-inline and split-inline
+(`battlefield-agent-v<number>.<digest>`) hashes sample tool, fallback-inline and split-inline
 layouts, both policy variants, and the rule-deduplication crosswalk. Git keeps earlier
 prompt revisions.
 

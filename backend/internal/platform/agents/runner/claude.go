@@ -9,8 +9,6 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai"
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai/prompts"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents"
 )
 
@@ -39,7 +37,7 @@ type claudeEvent struct {
 }
 
 // The MCP capability lives in a private temporary file, never process arguments.
-func claudeArguments(directory, prompt, model string, session ai.DecisionSession) ([]string, error) {
+func claudeArguments(directory, prompt, model string, session agents.Session) ([]string, error) {
 	config, err := json.Marshal(map[string]any{"mcpServers": map[string]any{"battlefield": map[string]any{
 		"type": "http", "url": session.MCPURL, "headers": map[string]string{"Authorization": "Bearer " + session.CapabilityToken},
 	}}})
@@ -51,7 +49,7 @@ func claudeArguments(directory, prompt, model string, session ai.DecisionSession
 		return nil, err
 	}
 	allowed := []string{}
-	for _, name := range prompts.SessionToolNames(session) {
+	for _, name := range session.Task.Tools {
 		allowed = append(allowed, "mcp__battlefield__"+name)
 	}
 	return withModel([]string{"--print", prompt, "--restricted", "--tools", "", "--allowedTools", strings.Join(allowed, ","),
@@ -62,8 +60,8 @@ func claudeArguments(directory, prompt, model string, session ai.DecisionSession
 
 // Ignore assistant text and reasoning. Only a successful terminal result counts;
 // the worker independently verifies that the scoped MCP submission was accepted.
-func claudeResult(output []byte) (ai.DecisionResult, error) {
-	result := ai.DecisionResult{Usage: agents.Usage{Scope: "cli_session", CLIInvocations: 1, Requests: 1}}
+func claudeResult(output []byte) (agents.Result, error) {
+	result := agents.Result{Usage: agents.Usage{Scope: "cli_session", CLIInvocations: 1, Requests: 1}}
 	var event claudeEvent
 	if json.Unmarshal(output, &event) != nil || event.Type != "result" {
 		result.ErrorCategory = "cli"
