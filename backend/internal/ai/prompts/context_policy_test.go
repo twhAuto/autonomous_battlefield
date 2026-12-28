@@ -99,7 +99,7 @@ func TestRuleDedupRequiresExactFrozenMechanics(t *testing.T) {
 
 func TestReferenceFreeInlineContextUsesSingleBlock(t *testing.T) {
 	payload := []byte(`{"context":{"requestId":"r","targetTick":0,"legal":[],"view":null}}`)
-	prompt := SessionDecision(ai.DecisionSession{RequestID: "r"}, payload)
+	prompt := Decision(ai.DecisionRequest{RequestID: "r"}, payload)
 	if strings.Contains(prompt, "BATTLEFIELD_REFERENCE") || strings.Contains(prompt, "Merge their objects") ||
 		!strings.HasSuffix(prompt, "BEGIN_BATTLEFIELD_CONTEXT\n"+string(payload)+"\nEND_BATTLEFIELD_CONTEXT") {
 		t.Fatal("reference-free context should retain the complete single-block layout")
@@ -108,7 +108,7 @@ func TestReferenceFreeInlineContextUsesSingleBlock(t *testing.T) {
 
 func TestPrefetchedPromptReferencePrecedesIdentityAndState(t *testing.T) {
 	mechanics := currentMechanics(t)
-	first := ai.DecisionSession{RequestID: "request-one", FactionName: "North", Background: "Story", Doctrine: "Defend"}
+	first := ai.DecisionRequest{RequestID: "request-one", FactionName: "North", Background: "Story", Doctrine: "Defend"}
 	second := first
 	second.RequestID = "request-two"
 	makePayload := func(request string, tick int, opening bool) []byte {
@@ -121,8 +121,8 @@ func TestPrefetchedPromptReferencePrecedesIdentityAndState(t *testing.T) {
 		}})
 		return payload
 	}
-	a := SessionDecision(first, makePayload(first.RequestID, 0, true))
-	b := SessionDecision(second, makePayload(second.RequestID, 10, false))
+	a := Decision(first, makePayload(first.RequestID, 0, true))
+	b := Decision(second, makePayload(second.RequestID, 10, false))
 	prefix := commonPrefix(a, b)
 	for _, stable := range []string{"END_BATTLEFIELD_REFERENCE", "END_FACTION_IDENTITY", `"battleId":"battle"`, `"ownedUpgradeIds":[]`} {
 		if !strings.Contains(prefix, stable) {
@@ -136,7 +136,7 @@ func TestPrefetchedPromptReferencePrecedesIdentityAndState(t *testing.T) {
 	}
 	otherFaction := first
 	otherFaction.FactionName = "South"
-	if !strings.Contains(commonPrefix(a, SessionDecision(otherFaction, makePayload(first.RequestID, 0, true))), "END_BATTLEFIELD_REFERENCE") {
+	if !strings.Contains(commonPrefix(a, Decision(otherFaction, makePayload(first.RequestID, 0, true))), "END_BATTLEFIELD_REFERENCE") {
 		t.Fatal("faction identity interrupted the shared reference prefix")
 	}
 	t.Logf("policy bytes: %d -> %d; shared prompt prefix: %d bytes", len(DecisionInstructions), len(contextPolicy(makePayload(first.RequestID, 0, true))), len(prefix))

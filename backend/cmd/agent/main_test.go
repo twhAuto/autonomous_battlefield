@@ -17,8 +17,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai/agent"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/config"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents/worker"
 )
 
 func TestRunRejectsInvalidListenOrMCPAddress(t *testing.T) {
@@ -170,10 +170,10 @@ func TestCheckConfigValidatesWithoutRunning(t *testing.T) {
 
 func TestStatusHandlerReportsDrainStateAndProfiles(t *testing.T) {
 	recorder := httptest.NewRecorder()
-	want := agent.Status{Draining: true, Active: 2, Concurrency: 4, Profiles: []string{"codex-subscription-local"},
+	want := worker.Status{Draining: true, Active: 2, Concurrency: 4, Profiles: []string{"codex-subscription-local"},
 		Unavailable: map[string]string{"gemini-subscription-local": "agy CLI version is not supported"}}
-	statusHandler(func() agent.Status { return want })(recorder, httptest.NewRequest(http.MethodGet, "/status", nil))
-	var status agent.Status
+	statusHandler(func() worker.Status { return want })(recorder, httptest.NewRequest(http.MethodGet, "/status", nil))
+	var status worker.Status
 	if err := json.NewDecoder(recorder.Body).Decode(&status); err != nil || !reflect.DeepEqual(status, want) {
 		t.Fatalf("status = %+v, %v", status, err)
 	}

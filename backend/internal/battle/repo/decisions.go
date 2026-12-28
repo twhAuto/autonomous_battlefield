@@ -11,10 +11,12 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai/briefing"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/game/controller"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/observability/tracing"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents"
 )
 
 type decisionRow interface{ Scan(...any) error }
@@ -214,7 +216,7 @@ func (r *Postgres) ClaimModelDecision(ctx context.Context, owner string, profile
 	return record, err
 }
 
-func (r *Postgres) FinishDecisionFailure(ctx context.Context, id, category string, usage ai.Usage, metadata map[string]any) error {
+func (r *Postgres) FinishDecisionFailure(ctx context.Context, id, category string, usage agents.Usage, metadata map[string]any) error {
 	usageJSON, _ := json.Marshal(usage)
 	metadataJSON, _ := json.Marshal(metadata)
 	_, err := r.db.Exec(ctx, `UPDATE battle_decisions SET status=CASE WHEN status='running' THEN 'failed' ELSE status END, error_category=$2, usage=$3,
@@ -225,7 +227,7 @@ func (r *Postgres) FinishDecisionFailure(ctx context.Context, id, category strin
 	return err
 }
 
-func (r *Postgres) RecordDecisionUsage(ctx context.Context, id string, usage ai.Usage, metadata map[string]any) error {
+func (r *Postgres) RecordDecisionUsage(ctx context.Context, id string, usage agents.Usage, metadata map[string]any) error {
 	usageJSON, _ := json.Marshal(usage)
 	metadataJSON, _ := json.Marshal(metadata)
 	_, err := r.db.Exec(

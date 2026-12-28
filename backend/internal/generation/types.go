@@ -8,8 +8,8 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/faction"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents"
 )
 
 const JobType = "faction_background"
@@ -103,5 +103,5 @@ type WorkerRepository interface {
 	Claim(context.Context, string, []string) (Job, error)
 	Context(context.Context, string) (Job, error)
 	Submit(context.Context, string, string) (bool, error)
-	Finish(context.Context, string, string, ai.Usage, map[string]any) (bool, error)
+	Finish(context.Context, string, string, agents.Usage, map[string]any) (bool, error)
 }

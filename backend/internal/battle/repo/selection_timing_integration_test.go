@@ -8,6 +8,7 @@ import (
 
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/game/controller"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents"
 )
 
 func TestDecisionSelectionAndTimingLifecycle(t *testing.T) {
@@ -204,7 +205,7 @@ func assertContextAndAcceptanceTiming(t *testing.T, ctx context.Context, repo *P
 		t.Fatal("acceptance confused with worker completion")
 	}
 	resolved := *d.ResolvedAt
-	if err = repo.RecordDecisionUsage(ctx, decision.ID, ai.Usage{}, map[string]any{"cliProcessStartMs": int64(1)}); err != nil {
+	if err = repo.RecordDecisionUsage(ctx, decision.ID, agents.Usage{}, map[string]any{"cliProcessStartMs": int64(1)}); err != nil {
 		t.Fatal(err)
 	}
 	d, _ = repo.GetDecision(ctx, decision.ID)
@@ -215,7 +216,7 @@ func assertContextAndAcceptanceTiming(t *testing.T, ctx context.Context, repo *P
 
 func assertFailureAndFallbackTiming(t *testing.T, ctx context.Context, repo *Postgres, reclaimed ai.DecisionRecord, plan controller.PlanProposal) {
 	t.Helper()
-	if err := repo.FinishDecisionFailure(ctx, reclaimed.ID, "timeout", ai.Usage{}, map[string]any{"runnerDurationMs": 10}); err != nil {
+	if err := repo.FinishDecisionFailure(ctx, reclaimed.ID, "timeout", agents.Usage{}, map[string]any{"runnerDurationMs": 10}); err != nil {
 		t.Fatal(err)
 	}
 	failed, _ := repo.GetDecision(ctx, reclaimed.ID)

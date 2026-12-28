@@ -8,9 +8,11 @@ import (
 	"time"
 
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai"
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai/capability"
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai/cliisolation"
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai/runner"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai/jobs"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents/capability"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents/cliisolation"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents/runner"
 )
 
 // Opt-in: sends only synthetic battle data using the saved Claude subscription.
@@ -45,7 +47,9 @@ func TestClaudeLiveDecision(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	result, err := (runner.CLIRunner{Provider: "claude-cli", Model: "sonnet"}).Run(ctx, ai.DecisionSession{RequestID: record.ID, CapabilityToken: token, MCPURL: server.URL})
+	result, err := (runner.CLIRunner{Provider: "claude-cli", Model: "sonnet"}).Run(ctx, agents.Session{
+		Task: jobs.DecisionTask(ai.DecisionRequest{RequestID: record.ID}), RequestID: record.ID, CapabilityToken: token, MCPURL: server.URL,
+	})
 	if err != nil || !result.Accepted {
 		t.Fatalf("runner error=%v category=%s", err, result.ErrorCategory)
 	}

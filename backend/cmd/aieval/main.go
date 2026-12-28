@@ -16,7 +16,8 @@ import (
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai"
 	aieval "github.com/twhAuto/autonomous_battlefield/backend/internal/ai/eval"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai/prompts"
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai/providers"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents/providers"
 )
 
 func main() {
@@ -98,10 +99,10 @@ func runProvider(prices aieval.PriceBook, options providerOptions) error {
 	if options.model == "" || options.caseCount < 1 || options.caseCount > 20 || options.maxSteps < 1 || options.maxSteps > 16 || options.maxTokens < 1 || options.maxTokens > 65536 {
 		return fmt.Errorf("provider mode requires bounded model, case-count, max-steps, and max-tokens")
 	}
-	if _, ok := prices.Estimate(options.model, ai.Usage{}); !ok {
+	if _, ok := prices.Estimate(options.model, agents.Usage{}); !ok {
 		return fmt.Errorf("model %q has no reviewed entry in the pricing snapshot", options.model)
 	}
-	var turnProvider ai.TurnProvider
+	var turnProvider agents.TurnProvider
 	switch options.provider {
 	case "openai":
 		if os.Getenv("OPENAI_API_KEY") == "" {

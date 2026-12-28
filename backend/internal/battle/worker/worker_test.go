@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/prometheus/client_golang/prometheus"
+
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai/briefing"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai/decision"
@@ -20,6 +21,7 @@ import (
 	battle "github.com/twhAuto/autonomous_battlefield/backend/internal/game"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/game/controller"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/observability/metrics"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents"
 )
 
 func TestWorkerCompletesClaimedBattle(t *testing.T) {
@@ -646,10 +648,10 @@ func (r *decisionBattleRepository) ResolveDecisionFallback(_ context.Context, id
 func (r *decisionBattleRepository) ClaimModelDecision(context.Context, string, []string, bool, time.Duration) (ai.DecisionRecord, error) {
 	return ai.DecisionRecord{}, ai.ErrNoDecision
 }
-func (r *decisionBattleRepository) FinishDecisionFailure(context.Context, string, string, ai.Usage, map[string]any) error {
+func (r *decisionBattleRepository) FinishDecisionFailure(context.Context, string, string, agents.Usage, map[string]any) error {
 	return nil
 }
-func (r *decisionBattleRepository) RecordDecisionUsage(context.Context, string, ai.Usage, map[string]any) error {
+func (r *decisionBattleRepository) RecordDecisionUsage(context.Context, string, agents.Usage, map[string]any) error {
 	return nil
 }
 func (r *decisionBattleRepository) RecordDecisionValidation(context.Context, string) (int, error) {

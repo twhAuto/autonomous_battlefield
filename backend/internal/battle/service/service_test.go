@@ -8,14 +8,14 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai/profile"
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/authn"
-
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/authn"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/faction"
 	factionservice "github.com/twhAuto/autonomous_battlefield/backend/internal/faction/service"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/game"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/game/controller"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents/profile"
 )
 
 var serviceParticipantIDs = [2]string{
@@ -186,7 +186,7 @@ func TestCreateBattlePersistsAllowedModelProfile(t *testing.T) {
 	factions := &battleFactionRepo{factions: map[string]*faction.Faction{ids[0]: {ID: ids[0], Name: "A"}, ids[1]: {ID: ids[1], Name: "B"}}}
 	registry := profile.NewRegistry(
 		"cluster",
-		[]ai.ModelProfile{{ID: "gemini", DisplayName: "Gemini", Provider: "gemini", Runtime: "api", Scope: "cluster", Enabled: true, MaxSteps: 3, MaxOutputTokens: 100}},
+		[]agents.ModelProfile{{ID: "gemini", DisplayName: "Gemini", Provider: "gemini", Runtime: "api", Scope: "cluster", Enabled: true, MaxSteps: 3, MaxOutputTokens: 100}},
 	)
 	repository := &fakeBattleRepo{}
 	service := NewService(repository, factions, &fakeScenarioCatalog{resolved: serviceTestScenario(identities)}, 10_000, Options{Profiles: registry})
@@ -237,7 +237,7 @@ func TestPlayerCLIBattleSelectionFollowsAdminPolicy(t *testing.T) {
 	policy := profile.AccessPolicy{Profiles: map[string]profile.Access{
 		"cli": {Enabled: true, AllowedRoles: []string{"admin", "tester", "player"}},
 	}}
-	base := profile.NewCatalog("cluster", []ai.ModelProfile{{
+	base := profile.NewCatalog("cluster", []agents.ModelProfile{{
 		ID: "cli", DisplayName: "CLI", Provider: "codex-cli", Runtime: "cli", Scope: "local", Enabled: true,
 		AvailabilityEnvironmentVariable: "CLI_AVAILABLE", SupportedVersionPrefix: "1.",
 	}})
@@ -365,10 +365,10 @@ func TestDecisionHistoryIsSafeAndValidated(t *testing.T) {
 			Provider:         "claude-cli",
 			Runtime:          "cli",
 			ModelIdentifier:  "opus",
-			ProviderMetadata: map[string]any{"contextDelivery": "prefetch", ai.ResolvedModelKey: "claude-opus-5"},
-			Usage:            ai.Usage{Requests: 1},
+			ProviderMetadata: map[string]any{"contextDelivery": "prefetch", agents.ResolvedModelKey: "claude-opus-5"},
+			Usage:            agents.Usage{Requests: 1},
 		},
-		{ID: "malformed", FactionID: "faction", TargetTick: 20, Status: "accepted", ProviderMetadata: map[string]any{ai.ResolvedModelKey: "claude opus <b>"}},
+		{ID: "malformed", FactionID: "faction", TargetTick: 20, Status: "accepted", ProviderMetadata: map[string]any{agents.ResolvedModelKey: "claude opus <b>"}},
 	}}
 	service := NewService(repository, &battleFactionRepo{}, &fakeScenarioCatalog{}, 10_000, Options{}).(DecisionHistoryService)
 	history, err := service.ListDecisionHistory(authn.WithActor(context.Background(), authn.Actor{ID: "test-admin", Role: authn.Admin}), "7f22e693-bacd-46bb-b942-64fa613cd388", 1)
@@ -723,7 +723,7 @@ func TestControllerSelectionFreezesModelAndEffort(t *testing.T) {
 	t.Setenv("SELECTION_CLI_AVAILABLE", "true")
 	registry := profile.NewCatalog(
 		"cluster",
-		[]ai.ModelProfile{
+		[]agents.ModelProfile{
 			{
 				ID:                              "cli",
 				DisplayName:                     "CLI",
@@ -734,7 +734,7 @@ func TestControllerSelectionFreezesModelAndEffort(t *testing.T) {
 				Model:                           "fast",
 				SupportedVersionPrefix:          "codex-cli 0.155.",
 				AvailabilityEnvironmentVariable: "SELECTION_CLI_AVAILABLE",
-				ModelOptions:                    []ai.ModelOption{{ID: "fast", ReasoningEfforts: []string{"low"}}, {ID: "deep", ReasoningEfforts: []string{"high"}}},
+				ModelOptions:                    []agents.ModelOption{{ID: "fast", ReasoningEfforts: []string{"low"}}, {ID: "deep", ReasoningEfforts: []string{"high"}}},
 			},
 		},
 	)
@@ -763,10 +763,10 @@ func TestModelRolesGateBattleSelection(t *testing.T) {
 	ids := serviceParticipantIDs
 	identities := [2]FactionIdentity{{ID: ids[0], Name: "A"}, {ID: ids[1], Name: "B"}}
 	factions := &battleFactionRepo{factions: map[string]*faction.Faction{ids[0]: {ID: ids[0], Name: "A"}, ids[1]: {ID: ids[1], Name: "B"}}}
-	base := profile.NewCatalog("cluster", []ai.ModelProfile{{
+	base := profile.NewCatalog("cluster", []agents.ModelProfile{{
 		ID: "cli", DisplayName: "CLI", Provider: "claude-cli", Runtime: "cli", Scope: "local", Enabled: true, Model: "opus",
 		AvailabilityEnvironmentVariable: "MODEL_ROLES_CLI_AVAILABLE", SupportedVersionPrefix: "2.",
-		ModelOptions: []ai.ModelOption{{ID: "haiku"}, {ID: "opus", ReasoningEfforts: []string{"low"}}},
+		ModelOptions: []agents.ModelOption{{ID: "haiku"}, {ID: "opus", ReasoningEfforts: []string{"low"}}},
 	}})
 	policy := profile.AccessPolicy{Profiles: map[string]profile.Access{"cli": {Enabled: true, AllowedRoles: []string{"admin", "tester", "player"}, Models: map[string]profile.ModelAccess{
 		"opus": {AllowedRoles: []string{"tester"}},

@@ -18,6 +18,7 @@ import (
 	factionservice "github.com/twhAuto/autonomous_battlefield/backend/internal/faction/service"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/game"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/league"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents"
 )
 
 const leagueID = "9d7a1d2c-6c43-4cf8-9a6e-0c5a1f3b2e10"
@@ -63,9 +64,9 @@ func newHarnessWith(options Options) *fixtureHarness {
 // fakeProfiles maps profile IDs to their runtime.
 type fakeProfiles map[string]string
 
-func (p fakeProfiles) Get(id string) (ai.ModelProfile, bool) {
+func (p fakeProfiles) Get(id string) (agents.ModelProfile, bool) {
 	runtime, ok := p[id]
-	return ai.ModelProfile{ID: id, Runtime: runtime}, ok
+	return agents.ModelProfile{ID: id, Runtime: runtime}, ok
 }
 
 func TestCreateLeagueValidatesEveryEntrantOnEveryMap(t *testing.T) {
@@ -492,9 +493,9 @@ func (b *fakeBattles) CreateBattle(ctx context.Context, input battleservice.Crea
 	return &battleservice.BattleRun{ID: input.ID, Status: "queued"}, nil
 }
 
-func (b *fakeBattles) lookup(id string) (ai.ModelProfile, bool) {
+func (b *fakeBattles) lookup(id string) (agents.ModelProfile, bool) {
 	if b.profiles == nil {
-		return ai.ModelProfile{}, false
+		return agents.ModelProfile{}, false
 	}
 	return b.profiles.Get(id)
 }

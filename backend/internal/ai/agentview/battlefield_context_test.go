@@ -43,12 +43,12 @@ func TestBattlefieldContextExternalFixture(t *testing.T) {
 		t.Fatal("context grew")
 	}
 	t.Logf("initial context bytes before=%d after=%d saved=%d (%.1f%%)", before, after, before-after, 100*float64(before-after)/float64(before))
-	var session ai.DecisionSession
-	_ = json.Unmarshal(source["factionName"], &session.FactionName)
-	_ = json.Unmarshal(source["background"], &session.Background)
-	_ = json.Unmarshal(source["doctrine"], &session.Doctrine)
+	var request ai.DecisionRequest
+	_ = json.Unmarshal(source["factionName"], &request.FactionName)
+	_ = json.Unmarshal(source["background"], &request.Background)
+	_ = json.Unmarshal(source["doctrine"], &request.Doctrine)
 	envelope := contextJSON(map[string]any{"context": source})
-	t.Logf("API/Gemini identity dedup saves an additional %d bytes from the delivered context", len(envelope)-len(SessionContextPayload(session, envelope)))
+	t.Logf("API/Gemini identity dedup saves an additional %d bytes from the delivered context", len(envelope)-len(WithoutIdentity(request, envelope)))
 }
 
 func TestBattlefieldCompressionPreservesObservations(t *testing.T) {

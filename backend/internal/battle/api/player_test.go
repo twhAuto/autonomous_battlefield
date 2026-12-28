@@ -9,11 +9,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/authn"
 	battleservice "github.com/twhAuto/autonomous_battlefield/backend/internal/battle/service"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/game"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/httpapi"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents"
 )
 
 func TestPlayerProjectionAfterSharedCachedRead(t *testing.T) {
@@ -46,7 +46,7 @@ func TestPlayerProjectionAfterSharedCachedRead(t *testing.T) {
 	if e != nil || !strings.Contains(string(raw), secret) {
 		t.Fatal("shared cache was mutated", string(raw), e)
 	}
-	profiles := []ai.ModelProfile{
+	profiles := []agents.ModelProfile{
 		{ID: "cli", Runtime: "cli", Available: true},
 		{ID: "paid", Runtime: "api", Available: true},
 		{ID: "approved", Runtime: "api", Available: true, AllowedRoles: []string{"player"}, UnavailableReason: secret},
@@ -65,7 +65,7 @@ func TestPlayerDecisionHistoryKeepsPlansAndDropsDiagnostics(t *testing.T) {
 		ResolvedPlan:    map[string]any{"name": "Hold the bridge", "rationale": "Protect the economy."},
 		ContextDelivery: secret, CLIProcessStartMS: &started, ReasoningEffort: secret, ClaimedAt: &claimed, TraceURL: secret,
 		ProfileID: secret, Provider: secret, Runtime: secret, ModelIdentifier: secret, ResolvedModel: secret, FallbackSource: secret, ErrorCategory: secret,
-		Usage: ai.Usage{Scope: secret, InputTokens: 4242},
+		Usage: agents.Usage{Scope: secret, InputTokens: 4242},
 	}}}
 	router := httpapi.NewRouter(NewHandler(battles))
 	read := func(role authn.Role) string {
@@ -104,7 +104,7 @@ func checkGameplayDecisions(t *testing.T, role authn.Role, body, secret string) 
 
 func TestPlayerCatalogIncludesOnlyApprovedAvailableCLI(t *testing.T) {
 	r := httptest.NewRequest("GET", "/v1/models", nil).WithContext(authn.WithActor(context.Background(), authn.Actor{ID: "friend", Role: authn.Player}))
-	profiles := []ai.ModelProfile{
+	profiles := []agents.ModelProfile{
 		{ID: "approved-cli", Runtime: "cli", Available: true, AllowedRoles: []string{"player"}},
 		{ID: "unapproved-cli", Runtime: "cli", Available: true},
 		{ID: "offline-cli", Runtime: "cli", Available: false, AllowedRoles: []string{"player"}},
@@ -179,16 +179,16 @@ func TestBattleResponsesReportTheUnitCapAndContestedTerritoryOnlyWhenSet(t *test
 }
 
 func TestModelProfileListShowsEachRoleOnlyItsModels(t *testing.T) {
-	cli := ai.ModelProfile{
+	cli := agents.ModelProfile{
 		ID: "cli", Runtime: "cli", Model: "opus", ModelLabel: "opus", Available: true, AllowedRoles: []string{"admin", "tester", "player"},
-		ModelOptions: []ai.ModelOption{{ID: "haiku"}, {ID: "opus"}, {ID: "fable"}},
+		ModelOptions: []agents.ModelOption{{ID: "haiku"}, {ID: "opus"}, {ID: "fable"}},
 		ModelRoles:   map[string][]string{"opus": {"admin", "tester"}, "fable": {"admin"}},
 	}
-	testerOnly := ai.ModelProfile{ID: "tester-only", Runtime: "cli", Model: "deep", ModelLabel: "deep", Available: true, AllowedRoles: []string{"tester", "player"},
-		ModelOptions: []ai.ModelOption{{ID: "deep"}}, ModelRoles: map[string][]string{"deep": {"tester"}}}
+	testerOnly := agents.ModelProfile{ID: "tester-only", Runtime: "cli", Model: "deep", ModelLabel: "deep", Available: true, AllowedRoles: []string{"tester", "player"},
+		ModelOptions: []agents.ModelOption{{ID: "deep"}}, ModelRoles: map[string][]string{"deep": {"tester"}}}
 	list := func(role authn.Role) string {
 		r := httptest.NewRequest("GET", "/v1/model-profiles", nil).WithContext(authn.WithActor(context.Background(), authn.Actor{ID: "viewer", Role: role}))
-		raw, err := json.Marshal(visibleProfiles(r, []ai.ModelProfile{cli, testerOnly}))
+		raw, err := json.Marshal(visibleProfiles(r, []agents.ModelProfile{cli, testerOnly}))
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -10,15 +10,14 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai"
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai/profile"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/apierror"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/authn"
-
 	battleservice "github.com/twhAuto/autonomous_battlefield/backend/internal/battle/service"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/game"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/httpapi"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/league"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents/profile"
 )
 
 const (
@@ -466,12 +465,12 @@ func leagueFor(run *battleservice.BattleRun) any {
 
 // visibleProfiles lists the profiles the caller's role may use, each with only the
 // models that role may use; Players and Guests see only available profiles.
-func visibleProfiles(r *http.Request, profiles []ai.ModelProfile) any {
+func visibleProfiles(r *http.Request, profiles []agents.ModelProfile) any {
 	if _, ok := authn.ActorFromContext(r.Context()); !ok {
 		return profiles
 	}
 	gameplayOnly := authn.GameplayOnly(r.Context())
-	selectable := []ai.ModelProfile{}
+	selectable := []agents.ModelProfile{}
 	for _, p := range profiles {
 		if p, ok := profile.ForRole(r.Context(), p); ok && (p.Available || !gameplayOnly) {
 			selectable = append(selectable, p)

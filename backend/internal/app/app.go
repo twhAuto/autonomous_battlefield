@@ -8,7 +8,6 @@ import (
 	"net/http"
 
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/admin"
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai/profile"
 	analyticsapi "github.com/twhAuto/autonomous_battlefield/backend/internal/analytics/api"
 	analyticsrepo "github.com/twhAuto/autonomous_battlefield/backend/internal/analytics/repo"
 	analyticsservice "github.com/twhAuto/autonomous_battlefield/backend/internal/analytics/service"
@@ -30,6 +29,7 @@ import (
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/members"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/observability/tracing"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/people"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents/profile"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/postgres"
 )
 

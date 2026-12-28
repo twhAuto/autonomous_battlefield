@@ -21,11 +21,13 @@ import (
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai/agentview"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai/briefing"
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai/capability"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai/decision"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai/jobs"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai/mcpserver"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai/prompts"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/game"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents/capability"
 )
 
 // ComparisonVariant creates a fresh runner per sample; conversation state cannot
@@ -39,7 +41,7 @@ type ComparisonVariant struct {
 	Runtime          string
 	WithoutMemory    bool
 	WithoutKnowledge bool
-	NewRunner        func() ai.DecisionRunner
+	NewRunner        func() agents.Runner
 }
 
 type ComparisonOptions struct {
@@ -237,14 +239,14 @@ func (r Runner) compareSample(ctx context.Context, c Case, observation ai.Decisi
 	defer server.Close()
 	token, _ := capability.Mint(secret, c.RequestID, time.Now().Add(options.Timeout+time.Second))
 	started := time.Now()
-	result, runErr := variant.NewRunner().Run(ctx, ai.DecisionSession{
-		Doctrine:        observation.Doctrine,
-		FactionName:     observation.FactionName,
-		Background:      observation.Background,
+	result, runErr := variant.NewRunner().Run(ctx, agents.Session{
+		Task: jobs.DecisionTask(ai.DecisionRequest{
+			RequestID: c.RequestID, FactionName: observation.FactionName, Background: observation.Background, Doctrine: observation.Doctrine,
+		}),
 		RequestID:       c.RequestID,
 		MCPURL:          "http://" + listener.Addr().String(),
 		CapabilityToken: token,
-		Profile:         ai.ModelProfile{MaxSteps: options.MaxSteps, MaxOutputTokens: options.MaxTokens},
+		Profile:         agents.ModelProfile{MaxSteps: options.MaxSteps, MaxOutputTokens: options.MaxTokens},
 	})
 	repository.mu.Lock()
 	defer repository.mu.Unlock()
@@ -336,7 +338,7 @@ func (r *comparisonRepository) RecordDecisionValidation(context.Context, string)
 	r.calls = append(r.calls, "submit_strategy_plan")
 	return r.validationFailures, nil
 }
-func (r *comparisonRepository) FinishDecisionFailure(_ context.Context, _ string, category string, _ ai.Usage, _ map[string]any) error {
+func (r *comparisonRepository) FinishDecisionFailure(_ context.Context, _ string, category string, _ agents.Usage, _ map[string]any) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.record.Status = "failed"

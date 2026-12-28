@@ -6,9 +6,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai"
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai/profile"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/authn"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents/profile"
 )
 
 type policyRepository struct {
@@ -77,7 +77,7 @@ func TestPlayerCLIAccessGrantAndRevocation(t *testing.T) {
 	t.Setenv("TEST_CLI_AVAILABLE", "true")
 	base := profile.NewCatalog(
 		"cluster",
-		[]ai.ModelProfile{
+		[]agents.ModelProfile{
 			{ID: "cli", DisplayName: "CLI", Provider: "codex-cli", Runtime: "cli", Scope: "local", Enabled: true, AvailabilityEnvironmentVariable: "TEST_CLI_AVAILABLE", SupportedVersionPrefix: "1."},
 		},
 	)
@@ -113,14 +113,14 @@ func TestPlayerCLIAccessGrantAndRevocation(t *testing.T) {
 		}
 	}
 	// Explicit deployment defaults must be presented faithfully in Admin.
-	defaults := defaultProfileAccess(ai.ModelProfile{Runtime: "cli", AllowedRoles: []string{"player"}})
+	defaults := defaultProfileAccess(agents.ModelProfile{Runtime: "cli", AllowedRoles: []string{"player"}})
 	if len(defaults.AllowedRoles) != 1 || defaults.AllowedRoles[0] != "player" {
 		t.Fatal(defaults)
 	}
 }
 
 func TestStoredRulesUnderAnAliasMoveToTheirOption(t *testing.T) {
-	p := ai.ModelProfile{ModelOptions: []ai.ModelOption{{ID: "claude-fable-5-2", Aliases: []string{"fable"}}, {ID: "claude-sonnet-5-5"}}}
+	p := agents.ModelProfile{ModelOptions: []agents.ModelOption{{ID: "claude-fable-5-2", Aliases: []string{"fable"}}, {ID: "claude-sonnet-5-5"}}}
 	models := configuredModels(p, map[string]profile.ModelAccess{"fable": {AllowedRoles: []string{"admin"}}, "retired": {AllowedRoles: []string{"player"}}})
 	if len(models) != 1 || len(models["claude-fable-5-2"].AllowedRoles) != 1 || models["claude-fable-5-2"].AllowedRoles[0] != "admin" {
 		t.Fatalf("models=%+v", models)

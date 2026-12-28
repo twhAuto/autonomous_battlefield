@@ -1,5 +1,5 @@
-// Embeds shared model instructions and derives prompt versions; renders prompts and tool
-// allowlists for each session purpose.
+// Embeds shared model instructions and derives prompt versions; renders the prompts of each
+// kind of job.
 
 package prompts
 
@@ -13,6 +13,7 @@ import (
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai/agentview"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/faction"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents"
 )
 
 // All instructions are embedded and versioned together. The digest changes even
@@ -42,15 +43,15 @@ var backgroundGenerationPrompt string
 //go:embed background-decision.txt
 var backgroundDecisionTemplate string
 
-var generationSystemPrompt = fmt.Sprintf(strings.TrimSpace(backgroundGenerationPrompt), faction.MaxBackgroundLength)
-var GenerationVersion = generationPromptVersion(generationSystemPrompt, backgroundDecisionTemplate)
+var GenerationSystem = fmt.Sprintf(strings.TrimSpace(backgroundGenerationPrompt), faction.MaxBackgroundLength)
+var GenerationVersion = generationPromptVersion(GenerationSystem, backgroundDecisionTemplate)
 
 var System = strings.TrimSpace(systemPromptTemplate)
 var DecisionInstructions = strings.TrimSpace(decisionPromptTemplate)
 
 var identityTemplate = strings.TrimSpace(identityPromptTemplate)
 
-// Version fingerprints battle prompts as assembled for a fixed sample session, so a
+// Version fingerprints battle prompts as assembled for a fixed sample request, so a
 // change to template wording, assembly order or wiring always yields a new version.
 var Version = fmt.Sprintf("battlefield-agent-v11.%x", sha256.Sum256([]byte(versionSample())))
 
@@ -61,22 +62,13 @@ const versionContextSample = `{"context":{"schemaVersion":"v4","encoding":"table
 	`"futureField":null,"requestId":"version-sample","targetTick":1,"expectedVersion":2,"observationVersion":3,"observationHash":"hash","opening":false}}`
 
 func versionSample() string {
-	session := ai.DecisionSession{RequestID: "version-sample", FactionName: "name", Background: "background", Doctrine: "doctrine"}
+	request := ai.DecisionRequest{RequestID: "version-sample", FactionName: "name", Background: "background", Doctrine: "doctrine"}
 	// Exercise both delivery layouts and all ordered leaves. Policy selection data
 	// is included too, so changing a rule removal cannot reuse old provenance.
 	inline := []byte(versionContextSample)
-	return SessionSystem(
-		session,
-	) + "\x00" + SessionDecision(
-		session,
-		nil,
-	) + "\x00" + SessionDecision(
-		session,
-		[]byte("{}"),
-	) + "\x00" + SessionDecision(
-		session,
-		inline,
-	) + "\x00" + continuousDecisionPolicy() + "\x00" + ruleDuplicatesJSON
+	return strings.Join([]string{
+		System, Decision(request, nil), Decision(request, []byte("{}")), Decision(request, inline), continuousDecisionPolicy(), ruleDuplicatesJSON,
+	}, "\x00")
 }
 
 func generationPromptVersion(system, decision string) string {
@@ -93,32 +85,25 @@ func contextDelivery(requestID string, inlineContext []byte) string {
 	return strings.TrimSpace(inlineContextTemplate) + "\nBEGIN_BATTLEFIELD_CONTEXT\n" + string(inlineContext) + "\nEND_BATTLEFIELD_CONTEXT"
 }
 
-func SessionSystem(session ai.DecisionSession) string {
-	if session.JobType == "faction_background" {
-		return generationSystemPrompt
-	}
-	return System
-}
-
-func SessionDecision(session ai.DecisionSession, inline []byte) string {
-	if session.JobType != "faction_background" {
-		return strings.Join(decisionSegments(session, inline), "")
-	}
-	prompt := fmt.Sprintf(strings.TrimSpace(backgroundDecisionTemplate), session.RequestID)
+// Generation is the first user message of a background-generation job.
+func Generation(requestID string, inline []byte) string {
+	prompt := fmt.Sprintf(strings.TrimSpace(backgroundDecisionTemplate), requestID)
 	if inline != nil {
 		prompt += "\nBEGIN_BACKGROUND_CONTEXT\n" + string(inline) + "\nEND_BACKGROUND_CONTEXT"
 	}
 	return prompt
 }
 
-// SessionDecisionMessage is SessionDecision as the first user message, with a cache
-// boundary after each segment that later decisions repeat.
-func SessionDecisionMessage(session ai.DecisionSession, inline []byte) ai.Message {
-	if session.JobType == "faction_background" {
-		return ai.Message{Role: "user", Content: SessionDecision(session, inline)}
-	}
-	segments := decisionSegments(session, inline)
-	message := ai.Message{Role: "user", Content: strings.Join(segments, "")}
+// Decision is the first user message of a battle decision.
+func Decision(request ai.DecisionRequest, inline []byte) string {
+	return strings.Join(decisionSegments(request, inline), "")
+}
+
+// DecisionMessage is Decision with a cache boundary after each segment that later
+// decisions repeat.
+func DecisionMessage(request ai.DecisionRequest, inline []byte) agents.Message {
+	segments := decisionSegments(request, inline)
+	message := agents.Message{Role: "user", Content: strings.Join(segments, "")}
 	offset := 0
 	for _, segment := range segments[:len(segments)-1] {
 		offset += len(segment)
@@ -130,8 +115,8 @@ func SessionDecisionMessage(session ai.DecisionSession, inline []byte) ai.Messag
 // decisionSegments orders a battle prompt from most to least stable: the policy every
 // battle shares, then the reference data a battle's decisions share when the context
 // splits into blocks, then the faction identity and per-request data.
-func decisionSegments(session ai.DecisionSession, inline []byte) []string {
-	identity, _ := json.Marshal(map[string]string{"name": session.FactionName, "background": session.Background, "doctrine": session.Doctrine})
+func decisionSegments(request ai.DecisionRequest, inline []byte) []string {
+	identity, _ := json.Marshal(map[string]string{"name": request.FactionName, "background": request.Background, "doctrine": request.Doctrine})
 	if reference, state, ok := agentview.ContextBlocks(inline); ok {
 		return []string{
 			contextPolicy(inline) + "\n" + strings.TrimSpace(inlineBlocksTemplate) + "\n",
@@ -139,12 +124,5 @@ func decisionSegments(session ai.DecisionSession, inline []byte) []string {
 			fmt.Sprintf(identityTemplate, string(identity)) + "\nBEGIN_BATTLEFIELD_CONTEXT\n" + string(state) + "\nEND_BATTLEFIELD_CONTEXT",
 		}
 	}
-	return []string{DecisionInstructions + "\n", fmt.Sprintf(identityTemplate, string(identity)) + "\n" + contextDelivery(session.RequestID, inline)}
-}
-
-func SessionToolNames(session ai.DecisionSession) []string {
-	if session.JobType == "faction_background" {
-		return []string{"get_background_context", "submit_faction_background"}
-	}
-	return []string{"get_decision_context", "submit_strategy_plan", "get_unit_details"}
+	return []string{DecisionInstructions + "\n", fmt.Sprintf(identityTemplate, string(identity)) + "\n" + contextDelivery(request.RequestID, inline)}
 }

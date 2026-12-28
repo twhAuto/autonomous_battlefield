@@ -11,8 +11,8 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/generation"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents"
 )
 
 // insertBattle queues a minimal battle owned by owner; the admission triggers apply.
@@ -46,7 +46,7 @@ func TestGlobalCLISlotHeldUntilWorkerCompletion(t *testing.T) {
 	if _, e = p.Claim(ctx, "vm-two", []string{c.ProfileID}); !errors.Is(e, generation.ErrNotFound) {
 		t.Fatalf("submission released slot too early: %v", e)
 	}
-	if ok, e := p.Finish(ctx, first.ID, "", ai.Usage{}, nil); e != nil || !ok {
+	if ok, e := p.Finish(ctx, first.ID, "", agents.Usage{}, nil); e != nil || !ok {
 		t.Fatal(ok, e)
 	}
 	job, e = p.Claim(ctx, "vm-two", []string{c.ProfileID})

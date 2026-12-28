@@ -12,16 +12,17 @@ import (
 	"strings"
 	"time"
 
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai/agentview"
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai/capability"
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai/decision"
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/observability/tracing"
 	"go.opentelemetry.io/otel/trace"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
+
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai/agentview"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai/decision"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/game/controller"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/generation"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/observability/tracing"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents/capability"
 )
 
 type requestIDKey struct{}
@@ -34,9 +35,7 @@ type Server struct {
 	generations    generation.WorkerRepository
 	decisions      *decision.Service
 	secret         string
-	agentSecret    string
 	allowedOrigins map[string]bool
-	wakeups        *decisionWakeups
 	logger         *slog.Logger
 }
 
@@ -52,7 +51,7 @@ func NewWithLogger(repository ai.DecisionRepository, secret string, origins []st
 	if logger == nil {
 		logger = slog.Default()
 	}
-	return &Server{decisions: decision.NewService(repository), secret: secret, allowedOrigins: allowed, wakeups: newDecisionWakeups(), logger: logger}
+	return &Server{decisions: decision.NewService(repository), secret: secret, allowedOrigins: allowed, logger: logger}
 }
 
 func (s *Server) Handler() http.Handler {

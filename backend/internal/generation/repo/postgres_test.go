@@ -15,8 +15,9 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai"
+
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/generation"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/postgres"
 )
 
@@ -240,7 +241,7 @@ func TestSubmissionLimitsDailyResetAndMetadata(t *testing.T) {
 		}
 	}
 	{
-		ok, err := p.Finish(ctx, j.ID, "", ai.Usage{}, nil)
+		ok, err := p.Finish(ctx, j.ID, "", agents.Usage{}, nil)
 		if !ok || err != nil {
 			t.Fatal(ok, err)
 		}
@@ -262,7 +263,7 @@ func consumeGenerationAllowance(t *testing.T, p *Postgres, ctx context.Context, 
 		}
 		if i == 0 {
 			checkInvalidSubmissionLimit(t, p, ctx, j)
-			if _, err := p.Finish(ctx, j.ID, "invalid_output", ai.Usage{}, nil); err != nil {
+			if _, err := p.Finish(ctx, j.ID, "invalid_output", agents.Usage{}, nil); err != nil {
 				t.Fatal(err)
 			}
 		} else {
@@ -312,7 +313,7 @@ func checkSuccessfulSubmission(t *testing.T, p *Postgres, ctx context.Context, j
 	}
 	for range 2 {
 		{
-			ok, err := p.Finish(ctx, j.ID, "", ai.Usage{}, map[string]any{"modelIdentifier": "actual-model"})
+			ok, err := p.Finish(ctx, j.ID, "", agents.Usage{}, map[string]any{"modelIdentifier": "actual-model"})
 			if err != nil || !ok {
 				t.Fatal(ok, err)
 			}

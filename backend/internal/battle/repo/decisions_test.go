@@ -13,9 +13,11 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai/briefing"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/game/controller"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents"
 )
 
 func decisionTestRow(status string, plan *controller.PlanProposal) battleRow {
@@ -24,7 +26,7 @@ func decisionTestRow(status string, plan *controller.PlanProposal) battleRow {
 	if plan != nil {
 		planJSON, _ = json.Marshal(plan)
 	}
-	usage, _ := json.Marshal(ai.Usage{Requests: 1})
+	usage, _ := json.Marshal(agents.Usage{Requests: 1})
 	metadata := []byte(`{"safe":true}`)
 	now := time.Now()
 	return func(destinations ...any) error {
@@ -115,10 +117,10 @@ func TestDecisionListAndMutations(t *testing.T) {
 	if err != nil || !accepted {
 		t.Fatalf("accepted=%v err=%v", accepted, err)
 	}
-	if err := repository.FinishDecisionFailure(context.Background(), "id", "provider", ai.Usage{}, nil); err != nil {
+	if err := repository.FinishDecisionFailure(context.Background(), "id", "provider", agents.Usage{}, nil); err != nil {
 		t.Fatal(err)
 	}
-	if err := repository.RecordDecisionUsage(context.Background(), "id", ai.Usage{Requests: 1}, nil); err != nil {
+	if err := repository.RecordDecisionUsage(context.Background(), "id", agents.Usage{Requests: 1}, nil); err != nil {
 		t.Fatal(err)
 	}
 }

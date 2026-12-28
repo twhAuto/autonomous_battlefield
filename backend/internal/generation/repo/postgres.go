@@ -17,10 +17,11 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai"
+
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai/prompts"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/faction"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/generation"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/postgres"
 )
 
@@ -289,7 +290,7 @@ func (p *Postgres) Submit(ctx context.Context, id, background string) (bool, err
 	)
 	return tag.RowsAffected() == 1, err
 }
-func (p *Postgres) Finish(ctx context.Context, id, category string, usage ai.Usage, metadata map[string]any) (bool, error) {
+func (p *Postgres) Finish(ctx context.Context, id, category string, usage agents.Usage, metadata map[string]any) (bool, error) {
 	if !uuidPattern.MatchString(id) {
 		return false, nil
 	}

@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -47,14 +48,29 @@ var forbidden = map[string][]string{
 		"internal/members",
 		"internal/app",
 		"internal/ai/mcpserver",
-		"internal/ai/capability",
+		"internal/platform/agents/capability",
 	},
 	// The gateway serves tools and dispatch; it neither runs battles nor calls models.
-	"cmd/aigateway": {"internal/battle/worker", "internal/battle/api", "internal/app", "internal/ai/runner", "internal/ai/providers", "internal/ai/agent"},
+	"cmd/aigateway": {"internal/battle/worker", "internal/battle/api", "internal/app", "internal/platform/agents/runner", "internal/platform/agents/providers", "internal/platform/agents/worker"},
 	// The engine runs battles; model execution and the tool server live elsewhere.
-	"cmd/engine": {"internal/app", "internal/battle/api", "internal/ai/mcpserver", "internal/ai/capability", "internal/ai/runner", "internal/ai/providers", "internal/ai/agent"},
+	"cmd/engine": {
+		"internal/app",
+		"internal/battle/api",
+		"internal/ai/mcpserver",
+		"internal/platform/agents/capability",
+		"internal/platform/agents/runner",
+		"internal/platform/agents/providers",
+		"internal/platform/agents/worker",
+	},
 	// The API serves HTTP; it neither runs battles nor calls models.
-	"cmd/server": {"internal/battle/worker", "internal/ai/mcpserver", "internal/ai/capability", "internal/ai/runner", "internal/ai/providers", "internal/ai/agent"},
+	"cmd/server": {
+		"internal/battle/worker",
+		"internal/ai/mcpserver",
+		"internal/platform/agents/capability",
+		"internal/platform/agents/runner",
+		"internal/platform/agents/providers",
+		"internal/platform/agents/worker",
+	},
 	// The persistence adapter implements the engine's contract without importing it.
 	"internal/battle/repo": {"internal/battle/worker"},
 	// Shared AI contracts import none of the subpackages built on them.
@@ -62,7 +78,7 @@ var forbidden = map[string][]string{
 	// Loading configuration must not link database code.
 	"internal/config": {"internal/postgres"},
 	// The simulation domain stays free of AI, persistence, and HTTP code.
-	"internal/game": {"internal/ai/...", "internal/postgres", "internal/httpapi"},
+	"internal/game": {"internal/ai/...", "internal/platform/...", "internal/postgres", "internal/httpapi"},
 	// Domain services own the rules and depend on repository interfaces, not on the
 	// adapters around them.
 	"internal/battle/service":    {"internal/battle/repo", "internal/battle/api", "internal/battle/worker", "internal/postgres", "internal/httpapi"},
@@ -70,10 +86,10 @@ var forbidden = map[string][]string{
 	"internal/league/service":    {"internal/league/repo", "internal/league/api", "internal/battle/repo", "internal/postgres", "internal/httpapi"},
 	"internal/analytics/service": {"internal/analytics/repo", "internal/analytics/api", "internal/postgres", "internal/httpapi"},
 	// Analytics summaries are pure: storage and transport stay with their callers.
-	"internal/analytics":     {"internal/battle/...", "internal/ai/...", "internal/postgres", "internal/httpapi"},
+	"internal/analytics":     {"internal/battle/...", "internal/ai/...", "internal/platform/...", "internal/postgres", "internal/httpapi"},
 	"internal/analytics/api": {"internal/analytics/repo", "internal/postgres"},
 	// League rules are pure: battles, storage and transport stay with their callers.
-	"internal/league": {"internal/battle/...", "internal/ai/...", "internal/postgres", "internal/httpapi"},
+	"internal/league": {"internal/battle/...", "internal/ai/...", "internal/platform/...", "internal/postgres", "internal/httpapi"},
 	// HTTP handlers reach storage only through their service.
 	"internal/battle/api":  {"internal/battle/repo", "internal/postgres"},
 	"internal/faction/api": {"internal/faction/repo", "internal/postgres"},
@@ -105,24 +121,35 @@ func TestForbiddenDependencies(t *testing.T) {
 	}
 }
 
-// Observability packages may import only each other, so any package can log, count,
-// trace, redact, or read the request ID without an import cycle.
-func TestObservabilityPackagesStayLeaves(t *testing.T) {
+// layers maps a folder to everything its packages may depend on besides each other. Unlike
+// forbidden, it also stops a dependency on a package that nobody has thought of yet.
+var layers = map[string][]string{
+	// Any package can log, count, trace, redact, or read the request ID without an import cycle.
+	"internal/observability/...": {},
+	// The platform serves any game, so it must not know this one. Model profiles read the
+	// signed-in person's role from authn, which reports refusals through apierror.
+	"internal/platform/...": {"internal/observability/...", "internal/signedtoken", "internal/authn", "internal/apierror"},
+}
+
+func TestLayersDependOnlyOnWhatTheyMay(t *testing.T) {
 	deps := listDependencies(t)
-	found := 0
-	for pkg, linked := range deps {
-		if !strings.HasPrefix(pkg, "internal/observability/") {
-			continue
-		}
-		found++
-		for _, dep := range linked {
-			if !strings.HasPrefix(dep, "internal/observability/") {
-				t.Errorf("%s must not depend on %s", pkg, dep)
+	for layer, allowed := range layers {
+		allowed = append([]string{layer}, allowed...)
+		found := false
+		for pkg, linked := range deps {
+			if !matches(pkg, layer) {
+				continue
+			}
+			found = true
+			for _, dep := range linked {
+				if !slices.ContainsFunc(allowed, func(rule string) bool { return matches(dep, rule) }) {
+					t.Errorf("%s must not depend on %s", pkg, dep)
+				}
 			}
 		}
-	}
-	if found == 0 {
-		t.Fatal("no internal/observability packages found")
+		if !found {
+			t.Errorf("no package found in %s; update the rule", layer)
+		}
 	}
 }
 
