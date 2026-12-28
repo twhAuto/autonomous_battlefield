@@ -155,7 +155,9 @@ each internal package, and the rules that keep them apart.
 
 ## Infrastructure and delivery entry points
 
-Each area has one entry point and one runbook. The
+Production runs these entry points from [`ordinalfrontier-infra`](https://github.com/twhAuto/ordinalfrontier-infra).
+This repository has copies for the local cluster and the tests; image signing and evidence
+belong to its own pipeline. Each area has one entry point and one runbook. The
 [server rebuild contract](../operations/server-rebuild-contract.md) connects them to
 state ownership and recovery; the [tooling guide](tooling-guide.md#platform-automation)
 lists their helpers, offline tests and disposable rehearsals.

@@ -92,7 +92,7 @@ or newer.
 | --- | --- |
 | [`backend/`](backend/) | Go API, deterministic engine, model execution, migrations and authored game content |
 | [`frontend/`](frontend/) | React application, component tests and browser tests |
-| [`infra/`](infra/README.md) | Deployment manifests and policies, local services, platform provisioning and auxiliary pipelines |
+| [`infra/`](infra/README.md) | Deployment manifests and policies, local services, and copies of the platform provisioning and auxiliary pipelines |
 | [`scripts/`](scripts/) | Development, CI, deployment, verification and operations commands |
 | [`backend/test/performance/`](backend/test/performance/) | Load scenarios and query-plan SQL fixtures; launchers are in `scripts/perf/` |
 | [`docs/`](docs/README.md) | Game rules, developer guides, architecture and operations runbooks |
@@ -113,7 +113,7 @@ Start with the [documentation index](docs/README.md) for the full guide catalogu
 | Understand the system | [System architecture](docs/architecture/system-architecture.md), [AI decisions](docs/architecture/ai-decisions.md), [database](docs/architecture/database.md) |
 | Use the API | [HTTP reference](docs/architecture/api.md), [OpenAPI](docs/architecture/openapi.yaml) |
 | Author game content or compare controllers | [Content authoring](docs/developer/content-library.md), [AI comparisons](docs/developer/ai-comparisons.md) |
-| Deploy, operate or recover an environment | [Deployment and environment setup](docs/operations/deployment.md) |
+| Deploy, operate or recover production | [`ordinalfrontier-infra`](https://github.com/twhAuto/ordinalfrontier-infra#readme), which manages it |
 
 ## Development workflow
 
