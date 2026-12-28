@@ -4,16 +4,16 @@ Start with [game rules](game/game-rules.md) to understand battles,
 [local setup](developer/local-setup.md) to run the application, or the
 [codebase guide](developer/codebase-guide.md) to find the implementation.
 [System architecture](architecture/system-architecture.md) explains runtime
-components. Operators can start with [production setup](operations/deployment.md#production-setup)
-for application configuration and delivery, or the
-[server rebuild contract](operations/server-rebuild-contract.md) for host and
-platform recovery. Return to the [project overview](../README.md) for capabilities
+components. Production is operated from
+[`ordinalfrontier-infra`](https://github.com/twhAuto/ordinalfrontier-infra/tree/main/docs/operations),
+which has the runbooks. Return to the [project overview](../README.md) for capabilities
 and the repository map.
 
 Guides are grouped by purpose: game guides explain battle rules and scenario
 mechanics; developer guides explain working on the repository; architecture guides
-describe runtime components and technical contracts; operations runbooks explain
-configuring, deploying, observing and recovering environments.
+describe runtime components and technical contracts. The operations guides are copies of the
+runbooks in `ordinalfrontier-infra`. They explain what the local cluster shares with
+production; follow the originals to change production.
 
 ## Game rules and scenarios
 

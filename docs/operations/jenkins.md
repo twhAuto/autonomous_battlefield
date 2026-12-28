@@ -5,6 +5,9 @@ credentials and GitHub integration, and production delivery.
 Contributors who want to know what a PR build runs, or how to reproduce it
 locally, should read [continuous integration](../developer/ci.md).
 
+The `battlefield-platform` jobs read `main` of `ordinalfrontier-infra`. To operate them,
+follow [the guide there](https://github.com/twhAuto/ordinalfrontier-infra/blob/main/docs/operations/jenkins.md).
+
 Related guides own the surrounding procedures:
 
 - [Server bootstrap](server-bootstrap.md): the Ubuntu host foundation and
@@ -305,10 +308,6 @@ still runs on PRs into `dev`, but its results there are advisory. In
 Do not require the `main` build result as a pre-merge check: that build exists
 only after GitHub creates the merge commit.
 
-The ruleset for `release`, the [release pin](#release-pin) branch, should require
-a pull request and block force pushes and deletion. It must not require checks:
-the branch has no `Jenkinsfile`, so Jenkins builds no PR into it.
-
 Ruleset enforcement depends on the repository's visibility and GitHub plan; if either
 changes, confirm GitHub still reports the rulesets as active rather than treating the
 checks as advisory.
@@ -419,28 +418,12 @@ fails, run the `main` pipeline with `REBUILD_IMAGES` to build both again.
 
 ### Release pin
 
-The `release` branch holds one file, also called `release`, with the full reference of one
-signed [release file](supply-chain-runbook.md#artifact-identity-and-retention). GitHub
-cannot reach Jenkins, so `battlefield-platform/delivery` looks for a changed pin itself
-and deploys the release it names. It refuses a release, before production changes, when:
-
-- its signature does not verify, or its content does not match the pin;
-- its revision is not in the history of `main`;
-- the production database has a newer migration than the release knows.
-
-To deploy another release, take its reference from `artifacts/release/reference.txt` of
-its `main` build, open the pull request with your own GitHub login, and merge it:
-
-```bash
-./scripts/cd/pin-release.sh <repository>:<revision>@sha256:<digest>
-```
-
-The pull request changes only the pin and lists the merges between the two releases.
-The reference of an earlier build goes back to that release.
-
-A delivery that fails is not repeated until the pin changes or you start the job by
-hand. Until one delivery has reached production, start every one by hand: the job refuses to
-start by itself, because production on a new server may not be restored yet.
+The pin names the release that production runs. It is on the `release` branch of
+`ordinalfrontier-infra`, and
+[the guide there](https://github.com/twhAuto/ordinalfrontier-infra/blob/main/docs/operations/jenkins.md#release-pin)
+explains how to change it. A release is ready to be pinned when its `main` build here has
+published the signed release file; `artifacts/release/reference.txt` of that build has the
+reference to pin.
 
 ### Rollback
 

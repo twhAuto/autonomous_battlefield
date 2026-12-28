@@ -11,17 +11,18 @@ this repository only.
   `--base dev`. Never base new work on `main`.
 - Promotion from `dev` to `main` is a separate release action, done only when the
   user requests it. It builds a release and deploys nothing.
-- Merging a pull request into `release` deploys the release it names to production.
-  Open one only when the user asks for a deployment or a rollback, and only with
-  `scripts/cd/pin-release.sh`. It changes nothing but the
-  [release pin](docs/operations/jenkins.md#release-pin), so it needs no ticket and no
-  cross-review.
+- Production is managed from [`ordinalfrontier-infra`](https://github.com/twhAuto/ordinalfrontier-infra),
+  including deployments, rollbacks and the
+  [release pin](docs/operations/jenkins.md#release-pin). Do not change production from
+  this repository.
+- The files with the layer `infra` in `scripts/test/file-layers.txt` are copies for the
+  local cluster and the tests. Change such a file in `ordinalfrontier-infra` first.
 - The checks to run before opening a PR include `./scripts/ci/lint-go.sh` for backend
   changes (gofmt, vet, static analysis, line length and cognitive complexity) and
   `./scripts/test/test-deployment.sh` for deployment changes. Jenkins verifies PRs on the
   shared `battlefield-production` agent by design.
-- Besides the shared skills, `.agents/skills/` has one for CI triage and one for releases
-  and recovery.
+- Besides the shared skills, `.agents/skills/` has one for CI triage and one for
+  releases.
 
 ## Documentation maintenance
 
@@ -39,7 +40,8 @@ Owning docs:
 - Source layout, entry points and change paths: `docs/developer/codebase-guide.md`
   and the focused developer guides. `docs/developer/component-map.md` is
   generated; never hand-edit it.
-- Procedures for operating environments: `docs/operations/`.
+- Procedures for operating production: `docs/operations/` of `ordinalfrontier-infra`. The
+  guides in this repository's `docs/operations/` are copies.
 - Setup, capabilities, ports and documentation entry points: `README.md`.
 
 `python3 scripts/test/test-doc-links.py` checks every internal
