@@ -29,7 +29,7 @@ export const options = {
   teardownTimeout: '1m',
   thresholds: {
     http_req_failed: ['rate<0.01'],
-    // Matches the API latency SLI threshold in docs/operations/observability.md.
+    // Matches the API latency SLI threshold in docs/architecture/observability.md.
     'http_req_duration{expected_response:true}': ['p(95)<500'],
     checks: ['rate>0.99'],
     battle_pace_ratio: ['max<1.1'],

@@ -4,7 +4,7 @@
 The API server refuses a duplicate port only when it creates a workload. Applied over an
 existing workload the entries merge, and removing the duplicate later deletes the port.
 
-Requires kubectl for rendering and PyYAML, which the pinned Ansible Python provides.
+Requires kubectl for rendering, and PyYAML.
 """
 from collections import Counter
 from pathlib import Path
@@ -85,10 +85,11 @@ class ContainerPortTests(unittest.TestCase):
         self.assertEqual(duplicate_ports(rendered), [])
 
     def test_repository_workloads_declare_each_port_once(self):
-        deploy = self.directory / 'deploy'
+        infra = self.directory / 'infra'
         # Private inputs are never read: empty files stand in for the staged Secret sources.
-        shutil.copytree(ROOT / 'infra/deploy', deploy, ignore=shutil.ignore_patterns('*.env'))
-        kustomizations = sorted(deploy.rglob('kustomization.yaml'))
+        for part in ('deploy', 'local'):
+            shutil.copytree(ROOT / 'infra' / part, infra / part, ignore=shutil.ignore_patterns('*.env'))
+        kustomizations = sorted(infra.rglob('kustomization.yaml'))
         # A component only adds to a base, so it is rendered through the overlays that include it.
         kustomizations = [path for path in kustomizations if yaml.safe_load(path.read_text())['kind'] != 'Component']
         for path in kustomizations:
@@ -98,7 +99,7 @@ class ContainerPortTests(unittest.TestCase):
         # Bases are rendered too, because an overlay patch can merge a duplicate out of sight.
         self.assertTrue(kustomizations)
         for path in kustomizations:
-            with self.subTest(kustomization=str(path.parent.relative_to(deploy))):
+            with self.subTest(kustomization=str(path.parent.relative_to(infra))):
                 self.assertEqual(duplicate_ports(render(path.parent)), [])
 
 

@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
-# Private operator control. Uses an existing kubectl context; does not expose a web route.
+# Changes or shows the limits on AI use in the registered local cluster's database.
+
 set -Eeuo pipefail
+
 case "${1:-}" in
   stop) sql='UPDATE runtime_policy SET ai_enabled=false WHERE id;';;
   start) sql='UPDATE runtime_policy SET ai_enabled=true WHERE id;';;
@@ -12,16 +14,10 @@ case "${1:-}" in
   usage) sql="SELECT identity,profile_id,count(*) AS records,sum(COALESCE((usage->>'requests')::bigint,0)) AS requests,sum(COALESCE((usage->>'inputTokens')::bigint,0)) AS input_tokens,sum(COALESCE((usage->>'outputTokens')::bigint,0)) AS output_tokens FROM friend_ai_usage WHERE created_at >= date_trunc('day',now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC' GROUP BY identity,profile_id;";;
   *) echo 'Usage: ai-policy.sh stop|start|status|usage|cli-slots N' >&2; exit 2;;
 esac
-# Select the PostgreSQL pod explicitly; this script never guesses another database.
-: "${BATTLEFIELD_POSTGRES_POD:?Set BATTLEFIELD_POSTGRES_POD in the intended kubectl context}"
-context=()
-if [[ -n "${DEPLOY_ENV:-}" ]]; then
-  # A named environment uses its registered kubeconfig and context, and refuses a
-  # cluster whose identity does not match, instead of the shell's current context.
-  # Like rollback, it skips platform readiness so the stop switch works during an
-  # unrelated controller incident.
-  source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../lib" && pwd)/deployment-environment.sh"
-  battlefield_env_preflight verify-recovery
-  context=(--context "${KUBERNETES_CONTEXT}")
-fi
-printf '%s\n' "${sql}" | kubectl "${context[@]}" exec -i --namespace "${KUBERNETES_NAMESPACE:-battlefield}" "${BATTLEFIELD_POSTGRES_POD}" -- sh -c 'exec psql --no-psqlrc --set ON_ERROR_STOP=1 --username "$POSTGRES_USER" --dbname "$POSTGRES_DB"'
+
+project_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)"
+source "${project_dir}/scripts/dev/local-cluster.sh"
+local_cluster_load
+local_cluster_verify
+kube exec -i statefulset/battlefield-postgres -- \
+  sh -c 'exec psql --no-psqlrc --set ON_ERROR_STOP=1 --username "$POSTGRES_USER" --dbname "$POSTGRES_DB"' <<<"${sql}"

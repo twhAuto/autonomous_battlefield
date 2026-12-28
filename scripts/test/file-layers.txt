@@ -66,6 +66,8 @@ game       infra/jenkins/Jenkinsfile.assurance
 # Running the game on a workstation.
 dev-tools  infra/deploy/kind.yaml
 dev-tools  infra/local/
+# The rules for workloads that run the game's images. Both sides check what they render.
+shared     infra/deploy/policy/kubernetes/
 
 # Delivery and operations. Building, signing and publishing images stays with the game.
 infra      scripts/cd/
@@ -87,7 +89,6 @@ shared     scripts/ci/with-ghcr-auth.sh
 game       scripts/lib/application-rules.cjs
 shared     scripts/lib/image-metadata.sh
 shared     scripts/lib/release_file.py
-game       scripts/ops/ai-policy.sh
 
 # Tests of infra files.
 infra      scripts/test/check-vm-terraform.py
@@ -155,36 +156,8 @@ link  scripts/lib/application-files.sh                              infra/deploy
 link  scripts/lib/application-files.sh                              infra/deploy/overlays/local/migration
 
 # These end when the infra files leave this repository. Do not add to them: move the code to
-# the side that needs it, or pass the value in.
+# the side that needs it, or pass the value in. The game and its tools use no infra file.
 #
-# The game or its tools use infra.
-link  .gitignore                                                   infra/deploy/base/infrastructure
-link  .gitignore                                                   infra/deploy/environments
-link  backend/test/performance/k6-representative.js                docs/operations/observability.md
-link  infra/deploy/base/application-monitoring/battle-traces.json  docs/operations/observability.md
-link  infra/jenkins/Jenkinsfile.assurance                          scripts/cd/promote-to-ecr.sh
-link  scripts/ci/build-images.sh                                   scripts/cd/deploy.sh
-link  scripts/ci/build-images.sh                                   scripts/lib/deployment-components.sh
-link  scripts/ci/scan-images.sh                                    scripts/lib/deployment-components.sh
-link  scripts/ci/security-and-policy.sh                            infra/deploy/policy/kubernetes
-link  scripts/ci/security-and-policy.sh                            scripts/ci/render-security-manifests.sh
-link  scripts/dev/create-kind-cluster.sh                           scripts/cd/setup-environment.sh
-link  scripts/dev/create-kind-cluster.sh                           scripts/lib/deployment-environment.sh
-link  scripts/dev/deploy-local.sh                                  scripts/cd/deploy.sh
-link  scripts/dev/deploy-local.sh                                  scripts/cd/smoke-test.sh
-link  scripts/dev/deploy-local.sh                                  scripts/lib/application-env.cjs
-link  scripts/dev/deploy-local.sh                                  scripts/lib/deployment-environment.sh
-link  scripts/dev/prepare-dev-secrets.sh                           scripts/lib/application-env.cjs
-link  scripts/dev/prepare-dev-secrets.sh                           scripts/lib/deployment-environment.sh
-link  scripts/dev/run-k8s-cli-agent.sh                             scripts/lib/deployment-environment.sh
-link  scripts/dev/run-kind-failure-drills.sh                       scripts/cd/smoke-test.sh
-link  scripts/dev/run-kind-failure-drills.sh                       scripts/lib/deployment-environment.sh
-link  scripts/perf/run-k6.sh                                       scripts/lib/access_service.py
-link  scripts/perf/run-k6.sh                                       scripts/lib/deployment-environment.sh
-link  scripts/security/zap-baseline.sh                             scripts/lib/deployment-environment.sh
-link  scripts/test/test-deployment.sh                              scripts/infra/server.sh
-link  scripts/test/test-deployment.sh                              scripts/test/test-infra.sh
-
 # Infra points a workstation to the commands that prepare a local cluster.
 link  scripts/cd/lib/kubernetes-deployment.sh  scripts/ci/build-images.sh
 link  scripts/cd/lib/kubernetes-deployment.sh  scripts/dev/create-kind-cluster.sh
@@ -193,19 +166,9 @@ link  scripts/cd/lib/kubernetes-deployment.sh  scripts/dev/create-kind-cluster.s
 link  scripts/test/rehearse-cli-bootstrap.py       infra/deploy/agent-vm/cli-releases.json
 link  scripts/test/rehearse-cli-bootstrap.py       infra/deploy/agent-vm/config.yaml
 link  scripts/test/test-cli-worker.py              infra/deploy/agent-vm/cli-releases.json
-link  scripts/test/test-dev-environment.py         scripts/cd*
-link  scripts/test/test-failure-drills.sh          scripts/cd/smoke-test.sh
-link  scripts/test/test-image-metadata.sh          scripts/lib/deployment-components.sh
 link  scripts/test/test-k3s-delivery.py            backend/settings
 link  scripts/test/test-k3s-delivery.py            scripts/lib/application-rules.cjs
 link  scripts/test/test-kind-deployment.sh         infra/deploy/overlays/local/application
-link  scripts/test/test-runtime-assurance.sh       scripts/lib/access_service.py
-link  scripts/test/test-runtime-assurance.sh       scripts/lib/deployment-environment.sh
-link  scripts/test/test-security-launchers.sh      infra/deploy/policy/kubernetes
-link  scripts/test/test-zap-scan.py                scripts/lib/deployment-environment.sh
 
 # Checks that compare a value that each side holds. Each ends when the value has one home.
 link  scripts/test/test-file-layers.py        scripts/ci/render-security-manifests.sh
-link  scripts/test/test-jenkins-pipelines.py  infra/jenkins/assurance.groovy
-link  scripts/test/test-jenkins-pipelines.py  infra/jenkins/controller-lock.json
-link  scripts/test/test-prometheus-rules.sh   infra/deploy/base/observability/prometheus/deployment.yaml

@@ -1,0 +1,13 @@
+# What the game needs around it on a workstation: namespace, settings, PostgreSQL, and the
+# HTTP gateway with the game's route. scripts/dev/deploy-local.sh applies it.
+
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  - namespace.yaml
+  - postgres.yaml
+  - gateway.yaml
+  - ai-gateway-alias.yaml
+  - ../../deploy/base/application-settings
+  - ../../deploy/base/application-route
