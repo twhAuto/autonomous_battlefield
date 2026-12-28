@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents"
 )
 
 func TestIdentityDedupAcrossAPIToolAndCLIPrefetch(t *testing.T) {
@@ -13,7 +14,7 @@ func TestIdentityDedupAcrossAPIToolAndCLIPrefetch(t *testing.T) {
 	identity := ai.DecisionSession{RequestID: "request", Background: "Full story", Doctrine: "Defend"}
 	session := contextFixtureSession{payload: payload}
 	api := identityContextSession{DecisionToolSession: session, identity: identity}
-	got, accepted, err := api.Call(context.Background(), ai.ToolCall{Name: "get_decision_context"})
+	got, accepted, err := api.Call(context.Background(), agents.ToolCall{Name: "get_decision_context"})
 	if err != nil || accepted {
 		t.Fatal(err)
 	}
@@ -26,7 +27,7 @@ func TestIdentityDedupAcrossAPIToolAndCLIPrefetch(t *testing.T) {
 	if err != nil || string(got) != want {
 		t.Fatal(string(got), err)
 	}
-	if _, _, err = api.Call(context.Background(), ai.ToolCall{Name: "submit_strategy_plan"}); err == nil {
+	if _, _, err = api.Call(context.Background(), agents.ToolCall{Name: "submit_strategy_plan"}); err == nil {
 		t.Fatal("underlying error swallowed")
 	}
 }

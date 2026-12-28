@@ -16,11 +16,11 @@ import (
 
 	"github.com/twhAuto/autonomous_battlefield/backend/cmd/internal/startup"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai/agent"
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai/cliisolation"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai/profile"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/config"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/observability/logging"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/observability/tracing"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents/cliisolation"
 )
 
 func main() {

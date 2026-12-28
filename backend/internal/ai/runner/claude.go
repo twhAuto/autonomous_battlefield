@@ -11,6 +11,7 @@ import (
 
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai/prompts"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents"
 )
 
 type claudeUsage struct {
@@ -62,7 +63,7 @@ func claudeArguments(directory, prompt, model string, session ai.DecisionSession
 // Ignore assistant text and reasoning. Only a successful terminal result counts;
 // the worker independently verifies that the scoped MCP submission was accepted.
 func claudeResult(output []byte) (ai.DecisionResult, error) {
-	result := ai.DecisionResult{Usage: ai.Usage{Scope: "cli_session", CLIInvocations: 1, Requests: 1}}
+	result := ai.DecisionResult{Usage: agents.Usage{Scope: "cli_session", CLIInvocations: 1, Requests: 1}}
 	var event claudeEvent
 	if json.Unmarshal(output, &event) != nil || event.Type != "result" {
 		result.ErrorCategory = "cli"
@@ -102,7 +103,7 @@ func claudeMainModel(usage map[string]claudeModelUsage) string {
 	return main
 }
 
-func applyClaudeUsage(result *ai.Usage, usage claudeUsage) {
+func applyClaudeUsage(result *agents.Usage, usage claudeUsage) {
 	if usage.Input == nil || usage.Output == nil || *usage.Input < 0 || *usage.Output < 0 {
 		return
 	}

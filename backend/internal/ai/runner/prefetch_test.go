@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents"
 )
 
 type observedPrefetch struct {
@@ -18,7 +19,7 @@ type observedPrefetch struct {
 	closed bool
 }
 
-func (s *observedPrefetch) Call(ctx context.Context, call ai.ToolCall) (json.RawMessage, bool, error) {
+func (s *observedPrefetch) Call(ctx context.Context, call agents.ToolCall) (json.RawMessage, bool, error) {
 	s.calls++
 	if string(call.Arguments) != `{"requestId":"request"}` {
 		s.t.Fatalf("wrong scoped request: %s", call.Arguments)
@@ -110,7 +111,7 @@ type prefetchedAPISession struct {
 	fetches int
 }
 
-func (s *prefetchedAPISession) Call(ctx context.Context, call ai.ToolCall) (json.RawMessage, bool, error) {
+func (s *prefetchedAPISession) Call(ctx context.Context, call agents.ToolCall) (json.RawMessage, bool, error) {
 	if strings.HasPrefix(call.Name, "submit_") {
 		return []byte(`{"accepted":true}`), true, nil
 	}
@@ -123,15 +124,15 @@ func (s *prefetchedAPISession) Call(ctx context.Context, call ai.ToolCall) (json
 type submittingProvider struct {
 	session  *prefetchedAPISession
 	tool     string
-	requests []ai.ModelTurnRequest
+	requests []agents.ModelTurnRequest
 	fetched  []int
 }
 
-func (p *submittingProvider) NextTurn(_ context.Context, request ai.ModelTurnRequest) (ai.ModelTurnResult, error) {
+func (p *submittingProvider) NextTurn(_ context.Context, request agents.ModelTurnRequest) (agents.ModelTurnResult, error) {
 	p.requests = append(p.requests, request)
 	p.fetched = append(p.fetched, p.session.fetches)
 	tool := cmp.Or(p.tool, "submit_strategy_plan")
-	return ai.ModelTurnResult{ToolCalls: []ai.ToolCall{{Name: tool, Arguments: []byte(`{"requestId":"request"}`)}}, Usage: ai.Usage{Requests: 1}}, nil
+	return agents.ModelTurnResult{ToolCalls: []agents.ToolCall{{Name: tool, Arguments: []byte(`{"requestId":"request"}`)}}, Usage: agents.Usage{Requests: 1}}, nil
 }
 
 func TestAPIRunnerPrefetchesContextSoOneRequestDecides(t *testing.T) {
@@ -139,7 +140,7 @@ func TestAPIRunnerPrefetchesContextSoOneRequestDecides(t *testing.T) {
 	provider := &submittingProvider{session: session}
 	result, err := (APIRunner{Provider: provider, Connector: errorConnector{session: session}, PrefetchContext: true}).Run(
 		context.Background(),
-		ai.DecisionSession{RequestID: "request", Profile: ai.ModelProfile{MaxSteps: 5}},
+		ai.DecisionSession{RequestID: "request", Profile: agents.ModelProfile{MaxSteps: 5}},
 	)
 	if err != nil || !result.Accepted || result.Usage.Requests != 1 || len(provider.requests) != 1 || provider.fetched[0] != 1 || result.ProviderData["contextDelivery"] != "prefetch" {
 		t.Fatalf("result=%+v err=%v requests=%d fetched=%v", result, err, len(provider.requests), provider.fetched)
@@ -162,7 +163,8 @@ func TestAPIRunnerPrefetchFailureStopsBeforeTheModel(t *testing.T) {
 		errorConnector{session: &prefetchedAPISession{contextFixtureSession: contextFixtureSession{payload: json.RawMessage(strings.Repeat("x", 65537))}}},
 	} {
 		provider := errorProvider{err: errors.New("model must not run")}
-		result, err := (APIRunner{Provider: provider, Connector: connector, PrefetchContext: true}).Run(context.Background(), ai.DecisionSession{RequestID: "request", Profile: ai.ModelProfile{MaxSteps: 5}})
+		session := ai.DecisionSession{RequestID: "request", Profile: agents.ModelProfile{MaxSteps: 5}}
+		result, err := (APIRunner{Provider: provider, Connector: connector, PrefetchContext: true}).Run(context.Background(), session)
 		if err == nil || result.ErrorCategory != "mcp_context" || result.Usage.Requests != 0 || result.ProviderData["contextDelivery"] != "prefetch" {
 			t.Fatalf("%+v %v", result, err)
 		}
@@ -179,7 +181,7 @@ func TestAPIRunnerOptOutAndBackgroundKeepToolDelivery(t *testing.T) {
 		provider := &submittingProvider{session: session, tool: test.tool}
 		result, err := (APIRunner{Provider: provider, Connector: errorConnector{session: session}, PrefetchContext: test.prefetch}).Run(
 			context.Background(),
-			ai.DecisionSession{RequestID: "request", JobType: test.jobType, Profile: ai.ModelProfile{MaxSteps: 5}},
+			ai.DecisionSession{RequestID: "request", JobType: test.jobType, Profile: agents.ModelProfile{MaxSteps: 5}},
 		)
 		if err != nil || !result.Accepted || provider.fetched[0] != 0 || result.ProviderData["contextDelivery"] != "tool" {
 			t.Fatalf("%+v %v fetched=%v", result, err, provider.fetched)

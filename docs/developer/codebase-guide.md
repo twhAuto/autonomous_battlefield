@@ -31,9 +31,11 @@ autonomous_battlefield/
 │   │   ├── analytics/{api,service,repo}/ # Completed-battle summaries; the analytics package aggregates
 │   │   ├── game/               # Deterministic state transitions
 │   │   │   └── controller/     # Infrastructure-free controller contracts
-│   │   ├── ai/                 # Shared decision contracts; subpackages for capability tokens,
-│   │   │                       # validation, profiles, prompts, model views, runners, providers,
-│   │   │                       # the AI gateway server, the agent worker and evaluations
+│   │   ├── platform/agents/    # Agent code that knows nothing about the game: model types and
+│   │   │                       # profiles; capability tokens, CLI isolation and API providers
+│   │   ├── ai/                 # Shared decision contracts; subpackages for validation,
+│   │   │                       # profiles, prompts, model views, runners, the AI gateway
+│   │   │                       # server, the agent worker and evaluations
 │   │   ├── admin/              # Model-access handler, service, and repository
 │   │   ├── members/            # Player membership and reconciliation
 │   │   ├── generation/         # Faction background generation jobs and quotas
@@ -204,7 +206,7 @@ shared host operator lock (`scripts/infra/operation-lock.py`).
 
 ### Add a model provider
 
-1. Add a provider adapter implementing `ai.TurnProvider`, or a CLI branch implementing `DecisionRunner` behavior.
+1. Add a provider adapter implementing `agents.TurnProvider` in [`internal/platform/agents/providers`](../../backend/internal/platform/agents/providers), or a CLI branch implementing `DecisionRunner` behavior.
 2. Extend profile validation and availability rules.
 3. Extend the agent's default runner factory.
 4. Add environment/configuration and deployment secret fields.
@@ -239,7 +241,7 @@ shared host operator lock (`scripts/infra/operation-lock.py`).
 4. [`backend/internal/ai/mcpserver/dispatch.go`](../../backend/internal/ai/mcpserver/dispatch.go) (claims), then [`server.go`](../../backend/internal/ai/mcpserver/server.go) (tools)
 5. [`backend/internal/ai/agent/executor.go`](../../backend/internal/ai/agent/executor.go)
 6. [`backend/internal/ai/runner/api.go`](../../backend/internal/ai/runner/api.go)
-7. [`backend/internal/ai/providers/openai.go`](../../backend/internal/ai/providers/openai.go), [`gemini.go`](../../backend/internal/ai/providers/gemini.go) or [`anthropic.go`](../../backend/internal/ai/providers/anthropic.go)
+7. [`backend/internal/platform/agents/providers/openai.go`](../../backend/internal/platform/agents/providers/openai.go), [`gemini.go`](../../backend/internal/platform/agents/providers/gemini.go) or [`anthropic.go`](../../backend/internal/platform/agents/providers/anthropic.go)
 
 ### Learn application composition
 

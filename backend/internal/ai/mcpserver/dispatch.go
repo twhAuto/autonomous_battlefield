@@ -17,8 +17,9 @@ import (
 	"time"
 
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai"
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai/capability"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/generation"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents/capability"
 )
 
 const invalidRequestMessage = "invalid request"
@@ -38,13 +39,13 @@ type agentClaimRequest struct {
 type agentFailureRequest struct {
 	RequestID string
 	Category  string
-	Usage     ai.Usage
+	Usage     agents.Usage
 	Metadata  map[string]any
 }
 
 type agentUsageRequest struct {
 	RequestID string
-	Usage     ai.Usage
+	Usage     agents.Usage
 	Metadata  map[string]any
 }
 
@@ -389,7 +390,7 @@ func (s *Server) finishGeneration(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		RequestID string         `json:"requestId"`
 		Category  string         `json:"category"`
-		Usage     ai.Usage       `json:"usage"`
+		Usage     agents.Usage   `json:"usage"`
 		Metadata  map[string]any `json:"metadata"`
 	}
 	if json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(&body) != nil {

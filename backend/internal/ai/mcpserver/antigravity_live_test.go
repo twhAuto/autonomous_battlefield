@@ -14,9 +14,9 @@ import (
 
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai/agentview"
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai/capability"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai/runner"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/game"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents/capability"
 )
 
 // Explicit opt-in: uses the local subscription login and synthetic data only.

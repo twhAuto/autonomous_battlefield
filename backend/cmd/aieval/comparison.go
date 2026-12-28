@@ -13,12 +13,14 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai"
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai/cliisolation"
-	aieval "github.com/twhAuto/autonomous_battlefield/backend/internal/ai/eval"
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai/providers"
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai/runner"
 	"go.yaml.in/yaml/v3"
+
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai"
+	aieval "github.com/twhAuto/autonomous_battlefield/backend/internal/ai/eval"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai/runner"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents/cliisolation"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents/providers"
 )
 
 type comparisonConfig struct {
@@ -130,7 +132,7 @@ func makeAPIComparisonVariant(v comparisonVariantConfig, prices aieval.PriceBook
 	if os.Getenv("AI_EVAL_ALLOW_PAID") != "1" {
 		return result, errors.New("API comparison requires AI_EVAL_ALLOW_PAID=1")
 	}
-	if _, ok := prices.Estimate(v.Model, ai.Usage{}); !ok {
+	if _, ok := prices.Estimate(v.Model, agents.Usage{}); !ok {
 		return result, fmt.Errorf("model %q has no reviewed pricing entry", v.Model)
 	}
 	keyName := "OPENAI_API_KEY"
@@ -142,7 +144,7 @@ func makeAPIComparisonVariant(v comparisonVariantConfig, prices aieval.PriceBook
 		return result, fmt.Errorf("%s is required", keyName)
 	}
 	result.NewRunner = func() ai.DecisionRunner {
-		var provider ai.TurnProvider = &providers.OpenAI{APIKey: key, Model: v.Model}
+		var provider agents.TurnProvider = &providers.OpenAI{APIKey: key, Model: v.Model}
 		if v.Provider == "gemini" {
 			provider = &providers.Gemini{APIKey: key, Model: v.Model}
 		}
@@ -164,14 +166,15 @@ func validateComparisonOptions(v comparisonVariantConfig) error {
 	if !cli {
 		return errors.New("reasoningEffort requires a CLI comparison provider")
 	}
-	return ai.ValidateModelOptions(ai.ModelProfile{ID: v.ID, Runtime: "cli", Provider: v.Provider, ModelOptions: []ai.ModelOption{{ID: v.Model, ReasoningEfforts: []string{v.ReasoningEffort}}}})
+	option := agents.ModelOption{ID: v.Model, ReasoningEfforts: []string{v.ReasoningEffort}}
+	return agents.ValidateModelOptions(agents.ModelProfile{ID: v.ID, Runtime: "cli", Provider: v.Provider, ModelOptions: []agents.ModelOption{option}})
 }
 
 // The free baseline exercises the real API/MCP path using only legal context.
 // It is a plumbing check, not evidence of model or memory quality.
 type comparisonBaseline struct{ step int }
 
-func (p *comparisonBaseline) NextTurn(_ context.Context, request ai.ModelTurnRequest) (ai.ModelTurnResult, error) {
+func (p *comparisonBaseline) NextTurn(_ context.Context, request agents.ModelTurnRequest) (agents.ModelTurnResult, error) {
 	p.step++
 	if p.step == 1 {
 		var id string
@@ -182,7 +185,7 @@ func (p *comparisonBaseline) NextTurn(_ context.Context, request ai.ModelTurnReq
 			}
 		}
 		args, _ := json.Marshal(map[string]string{"requestId": id})
-		return ai.ModelTurnResult{ToolCalls: []ai.ToolCall{{Name: "get_decision_context", Arguments: args}}}, nil
+		return agents.ModelTurnResult{ToolCalls: []agents.ToolCall{{Name: "get_decision_context", Arguments: args}}}, nil
 	}
 	var envelope struct {
 		Context struct {
@@ -195,7 +198,7 @@ func (p *comparisonBaseline) NextTurn(_ context.Context, request ai.ModelTurnReq
 		} `json:"context"`
 	}
 	if json.Unmarshal([]byte(request.Messages[len(request.Messages)-1].Content), &envelope) != nil || len(envelope.Context.Legal.ActionKinds) == 0 {
-		return ai.ModelTurnResult{}, errors.New("baseline requires legal context")
+		return agents.ModelTurnResult{}, errors.New("baseline requires legal context")
 	}
 	c := envelope.Context
 	args, _ := json.Marshal(
@@ -214,5 +217,5 @@ func (p *comparisonBaseline) NextTurn(_ context.Context, request ai.ModelTurnReq
 			"recruitmentOrders":      []any{},
 		},
 	)
-	return ai.ModelTurnResult{ToolCalls: []ai.ToolCall{{Name: "submit_strategy_plan", Arguments: args}}, Usage: ai.Usage{Requests: 1}}, nil
+	return agents.ModelTurnResult{ToolCalls: []agents.ToolCall{{Name: "submit_strategy_plan", Arguments: args}}, Usage: agents.Usage{Requests: 1}}, nil
 }

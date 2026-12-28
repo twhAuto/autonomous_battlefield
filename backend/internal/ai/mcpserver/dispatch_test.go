@@ -16,8 +16,8 @@ import (
 	"time"
 
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai"
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai/capability"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/generation"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents/capability"
 )
 
 func TestAgentControlPlaneAuthorizationAndEmptyQueue(t *testing.T) {

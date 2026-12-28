@@ -7,8 +7,8 @@ import (
 	"slices"
 	"time"
 
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai/profile"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents"
 )
 
 var (
@@ -23,7 +23,7 @@ type Settings struct {
 
 type SettingsView struct {
 	Settings
-	Models []ai.ModelProfile `json:"models"`
+	Models []agents.ModelProfile `json:"models"`
 }
 
 // Repository persists the policy with optimistic version checking.
@@ -79,11 +79,11 @@ func (s *Service) Save(ctx context.Context, settings Settings, actorID string) (
 // configuredModels drops entries for models the profile does not offer and moves an
 // entry saved under an alias to its option, so a saved policy keeps validating and
 // applying after a configuration change.
-func configuredModels(p ai.ModelProfile, models map[string]profile.ModelAccess) map[string]profile.ModelAccess {
+func configuredModels(p agents.ModelProfile, models map[string]profile.ModelAccess) map[string]profile.ModelAccess {
 	return profile.OptionModels(p, models)
 }
 
-func defaultProfileAccess(p ai.ModelProfile) profile.Access {
+func defaultProfileAccess(p agents.ModelProfile) profile.Access {
 	roles := p.AllowedRoles
 	if len(roles) == 0 {
 		roles = []string{"admin", "tester"}
@@ -106,9 +106,9 @@ func validRoles(roles []string) bool {
 
 // validModels accepts entries only for the profile's model options, each with roles
 // the profile itself allows.
-func validModels(p ai.ModelProfile, rule profile.Access) bool {
+func validModels(p agents.ModelProfile, rule profile.Access) bool {
 	for id, access := range rule.Models {
-		offered := slices.ContainsFunc(p.ModelOptions, func(option ai.ModelOption) bool { return option.ID == id })
+		offered := slices.ContainsFunc(p.ModelOptions, func(option agents.ModelOption) bool { return option.ID == id })
 		if !offered || !validRoles(access.AllowedRoles) {
 			return false
 		}

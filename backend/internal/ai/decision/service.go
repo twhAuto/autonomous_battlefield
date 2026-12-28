@@ -11,6 +11,7 @@ import (
 	"log/slog"
 
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents"
 )
 
 // SubmissionRepository is intentionally unable to mutate battle state. The AI
@@ -20,7 +21,7 @@ type SubmissionRepository interface {
 	GetDecision(context.Context, string) (ai.DecisionRecord, error)
 	SubmitDecisionPlan(context.Context, ai.PlanSubmission) (ai.SubmissionResult, error)
 	RecordDecisionValidation(context.Context, string) (int, error)
-	FinishDecisionFailure(context.Context, string, string, ai.Usage, map[string]any) error
+	FinishDecisionFailure(context.Context, string, string, agents.Usage, map[string]any) error
 }
 
 type Service struct{ repository SubmissionRepository }
@@ -71,7 +72,7 @@ func (s *Service) rejectInvalidPlan(ctx context.Context, record ai.DecisionRecor
 	if !isModelRuntime(record.Runtime) || failures < ai.InvalidSubmissionLimit {
 		return ai.SubmissionResult{Status: "rejected", Errors: issues}, nil
 	}
-	if err := s.repository.FinishDecisionFailure(ctx, requestID, "validation_limit", ai.Usage{}, map[string]any{"runnerOutcome": "validation_limit"}); err != nil {
+	if err := s.repository.FinishDecisionFailure(ctx, requestID, "validation_limit", agents.Usage{}, map[string]any{"runnerOutcome": "validation_limit"}); err != nil {
 		return ai.SubmissionResult{}, err
 	}
 	return ai.SubmissionResult{Status: "failed", Errors: []ai.ValidationIssue{{Field: "plan", Code: "validation_limit", Message: "Three invalid submissions. Decision closed; stop submitting."}}}, nil

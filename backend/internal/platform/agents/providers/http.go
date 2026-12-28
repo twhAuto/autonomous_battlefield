@@ -11,12 +11,12 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/observability/tracing"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents"
 )
 
 // toolArguments returns a call's arguments as JSON, defaulting to an empty object.
-func toolArguments(call ai.ToolCall) json.RawMessage {
+func toolArguments(call agents.ToolCall) json.RawMessage {
 	if len(call.Arguments) == 0 {
 		return json.RawMessage("{}")
 	}

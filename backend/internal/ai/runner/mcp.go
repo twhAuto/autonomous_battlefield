@@ -12,8 +12,10 @@ import (
 	"strings"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
+
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/observability/tracing"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents"
 )
 
 type bearerTransport struct {
@@ -30,8 +32,8 @@ func (t bearerTransport) RoundTrip(request *http.Request) (*http.Response, error
 type MCPClient struct{}
 
 type DecisionToolSession interface {
-	Tools(context.Context) ([]ai.ToolDefinition, error)
-	Call(context.Context, ai.ToolCall) (json.RawMessage, bool, error)
+	Tools(context.Context) ([]agents.ToolDefinition, error)
+	Call(context.Context, agents.ToolCall) (json.RawMessage, bool, error)
 	Close() error
 }
 
@@ -41,10 +43,10 @@ type MCPConnector interface {
 
 type sdkSession struct{ session *mcp.ClientSession }
 
-func (s sdkSession) Tools(ctx context.Context) ([]ai.ToolDefinition, error) {
+func (s sdkSession) Tools(ctx context.Context) ([]agents.ToolDefinition, error) {
 	return toolDefinitions(ctx, s.session)
 }
-func (s sdkSession) Call(ctx context.Context, call ai.ToolCall) (json.RawMessage, bool, error) {
+func (s sdkSession) Call(ctx context.Context, call agents.ToolCall) (json.RawMessage, bool, error) {
 	return callTool(ctx, s.session, call)
 }
 func (s sdkSession) Close() error { return s.session.Close() }
@@ -59,18 +61,18 @@ func (MCPClient) Connect(ctx context.Context, endpoint, token string) (DecisionT
 	return sdkSession{session: session}, nil
 }
 
-func toolDefinitions(ctx context.Context, session *mcp.ClientSession) ([]ai.ToolDefinition, error) {
+func toolDefinitions(ctx context.Context, session *mcp.ClientSession) ([]agents.ToolDefinition, error) {
 	listed, err := session.ListTools(ctx, nil)
 	if err != nil {
 		return nil, err
 	}
-	result := make([]ai.ToolDefinition, 0, len(listed.Tools))
+	result := make([]agents.ToolDefinition, 0, len(listed.Tools))
 	for _, tool := range listed.Tools {
 		schema, err := json.Marshal(tool.InputSchema)
 		if err != nil {
 			return nil, err
 		}
-		result = append(result, ai.ToolDefinition{Name: tool.Name, Description: tool.Description, InputSchema: schema})
+		result = append(result, agents.ToolDefinition{Name: tool.Name, Description: tool.Description, InputSchema: schema})
 	}
 	names := make([]string, 0, len(result))
 	for _, tool := range result {
@@ -84,7 +86,7 @@ func toolDefinitions(ctx context.Context, session *mcp.ClientSession) ([]ai.Tool
 	return result, nil
 }
 
-func callTool(ctx context.Context, session *mcp.ClientSession, call ai.ToolCall) (json.RawMessage, bool, error) {
+func callTool(ctx context.Context, session *mcp.ClientSession, call agents.ToolCall) (json.RawMessage, bool, error) {
 	var arguments map[string]any
 	if err := json.Unmarshal(call.Arguments, &arguments); err != nil {
 		return nil, false, err

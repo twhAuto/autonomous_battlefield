@@ -13,11 +13,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai/profile"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/apierror"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/authn"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/generation"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents"
 )
 
 type httpRepo struct {
@@ -51,7 +51,7 @@ func generationHTTP(t *testing.T, r generation.Repository, enabled bool) http.Ha
 	c.ProfileID = "writer"
 	profiles := profile.NewRegistry(
 		"cluster",
-		[]ai.ModelProfile{{ID: "writer", DisplayName: "Writer", Provider: "openai", Runtime: "api", Model: "model-x", Scope: "cluster", Enabled: true, MaxSteps: 3, MaxOutputTokens: 1000}},
+		[]agents.ModelProfile{{ID: "writer", DisplayName: "Writer", Provider: "openai", Runtime: "api", Model: "model-x", Scope: "cluster", Enabled: true, MaxSteps: 3, MaxOutputTokens: 1000}},
 	)
 	mux := http.NewServeMux()
 	NewHandler(r, c, profiles).RegisterRoutes(mux)
@@ -155,7 +155,7 @@ func TestPlayerCannotIndirectlyTriggerCLI(t *testing.T) {
 	t.Setenv("CLI_AVAILABLE", "true")
 	p := profile.NewCatalog(
 		"cluster",
-		[]ai.ModelProfile{
+		[]agents.ModelProfile{
 			{ID: "cli", DisplayName: "CLI", Runtime: "cli", Provider: "codex-cli", Scope: "local", Enabled: true, AvailabilityEnvironmentVariable: "CLI_AVAILABLE", SupportedVersionPrefix: "1."},
 		},
 	)
@@ -177,7 +177,7 @@ func TestPlayerCLIGenerationFollowsAdminPolicy(t *testing.T) {
 	t.Setenv("CLI_AVAILABLE", "true")
 	base := profile.NewCatalog(
 		"cluster",
-		[]ai.ModelProfile{
+		[]agents.ModelProfile{
 			{ID: "cli", DisplayName: "CLI", Runtime: "cli", Provider: "codex-cli", Scope: "local", Enabled: true, AvailabilityEnvironmentVariable: "CLI_AVAILABLE", SupportedVersionPrefix: "1."},
 		},
 	)
@@ -222,8 +222,8 @@ func TestCreateAdmitsWithTheConfiguredProfile(t *testing.T) {
 
 func TestGenerationRequiresTheConfiguredModelForTheRole(t *testing.T) {
 	t.Setenv("CLI_AVAILABLE", "true")
-	base := profile.NewCatalog("cluster", []ai.ModelProfile{{ID: "cli", DisplayName: "CLI", Runtime: "cli", Provider: "claude-cli", Scope: "local", Enabled: true, Model: "opus",
-		AvailabilityEnvironmentVariable: "CLI_AVAILABLE", SupportedVersionPrefix: "2.", ModelOptions: []ai.ModelOption{{ID: "haiku"}, {ID: "opus"}}}})
+	base := profile.NewCatalog("cluster", []agents.ModelProfile{{ID: "cli", DisplayName: "CLI", Runtime: "cli", Provider: "claude-cli", Scope: "local", Enabled: true, Model: "opus",
+		AvailabilityEnvironmentVariable: "CLI_AVAILABLE", SupportedVersionPrefix: "2.", ModelOptions: []agents.ModelOption{{ID: "haiku"}, {ID: "opus"}}}})
 	policy := profile.AccessPolicy{Profiles: map[string]profile.Access{"cli": {Enabled: true, AllowedRoles: []string{"admin", "tester", "player"}, Models: map[string]profile.ModelAccess{
 		"opus": {AllowedRoles: []string{"admin", "tester"}},
 	}}}}

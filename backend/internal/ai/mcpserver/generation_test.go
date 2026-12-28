@@ -13,9 +13,10 @@ import (
 	"time"
 
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai"
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai/capability"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai/runner"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/generation"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents/capability"
 )
 
 type generationRepo struct {
@@ -49,7 +50,7 @@ func (r *generationRepo) Submit(_ context.Context, id, value string) (bool, erro
 	r.value = value
 	return true, r.fail
 }
-func (r *generationRepo) Finish(_ context.Context, id, _ string, _ ai.Usage, _ map[string]any) (bool, error) {
+func (r *generationRepo) Finish(_ context.Context, id, _ string, _ agents.Usage, _ map[string]any) (bool, error) {
 	r.finished = true
 	return id == r.job.ID, r.fail
 }
@@ -59,7 +60,7 @@ type generationProvider struct {
 	turn int
 }
 
-func (p *generationProvider) NextTurn(_ context.Context, r ai.ModelTurnRequest) (ai.ModelTurnResult, error) {
+func (p *generationProvider) NextTurn(_ context.Context, r agents.ModelTurnRequest) (agents.ModelTurnResult, error) {
 	p.turn++
 	if strings.Contains(r.SystemPrompt, "submit_strategy_plan") || !strings.Contains(r.SystemPrompt, "submit_faction_background") || len(r.Tools) != 2 {
 		p.t.Fatal("generation exposed battle tools")
@@ -69,15 +70,15 @@ func (p *generationProvider) NextTurn(_ context.Context, r ai.ModelTurnRequest) 
 			p.t.Fatal(tool.Name)
 		}
 	}
-	call := ai.ToolCall{ID: "context", Name: "get_background_context", Arguments: json.RawMessage(`{"requestId":"draft"}`)}
+	call := agents.ToolCall{ID: "context", Name: "get_background_context", Arguments: json.RawMessage(`{"requestId":"draft"}`)}
 	if p.turn == 2 {
 		all, _ := json.Marshal(r.Messages)
 		if !strings.Contains(string(all), "Old roots") {
 			p.t.Fatal("draft not delivered")
 		}
-		call = ai.ToolCall{ID: "submit", Name: "submit_faction_background", Arguments: json.RawMessage(`{"requestId":"draft","background":"A new history"}`)}
+		call = agents.ToolCall{ID: "submit", Name: "submit_faction_background", Arguments: json.RawMessage(`{"requestId":"draft","background":"A new history"}`)}
 	}
-	return ai.ModelTurnResult{ToolCalls: []ai.ToolCall{call}}, nil
+	return agents.ModelTurnResult{ToolCalls: []agents.ToolCall{call}}, nil
 }
 
 type generationCLI struct {
@@ -101,14 +102,14 @@ func (e generationCLI) Run(ctx context.Context, _ string, args, env []string, _ 
 		return nil, err
 	}
 	defer client.Close()
-	payload, _, err := client.Call(ctx, ai.ToolCall{Name: "get_background_context", Arguments: json.RawMessage(`{"requestId":"draft"}`)})
+	payload, _, err := client.Call(ctx, agents.ToolCall{Name: "get_background_context", Arguments: json.RawMessage(`{"requestId":"draft"}`)})
 	if err != nil {
 		return nil, err
 	}
 	if !strings.Contains(string(payload), "Old roots") {
 		e.t.Fatal(string(payload))
 	}
-	_, ok, err := client.Call(ctx, ai.ToolCall{Name: "submit_faction_background", Arguments: json.RawMessage(`{"requestId":"draft","background":"A new history"}`)})
+	_, ok, err := client.Call(ctx, agents.ToolCall{Name: "submit_faction_background", Arguments: json.RawMessage(`{"requestId":"draft","background":"A new history"}`)})
 	if err == nil && !ok {
 		return nil, errors.New("submission not accepted")
 	}
@@ -134,7 +135,7 @@ func checkGenerationThroughRuntime(t *testing.T, runtime string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	session := ai.DecisionSession{JobType: generation.JobType, RequestID: "draft", MCPURL: server.URL, CapabilityToken: token, Profile: ai.ModelProfile{MaxSteps: 3, MaxOutputTokens: 1000}}
+	session := ai.DecisionSession{JobType: generation.JobType, RequestID: "draft", MCPURL: server.URL, CapabilityToken: token, Profile: agents.ModelProfile{MaxSteps: 3, MaxOutputTokens: 1000}}
 	var executor ai.DecisionRunner = runner.APIRunner{Provider: &generationProvider{t: t}}
 	if runtime == "cli" {
 		executor = runner.CLIRunner{Provider: "codex-cli", Executor: generationCLI{t: t, endpoint: server.URL}}
@@ -148,7 +149,7 @@ func checkGenerationThroughRuntime(t *testing.T, runtime string) {
 		t.Fatal(err)
 	}
 	defer client.Close()
-	for _, call := range []ai.ToolCall{
+	for _, call := range []agents.ToolCall{
 		{Name: "get_background_context", Arguments: json.RawMessage(`{"requestId":"other"}`)},
 		{Name: "submit_faction_background", Arguments: json.RawMessage(`{"requestId":"other","background":"attack"}`)},
 		{Name: "submit_faction_background", Arguments: json.RawMessage(`{"requestId":"draft","background":""}`)},

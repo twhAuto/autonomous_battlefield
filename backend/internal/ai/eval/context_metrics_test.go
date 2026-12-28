@@ -10,6 +10,7 @@ import (
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai/agentview"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/game"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents"
 )
 
 func TestCompactLookupEvaluation(t *testing.T) {
@@ -31,7 +32,7 @@ func TestCompactLookupEvaluation(t *testing.T) {
 		{Name: "get_unit_details", Arguments: `{"requestId":"sample","unitIds":["ranger"]}`},
 		{Name: "submit_strategy_plan", Arguments: `{"requestId":"sample"}`},
 	} {
-		fixture.Turns = append(fixture.Turns, ScriptTurn{ToolCalls: []ScriptCall{call}, Usage: ai.Usage{InputTokens: int64(10 * (i + 1))}})
+		fixture.Turns = append(fixture.Turns, ScriptTurn{ToolCalls: []ScriptCall{call}, Usage: agents.Usage{InputTokens: int64(10 * (i + 1))}})
 	}
 	report := (Runner{}).Run(context.Background(), []Case{fixture})
 	if !report.Passed || report.Metrics.TotalInputTokens != 60 || report.Metrics.LookupRate != 1 || report.Metrics.UnitDetailCalls != 1 || report.Cases[0].ContextBytes == 0 {
@@ -43,7 +44,7 @@ func TestCompactLookupEvaluation(t *testing.T) {
 	}
 	session := scriptedSession{value: fixture}
 	for _, args := range []string{`{"requestId":"other","unitIds":["ranger"]}`, `{"requestId":"sample","unitIds":[]}`} {
-		if payload, _, err := session.Call(context.Background(), ai.ToolCall{Name: "get_unit_details", Arguments: []byte(args)}); err == nil && !strings.Contains(string(payload), `"error"`) {
+		if payload, _, err := session.Call(context.Background(), agents.ToolCall{Name: "get_unit_details", Arguments: []byte(args)}); err == nil && !strings.Contains(string(payload), `"error"`) {
 			t.Fatal("invalid lookup allowed")
 		}
 	}

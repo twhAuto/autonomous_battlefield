@@ -12,14 +12,14 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents"
 )
 
-func providerRequest() ai.ModelTurnRequest {
-	return ai.ModelTurnRequest{
+func providerRequest() agents.ModelTurnRequest {
+	return agents.ModelTurnRequest{
 		SystemPrompt: "system",
-		Messages:     []ai.Message{{Role: "user", Content: "decide"}},
-		Tools: []ai.ToolDefinition{
+		Messages:     []agents.Message{{Role: "user", Content: "decide"}},
+		Tools: []agents.ToolDefinition{
 			{
 				Name:        "get_decision_context",
 				Description: "context",
@@ -192,10 +192,10 @@ type trackedBody struct {
 func (b *trackedBody) Close() error { b.closed = true; return nil }
 
 func TestProvidersCloseResponsesAndPreserveErrors(t *testing.T) {
-	for name, create := range map[string]func(*http.Client) ai.TurnProvider{
-		"OpenAI":    func(client *http.Client) ai.TurnProvider { return &OpenAI{Client: client} },
-		"Gemini":    func(client *http.Client) ai.TurnProvider { return &Gemini{Client: client} },
-		"Anthropic": func(client *http.Client) ai.TurnProvider { return &Anthropic{Client: client} },
+	for name, create := range map[string]func(*http.Client) agents.TurnProvider{
+		"OpenAI":    func(client *http.Client) agents.TurnProvider { return &OpenAI{Client: client} },
+		"Gemini":    func(client *http.Client) agents.TurnProvider { return &Gemini{Client: client} },
+		"Anthropic": func(client *http.Client) agents.TurnProvider { return &Anthropic{Client: client} },
 	} {
 		for _, test := range []struct {
 			name   string
@@ -250,7 +250,7 @@ func checkProviderError(t *testing.T, provider string, status int, success bool,
 	}
 }
 
-func checkProviderCancellation(t *testing.T, create func(*http.Client) ai.TurnProvider) {
+func checkProviderCancellation(t *testing.T, create func(*http.Client) agents.TurnProvider) {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
@@ -264,7 +264,7 @@ func checkProviderCancellation(t *testing.T, create func(*http.Client) ai.TurnPr
 
 func TestProviderErrorsReportKindWithoutMessage(t *testing.T) {
 	for name, test := range map[string]struct {
-		provider ai.TurnProvider
+		provider agents.TurnProvider
 		body     string
 		want     string
 	}{
@@ -292,7 +292,7 @@ func TestProviderErrorsReportKindWithoutMessage(t *testing.T) {
 
 func TestProvidersRejectOversizedResponses(t *testing.T) {
 	huge := `{"output":[],"padding":"` + strings.Repeat("x", maxResponseBytes) + `"}`
-	for name, provider := range map[string]ai.TurnProvider{
+	for name, provider := range map[string]agents.TurnProvider{
 		"OpenAI":    &OpenAI{Client: clientWith(http.StatusOK, huge, nil)},
 		"Anthropic": &Anthropic{Client: clientWith(http.StatusOK, huge, nil)},
 	} {
@@ -313,15 +313,15 @@ func TestGeminiEscapesModelInPath(t *testing.T) {
 
 // conversationRequest is a second turn: the model fetched context and a unit detail,
 // and both results came back.
-func conversationRequest() ai.ModelTurnRequest {
+func conversationRequest() agents.ModelTurnRequest {
 	request := providerRequest()
 	request.Messages = append(request.Messages,
-		ai.Message{Role: "assistant", Content: "checking", ToolCalls: []ai.ToolCall{
+		agents.Message{Role: "assistant", Content: "checking", ToolCalls: []agents.ToolCall{
 			{ID: "call-a", Name: "get_decision_context", Arguments: json.RawMessage(`{"requestId":"r"}`), Signature: "sig-a"},
 			{ID: "call-b", Name: "get_unit_details", Arguments: json.RawMessage(`{"requestId":"r","unitIds":["ranger"]}`)},
 		}},
-		ai.Message{Role: "tool", ToolCallID: "call-a", Name: "get_decision_context", Content: `{"context":{"requestId":"r"}}`},
-		ai.Message{Role: "tool", ToolCallID: "call-b", Name: "get_unit_details", Content: `not an object`},
+		agents.Message{Role: "tool", ToolCallID: "call-a", Name: "get_decision_context", Content: `{"context":{"requestId":"r"}}`},
+		agents.Message{Role: "tool", ToolCallID: "call-b", Name: "get_unit_details", Content: `not an object`},
 	)
 	return request
 }

@@ -14,13 +14,13 @@ import (
 	"strings"
 	"time"
 
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai/profile"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/authn"
-
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai"
 	factionservice "github.com/twhAuto/autonomous_battlefield/backend/internal/faction/service"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/game"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/observability/tracing"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents"
 )
 
 var (
@@ -147,33 +147,33 @@ type Service interface {
 }
 
 type ModelProfileService interface {
-	ListModelProfiles() []ai.ModelProfile
+	ListModelProfiles() []agents.ModelProfile
 }
 
 type DecisionHistory struct {
-	ContextDelivery   string     `json:"contextDelivery,omitempty"`
-	CLIProcessStartMS *int64     `json:"cliProcessStartMs,omitempty"`
-	ReasoningEffort   string     `json:"reasoningEffort,omitempty"`
-	ClaimedAt         *time.Time `json:"claimedAt,omitempty"`
-	ContextServedAt   *time.Time `json:"contextServedAt,omitempty"`
-	RunnerCompletedAt *time.Time `json:"runnerCompletedAt,omitempty"`
-	TraceURL          string     `json:"traceUrl,omitempty"`
-	RequestID         string     `json:"requestId"`
-	FactionID         string     `json:"factionId"`
-	TargetTick        uint64     `json:"targetTick"`
-	Status            string     `json:"status"`
-	ControllerType    string     `json:"controllerType"`
-	ProfileID         string     `json:"profileId,omitempty"`
-	Provider          string     `json:"provider,omitempty"`
-	Runtime           string     `json:"runtime,omitempty"`
-	ModelIdentifier   string     `json:"modelIdentifier,omitempty"`
-	ResolvedModel     string     `json:"resolvedModel,omitempty"`
-	FallbackSource    string     `json:"fallbackSource,omitempty"`
-	ErrorCategory     string     `json:"errorCategory,omitempty"`
-	ResolvedPlan      any        `json:"resolvedPlan,omitempty"`
-	Usage             ai.Usage   `json:"usage"`
-	CreatedAt         time.Time  `json:"createdAt"`
-	ResolvedAt        *time.Time `json:"resolvedAt,omitempty"`
+	ContextDelivery   string       `json:"contextDelivery,omitempty"`
+	CLIProcessStartMS *int64       `json:"cliProcessStartMs,omitempty"`
+	ReasoningEffort   string       `json:"reasoningEffort,omitempty"`
+	ClaimedAt         *time.Time   `json:"claimedAt,omitempty"`
+	ContextServedAt   *time.Time   `json:"contextServedAt,omitempty"`
+	RunnerCompletedAt *time.Time   `json:"runnerCompletedAt,omitempty"`
+	TraceURL          string       `json:"traceUrl,omitempty"`
+	RequestID         string       `json:"requestId"`
+	FactionID         string       `json:"factionId"`
+	TargetTick        uint64       `json:"targetTick"`
+	Status            string       `json:"status"`
+	ControllerType    string       `json:"controllerType"`
+	ProfileID         string       `json:"profileId,omitempty"`
+	Provider          string       `json:"provider,omitempty"`
+	Runtime           string       `json:"runtime,omitempty"`
+	ModelIdentifier   string       `json:"modelIdentifier,omitempty"`
+	ResolvedModel     string       `json:"resolvedModel,omitempty"`
+	FallbackSource    string       `json:"fallbackSource,omitempty"`
+	ErrorCategory     string       `json:"errorCategory,omitempty"`
+	ResolvedPlan      any          `json:"resolvedPlan,omitempty"`
+	Usage             agents.Usage `json:"usage"`
+	CreatedAt         time.Time    `json:"createdAt"`
+	ResolvedAt        *time.Time   `json:"resolvedAt,omitempty"`
 }
 
 type DecisionHistoryService interface {
@@ -212,7 +212,7 @@ func NewService(battles Repository, factions factionRepository, catalog Scenario
 	return &battleService{battles: battles, factions: factions, catalog: catalog, maxTicks: maxTicks, profiles: registry, resultCache: options.Cache}
 }
 
-func (s *battleService) ListModelProfiles() []ai.ModelProfile { return s.profiles.List() }
+func (s *battleService) ListModelProfiles() []agents.ModelProfile { return s.profiles.List() }
 
 func (s *battleService) ListDecisionHistory(ctx context.Context, battleID string, attempt int) ([]DecisionHistory, error) {
 	if !battleUUIDPattern.MatchString(battleID) || attempt < 1 {
@@ -433,7 +433,7 @@ func (s *battleService) resolveModelController(ctx context.Context, selected gam
 		}
 		p = selectable
 	}
-	model, effort, err := ai.ResolveModelSelection(p, selected.ModelIdentifier, selected.ReasoningEffort)
+	model, effort, err := agents.ResolveModelSelection(p, selected.ModelIdentifier, selected.ReasoningEffort)
 	if err != nil {
 		return game.ControllerConfig{}, fmt.Errorf("%w: %s", ErrModelProfileUnavailable, err)
 	}

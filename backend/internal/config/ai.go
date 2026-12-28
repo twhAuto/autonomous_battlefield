@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents"
 )
 
 // Models is the model-profile catalog the API server lists and the agent runs.
@@ -15,7 +15,7 @@ type Models struct {
 	// Environment is local or cluster.
 	Environment     string
 	DecisionTimeout time.Duration
-	Profiles        []ai.ModelProfile
+	Profiles        []agents.ModelProfile
 }
 
 type Agent struct {
@@ -117,7 +117,7 @@ func parseAIEnvironment(value string) (string, error) {
 	return environment, nil
 }
 
-func validateAIProfiles(profiles []ai.ModelProfile, production bool) error {
+func validateAIProfiles(profiles []agents.ModelProfile, production bool) error {
 	seen := make(map[string]bool, len(profiles))
 	for _, profile := range profiles {
 		id := strings.TrimSpace(profile.ID)
@@ -132,7 +132,7 @@ func validateAIProfiles(profiles []ai.ModelProfile, production bool) error {
 	return nil
 }
 
-func validateProfileRoles(profile ai.ModelProfile) error {
+func validateProfileRoles(profile agents.ModelProfile) error {
 	seen := map[string]bool{}
 	for _, role := range profile.AllowedRoles {
 		if seen[role] || (role != "player" && role != "tester" && role != "admin") {
@@ -143,8 +143,8 @@ func validateProfileRoles(profile ai.ModelProfile) error {
 	return nil
 }
 
-func validateAIProfile(profile ai.ModelProfile, production bool) error {
-	if err := ai.ValidateModelOptions(profile); err != nil {
+func validateAIProfile(profile agents.ModelProfile, production bool) error {
+	if err := agents.ValidateModelOptions(profile); err != nil {
 		return err
 	}
 	if err := validateProfileRoles(profile); err != nil {
@@ -166,7 +166,7 @@ func validateAIProfile(profile ai.ModelProfile, production bool) error {
 	return nil
 }
 
-func validateAPIProfileLimits(profile ai.ModelProfile) error {
+func validateAPIProfileLimits(profile agents.ModelProfile) error {
 	if profile.MaxOutputTokens < 1 {
 		return fmt.Errorf("ai profile %q maxOutputTokens must be positive", profile.ID)
 	}
@@ -176,7 +176,7 @@ func validateAPIProfileLimits(profile ai.ModelProfile) error {
 	return nil
 }
 
-func validateCLIProfilePins(profile ai.ModelProfile) error {
+func validateCLIProfilePins(profile agents.ModelProfile) error {
 	if strings.TrimSpace(profile.SupportedVersionPrefix) == "" {
 		return fmt.Errorf("ai profile %q supportedVersionPrefix is required", profile.ID)
 	}
@@ -189,7 +189,7 @@ func validateCLIProfilePins(profile ai.ModelProfile) error {
 // cliProfileMayRun reports whether an enabled CLI profile could be offered. A profile
 // without an availability variable is always offered; otherwise the variable decides,
 // read exactly as the profile catalog reads it.
-func cliProfileMayRun(profile ai.ModelProfile) bool {
+func cliProfileMayRun(profile agents.ModelProfile) bool {
 	if !profile.Enabled || profile.Runtime != "cli" {
 		return false
 	}

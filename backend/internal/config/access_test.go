@@ -1,11 +1,13 @@
 package config
 
 import (
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai"
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/authn"
-	"go.yaml.in/yaml/v3"
 	"strings"
 	"testing"
+
+	"go.yaml.in/yaml/v3"
+
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/authn"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents"
 )
 
 func TestProductionAccessConfiguration(t *testing.T) {
@@ -87,7 +89,7 @@ func TestExplicitDevelopmentMode(t *testing.T) {
 }
 func TestCLIProductionGateAndProfileRoles(t *testing.T) {
 	t.Setenv("BATTLEFIELD_CLI_ISOLATION_VERIFIED", "")
-	p := ai.ModelProfile{ID: "cli", Runtime: "cli", Enabled: true, MaxSteps: 3, Model: "pinned", SupportedVersionPrefix: "1."}
+	p := agents.ModelProfile{ID: "cli", Runtime: "cli", Enabled: true, MaxSteps: 3, Model: "pinned", SupportedVersionPrefix: "1."}
 	if e := validateAIProfile(p, true); e == nil {
 		t.Fatal("unverified CLI enabled")
 	}
@@ -114,7 +116,7 @@ func TestCLIProductionGateAndProfileRoles(t *testing.T) {
 // value the catalog treats as available could skip the gate.
 func TestCLIProductionGateReadsAvailabilityLikeTheCatalog(t *testing.T) {
 	t.Setenv("BATTLEFIELD_CLI_ISOLATION_VERIFIED", "")
-	p := ai.ModelProfile{ID: "cli", Runtime: "cli", Enabled: true, MaxSteps: 3, Model: "pinned", SupportedVersionPrefix: "1.", AvailabilityEnvironmentVariable: "TEST_CLI_AVAILABLE"}
+	p := agents.ModelProfile{ID: "cli", Runtime: "cli", Enabled: true, MaxSteps: 3, Model: "pinned", SupportedVersionPrefix: "1.", AvailabilityEnvironmentVariable: "TEST_CLI_AVAILABLE"}
 	for value, gated := range map[string]bool{"true": true, " TRUE ": true, "false": false, "": false} {
 		t.Setenv("TEST_CLI_AVAILABLE", value)
 		if p.AvailabilityFlagSet() != gated {
@@ -127,7 +129,7 @@ func TestCLIProductionGateReadsAvailabilityLikeTheCatalog(t *testing.T) {
 }
 
 func TestAPIProfilesRequireAListedDefaultModel(t *testing.T) {
-	p := ai.ModelProfile{ID: "api", Provider: "openai", Runtime: "api", MaxSteps: 5, MaxOutputTokens: 100, ModelOptions: []ai.ModelOption{{ID: "listed"}}}
+	p := agents.ModelProfile{ID: "api", Provider: "openai", Runtime: "api", MaxSteps: 5, MaxOutputTokens: 100, ModelOptions: []agents.ModelOption{{ID: "listed"}}}
 	for model, valid := range map[string]bool{"listed": true, "": false, "unlisted": false} {
 		p.Model = model
 		if err := validateAIProfile(p, false); (err == nil) != valid {
@@ -138,7 +140,7 @@ func TestAPIProfilesRequireAListedDefaultModel(t *testing.T) {
 
 func TestPrefetchContextValidOnEveryRuntime(t *testing.T) {
 	enabled, disabled := true, false
-	p := ai.ModelProfile{ID: "cli", Runtime: "cli", MaxSteps: 3, Model: "pinned", SupportedVersionPrefix: "1."}
+	p := agents.ModelProfile{ID: "cli", Runtime: "cli", MaxSteps: 3, Model: "pinned", SupportedVersionPrefix: "1."}
 	for _, runtime := range []string{"cli", "api"} {
 		p.Runtime = runtime
 		for _, setting := range []*bool{nil, &enabled, &disabled} {
@@ -152,7 +154,7 @@ func TestPrefetchContextValidOnEveryRuntime(t *testing.T) {
 
 func TestPrefetchContextDefaultsOnUnlessDisabled(t *testing.T) {
 	for document, want := range map[string]bool{"id: p": true, "id: p\nprefetchContext: true": true, "id: p\nprefetchContext: false": false} {
-		var profile ai.ModelProfile
+		var profile agents.ModelProfile
 		if err := yaml.Unmarshal([]byte(document), &profile); err != nil {
 			t.Fatal(err)
 		}

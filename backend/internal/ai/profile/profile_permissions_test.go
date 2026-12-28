@@ -4,8 +4,8 @@ import (
 	"context"
 	"testing"
 
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/authn"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents"
 )
 
 func TestControllerEligibilityByIdentity(t *testing.T) {
@@ -32,7 +32,7 @@ func TestControllerEligibilityByIdentity(t *testing.T) {
 			if tt.role != "" {
 				ctx = authn.WithActor(ctx, authn.Actor{ID: "friend", Role: tt.role})
 			}
-			if got := Allowed(ctx, ai.ModelProfile{Runtime: tt.runtime, AllowedRoles: tt.roles}); got != tt.want {
+			if got := Allowed(ctx, agents.ModelProfile{Runtime: tt.runtime, AllowedRoles: tt.roles}); got != tt.want {
 				t.Fatalf("eligibility=%v want %v", got, tt.want)
 			}
 		})

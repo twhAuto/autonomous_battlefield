@@ -20,6 +20,7 @@ import (
 	battleservice "github.com/twhAuto/autonomous_battlefield/backend/internal/battle/service"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/game"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/httpapi"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents"
 )
 
 func TestCreateBattleReturnsAccepted(t *testing.T) {
@@ -98,7 +99,7 @@ func FuzzEventCursorQuery(f *testing.F) {
 
 func TestListsSafeModelProfilesAndDecisionHistory(t *testing.T) {
 	battles := &fakeBattleService{
-		profiles: []ai.ModelProfile{{ID: "openai", DisplayName: "OpenAI", Provider: "openai", Available: true}},
+		profiles: []agents.ModelProfile{{ID: "openai", DisplayName: "OpenAI", Provider: "openai", Available: true}},
 		history:  []battleservice.DecisionHistory{{RequestID: "request", FactionID: "faction", Status: "accepted"}},
 	}
 	router := httpapi.NewRouter(NewHandler(battles))
@@ -429,7 +430,7 @@ type fakeBattleService struct {
 	eventsLimit      int
 	eventsLatest     bool
 	scenarios        []battleservice.ScenarioSummary
-	profiles         []ai.ModelProfile
+	profiles         []agents.ModelProfile
 	history          []battleservice.DecisionHistory
 	stopCalled       bool
 	pauseCalled      bool
@@ -454,7 +455,7 @@ func (s *fakeBattleService) GetFactionView(context.Context, string, string) (gam
 func (s *fakeBattleService) GetDecisionContext(context.Context, string, string, int) (battleservice.SavedDecisionContext, error) {
 	return battleservice.SavedDecisionContext{}, ai.ErrDecisionNotFound
 }
-func (s *fakeBattleService) ListModelProfiles() []ai.ModelProfile { return s.profiles }
+func (s *fakeBattleService) ListModelProfiles() []agents.ModelProfile { return s.profiles }
 func (s *fakeBattleService) ListDecisionHistory(context.Context, string, int) ([]battleservice.DecisionHistory, error) {
 	return s.history, s.err
 }

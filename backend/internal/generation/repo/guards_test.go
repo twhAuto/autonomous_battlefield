@@ -8,8 +8,8 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/generation"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents"
 )
 
 func TestMalformedIDsReadAsNotFound(t *testing.T) {
@@ -25,7 +25,7 @@ func TestMalformedIDsReadAsNotFound(t *testing.T) {
 		if ok, err := p.Submit(ctx, id, "A history"); ok || err != nil {
 			t.Fatalf("Submit(%q) = %t, %v", id, ok, err)
 		}
-		if ok, err := p.Finish(ctx, id, "", ai.Usage{}, nil); ok || err != nil {
+		if ok, err := p.Finish(ctx, id, "", agents.Usage{}, nil); ok || err != nil {
 			t.Fatalf("Finish(%q) = %t, %v", id, ok, err)
 		}
 	}

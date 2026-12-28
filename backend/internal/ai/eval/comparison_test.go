@@ -12,6 +12,7 @@ import (
 
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai/runner"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents"
 )
 
 type sampleRunner struct {
@@ -30,12 +31,12 @@ func (r sampleRunner) Run(ctx context.Context, s ai.DecisionSession) (ai.Decisio
 		return ai.DecisionResult{}, err
 	}
 	defer client.Close()
-	_, _, err = client.Call(ctx, ai.ToolCall{Name: "get_decision_context", Arguments: []byte(`{"requestId":"sample"}`)})
+	_, _, err = client.Call(ctx, agents.ToolCall{Name: "get_decision_context", Arguments: []byte(`{"requestId":"sample"}`)})
 	if err != nil {
 		return ai.DecisionResult{}, err
 	}
 	if r.lookup {
-		if _, _, err := client.Call(ctx, ai.ToolCall{Name: "get_unit_details", Arguments: []byte(`{"requestId":"sample","unitIds":["ranger"]}`)}); err != nil {
+		if _, _, err := client.Call(ctx, agents.ToolCall{Name: "get_unit_details", Arguments: []byte(`{"requestId":"sample","unitIds":["ranger"]}`)}); err != nil {
 			return ai.DecisionResult{}, err
 		}
 	}
@@ -60,7 +61,7 @@ func (r sampleRunner) Run(ctx context.Context, s ai.DecisionSession) (ai.Decisio
 	)
 	var accepted bool
 	for i := 0; i < 3; i++ {
-		_, accepted, err = client.Call(ctx, ai.ToolCall{Name: "submit_strategy_plan", Arguments: payload})
+		_, accepted, err = client.Call(ctx, agents.ToolCall{Name: "submit_strategy_plan", Arguments: payload})
 		if err != nil {
 			return ai.DecisionResult{}, err
 		}

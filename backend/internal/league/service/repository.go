@@ -6,10 +6,10 @@ package service
 import (
 	"context"
 
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai"
 	battleservice "github.com/twhAuto/autonomous_battlefield/backend/internal/battle/service"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/faction"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/league"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents"
 )
 
 // Repository stores leagues. Fixtures carry their current battle's outcome.
@@ -68,7 +68,7 @@ func (c Capacity) fits(battleSlots, cliSides int) bool {
 
 // Profiles looks up model profiles by ID.
 type Profiles interface {
-	Get(string) (ai.ModelProfile, bool)
+	Get(string) (agents.ModelProfile, bool)
 }
 
 // BattleProvenance is what the scheduler checks before adopting an existing battle.

@@ -9,6 +9,7 @@ import (
 
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai/prompts"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents"
 )
 
 type doctrineProvider struct {
@@ -16,7 +17,7 @@ type doctrineProvider struct {
 	turnProvider
 }
 
-func (p *doctrineProvider) NextTurn(ctx context.Context, request ai.ModelTurnRequest) (ai.ModelTurnResult, error) {
+func (p *doctrineProvider) NextTurn(ctx context.Context, request agents.ModelTurnRequest) (agents.ModelTurnResult, error) {
 	if !strings.Contains(request.Messages[0].Content, `"doctrine":"Protect income"`) || request.SystemPrompt != prompts.System {
 		p.t.Fatal("API doctrine missing")
 	}
@@ -25,7 +26,7 @@ func (p *doctrineProvider) NextTurn(ctx context.Context, request ai.ModelTurnReq
 func TestDoctrineReachesAPIRunner(t *testing.T) {
 	result, err := (APIRunner{Provider: &doctrineProvider{t: t}, Connector: fakeConnector{&fakeToolSession{}}}).Run(
 		context.Background(),
-		ai.DecisionSession{RequestID: "request", Doctrine: "Protect income", Profile: ai.ModelProfile{MaxSteps: 3}},
+		ai.DecisionSession{RequestID: "request", Doctrine: "Protect income", Profile: agents.ModelProfile{MaxSteps: 3}},
 	)
 	if err != nil || !result.Accepted {
 		t.Fatalf("%+v %v", result, err)
@@ -52,7 +53,7 @@ type identityProvider struct {
 	turnProvider
 }
 
-func (p *identityProvider) NextTurn(ctx context.Context, request ai.ModelTurnRequest) (ai.ModelTurnResult, error) {
+func (p *identityProvider) NextTurn(ctx context.Context, request agents.ModelTurnRequest) (agents.ModelTurnResult, error) {
 	if !strings.Contains(request.Messages[0].Content, `"name":"Northwind"`) || !strings.Contains(request.Messages[0].Content, `"background":"Old roots"`) ||
 		!strings.Contains(request.Messages[0].Content, `"doctrine":"Protect income"`) {
 		p.t.Fatal("API identity missing")
@@ -72,7 +73,7 @@ func (e identityExecutor) Run(_ context.Context, _ string, args, _ []string, _ s
 	return []byte(`{"type":"turn.completed"}`), nil
 }
 func TestIdentityReachesBothRunners(t *testing.T) {
-	session := ai.DecisionSession{RequestID: "request", FactionName: "Northwind", Background: "Old roots", Doctrine: "Protect income", Profile: ai.ModelProfile{MaxSteps: 3}}
+	session := ai.DecisionSession{RequestID: "request", FactionName: "Northwind", Background: "Old roots", Doctrine: "Protect income", Profile: agents.ModelProfile{MaxSteps: 3}}
 	result, err := (APIRunner{Provider: &identityProvider{t: t}, Connector: fakeConnector{&fakeToolSession{}}}).Run(context.Background(), session)
 	if err != nil || !result.Accepted {
 		t.Fatal(result, err)

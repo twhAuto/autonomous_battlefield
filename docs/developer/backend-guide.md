@@ -46,15 +46,18 @@ Agent and AI gateway commands expose a separate `/healthz` endpoint; they do not
 
 ### AI-oriented code
 
-[`backend/internal/ai`](../../backend/internal/ai) defines neutral contracts first, then separates execution into:
+[`backend/internal/platform/agents`](../../backend/internal/platform/agents) holds what any game could use to work with
+models: model turns and tools, model profiles, provider HTTP adapters, CLI isolation and
+capability tokens. It imports no game code, which `test/boundaries` enforces.
+
+[`backend/internal/ai`](../../backend/internal/ai) defines the decision contracts, then separates execution into:
 
 - an agent worker that leases jobs;
 - a shared API-provider tool loop;
 - isolated CLI runners;
-- provider HTTP adapters;
 - an MCP server and client.
 
-The package root contains types and interfaces shared across these subpackages, avoiding provider-specific types in the engine or battle service.
+Both package roots contain only shared types and interfaces, avoiding provider-specific types in the engine or battle service.
 
 ## Package guide
 
@@ -187,7 +190,20 @@ The adapter stays in one package: [`postgres.go`](../../backend/internal/battle/
 
 SQL concurrency behavior is part of the application's correctness. Changes to status predicates, `FOR UPDATE SKIP LOCKED`, versions, owners, attempts, or leases require focused concurrency and race tests.
 
-### `internal/ai`: shared contracts and focused subpackages
+### `internal/platform/agents`: general agent code
+
+Packages under `internal/platform` serve any game. They may import only each other,
+`internal/observability` and `internal/signedtoken`; `layers` in `test/boundaries` holds
+that rule.
+
+| Package | Responsibility |
+| --- | --- |
+| [`agents`](../../backend/internal/platform/agents) | `turn.go`: model turns, messages, tools, usage and the `TurnProvider` interface. `profile.go`: model profiles and their options. `selection.go`: which model and effort a profile allows |
+| [`agents/capability`](../../backend/internal/platform/agents/capability/capability.go) | `Mint` and `Verify` for request-scoped HMAC capability tokens |
+| [`agents/cliisolation`](../../backend/internal/platform/agents/cliisolation/) | Subscription CLI provider identifiers and binaries, environment allowlists, Antigravity's private home, and saved-login checks (`CheckAuth`) for the Codex, Claude and Antigravity CLIs |
+| [`agents/providers`](#internalplatformagentsproviders-external-api-adapters) | Adapters for the OpenAI, Gemini and Claude APIs |
+
+### `internal/ai`: decision contracts and focused subpackages
 
 The root package holds only the contracts every AI component shares. Behaviour lives
 in subpackages that import those contracts; the root imports none of them, which
@@ -195,9 +211,7 @@ in subpackages that import those contracts; the root imports none of them, which
 
 | Package | Responsibility |
 | --- | --- |
-| [`ai`](../../backend/internal/ai/types.go) | `types.go`: decision sessions, frozen contexts (including their knowledge, memory and unit-reference types), submissions, records, model turns, tools, usage and profiles. `repository.go`: the durable decision repository contract and errors |
-| [`ai/capability`](../../backend/internal/ai/capability/capability.go) | `Mint` and `Verify` for request-scoped HMAC capability tokens |
-| [`ai/cliisolation`](../../backend/internal/ai/cliisolation/) | Subscription CLI provider identifiers and binaries, environment allowlists, Antigravity's private home, and saved-login checks (`CheckAuth`) for the Codex, Claude and Antigravity CLIs |
+| [`ai`](../../backend/internal/ai/types.go) | `types.go`: decision sessions, frozen contexts (including their knowledge, memory and unit-reference types), submissions and records. `repository.go`: the durable decision repository contract and errors |
 | [`ai/decision`](../../backend/internal/ai/decision/service.go) | Context reads, the three-strike validation limit, observation hashes; `validate.go` holds every plan rule checked against the frozen observation |
 | [`ai/profile`](../../backend/internal/ai/profile/profiles.go) | API/CLI profile validation and availability (`Registry`, `NewCatalog`, `NewRegistry`) and the administrator access policy |
 | [`ai/prompts`](../../backend/internal/ai/prompts/prompts.go) | Embedded instruction templates, context delivery, and the battle and background-generation prompt digests |
@@ -275,7 +289,7 @@ rejects any other tool name a provider requests. Each turn becomes one assistant
 
 The CLI runner creates a temporary directory, passes the profile's allowlisted model explicitly with `--model`, and constructs provider-specific command-line restrictions. Tests use the `CommandExecutor` interface to inspect the selected model and execution restrictions without starting a real CLI.
 
-[`cliisolation`](../../backend/internal/ai/cliisolation/) shares environment
+[`cliisolation`](../../backend/internal/platform/agents/cliisolation/) shares environment
 isolation and saved-login probing for the Codex, Claude, and Antigravity CLIs between
 profile discovery and execution. All three inherit only login and transport
 variables; Antigravity additionally gets a private home holding only its permission
@@ -283,15 +297,15 @@ configuration, MCP server, and copied login token. `cmd/agent -check-antigravity
 host launcher's preflight. See [CLI runtime](../architecture/ai-decisions.md#cli-runtime)
 for context delivery and accepted-plan enforcement.
 
-### `internal/ai/providers`: external API adapters
+### `internal/platform/agents/providers`: external API adapters
 
-[`openai.go`](../../backend/internal/ai/providers/openai.go) translates neutral tools into OpenAI Responses function tools. [`gemini.go`](../../backend/internal/ai/providers/gemini.go) translates them into Gemini function declarations. [`anthropic.go`](../../backend/internal/ai/providers/anthropic.go) builds Claude Messages API requests with Anthropic's official Go SDK.
+[`openai.go`](../../backend/internal/platform/agents/providers/openai.go) translates neutral tools into OpenAI Responses function tools. [`gemini.go`](../../backend/internal/platform/agents/providers/gemini.go) translates them into Gemini function declarations. [`anthropic.go`](../../backend/internal/platform/agents/providers/anthropic.go) builds Claude Messages API requests with Anthropic's official Go SDK.
 
 Each adapter converts the neutral history to its API's native roles and tool-call
 items (`openAIInput`, `geminiContents`, `anthropicMessages`). An adapter that needs its
 own turn content back sets `ModelTurnResult.ProviderContent`; the
 [API runtime](../architecture/ai-decisions.md#api-runtime) section gives the replay
-and no-retry contract. [`http.go`](../../backend/internal/ai/providers/http.go) owns
+and no-retry contract. [`http.go`](../../backend/internal/platform/agents/providers/http.go) owns
 the shared HTTP response lifecycle, status errors, and JSON decoding for the OpenAI
 and Gemini adapters; the Claude adapter applies the same rules to its SDK client.
 Responses are capped at 4 MiB. Error statuses report only the provider's machine-readable error
@@ -548,7 +562,7 @@ Where to start for each cross-cutting feature. The linked page owns its behavior
 | Upgrades, specialists and unit unlocks | `game/upgrade_levels.go`, `upgrade_effects.go`, `upgrades.go`, `specialists.go`, `unit_unlocks.go` (`ValidateUnitUnlocks`, shared with `ai/decision/validate.go`) | `features/battles/presentation/upgrades.ts`, `components/UpgradeIcon.tsx` | catalog `late_game_test.go` | [Game rules](../game/game-rules.md#resources-and-upgrades), [Frontier Siege](../game/frontier-siege.md#three-level-upgrades) |
 | AI leagues | `internal/league` (pure schedule, standings and knockout rules), `league/service` (`scheduler.go`), `league/repo`, `league/api`; `cmd/server` starts the scheduler; `GetBattle` in `battle/repo/battles.go` returns a battle's league | `features/leagues`: `LeaguesPage`, `CreateLeaguePage` (estimates in `presentation/leagues.ts`), `LeaguePage` with `components/LeagueStandings.tsx` | `league_test.go`, `league/repo/postgres_integration_test.go`, `migrations/leagues_integration_test.go`; league page tests | [HTTP API](../architecture/api.md#leagues), [architecture](../architecture/system-architecture.md#57-play-a-league) |
 | Analytics | `internal/analytics` (outcome and unit tallies, `elo.go` rating replay), `analytics/service` (report selection), `analytics/repo` (frozen results and final-attempt decisions), `analytics/api` | `features/analytics/pages/AnalyticsPage.tsx`, `components/EloLeaderboard.tsx`, `components/WinRateChart.tsx` | `analytics_test.go`, `elo_test.go`, `analytics/repo/postgres_integration_test.go`, `AnalyticsPage.test.tsx` | [HTTP API](../architecture/api.md#analytics) |
-| Model and effort selection, decision timing | `ai/selection.go`, `ai/timing.go`; `ai/agent/executor.go` checks the claimed selection; battle decision repository | `features/battles/components/ControllerSelect.tsx` (battle and league setup), `DecisionTiming.tsx` | selection and decision lifecycle tests; `scripts/test/test-deployed-settings.py`, `test-cli-worker.py` | [AI decisions](../architecture/ai-decisions.md#model-selection-and-latency) |
+| Model and effort selection, decision timing | `platform/agents/selection.go`, `ai/timing.go`; `ai/agent/executor.go` checks the claimed selection; battle decision repository | `features/battles/components/ControllerSelect.tsx` (battle and league setup), `DecisionTiming.tsx` | selection and decision lifecycle tests; `scripts/test/test-deployed-settings.py`, `test-cli-worker.py` | [AI decisions](../architecture/ai-decisions.md#model-selection-and-latency) |
 | Context prefetch and CLI runner | `ai/runner/prefetch.go`, `cli.go`, `cli_failure.go` (rate-limit classification); `cmd/aieval/comparison.go` | — | `ai/runner/prefetch_test.go`; `scripts/test/test-cli-agent.py` | [Context prefetch](../architecture/ai-decisions.md#context-prefetch) |
 | Faction emblems | `faction/service` allowlist, `faction/repo/postgres.go` | `shared/domain/emblems.ts`, `shared/components/Emblem.tsx` | `faction_emblem_integration_test.go`; component and browser tests | [HTTP API](../architecture/api.md#factions) |
 
