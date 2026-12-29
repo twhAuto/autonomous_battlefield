@@ -15,7 +15,8 @@ import (
 
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/battle/queue"
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/observability/logging"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/observability/logging"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/telemetry"
 	"go.opentelemetry.io/otel/trace"
 )
 
@@ -55,7 +56,7 @@ func TestBattleProgressIsNotReportedForAFailedSave(t *testing.T) {
 func processWithProductionLogger(t *testing.T, saveErr error) (*bytes.Buffer, trace.SpanContext, error) {
 	t.Helper()
 	var output bytes.Buffer
-	logger := slog.New(logging.NewHandler(slog.NewJSONHandler(&output, nil))).With("service", "engine")
+	logger := slog.New(logging.NewHandler(slog.NewJSONHandler(&output, nil), telemetry.LogMessages)).With("service", "engine")
 	repo := &fakeBattleRepository{job: testJob(3), saveErr: saveErr}
 	worker, err := NewWithLogger(repo, nil, testWorkerConfig(), logger)
 	if err != nil {
@@ -96,7 +97,7 @@ func TestDecisionWaitingLogsPendingCountAndRenewsLease(t *testing.T) {
 	config := testWorkerConfig()
 	config.HeartbeatInterval = 150 * time.Millisecond
 	config.DecisionTimeout = time.Second
-	worker, err := NewWithLogger(repo, repo, config, slog.New(logging.NewHandler(slog.NewJSONHandler(&output, nil))))
+	worker, err := NewWithLogger(repo, repo, config, slog.New(logging.NewHandler(slog.NewJSONHandler(&output, nil), telemetry.LogMessages)))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -116,7 +117,7 @@ func TestDecisionWaitingLogsPendingCountAndRenewsLease(t *testing.T) {
 func TestResolvedDecisionWindowDoesNotReportWaiting(t *testing.T) {
 	var output bytes.Buffer
 	repo := &decisionBattleRepository{fakeBattleRepository: &fakeBattleRepository{}, records: map[string]ai.DecisionRecord{"a": {Status: "accepted", TargetTick: 10}}}
-	worker, err := NewWithLogger(repo, repo, testWorkerConfig(), slog.New(logging.NewHandler(slog.NewJSONHandler(&output, nil))))
+	worker, err := NewWithLogger(repo, repo, testWorkerConfig(), slog.New(logging.NewHandler(slog.NewJSONHandler(&output, nil), telemetry.LogMessages)))
 	if err != nil {
 		t.Fatal(err)
 	}

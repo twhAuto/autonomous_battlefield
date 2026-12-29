@@ -11,7 +11,7 @@ import (
 
 	"go.yaml.in/yaml/v3"
 
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/authn"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/app"
 )
 
 var httpMethods = []string{"get", "put", "post", "delete", "patch", "head", "options"}
@@ -72,12 +72,12 @@ func sortedKeys[V any](values map[string]V) []string {
 	return keys
 }
 
-// The document must list exactly the routes RoutePolicy serves. A route added to
+// The document must list exactly the routes the access policy serves. A route added to
 // the code without the spec, or documented but never served, fails here.
 func TestSpecificationMatchesTheServedRoutes(t *testing.T) {
 	documented := loadSpecification(t).operations()
 	served := map[string]bool{}
-	for _, route := range authn.PublicAPIRoutes() {
+	for _, route := range app.PublicAPIRoutes() {
 		served[route] = true
 	}
 

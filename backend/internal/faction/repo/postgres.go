@@ -13,7 +13,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/faction"
 	factionservice "github.com/twhAuto/autonomous_battlefield/backend/internal/faction/service"
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/postgres"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/postgres"
 )
 
 type Postgres struct {

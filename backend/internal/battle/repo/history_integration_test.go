@@ -15,7 +15,8 @@ import (
 	"github.com/jackc/pgx/v5/stdlib"
 	battleservice "github.com/twhAuto/autonomous_battlefield/backend/internal/battle/service"
 	battle "github.com/twhAuto/autonomous_battlefield/backend/internal/game"
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/postgres"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/postgres"
+	"github.com/twhAuto/autonomous_battlefield/backend/migrations"
 )
 
 func TestBattleHistoryAgainstPostgres(t *testing.T) {
@@ -191,7 +192,7 @@ func TestBattleHistoryMigrationUpAndDown(t *testing.T) {
 	config.RuntimeParams["search_path"] = schema
 	db := stdlib.OpenDB(*config)
 	defer db.Close()
-	provider, err := postgres.NewMigrationProvider(db)
+	provider, err := postgres.NewMigrationProvider(db, migrations.Files)
 	if err != nil {
 		t.Fatal(err)
 	}

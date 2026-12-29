@@ -7,8 +7,8 @@ import (
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/trace"
 
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/observability/tracing"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/observability/tracing"
 )
 
 func generationSpan(ctx context.Context, session agents.Session, scope string) (context.Context, trace.Span) {

@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/faction"
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/pagination"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/pagination"
 )
 
 // ListQuery selects up to Limit factions in creation order, starting after the cursor.

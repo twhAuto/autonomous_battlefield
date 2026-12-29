@@ -10,10 +10,10 @@ import (
 
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/game"
 
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/apierror"
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/authn"
 	battleservice "github.com/twhAuto/autonomous_battlefield/backend/internal/battle/service"
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/httpapi"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/apierror"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/httpapi"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/identity/authn"
 )
 
 // Clients must receive stable denial statuses without underlying database details.

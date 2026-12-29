@@ -12,7 +12,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/httpapi"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/httpapi"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/observability/tracing"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/telemetry"
+	"go.opentelemetry.io/otel"
 )
 
 func TestParseFlagsReadsConfigAndExtraFlags(t *testing.T) {
@@ -48,6 +51,24 @@ func TestTracingWithoutExporterStopsCleanly(t *testing.T) {
 		t.Fatal(err)
 	}
 	stop()
+}
+
+// Battle attempts are kept whatever the sampling ratio is.
+func TestTracingKeepsBattleAttempts(t *testing.T) {
+	previous := otel.GetTracerProvider()
+	t.Cleanup(func() { otel.SetTracerProvider(previous) })
+	t.Setenv("OTEL_EXPORTER_OTLP_ENDPOINT", "http://127.0.0.1:1")
+	t.Setenv("OTEL_TRACES_SAMPLER_ARG", "0")
+	stop, err := Tracing(context.Background(), "battlefield-test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer stop()
+	for name, want := range map[string]bool{telemetry.EngineProcessSpan: true, "battlefield.engine.other": false} {
+		if _, span := tracing.StartQueuedWork(context.Background(), name, "", ""); span.SpanContext().IsSampled() != want {
+			t.Errorf("span %s sampled = %t, want %t", name, !want, want)
+		}
+	}
 }
 
 func TestTracingReportsInvalidSampler(t *testing.T) {

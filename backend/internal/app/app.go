@@ -7,11 +7,9 @@ import (
 	"context"
 	"net/http"
 
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/admin"
 	analyticsapi "github.com/twhAuto/autonomous_battlefield/backend/internal/analytics/api"
 	analyticsrepo "github.com/twhAuto/autonomous_battlefield/backend/internal/analytics/repo"
 	analyticsservice "github.com/twhAuto/autonomous_battlefield/backend/internal/analytics/service"
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/authn"
 	battleapi "github.com/twhAuto/autonomous_battlefield/backend/internal/battle/api"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/battle/catalog"
 	battlerepo "github.com/twhAuto/autonomous_battlefield/backend/internal/battle/repo"
@@ -22,16 +20,21 @@ import (
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/generation"
 	generationapi "github.com/twhAuto/autonomous_battlefield/backend/internal/generation/api"
 	generationrepo "github.com/twhAuto/autonomous_battlefield/backend/internal/generation/repo"
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/httpapi"
 	leagueapi "github.com/twhAuto/autonomous_battlefield/backend/internal/league/api"
 	leaguerepo "github.com/twhAuto/autonomous_battlefield/backend/internal/league/repo"
 	leagueservice "github.com/twhAuto/autonomous_battlefield/backend/internal/league/service"
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/members"
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/observability/tracing"
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/people"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents/access"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents/profile"
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/postgres"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/httpapi"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/identity/authn"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/identity/members"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/identity/people"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/observability/tracing"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/postgres"
 )
+
+// unnamedOwner names the owner of a battle or faction who has not chosen a display name.
+const unnamedOwner = "Unnamed commander"
 
 // App is the application's composition root. It constructs and connects the
 // repositories, services, and handlers used by the process.
@@ -65,9 +68,9 @@ func New(db postgres.Pool, catalog *catalog.Catalog, maxTicks uint64, options Op
 	if options.Generation != nil {
 		generationConfig = *options.Generation
 	}
-	adminService := &admin.Service{Repository: &admin.Postgres{DB: db}, Profiles: profiles}
-	adminHandler := &admin.Handler{Service: adminService}
-	profiles = profiles.WithAccessPolicy(adminService.ReadPolicy)
+	accessService := &access.Service{Repository: &access.Postgres{DB: db}, Profiles: profiles}
+	accessHandler := &access.Handler{Service: accessService}
+	profiles = profiles.WithAccessPolicy(accessService.ReadPolicy)
 	generationHandler := generationapi.NewHandler(generationrepo.NewPostgres(db), generationConfig, profiles)
 	factionRepository := factionrepo.NewPostgres(db)
 	factionService := factionservice.NewService(factionRepository, catalog)
@@ -76,15 +79,16 @@ func New(db postgres.Pool, catalog *catalog.Catalog, maxTicks uint64, options Op
 	leagueService := leagueservice.New(leaguerepo.NewPostgres(db), battleService, factionRepository, leagueservice.Options{BattleSlots: options.EngineConcurrency, Profiles: profiles})
 	analyticsService := analyticsservice.New(analyticsrepo.NewPostgres(db), currentRulesVersion(catalog))
 
-	peopleStore := people.NewStore(db)
+	peopleStore := people.NewStore(db, unnamedOwner)
 	authentication.People = peopleStore.SessionName
 	factionHandler := factionapi.NewHandler(factionService).WithOwnerNames(peopleStore)
 	battleHandler := battleapi.NewHandler(battleService).WithOwnerNames(peopleStore)
 	authenticationManager := authn.NewManager(authentication)
+	policy := authn.NewPolicy(apiRoutes)
 	authenticationMiddleware := func(next http.Handler) http.Handler {
 		return authn.BrowserProtection(
 			[]string{authentication.Origin, authentication.GuestOrigin},
-			authn.RequireAuthentication(authenticationManager.Enabled(), authenticationManager, authn.RolePreview(authn.RoutePolicy(next))),
+			policy.RequireAuthentication(authenticationManager.Enabled(), authenticationManager, authn.RolePreview(policy.Authorize(next))),
 		)
 	}
 	router := httpapi.NewRouterWithMiddleware(
@@ -97,7 +101,7 @@ func New(db postgres.Pool, catalog *catalog.Catalog, maxTicks uint64, options Op
 		leagueapi.NewHandler(leagueService),
 		analyticsapi.NewHandler(analyticsService),
 		generationHandler,
-		adminHandler,
+		accessHandler,
 		members.NewHandler(options.Members, authentication.Origin),
 		people.NewHandler(peopleStore),
 	)

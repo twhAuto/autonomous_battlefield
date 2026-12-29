@@ -18,7 +18,8 @@ import (
 
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/generation"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents"
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/postgres"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/postgres"
+	"github.com/twhAuto/autonomous_battlefield/backend/migrations"
 )
 
 func database(t *testing.T) *Postgres {
@@ -46,7 +47,7 @@ func database(t *testing.T) *Postgres {
 	q.Set("search_path", schema)
 	u.RawQuery = q.Encode()
 	{
-		_, err = postgres.Migrate(ctx, u.String(), 5*time.Second)
+		_, err = postgres.Migrate(ctx, u.String(), migrations.Files, 5*time.Second)
 		if err != nil {
 			t.Fatal(err)
 		}

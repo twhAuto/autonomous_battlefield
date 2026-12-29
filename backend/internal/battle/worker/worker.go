@@ -10,10 +10,11 @@ import (
 	"time"
 
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/battle/metrics"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/battle/queue"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/game"
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/observability/metrics"
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/observability/tracing"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/observability/tracing"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/telemetry"
 	"go.opentelemetry.io/otel/attribute"
 	"golang.org/x/sync/errgroup"
 )
@@ -143,7 +144,7 @@ func (w *Worker) claimBattles(ctx context.Context, slot int) error {
 func (w *Worker) processClaimedBattle(ctx context.Context, job *queue.Job, slot int) {
 	metrics.ObserveEngineClaim(job.Lease.Attempt > 1)
 	defer metrics.TrackEngineBattle()()
-	jobContext, span := tracing.StartBattleProcess(ctx, job.Traceparent, job.Tracestate,
+	jobContext, span := tracing.StartQueuedWork(ctx, telemetry.EngineProcessSpan, job.Traceparent, job.Tracestate,
 		attribute.String("battlefield.battle_id", job.Lease.BattleID),
 		attribute.Int("battlefield.attempt", job.Lease.Attempt),
 	)

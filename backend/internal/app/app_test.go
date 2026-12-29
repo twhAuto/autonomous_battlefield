@@ -19,17 +19,18 @@ import (
 	tracesdk "go.opentelemetry.io/otel/sdk/trace"
 
 	"github.com/twhAuto/autonomous_battlefield/backend/gamedata"
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/apierror"
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/observability/logging"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/apierror"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/observability/logging"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/authn"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/battle/catalog"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/battle/service"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/game"
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/httpapi"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/httpapi"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/identity/authn"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/telemetry"
 )
 
 func TestNewAPIComposesHTTPApplication(t *testing.T) {
@@ -90,7 +91,7 @@ func TestNewAPIWithAuthenticationProtectsApplicationRoutes(t *testing.T) {
 }
 
 // Every unmatched /v1 request must still produce the envelope. Unregistered routes are
-// denied by RoutePolicy rather than reported missing, so their existence is not
+// denied by the access policy rather than reported missing, so their existence is not
 // revealed; the auth routes bypass that policy, so a wrong method on them reaches
 // ServeMux, whose plain-text 405 the router replaces.
 func TestAssembledAPIReturnsTheEnvelopeForUnmatchedRequests(t *testing.T) {
@@ -206,7 +207,7 @@ func TestCachedResultHTTPAndAuthentication(t *testing.T) {
 func TestAccessLogSharesIncomingTrace(t *testing.T) {
 	var output bytes.Buffer
 	previousLogger := slog.Default()
-	slog.SetDefault(slog.New(logging.NewHandler(slog.NewJSONHandler(&output, nil))))
+	slog.SetDefault(slog.New(logging.NewHandler(slog.NewJSONHandler(&output, nil), telemetry.LogMessages)))
 	t.Cleanup(func() { slog.SetDefault(previousLogger) })
 	previousProvider := otel.GetTracerProvider()
 	previousPropagator := otel.GetTextMapPropagator()

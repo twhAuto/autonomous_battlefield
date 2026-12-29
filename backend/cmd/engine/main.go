@@ -16,13 +16,14 @@ import (
 	battlerepo "github.com/twhAuto/autonomous_battlefield/backend/internal/battle/repo"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/battle/worker"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/config"
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/httpapi"
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/observability/logging"
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/observability/metrics"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/httpapi"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/observability/logging"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/observability/metrics"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/telemetry"
 )
 
 func main() {
-	slog.SetDefault(logging.New("engine"))
+	slog.SetDefault(logging.New("engine", telemetry.LogMessages))
 	os.Exit(startup.Command[config.EngineConfig]{Name: "engine", Load: config.LoadEngine, Run: startEngine}.Main(os.Args[1:]))
 }
 

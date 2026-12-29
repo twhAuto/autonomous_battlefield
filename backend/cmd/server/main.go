@@ -16,20 +16,22 @@ import (
 	"github.com/twhAuto/autonomous_battlefield/backend/cmd/internal/startup/database"
 	"github.com/twhAuto/autonomous_battlefield/backend/gamedata"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/app"
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/authn"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/battle/catalog"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/battle/resultcache"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/config"
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/httpapi"
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/members"
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/observability/logging"
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/observability/metrics"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents/profile"
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/postgres"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/httpapi"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/identity/authn"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/identity/members"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/observability/logging"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/observability/metrics"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/postgres"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/telemetry"
+	"github.com/twhAuto/autonomous_battlefield/backend/migrations"
 )
 
 func main() {
-	slog.SetDefault(logging.New("api"))
+	slog.SetDefault(logging.New("api", telemetry.LogMessages))
 	os.Exit(command().Main(os.Args[1:]))
 }
 
@@ -53,7 +55,7 @@ func command() startup.Command[config.APIConfig] {
 
 func applyMigrations(ctx context.Context, database config.Database) error {
 	slog.Info("database_migration_started")
-	applied, err := postgres.Migrate(ctx, database.URL, database.ConnectTimeout)
+	applied, err := postgres.Migrate(ctx, database.URL, migrations.Files, database.ConnectTimeout)
 	if err != nil {
 		return fmt.Errorf("database migration: %w", err)
 	}

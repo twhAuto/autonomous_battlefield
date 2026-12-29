@@ -27,12 +27,12 @@ import (
 	"go.opentelemetry.io/otel/trace"
 	"golang.org/x/sync/errgroup"
 
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/observability/redact"
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/observability/tracing"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents/profile"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents/providers"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents/runner"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/observability/redact"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/observability/tracing"
 )
 
 const bearerPrefix = "Bearer "

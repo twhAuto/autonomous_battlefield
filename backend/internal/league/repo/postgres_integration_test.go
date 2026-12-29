@@ -23,7 +23,8 @@ import (
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/game"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/league"
 	leagueservice "github.com/twhAuto/autonomous_battlefield/backend/internal/league/service"
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/postgres"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/postgres"
+	"github.com/twhAuto/autonomous_battlefield/backend/migrations"
 )
 
 func privateDatabase(t *testing.T) *pgxpool.Pool {
@@ -50,7 +51,7 @@ func privateDatabase(t *testing.T) *pgxpool.Pool {
 	query := parsed.Query()
 	query.Set("search_path", schema)
 	parsed.RawQuery = query.Encode()
-	if _, err := postgres.Migrate(ctx, parsed.String(), 10*time.Second); err != nil {
+	if _, err := postgres.Migrate(ctx, parsed.String(), migrations.Files, 10*time.Second); err != nil {
 		t.Fatal(err)
 	}
 	db, err := postgres.Connect(ctx, parsed.String(), postgres.Options{MaxConnections: 4, MaxConnectionLifetime: time.Minute})

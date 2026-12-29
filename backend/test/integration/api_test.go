@@ -28,14 +28,15 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/twhAuto/autonomous_battlefield/backend/gamedata"
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/apierror"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/app"
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/authn"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/battle/catalog"
 	battlerepo "github.com/twhAuto/autonomous_battlefield/backend/internal/battle/repo"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/battle/worker"
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/httpapi"
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/postgres"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/apierror"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/httpapi"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/identity/authn"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/postgres"
+	"github.com/twhAuto/autonomous_battlefield/backend/migrations"
 )
 
 const (
@@ -99,7 +100,7 @@ func isolatedAPIDatabase(t *testing.T) *pgxpool.Pool {
 	query := address.Query()
 	query.Set("search_path", schema)
 	address.RawQuery = query.Encode()
-	if _, err = postgres.Migrate(ctx, address.String(), 5*time.Second); err != nil {
+	if _, err = postgres.Migrate(ctx, address.String(), migrations.Files, 5*time.Second); err != nil {
 		t.Fatalf("postgres.Migrate() returned an error: %v", err)
 	}
 	db, err := pgxpool.New(ctx, address.String())
@@ -408,6 +409,11 @@ func checkAuthorization(t *testing.T, api *integrationAPI, users integrationUser
 // Alice owns every faction and the battle; the Admin has signed in but chooses no name.
 func checkDisplayNames(t *testing.T, api *integrationAPI, users integrationUsers, battleID string) {
 	type session struct{ Actor struct{ DisplayName *string } }
+	var battle struct{ OwnerName string }
+	api.decode(t, users.bob.get("/v1/battles/"+battleID), http.StatusOK, &battle)
+	if battle.OwnerName != "Unnamed commander" {
+		t.Fatalf("owner without a display name = %q", battle.OwnerName)
+	}
 	var before, after session
 	api.decode(t, users.alice.get("/v1/auth/session"), http.StatusOK, &before)
 	api.decode(t, users.admin.get("/v1/auth/session"), http.StatusOK, &session{})
@@ -425,7 +431,6 @@ func checkDisplayNames(t *testing.T, api *integrationAPI, users integrationUsers
 		Battles []struct{ ID, OwnerName string }
 	}
 	api.decode(t, users.tester.get("/v1/battles"), http.StatusOK, &history)
-	var battle struct{ OwnerName string }
 	api.decode(t, users.bob.get("/v1/battles/"+battleID), http.StatusOK, &battle)
 	if len(factions.Factions) == 0 || factions.Factions[0].OwnerName != "Alice Prime" || battle.OwnerName != "Alice Prime" {
 		t.Fatalf("owner names: factions %+v, battle %q", factions.Factions, battle.OwnerName)

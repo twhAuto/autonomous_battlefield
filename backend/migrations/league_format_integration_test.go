@@ -10,7 +10,8 @@ import (
 	"database/sql"
 	"testing"
 
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/postgres"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/postgres"
+	"github.com/twhAuto/autonomous_battlefield/backend/migrations"
 )
 
 // insertLeague adds a running two-group league with entrants 0 and 1 in group A.
@@ -43,7 +44,7 @@ func count(t *testing.T, db *sql.DB, query string) int {
 func TestLeagueFormatMigrationDropsEarlierLeagues(t *testing.T) {
 	db, _ := privateSchema(t)
 	ctx := context.Background()
-	provider, err := postgres.NewMigrationProvider(db)
+	provider, err := postgres.NewMigrationProvider(db, migrations.Files)
 	if err != nil {
 		t.Fatal(err)
 	}

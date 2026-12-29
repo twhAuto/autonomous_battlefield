@@ -8,8 +8,8 @@ import (
 	"time"
 
 	"github.com/redis/go-redis/v9"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/battle/metrics"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/battle/service"
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/observability/metrics"
 )
 
 // keyPrefix versions cached entries. Bump it whenever service.BattleRun's JSON shape

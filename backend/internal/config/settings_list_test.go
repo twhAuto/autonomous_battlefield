@@ -27,7 +27,7 @@ var environmentName = regexp.MustCompile(`^[A-Z][A-Z0-9]*(_[A-Z0-9]+)+$`)
 // variable missing from it would be rejected as unknown.
 func TestSettingsListNamesEveryVariableTheBackendReads(t *testing.T) {
 	listed := listedSettings(t)
-	for _, directory := range []string{".", filepath.Join("..", "observability")} {
+	for _, directory := range []string{".", filepath.Join("..", "platform", "observability")} {
 		for name, path := range environmentNamesIn(t, directory) {
 			if _, ok := listed[name]; !ok {
 				t.Errorf("%s reads %s, which backend/settings/environment.json does not list", path, name)

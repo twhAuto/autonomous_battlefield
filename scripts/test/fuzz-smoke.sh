@@ -15,7 +15,7 @@ fi
 
 mkdir -p "${project_dir}/artifacts/fuzz"
 targets=(
-  './internal/httpapi:FuzzReadJSON'
+  './internal/platform/httpapi:FuzzReadJSON'
   './internal/platform/agents/capability:FuzzVerify'
   './internal/ai/mcpserver:FuzzMCPRequestBody'
   './internal/battle/api:FuzzEventCursorQuery'

@@ -13,7 +13,7 @@ YAML file and process environment at startup.
 | Source | Consumer | Selection and responsibility |
 | --- | --- | --- |
 | Application `.env` | Deployment scripts | Dev uses the project-root file; production uses the file that `BATTLEFIELD_APPLICATION_FILE` names, or else `.env` beside its deployment profile. Supplies credentials and environment-specific settings using [`.env.example`](../../.env.example). Exported application credentials do not override this file during deployment. |
-| `deployment.env` | Deployment scripts | `DEPLOY_ENV` selects `dev` or `production`; `BATTLEFIELD_ENV_FILE` can select another profile for that environment. Pins deployment identity and infrastructure endpoints using the [deployment template](https://github.com/twhAuto/ordinalfrontier-infra/blob/main/infra/deploy/environments/deployment.env.example). |
+| `deployment.env` | Deployment scripts | `DEPLOY_ENV` selects `dev` or `production`; `BATTLEFIELD_ENV_FILE` can select another profile for that environment. Pins deployment identity and infrastructure endpoints using the [deployment template](https://github.com/twhAuto/ordinalfrontier-infra/blob/main/environments/deployment.env.example). |
 | Backend YAML, such as [`backend/config.yaml`](../../backend/config.yaml) | API, engine, agent and AI gateway binaries | `-config` selects one file; the default is `config.yaml` relative to the process working directory. Defines listeners, timeouts, limits and model profiles. It is not merged with a deployment profile. |
 | [`backend/settings/`](../../backend/settings) | [`render-settings.sh`](../../scripts/dev/render-settings.sh) and the deployment scripts' `.env` parsers | `cluster.yaml` and `worker.yaml` hold only what each environment changes in `backend/config.yaml`. `environment.json` lists every environment variable the application reads, with its Secret group and checks. |
 | [Model catalog](../../backend/internal/config/model-catalog.yaml) | API and agent | The binaries embed named profiles. A `catalogProfile` reference supplies the [model choices](ai-decisions.md#model-selection-and-latency) and the default model. The provider and runtime must match the entry. A profile can instead supply inline `model` and `modelOptions` fields, but cannot combine them with a reference. An API profile's default must be one of its options. |
@@ -91,7 +91,7 @@ Dev uses local Kind. See
 [K3s delivery](https://github.com/twhAuto/ordinalfrontier-infra/blob/main/docs/operations/k3s-delivery.md) for K3s registration requirements.
 
 The scripts of [dev](../../scripts/dev/local-cluster.sh) and
-[production](https://github.com/twhAuto/ordinalfrontier-infra/blob/main/scripts/lib/deployment-environment.sh) compare the registered
+[production](https://github.com/twhAuto/ordinalfrontier-infra/blob/main/delivery/lib/deployment-environment.sh) compare the registered
 `kube-system` namespace UID with the live cluster before they change anything, and reject
 variables that name another cluster or address. Jenkins may bind its deployment kubeconfig; the live UID must still match.
 Jenkins also binds the production application file through

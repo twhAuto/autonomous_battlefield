@@ -12,7 +12,8 @@ import (
 	"testing"
 
 	"github.com/pressly/goose/v3"
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/postgres"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/postgres"
+	"github.com/twhAuto/autonomous_battlefield/backend/migrations"
 )
 
 // roleRenameVersion renames the cluster-wide AI gateway role. Its Down section would
@@ -23,7 +24,7 @@ const roleRenameVersion = 17
 func TestEveryMigrationDownRestoresThePreviousSchema(t *testing.T) {
 	db, config := privateSchema(t)
 	schema := config.RuntimeParams["search_path"]
-	provider, err := postgres.NewMigrationProvider(db)
+	provider, err := postgres.NewMigrationProvider(db, migrations.Files)
 	if err != nil {
 		t.Fatal(err)
 	}
