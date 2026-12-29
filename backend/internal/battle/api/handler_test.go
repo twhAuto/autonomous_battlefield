@@ -16,11 +16,11 @@ import (
 	"time"
 
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai"
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/apierror"
 	battleservice "github.com/twhAuto/autonomous_battlefield/backend/internal/battle/service"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/game"
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/httpapi"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/apierror"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/httpapi"
 )
 
 func TestCreateBattleReturnsAccepted(t *testing.T) {

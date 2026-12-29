@@ -9,11 +9,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/authn"
 	battleservice "github.com/twhAuto/autonomous_battlefield/backend/internal/battle/service"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/game"
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/httpapi"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/httpapi"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/identity/authn"
 )
 
 func TestPlayerProjectionAfterSharedCachedRead(t *testing.T) {

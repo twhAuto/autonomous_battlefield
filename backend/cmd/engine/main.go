@@ -16,9 +16,9 @@ import (
 	battlerepo "github.com/twhAuto/autonomous_battlefield/backend/internal/battle/repo"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/battle/worker"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/config"
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/httpapi"
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/observability/logging"
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/observability/metrics"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/httpapi"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/observability/logging"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/observability/metrics"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/telemetry"
 )
 

@@ -17,10 +17,10 @@ import (
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai/agentview"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai/jobs"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/game"
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/observability/tracing"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents/capability"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents/runner"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/observability/tracing"
 )
 
 func compactRecord() ai.DecisionRecord {

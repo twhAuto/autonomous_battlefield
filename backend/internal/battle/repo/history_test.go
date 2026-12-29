@@ -10,7 +10,7 @@ import (
 	"time"
 
 	battleservice "github.com/twhAuto/autonomous_battlefield/backend/internal/battle/service"
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/pagination"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/pagination"
 )
 
 func historyRow(participants, outcome []byte) battleRow {

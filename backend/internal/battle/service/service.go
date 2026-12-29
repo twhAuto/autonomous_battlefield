@@ -15,12 +15,12 @@ import (
 	"time"
 
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai"
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/authn"
 	factionservice "github.com/twhAuto/autonomous_battlefield/backend/internal/faction/service"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/game"
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/observability/tracing"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents/profile"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/identity/authn"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/observability/tracing"
 )
 
 var (

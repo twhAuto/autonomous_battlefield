@@ -10,9 +10,9 @@ import (
 	"time"
 
 	analyticsservice "github.com/twhAuto/autonomous_battlefield/backend/internal/analytics/service"
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/apierror"
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/authn"
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/httpapi"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/apierror"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/httpapi"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/identity/authn"
 )
 
 type Handler struct {

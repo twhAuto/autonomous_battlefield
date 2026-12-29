@@ -15,8 +15,8 @@ import (
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai/briefing"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/game/controller"
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/observability/tracing"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/observability/tracing"
 )
 
 type decisionRow interface{ Scan(...any) error }

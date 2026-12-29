@@ -12,8 +12,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/httpapi"
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/observability/tracing"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/httpapi"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/observability/tracing"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/telemetry"
 	"go.opentelemetry.io/otel"
 )

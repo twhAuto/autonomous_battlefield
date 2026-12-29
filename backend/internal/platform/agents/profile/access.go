@@ -4,12 +4,12 @@ import (
 	"context"
 	"slices"
 
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/authn"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/identity/authn"
 )
 
 // AccessPolicy restricts new selections; deployment configuration still determines
-// which models can run. Existing battle controller snapshots are unchanged.
+// which models can run. Selections already stored are unchanged.
 type AccessPolicy struct {
 	Providers map[string]bool   `json:"providers"`
 	Profiles  map[string]Access `json:"profiles"`

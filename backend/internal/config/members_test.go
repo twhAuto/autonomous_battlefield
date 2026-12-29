@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/authn"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/identity/authn"
 )
 
 func TestMembersConfig(t *testing.T) {

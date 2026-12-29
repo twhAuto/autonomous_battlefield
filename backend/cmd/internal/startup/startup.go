@@ -11,7 +11,7 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/observability/tracing"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/observability/tracing"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/telemetry"
 )
 

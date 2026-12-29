@@ -193,13 +193,16 @@ SQL concurrency behavior is part of the application's correctness. Changes to st
 
 ### `internal/platform/agents`: general agent code
 
-Packages under `internal/platform` serve any game. They may import only each other,
-`internal/observability`, `internal/signedtoken` and, for the signed-in person's role,
-`internal/authn`; `layers` in `test/boundaries` holds that rule.
+Packages under `internal/platform` serve any game. They may import only each other, so
+none depends on the game, its content or its migrations; `layers` in `test/boundaries`
+holds that rule. It does not cover tests: the database tests of `agents/access`,
+`identity/members` and `identity/people` run the game's migrations, which create their
+tables.
 
 | Package | Responsibility |
 | --- | --- |
 | [`agents`](../../backend/internal/platform/agents) | `session.go`: `Runner`, the execution boundary the worker uses, and the `Session`, `Task` and `Result` it exchanges. `turn.go`: model turns, messages, tools, usage and the `TurnProvider` interface. `profile.go`: model profiles and their options. `selection.go`: which model and effort a profile allows |
+| [`agents/access`](#internalplatformagentsaccess-model-access-policy) | The model-access settings an administrator reads and saves |
 | [`agents/capability`](../../backend/internal/platform/agents/capability/capability.go) | `Mint` and `Verify` for request-scoped HMAC capability tokens |
 | [`agents/cliisolation`](../../backend/internal/platform/agents/cliisolation/) | Subscription CLI provider identifiers and binaries, environment allowlists, Antigravity's private home, and saved-login checks (`CheckAuth`) for the Codex, Claude and Antigravity CLIs |
 | [`agents/dispatch`](#internalplatformagentsdispatch-handing-out-jobs) | The API of the AI gateway that hands jobs to workers and takes their reports |
@@ -241,6 +244,14 @@ pulls the ones its available profiles can run and hands each to the matching run
 7. reports usage or failure metadata to the AI gateway.
 
 The default runner factory is the only place that chooses concrete provider implementations from a model profile.
+
+### `internal/platform/agents/access`: model-access policy
+
+`handler.go` translates HTTP requests and errors. `service.go` owns defaults,
+validation, and the bounded `ReadPolicy` callback consumed by the AI profile
+registry. Its repository contract is implemented by `postgres.go`, which owns
+SQL, JSON persistence, and optimistic version conflicts. `internal/app` wires
+both the handler and registry to the service; policy reads do not depend on HTTP.
 
 ### `internal/platform/agents/runner`: model execution mechanisms
 
@@ -415,44 +426,36 @@ and its tool surface in [`ai/mcpserver/generation.go`](../../backend/internal/ai
 which exposes draft-only tools and namespaced capabilities. Migration
 `00009_faction_background.sql` owns the jobs, account locks, and quota indexes.
 
-### `internal/admin`: model-access policy
+### Shared service packages
 
-`handler.go` translates HTTP requests and errors. `service.go` owns defaults,
-validation, and the bounded `ReadPolicy` callback consumed by the AI profile
-registry. Its repository contract is implemented by `postgres.go`, which owns
-SQL, JSON persistence, and optimistic version conflicts. `internal/app` wires
-both the handler and registry to the service; policy reads do not depend on HTTP.
-
-### Shared infrastructure packages
-
-- [`internal/authn`](../../backend/internal/authn) provides Cloudflare JWT verification, explicit development login modes, role/ownership helpers, exact-origin mutations, deny-by-default route permissions, and mode-aware session/logout routes. It names no route of the game: `NewPolicy` takes the application's table, and the `Policy` it returns authenticates and authorizes every `/v1` request. Each `Route` states its `Permission` (`view`, `play`, `inspect`, `admin`), whether it is `Public` (no authentication; login and session), and whether the `CI` identity may call it. Identity routes under `/v1/auth/` carry no permission and skip that check. `NewPolicy` panics on a malformed or duplicate route and on one that would skip the permission check by mistake, so the API cannot start with one. It cannot tell whether a permission is the right one. `cloudflare_test.go` exercises signatures, key rotation, forged headers, legacy cookies and role removal. `service_test.go` covers enrolled CI service JWTs, invalid claims, disabled enrollment and the read-only route boundary. CI uses a separate `ci` actor, never a human role.
+- [`internal/platform/identity/authn`](../../backend/internal/platform/identity/authn) provides Cloudflare JWT verification, explicit development login modes, role/ownership helpers, exact-origin mutations, deny-by-default route permissions, and mode-aware session/logout routes. It names no route of the game: `NewPolicy` takes the application's table, and the `Policy` it returns authenticates and authorizes every `/v1` request. Each `Route` states its `Permission` (`view`, `play`, `inspect`, `admin`), whether it is `Public` (no authentication; login and session), and whether the `CI` identity may call it. Identity routes under `/v1/auth/` carry no permission and skip that check. `NewPolicy` panics on a malformed or duplicate route and on one that would skip the permission check by mistake, so the API cannot start with one. It cannot tell whether a permission is the right one. `cloudflare_test.go` exercises signatures, key rotation, forged headers, legacy cookies and role removal. `service_test.go` covers enrolled CI service JWTs, invalid claims, disabled enrollment and the read-only route boundary. CI uses a separate `ci` actor, never a human role.
 - [`internal/app/routes.go`](../../backend/internal/app/routes.go) is the one table of every API route and who may call it; `routes_test.go` checks that each role reaches only the routes meant for it. A wildcard route also matches more specific paths, so give each of those its own entry. When adding a `/v1` route, add it there **and** document the operation in the OpenAPI contract in the same change: [`test/apicontract`](../../backend/test/apicontract) fails the build if [`docs/architecture/openapi.yaml`](../architecture/openapi.yaml) lists a different set.
 - [`internal/config/config.go`](../../backend/internal/config/config.go) strictly decodes one YAML document, rejects unknown fields, and provides one loader and one result type per binary: `LoadAPI` → `APIConfig`, `LoadEngine` → `EngineConfig`, `LoadAgent` → `AgentConfig`, `LoadAIGateway` → `AIGatewayConfig`. [`environment.go`](../../backend/internal/config/environment.go) names every fixed environment variable and validates `BATTLEFIELD_ENV` for all four.
-- [`internal/postgres`](../../backend/internal/postgres) manages the `pgx` pool, the Goose migrations its caller passes in, startup retries (`ConnectWithRetry`, which logs each failed attempt as `database_connect_retry`), and `LISTEN/NOTIFY`. `DBTX` covers pools and transactions; `Pool` adds `Begin` for code that opens its own transactions, such as `app.New` and the generation repository.
-- [`internal/httpapi`](../../backend/internal/httpapi) provides bounded strict JSON, lifecycle/readiness routes, request IDs, routing, and access logging. The API uses all of it; the engine uses only `LifecycleHandler` for its probe and metrics port. A caller's `X-Request-ID` is kept only if it matches `[A-Za-z0-9._:-]{1,128}`; otherwise the server generates a 32-hex ID.
-- [`internal/observability`](../../backend/internal/observability) groups the leaf
+- [`internal/platform/postgres`](../../backend/internal/platform/postgres) manages the `pgx` pool, the Goose migrations its caller passes in, startup retries (`ConnectWithRetry`, which logs each failed attempt as `database_connect_retry`), and `LISTEN/NOTIFY`. `DBTX` covers pools and transactions; `Pool` adds `Begin` for code that opens its own transactions, such as `app.New` and the generation repository.
+- [`internal/platform/httpapi`](../../backend/internal/platform/httpapi) provides bounded strict JSON, lifecycle/readiness routes, request IDs, routing, and access logging. The API uses all of it; the engine uses only `LifecycleHandler` for its probe and metrics port. A caller's `X-Request-ID` is kept only if it matches `[A-Za-z0-9._:-]{1,128}`; otherwise the server generates a 32-hex ID.
+- [`internal/platform/observability`](../../backend/internal/platform/observability) groups the leaf
   packages every binary uses to observe itself. `test/boundaries` lets them import only
   each other, so any package can use them without an import cycle. The game keeps its own
   part outside them: [`internal/telemetry`](../../backend/internal/telemetry) holds the
   log messages and the rule for always-sampled traces that the API, engine, AI gateway
   and agent pass in, and [`internal/battle/metrics`](../../backend/internal/battle/metrics)
   the engine and result-cache metrics.
-  - [`logging`](../../backend/internal/observability/logging) configures `LOG_LEVEL`
+  - [`logging`](../../backend/internal/platform/observability/logging) configures `LOG_LEVEL`
     (an unrecognised value falls back to INFO and logs `log_level_invalid`), redacts
     error attributes, formats
     readable operational messages while retaining stable event names, and enriches
     logs with active trace/span IDs. `handler.go` preserves slog attribute grouping;
     the `Messages` passed to `logging.New` select the operational fields shown in
     compact messages.
-  - [`metrics`](../../backend/internal/observability/metrics) defines the HTTP request
+  - [`metrics`](../../backend/internal/platform/observability/metrics) defines the HTTP request
     metrics with bounded labels; `metrics.Handler` serves every registered metric.
-  - [`tracing`](../../backend/internal/observability/tracing) configures OpenTelemetry
+  - [`tracing`](../../backend/internal/platform/observability/tracing) configures OpenTelemetry
     export (`tracing.Configure`), HTTP and database spans, durable trace-context
     propagation through queued jobs (`tracing.StartQueuedWork`), and AI decision
     tracing. Spans carry `deployment.environment` from `BATTLEFIELD_ENVIRONMENT`.
-  - [`requestid`](../../backend/internal/observability/requestid) carries the HTTP
+  - [`requestid`](../../backend/internal/platform/observability/requestid) carries the HTTP
     correlation ID in the request context for `httpapi` and `apierror`.
-  - [`redact`](../../backend/internal/observability/redact) strips database
+  - [`redact`](../../backend/internal/platform/observability/redact) strips database
     connection identities from error text. The logging handler applies it to every
     error-valued attribute; spans use `tracing.RecordError`, which
     [`test/conventions`](../../backend/test/conventions) enforces.
@@ -481,12 +484,12 @@ When introducing a new field, identify its authority:
 - model-only context belongs in `ai` types;
 - transport-specific request/response shapes should stay inside handlers or frontend clients.
 
-Administrator model access is implemented in [`internal/admin`](../../backend/internal/admin):
+Administrator model access is implemented in [`internal/platform/agents/access`](../../backend/internal/platform/agents/access):
 its handler validates settings and stores a versioned policy in PostgreSQL.
 [`profile/access.go`](../../backend/internal/platform/agents/profile/access.go) overlays that policy
 on the API profile registry for catalog reads and new selections. The API composition
 root wires the same effective registry into battle and background-generation handlers.
-[`internal/authn/preview.go`](../../backend/internal/authn/preview.go) enforces
+[`internal/platform/identity/authn/preview.go`](../../backend/internal/platform/identity/authn/preview.go) enforces
 administrator-only, read-only role preview before route permission checks.
 Frontend [`admin/api/settings.ts`](../../frontend/src/features/admin/api/settings.ts)
 handles settings reads/saves; [`RolePreviewContext.ts`](../../frontend/src/features/auth/RolePreviewContext.ts)
@@ -506,7 +509,7 @@ Tests for an individual migration's upgrade, downgrade or backfill live beside t
 `backend/migrations` (`*_integration_test.go`, package `migrations_test`). Each migrates a
 private schema to the version before the change and checks the data it leaves behind.
 
-`internal/postgres.NewMigrationProvider` configures the Goose migrations with
+`internal/platform/postgres.NewMigrationProvider` configures the Goose migrations with
 the same database-wide advisory session lock for application startup and tests
 that run `Up`, `UpTo`, or `Down`. Separate test schemas still share the cluster-wide AI gateway role
 and public-schema permissions; constructing an unlocked provider can cause
@@ -572,11 +575,11 @@ Where to start for each cross-cutting feature. The linked page owns its behavior
 | Feature | Backend | Frontend | Key tests | Behavior owner |
 | --- | --- | --- | --- | --- |
 | Agent context projection | `ai/agentview`: `agent_context.go`, `battlefield_context.go` (v4 view), `faction_groups.go`, `context_duplicates.go`, `context_order.go`, `compact_ids.go`, `compact_tables.go`, `compact_state.go`, `session_context.go`; `ai/prompts/context_policy.go` | `features/battles/components/DecisionContextPanel.tsx` | `agentview` tests, including `compact_data_test.go` and `TestBattlefieldContextExternalFixture` (below); prompt tests | [Compact battlefield view](../architecture/ai-decisions.md#compact-battlefield-view) |
-| AI observability | `observability/tracing/ai.go`, `platform/agents/runner/observability.go`, `codex_usage.go`, `ai/mcpserver/tool_logging.go`, `context_telemetry.go` | `AIDecisionPanel` trace links and usage | `context_transport_test.go`; `scripts/test/test-cli-agent.py` | [Langfuse operations](https://github.com/twhAuto/ordinalfrontier-infra/blob/main/docs/operations/langfuse.md) |
-| Access and roles | `app/routes.go`; `authn/cloudflare.go`, `audience.go`, `diagnostics.go`, `authorization.go`, `preview.go` | `features/auth/SessionContext.tsx`, `RolePreviewContext.ts` | `config/access_test.go`, `battle/api/player_test.go`, [`test/integration`](#end-to-end-api-integration-test) | [Security boundaries](../architecture/system-architecture.md#8-security-and-trust-boundaries) |
+| AI observability | `platform/observability/tracing/ai.go`, `platform/agents/runner/observability.go`, `codex_usage.go`, `ai/mcpserver/tool_logging.go`, `context_telemetry.go` | `AIDecisionPanel` trace links and usage | `context_transport_test.go`; `scripts/test/test-cli-agent.py` | [Langfuse operations](https://github.com/twhAuto/ordinalfrontier-infra/blob/main/docs/operations/langfuse.md) |
+| Access and roles | `app/routes.go`; `platform/identity/authn/cloudflare.go`, `audience.go`, `diagnostics.go`, `authorization.go`, `preview.go` | `features/auth/SessionContext.tsx`, `RolePreviewContext.ts` | `config/access_test.go`, `battle/api/player_test.go`, [`test/integration`](#end-to-end-api-integration-test) | [Security boundaries](../architecture/system-architecture.md#8-security-and-trust-boundaries) |
 | Admission and AI limits | Triggers in migrations `00011`, `00014`, `00016`; `platform/agents/worker/policy.go`, `credentials_linux.go`; `platform/agents/runner/process_linux.go` | — | `migrations/battle_admission_integration_test.go`, `generation/repo/cli_capacity_integration_test.go` | [Database](../architecture/database.md#admission-triggers) |
-| Managed Players and Testers | `internal/members`, `config/members.go` | `features/admin/pages/MembersPage.tsx` | `internal/members` integration tests | [Player invitations](https://github.com/twhAuto/ordinalfrontier-infra/blob/main/docs/operations/player-invitations.md) |
-| Display names and owner labels | `internal/people` (store, `PUT /v1/profile`); `authn.Config.People` session hook; `WithOwnerNames` on the `battle/api` and `faction/api` handlers, wired in `internal/app`; migration `00029` | `features/profile`; `BattleHistoryPage`, `BattlePresentation`, `FactionsPage` | `internal/people` integration tests, `owner_names_test.go` in both handler packages, `test/integration`, `e2e/display-names.spec.ts` | [HTTP API](../architecture/api.md#display-names) |
+| Managed Players and Testers | `internal/platform/identity/members`, `config/members.go` | `features/admin/pages/MembersPage.tsx` | `internal/platform/identity/members` integration tests | [Player invitations](https://github.com/twhAuto/ordinalfrontier-infra/blob/main/docs/operations/player-invitations.md) |
+| Display names and owner labels | `internal/platform/identity/people` (store, `PUT /v1/profile`); `authn.Config.People` session hook; `WithOwnerNames` on the `battle/api` and `faction/api` handlers, wired in `internal/app`; migration `00029` | `features/profile`; `BattleHistoryPage`, `BattlePresentation`, `FactionsPage` | `internal/platform/identity/people` integration tests, `owner_names_test.go` in both handler packages, `test/integration`, `e2e/display-names.spec.ts` | [HTTP API](../architecture/api.md#display-names) |
 | Content catalog | `battle/catalog/library.go`, `shared_content.go`; `ai/decision/validate.go` | `ExpansionMap.test.tsx` | `game/expansion_test.go`; catalog `expansion_test.go`, `balance_test.go`, `maps_test.go` | [Content libraries](content-library.md), [Frontier Siege](../game/frontier-siege.md) |
 | Doctrine and opening purchases | `faction/service/update.go`; `game/opening.go`, `upgrades.go` | `/factions/new`, `/factions/:id/edit` editor | `game` opening and upgrade tests | [Game rules](../game/game-rules.md) |
 | Background generation | [`internal/generation`](#internalgeneration-faction-background-generation); `platform/agents/worker/generation.go`; `ai/mcpserver/generation.go` | `features/factions/components/BackgroundGenerator.tsx`, `api/backgrounds.ts` | generation repository and MCP transport tests | [HTTP API](../architecture/api.md#faction-background-generation) |
@@ -598,7 +601,7 @@ users), and answers 503. Faction limits are declared in `internal/faction/factio
 and mirrored in frontend `features/factions/limits.ts`; change both together. Emblem
 identifiers are listed in the faction service, the `factions.emblem` check
 constraint, the OpenAPI `FactionEmblem` enum and `shared/domain/emblems.ts`; change
-all four together. The display-name rule is in `internal/people`, the `people`
+all four together. The display-name rule is in `internal/platform/identity/people`, the `people`
 check constraint, the OpenAPI `DisplayName` schema and frontend
 `features/profile/api/profile.ts`; change all four together.
 
@@ -700,6 +703,6 @@ The private schema keeps the worker from claiming battles that other packages'
 tests create in the shared database at the same time.
 
 Startup and migration tests use the same PostgreSQL advisory-lock configuration
-in `internal/postgres.NewMigrationProvider`. The lock spans schemas within the
+in `internal/platform/postgres.NewMigrationProvider`. The lock spans schemas within the
 database because role and public-schema permission changes are shared across
 test fixtures.

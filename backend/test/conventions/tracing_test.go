@@ -43,7 +43,7 @@ func TestSpanErrorsAreRedacted(t *testing.T) {
 
 func checkSpanErrors(t *testing.T, path, source string) {
 	t.Helper()
-	if strings.HasSuffix(path, "internal/observability/tracing/tracing.go") {
+	if strings.HasSuffix(path, "internal/platform/observability/tracing/tracing.go") {
 		return
 	}
 	for number, line := range strings.Split(source, "\n") {

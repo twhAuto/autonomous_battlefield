@@ -17,7 +17,7 @@ import (
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/game"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/league"
 	leagueservice "github.com/twhAuto/autonomous_battlefield/backend/internal/league/service"
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/postgres"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/postgres"
 )
 
 // schedulerLock serializes league scheduling passes, cancellations and

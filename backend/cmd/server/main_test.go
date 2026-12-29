@@ -9,9 +9,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/authn"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/config"
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/members"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/identity/authn"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/identity/members"
 )
 
 func TestMigrateCommandReportsAnUnreachableDatabase(t *testing.T) {

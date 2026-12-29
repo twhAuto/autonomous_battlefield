@@ -2,7 +2,7 @@
 // this game: how its events read in a log line and which of its traces are always kept.
 package telemetry
 
-import "github.com/twhAuto/autonomous_battlefield/backend/internal/observability/logging"
+import "github.com/twhAuto/autonomous_battlefield/backend/internal/platform/observability/logging"
 
 // LogMessages is how the API, engine, AI gateway and agent word their log lines. Only
 // operational fields belong in it: observations, prompts and provider payloads must

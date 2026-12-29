@@ -12,7 +12,7 @@ import (
 
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/battle/queue"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/battle/worker"
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/httpapi"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/httpapi"
 )
 
 func TestEngineProbesFollowWorkerAndDatabaseLifecycle(t *testing.T) {

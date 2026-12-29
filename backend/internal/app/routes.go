@@ -1,6 +1,6 @@
 package app
 
-import "github.com/twhAuto/autonomous_battlefield/backend/internal/authn"
+import "github.com/twhAuto/autonomous_battlefield/backend/internal/platform/identity/authn"
 
 // apiRoutes is the complete public API access policy, the platform's own routes
 // included. authn.Policy denies a /v1 request that matches no entry, whatever handler is
