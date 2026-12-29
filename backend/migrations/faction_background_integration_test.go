@@ -16,7 +16,7 @@ import (
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/faction"
 	factionrepo "github.com/twhAuto/autonomous_battlefield/backend/internal/faction/repo"
 	factionservice "github.com/twhAuto/autonomous_battlefield/backend/internal/faction/service"
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/postgres"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/postgres"
 	"github.com/twhAuto/autonomous_battlefield/backend/migrations"
 )
 

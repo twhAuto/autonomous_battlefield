@@ -12,7 +12,7 @@ import (
 
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/game/controller"
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/observability/tracing"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/observability/tracing"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/trace"
 

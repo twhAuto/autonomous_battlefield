@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/authn"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/battle/catalog"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/identity/authn"
 )
 
 func routeStatus(role authn.Role, method, path string) int {

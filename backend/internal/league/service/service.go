@@ -16,10 +16,10 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/authn"
 	battleservice "github.com/twhAuto/autonomous_battlefield/backend/internal/battle/service"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/game"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/league"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/identity/authn"
 )
 
 var (

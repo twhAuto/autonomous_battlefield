@@ -10,7 +10,7 @@ import (
 
 	"github.com/jackc/pgx/v5/stdlib"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/faction"
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/postgres"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/postgres"
 	"github.com/twhAuto/autonomous_battlefield/backend/migrations"
 )
 

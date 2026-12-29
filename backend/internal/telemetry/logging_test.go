@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/observability/logging"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/observability/logging"
 )
 
 func TestLogMessagesReadWellAndKeepPrivateFieldsOut(t *testing.T) {

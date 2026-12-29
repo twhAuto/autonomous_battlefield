@@ -13,7 +13,7 @@ import (
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/battle/metrics"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/battle/queue"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/game"
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/observability/tracing"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/observability/tracing"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/telemetry"
 	"go.opentelemetry.io/otel/attribute"
 	"golang.org/x/sync/errgroup"

@@ -28,14 +28,14 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/twhAuto/autonomous_battlefield/backend/gamedata"
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/apierror"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/app"
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/authn"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/battle/catalog"
 	battlerepo "github.com/twhAuto/autonomous_battlefield/backend/internal/battle/repo"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/battle/worker"
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/httpapi"
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/postgres"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/apierror"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/httpapi"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/identity/authn"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/postgres"
 	"github.com/twhAuto/autonomous_battlefield/backend/migrations"
 )
 

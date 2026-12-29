@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai"
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/observability/tracing"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/observability/tracing"
 )
 
 func TestHistoryLinksOnlyRecordedDecisionTraces(t *testing.T) {

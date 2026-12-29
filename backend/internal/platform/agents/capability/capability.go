@@ -8,7 +8,7 @@ import (
 	"errors"
 	"time"
 
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/signedtoken"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/signedtoken"
 )
 
 type capabilityClaims struct {

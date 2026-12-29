@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/authn"
 	factionservice "github.com/twhAuto/autonomous_battlefield/backend/internal/faction/service"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/identity/authn"
 )
 
 func TestUpdateFactionRoute(t *testing.T) {

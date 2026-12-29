@@ -4,8 +4,8 @@ import (
 	"context"
 	"slices"
 
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/authn"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/identity/authn"
 )
 
 // AccessPolicy restricts new selections; deployment configuration still determines

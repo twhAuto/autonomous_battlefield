@@ -10,8 +10,8 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/observability/tracing"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/observability/tracing"
 )
 
 func (e *Executor) runGeneration(parent context.Context, job job) {

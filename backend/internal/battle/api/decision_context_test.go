@@ -12,7 +12,7 @@ import (
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai"
 	battleservice "github.com/twhAuto/autonomous_battlefield/backend/internal/battle/service"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/game"
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/httpapi"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/httpapi"
 )
 
 type contextService struct {

@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/game"
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/pagination"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/pagination"
 )
 
 type BattleParticipantSummary struct {

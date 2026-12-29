@@ -11,8 +11,8 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/observability/tracing"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/observability/tracing"
 )
 
 // toolArguments returns a call's arguments as JSON, defaulting to an empty object.
