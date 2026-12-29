@@ -11,7 +11,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -121,20 +120,19 @@ func TestForbiddenDependencies(t *testing.T) {
 	}
 }
 
-// layers maps a folder to everything its packages may depend on besides each other. Unlike
+// layers lists the folders whose packages may depend only on each other. Unlike
 // forbidden, it also stops a dependency on a package that nobody has thought of yet.
-var layers = map[string][]string{
+var layers = []string{
 	// Any package can log, count, trace, redact, or read the request ID without an import cycle.
-	"internal/platform/observability/...": {},
+	"internal/platform/observability/...",
 	// The platform serves any game, so it must not know this one, its content or its
 	// migrations.
-	"internal/platform/...": {},
+	"internal/platform/...",
 }
 
-func TestLayersDependOnlyOnWhatTheyMay(t *testing.T) {
+func TestLayersDependOnlyOnThemselves(t *testing.T) {
 	deps := listDependencies(t)
-	for layer, allowed := range layers {
-		allowed = append([]string{layer}, allowed...)
+	for _, layer := range layers {
 		found := false
 		for pkg, linked := range deps {
 			if !matches(pkg, layer) {
@@ -142,7 +140,7 @@ func TestLayersDependOnlyOnWhatTheyMay(t *testing.T) {
 			}
 			found = true
 			for _, dep := range linked {
-				if !slices.ContainsFunc(allowed, func(rule string) bool { return matches(dep, rule) }) {
+				if !matches(dep, layer) {
 					t.Errorf("%s must not depend on %s", pkg, dep)
 				}
 			}

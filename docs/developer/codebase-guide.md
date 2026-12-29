@@ -32,7 +32,7 @@ autonomous_battlefield/
 │   │   ├── analytics/{api,service,repo}/ # Completed-battle summaries; the analytics package aggregates
 │   │   ├── game/               # Deterministic state transitions
 │   │   │   └── controller/     # Infrastructure-free controller contracts
-│   │   ├── platform/           # Code any game could use; it imports nothing outside this folder
+│   │   ├── platform/           # Code any game could use
 │   │   │   ├── agents/         # Job dispatch, the worker, runners, providers and tokens;
 │   │   │   │                   # model profiles and who may use them
 │   │   │   ├── identity/{authn,members,people}/ # Sign-in and permissions, invitations, display names
