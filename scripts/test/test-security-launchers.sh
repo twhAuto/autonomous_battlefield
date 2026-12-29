@@ -146,7 +146,8 @@ unset DB_FAILURE
 source "${project_dir}/scripts/ci/tool-versions.env"
 export EXPECTED_TRIVY_IMAGE="${TRIVY_IMAGE}"
 unset TRIVY_IMAGE
-SCAN_COMPONENTS=backend "${project_dir}/scripts/ci/scan-images.sh" >"${test_dir}/scan.log"
+"${project_dir}/scripts/ci/scan-images.sh" >"${test_dir}/scan.log"
+[[ "$(grep -c '^Scanning autonomous-battlefield-' "${test_dir}/scan.log")" == 2 ]]
 TRIVY_IMAGE=example.invalid/trivy:test EXPECTED_TRIVY_IMAGE=example.invalid/trivy:test \
-  SCAN_COMPONENTS=frontend "${project_dir}/scripts/ci/scan-images.sh" >"${test_dir}/scan.log"
+  "${project_dir}/scripts/ci/scan-images.sh" >"${test_dir}/scan.log"
 echo 'Security launcher artifact paths, failure propagation, and tool pin checks passed.'

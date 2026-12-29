@@ -85,14 +85,15 @@ class CrossReviewTests(unittest.TestCase):
 
     def test_read_only_cli_policies(self):
         claude = review.command("claude", "/bin/claude", Path("/tmp/snapshot"), Path("/tmp/report"))
-        self.assertEqual(claude[claude.index("--model") + 1], "opus")
+        self.assertEqual(claude[claude.index("--model") + 1], "claude-opus-5-6")
+        self.assertEqual(claude[claude.index("--effort") + 1], "xhigh")
         self.assertIn("--restricted", claude)
         self.assertEqual(claude[claude.index("--tools") + 1], "Read,Glob,Grep")
         self.assertIn("--strict-mcp-config", claude)
         self.assertIn('{"disableAllHooks":true}', claude)
         codex = review.command("codex", "/bin/codex", Path("/tmp/snapshot"), Path("/tmp/report"))
-        self.assertEqual(codex[codex.index("--model") + 1], "gpt-6-astra")
-        self.assertIn('model_reasoning_effort="medium"', codex)
+        self.assertEqual(codex[codex.index("--model") + 1], "gpt-6.3-astra")
+        self.assertIn('model_reasoning_effort="xhigh"', codex)
         self.assertNotIn("--sandbox", codex)
         self.assertTrue(any(arg.startswith('permissions.review.filesystem={":minimal"="read",":workspace_roots"="read",') for arg in codex))
         self.assertIn('permissions.review.network.enabled=false', codex)
@@ -101,12 +102,13 @@ class CrossReviewTests(unittest.TestCase):
         self.assertNotIn("--dangerously-bypass-approvals-and-sandbox", codex)
 
     def test_reviewer_settings_drive_commands(self):
-        settings = {"claude": {"model": "sonnet", "reasoning_effort": "provider default"},
+        settings = {"claude": {"model": "sonnet", "reasoning_effort": "low"},
                     "codex": {"model": "gpt-next", "reasoning_effort": "high"}}
         with mock.patch.dict(review.REVIEWERS, settings):
             claude = review.command("claude", "/bin/claude", Path("/tmp/snapshot"), Path("/tmp/report"))
             codex = review.command("codex", "/bin/codex", Path("/tmp/snapshot"), Path("/tmp/report"))
         self.assertEqual(claude[claude.index("--model") + 1], "sonnet")
+        self.assertEqual(claude[claude.index("--effort") + 1], "low")
         self.assertEqual(codex[codex.index("--model") + 1], "gpt-next")
         self.assertIn('model_reasoning_effort="high"', codex)
         self.assertIn("--json", codex)  # Usage comes from Codex's turn.completed events.
@@ -189,7 +191,7 @@ class CrossReviewTests(unittest.TestCase):
                     review.main()
             saved = json.loads((output / "metadata.json").read_text())
             self.assertEqual(saved["status"], "failed")
-            self.assertEqual((saved["model"], saved["reasoning_effort"]), ("gpt-6-astra", "medium"))
+            self.assertEqual((saved["model"], saved["reasoning_effort"]), ("gpt-6.3-astra", "xhigh"))
             self.assertRegex(saved["started_at"], r"^\d{4}-\d{2}-\d{2}T")
             self.assertEqual(saved["usage"]["input_tokens"], 9)
 

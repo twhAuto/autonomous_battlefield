@@ -2,7 +2,7 @@
 
 Use this guide to understand pull-request checks, diagnose failures and reproduce
 checks locally. Controller, agent, credential and production-delivery procedures
-are in [Jenkins operations](../operations/jenkins.md).
+are in [Jenkins operations](https://github.com/twhAuto/ordinalfrontier-infra/blob/main/docs/operations/jenkins.md).
 
 The repository owns its pipeline in `Jenkinsfile`. GitHub stores the source;
 the local Jenkins Multibranch job discovers branches and pull requests through
@@ -25,18 +25,18 @@ Merge a changed release pin
           `--> migrate, deploy, smoke test, and rollback on failure
 ```
 
-The diagram summarizes the split; [pull-request verification](#pull-request-verification) and [production delivery](../operations/jenkins.md#production-delivery)
+The diagram summarizes the split; [pull-request verification](#pull-request-verification),
+the [main build](#main-build) and [production delivery](https://github.com/twhAuto/ordinalfrontier-infra/blob/main/docs/operations/jenkins.md#production-delivery)
 list the current gates, publication, and verification stages.
 
 The `Jenkinsfile` groups the first two paths under `PR verification` and
-`Main release`; a [separate job](../operations/jenkins.md#release-pin) runs the third. Jenkins still displays the inactive parent stage as skipped so
+`Main release`; a [separate job](https://github.com/twhAuto/ordinalfrontier-infra/blob/main/docs/operations/jenkins.md#release-pin) runs the third. Jenkins still displays the inactive parent stage as skipped so
 the branch decision remains auditable, but it does not execute that parent's
-nested stages. An active `Main release` run executes every stage; its publish stage
-[reuses images](../operations/jenkins.md#image-reuse) whose sources did not change.
+nested stages.
 
 PRs targeting `dev` or `main`, `main` builds, delivery and assurance all run on the shared
 `battlefield-production` agent; see the
-[shared-agent tradeoff](../operations/jenkins.md#shared-ci-and-production-agent).
+[shared-agent tradeoff](https://github.com/twhAuto/ordinalfrontier-infra/blob/main/docs/operations/jenkins.md#shared-ci-and-production-agent).
 Pushes to `dev` and work branches run no pipeline: a merged `dev` head is first
 built by the next `dev`→`main` promotion PR.
 
@@ -45,7 +45,7 @@ and blocks direct pushes; Jenkins sees a `main` update rather than a distinct "P
 merged" event, so that rule is what makes a `main` update equivalent to an approved
 merge. `dev` has no ruleset: work branches still open
 pull requests into `dev`, but Jenkins results there are advisory and maintainers
-may push directly. See [branch protection](../operations/jenkins.md#branch-protection).
+may push directly. See [branch protection](https://github.com/twhAuto/ordinalfrontier-infra/blob/main/docs/operations/jenkins.md#branch-protection).
 
 Work branches start from the latest fetched `origin/dev` and open PRs into `dev`
 ([agent branch guidance](../../AGENTS.md#branches-and-pull-requests)). A
@@ -73,7 +73,7 @@ For a pull request targeting `dev` or `main`, the pipeline performs:
    vulnerability scans, without publication or production credentials.
 
 Step 2 runs for one build at a time; see
-[concurrency](../operations/jenkins.md#concurrency). While it runs, the build
+[concurrency](https://github.com/twhAuto/ordinalfrontier-infra/blob/main/docs/operations/jenkins.md#concurrency). While it runs, the build
 samples the agent every five seconds into the archived `artifacts/host-load.tsv`:
 load average, CPU busy and I/O-wait shares, available memory, swap in use, and the
 kernel's pressure figures for CPU, memory and I/O (the share of the last ten
@@ -91,32 +91,43 @@ isolate shared role/grant changes. A failed backend test stops the coverage run;
 the published `Unavailable` backend coverage result is not evidence of a low
 coverage percentage. Inspect the failing test before changing any coverage gate.
 
-All deployment regression suites run through `./scripts/test/test-deployment.sh`
-on both PR and `main` builds, using fixtures and no production secrets. It covers
-tunnel preparation, policy boundaries, recovery approval, authenticated capture,
-per-replica scrape checks, offline Helm bootstrap, Langfuse detection and internal
-documentation links and anchors. The
-chart-rendering validator `scripts/test/test-langfuse-security.py` remains an
-explicit chart-upgrade check; see [Langfuse operations](../operations/langfuse.md).
+Scripts, pipelines, Kubernetes files and docs are checked by
+`./scripts/test/test-deployment.sh` on both PR and `main` builds, with fixtures and no
+production secrets. It covers the local deployment, image build, signing and release
+file, the Jenkins pipelines, alert rules, deployed settings and internal documentation
+links and anchors. The scripts that run production are checked in
+[`ordinalfrontier-infra`](https://github.com/twhAuto/ordinalfrontier-infra/blob/main/docs/operations/jenkins.md#pull-requests-of-this-repository).
+
+## Main build
+
+A merge into `main` builds and signs a release but deploys nothing. The build runs:
+
+1. Clean checkout, Go lint, backend and frontend coverage, source security,
+   deterministic AI evaluation and deployment-script checks.
+2. Publication of images to GHCR, [reusing](releases.md#image-reuse) those whose sources
+   did not change, scanning of both images, and frontend startup and static-asset
+   verification of the exact pulled digest, then attestation, signing and verification of
+   the new images.
+3. Publication of the signed [release file](releases.md#release-file).
 
 ## What the pipeline runs
 
 This section explains the tools and checks behind the stages above, for
 diagnosing a failure. Agent setup and credentials are in
-[Jenkins operations](../operations/jenkins.md).
+[Jenkins operations](https://github.com/twhAuto/ordinalfrontier-infra/blob/main/docs/operations/jenkins.md).
 
 ### Pinned tools and registry access
 
 Security scanners, Kubeconform, Conftest, Syft, Cosign, ORAS, k6 and ZAP run from
 the images pinned by digest in `scripts/ci/tool-versions.env`
-([image pins](../operations/supply-chain-runbook.md#image-pins)), which is also the
+([image pins](#image-pins)), which is also the
 default Trivy pin for local image scans (`TRIVY_IMAGE` overrides it locally).
 Frontend dependencies install with `npm ci --ignore-scripts` in the pipeline and the
 frontend image, so no dependency's install script runs; a dependency that needs one
 fails there. The
-source-security stage owns the shared manifest rendering, schema checks and policy
-checks on both PR and `main` builds; the deployment-script checks exercise
-staging, component selection and scanner launchers separately.
+source-security stage renders the game's Kubernetes files and runs the schema and policy
+checks on them on both PR and `main` builds; the deployment-script checks exercise the
+local deployment and the scanner launchers separately.
 `SECURITY_ARTIFACT_DIR` relocates the security reports, including the rendered
 manifest that Trivy and Conftest consume.
 
@@ -139,14 +150,51 @@ discovers `.sig` and `.att` tags, not referrer-only evidence. Both forms are sig
 with the same Jenkins-managed key and cover the same digest.
 
 [`scripts/ci/with-ghcr-auth.sh`](../../scripts/ci/with-ghcr-auth.sh) gives
-publishing, image scanning and startup checks, signing, deployment, rollback and
-AWS promotion a mode-700 temporary `DOCKER_CONFIG`. It logs in through standard
+publishing, image scanning and startup checks, and signing a mode-700 temporary
+`DOCKER_CONFIG`. It logs in through standard
 input, forwards arguments and exit status, and removes the credentials on success,
 failure or cancellation, so GHCR credentials never reach the agent's
 `~/.docker/config.json`. Docker may still warn that the temporary configuration is
 unencrypted. `BUILDX_CONFIG` stays on the agent so the named builder can be reused.
 [`test-registry-auth.sh`](../../scripts/test/test-registry-auth.sh) checks this
 lifecycle with a stub Docker command and never contacts a registry.
+
+### Image pins
+
+Dockerfile base images, CI tool images and the images in the Kubernetes files are pinned by
+digest. A moved upstream tag, or an image retagged in the shared Jenkins agent's Docker cache
+by another build, therefore cannot change what they run, and rebuilding an old revision uses
+the same content.
+
+- Every `FROM` in `backend/Dockerfile` and `frontend/Dockerfile` names its base
+  image by digest only (`name@sha256:<digest>`). The line above records the tag the
+  digest was resolved from, as `# Base image: name:tag`. Tag and digest are not
+  combined on the `FROM` line, because Docker ignores the tag there.
+- Every `*_IMAGE` in `scripts/ci/tool-versions.env` and every third-party `image:`
+  in `infra/deploy` and `infra/local/cluster` is `name:tag@sha256:<digest>`. The tool images
+  include Cosign, Syft, ORAS and Crane, which receive the signing key and registry
+  credentials. Images built from this repository are exempt: deployments replace
+  them with the images they deploy.
+- The Compose file for standalone services (`infra/local/compose.yaml`) refers to images by
+  tag and is not covered.
+
+`test-base-image-pins.py` fails on any unpinned image above or on a missing or mismatched
+base-image tag comment.
+
+Nothing updates the digests automatically. Refresh them when
+`scripts/ci/scan-published-images.sh` reports a fixable vulnerability in a base
+image, when moving to a new tag, and at least monthly:
+
+1. Run `scripts/dev/check-base-image-pins.py` on a machine with Docker Buildx and
+   registry access. It resolves each recorded tag's multi-platform index digest and prints
+   `CURRENT` or `STALE` for every pin without editing files. It exits 1 if any pin is stale
+   and 2 if a tag cannot be resolved.
+2. Replace the digest, and the tag if moving to a new one; `docker buildx
+   imagetools inspect name:tag` prints a new tag's digest.
+3. Run `./scripts/test/test-deployment.sh`, then raise the change as a normal PR
+   so Jenkins rebuilds and rescans the images.
+
+`ordinalfrontier-infra` pins [its own images](https://github.com/twhAuto/ordinalfrontier-infra/blob/main/docs/operations/supply-chain-runbook.md#image-pins).
 
 ### Image naming and source metadata
 
@@ -161,11 +209,11 @@ Image source labels come from Git `origin`, normalizing HTTPS and common SSH URL
 Credential-bearing or unsupported URLs are rejected without printing them.
 Publishing requires a source URL; local builds without an origin omit the label.
 
-With stub commands, `test-image-metadata.sh` runs the real build and publish scripts and
-`test-kyverno-policy.py` the policy rendering, covering repository overrides, preserved
-images, source metadata and invalid input. `test-docker-context.sh` builds
-synthetic scratch contexts to check that each component excludes local environment
-files while keeping source and examples. PR and `main` builds run all three.
+With stub commands, `test-image-metadata.sh` runs the real build and publish scripts,
+covering repository overrides, source metadata and invalid input.
+`test-docker-context.sh` builds synthetic scratch contexts to check that each component
+excludes local environment files while keeping source and examples. PR and `main` builds
+run both.
 
 ### Go lint
 
@@ -236,14 +284,12 @@ Development k6 and ZAP containers use host networking on the Linux agent and map
 `battlefield.localhost` to `127.0.0.1`, matching kind's loopback-only gateway, so
 the Docker daemon must run on the agent's host. Both run with the invoking user's
 UID and GID so their bind-mounted reports stay writable and owned by Jenkins; ZAP
-uses container-local `/tmp` for its home and working directory. `TARGET_URL` and
-`ZAP_TARGET_URL` override the targets. A refused connection to `172.17.0.1:8888`
-means an outdated launcher is using the Docker bridge gateway.
+uses container-local `/tmp` for its home and working directory. Both test the address
+of the [registered cluster](local-setup.md#wsl-setup-and-normal-use).
 
 `./scripts/test/test-runtime-assurance.sh` checks launcher networking, report
-ownership, target overrides and failure propagation without starting scanners or
-contacting a deployment. Production k6 and ZAP are described under
-[production delivery](../operations/jenkins.md#production-k6-and-zap).
+ownership and failure propagation without starting scanners or contacting a deployment.
+Production has [its own load test and scan](https://github.com/twhAuto/ordinalfrontier-infra/blob/main/docs/operations/jenkins.md#production-k6-and-zap).
 
 ## Frontend image checks
 
@@ -283,16 +329,9 @@ committing the intended source so the worktree is clean:
 ./scripts/ci/lint-go.sh
 ./scripts/test/with-test-postgres.sh ./scripts/test/test-go-coverage.sh
 (cd frontend && npm ci --ignore-scripts && npm run format:check && npm run lint && npm test -- --coverage && npm run build)
-BUILD_NUMBER=1 ./scripts/ci/build-images.sh
+./scripts/dev/deploy-local.sh
 ./scripts/ci/scan-images.sh "$(git rev-parse HEAD)"
-ROLLBACK_ON_FAILURE=1 ./scripts/cd/deploy.sh "$(git rev-parse HEAD)"
-./scripts/cd/smoke-test.sh
 ```
-
-Set `DEPLOY_COMPONENTS=frontend`, `backend`, `observability`, or another
-supported comma-separated selection on the build, scan, and deploy commands to
-exercise an incremental path. Run
-`./scripts/test/test-deployment-components.sh` to verify the selection rules.
 
 These commands exercise local build/deploy checks after dev environment setup;
 they do not publish, sign, or verify production registry artifacts or validate Jenkins

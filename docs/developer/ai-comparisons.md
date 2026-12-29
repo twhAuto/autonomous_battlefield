@@ -73,7 +73,7 @@ validates reasoning effort against the provider's supported values. Scripted
 variants reject both options, and API variants reject `reasoningEffort`. Keep the
 corpus and memory/knowledge settings identical. Reports record both options, and
 `durationMs` includes prefetch, CLI startup and completion; it is not the battle's
-claim-to-resolution interval. See the [cluster comparison procedure](../operations/cli-worker.md#context-prefetch-comparison)
+claim-to-resolution interval. See the [cluster comparison procedure](#context-prefetch-in-real-battles)
 for measurements from real battles.
 
 Comparisons accept at most 20 cases, 8 variants, and 10 repetitions, with a
@@ -82,6 +82,30 @@ specified limits. CLI subprocesses have the per-sample deadline and submission
 rejection limit, but their internal turns/tokens are not controlled by these
 API flags. Reports state this difference; do not describe such a comparison as
 having identical token budgets. CLI subscription usage has no API cost estimate.
+
+## Context prefetch in real battles
+
+The comparison above runs frozen synthetic contexts without changing a cluster. To compare
+[prefetched and tool-fetched context](../architecture/ai-decisions.md#context-prefetch) in
+battles, start the tool-fetch baseline on the registered test cluster with
+`HOST_CLI_PREFETCH_CONTEXT=false ./scripts/dev/run-k8s-cli-agent.sh codex` (or `claude`);
+`true` or an omitted variable gives prefetch. The launcher writes the value to the selected
+Codex or Claude profile as `prefetchContext`. Do not run baseline and prefetch workers
+against the same profile concurrently: finish current battles and drain the worker before
+switching modes, and restart it without the override afterwards.
+
+Run short battles using identical scenario, factions, timing, model, effort and
+concurrency. Compare accepted-plan median/p95, failure/fallback count and tokens;
+record the code/prompt revision and `contextDelivery`. The context interval ends
+before CLI startup in prefetch mode and cannot by itself establish a speedup.
+Record serialized bytes separately from model tokens, and reported cached input
+separately from uncached input; a longer identical prefix alone does not establish a cache
+hit. API and tool-fetch CLI paths put a request ID before the context tool result.
+
+Compaction (`tables-v1`) applies whenever an encoding is smaller, in both delivery modes. No
+profile, session or environment setting turns it off, so compare code revisions against the
+same frozen observations to evaluate a change to it. Offline byte savings do not establish
+token savings or model decision quality.
 
 ## Memory and knowledge ablations
 
@@ -135,7 +159,7 @@ strength. Win rate is null because this harness evaluates individual decisions,
 not complete matches. Use full battle outcomes in `battle_controller_evaluation`
 for win rates; do not interpret a successful decision as a win. Zero aggregate
 estimated cost can mean missing pricing/CLI usage, not a free live run. Use
-[Langfuse](../operations/langfuse.md) for production model and tool timing.
+[Langfuse](https://github.com/twhAuto/ordinalfrontier-infra/blob/main/docs/operations/langfuse.md) for production model and tool timing.
 
 ## Related checks
 
@@ -149,8 +173,8 @@ checks that the synthetic opening, midgame and large contexts keep identical
 battlefield data while the compact encodings do not grow the initial response.
 The opt-in real-CLI transport checks (`BATTLEFIELD_LIVE_AGY`, `BATTLEFIELD_LIVE_CODEX`,
 `BATTLEFIELD_LIVE_CLAUDE`) use only synthetic data and the existing subscription
-login; see the [Antigravity](../operations/antigravity-cli.md) and
-[Claude](../operations/claude-cli.md) guides. Run the
+login; see the [Antigravity](antigravity-cli.md) and
+[Claude](claude-cli.md) guides. Run the
 [coverage gates](ci.md#coverage-gate-details) before declaring a change complete.
 
 For Codex, run from `backend/` (uses subscription allowance):

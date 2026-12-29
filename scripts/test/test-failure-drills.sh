@@ -30,9 +30,8 @@ esac
     executable(bins/'docker', 'exit 0\n')
     executable(bins/'kind', 'echo fixture\n')
     project = tmp/'project'
-    for part in ['scripts/dev', 'scripts/lib', 'backend/settings']:
-        shutil.copytree(root/part, project/part)
-    executable(project/'scripts/cd/smoke-test.sh', 'echo smoke >>"$TEST_LOG"\n')
+    shutil.copytree(root/'scripts/dev', project/'scripts/dev')
+    executable(project/'scripts/dev/check-local.sh', 'echo smoke >>"$TEST_LOG"\n')
     kube = tmp/'kubeconfig'; kube.touch()
     config = tmp/'deployment.env'
     config.write_text(''.join(f'{k}={v}\n' for k, v in dict(

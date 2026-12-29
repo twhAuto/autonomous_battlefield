@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Check that the deployed settings match their source and what the application expects.
 
-Requires Go, to render the settings, and PyYAML, which the pinned Ansible Python provides.
+Requires Go, to render the settings, and PyYAML.
 """
 import importlib.util
 import json

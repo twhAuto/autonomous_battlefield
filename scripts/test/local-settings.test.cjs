@@ -1,0 +1,104 @@
+// The .env of local development: reading, checking, splitting into Secrets and creating it.
+// application-rules.test.cjs covers the rules between settings.
+const {test} = require('node:test');
+const assert = require('node:assert/strict');
+const {execFileSync, spawnSync} = require('node:child_process');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const {read, check, secrets, live, create} = require('../dev/local-settings.cjs');
+
+const valid = {POSTGRES_DB: 'battlefield', POSTGRES_USER: 'battlefield', POSTGRES_PASSWORD: 'p=a#ss$word', DATABASE_URL: 'postgres://example',
+  BATTLEFIELD_AGENT_SECRET: 'w'.repeat(32), BATTLEFIELD_MCP_CAPABILITY_SECRET: 'm'.repeat(32), BATTLEFIELD_AUTH_MODE: 'disabled-development'};
+const values = (changes = {}) => new Map(Object.entries({...valid, ...changes}));
+const encoded = data => Object.fromEntries(Object.entries(data).map(([name, value]) => [name, Buffer.from(value).toString('base64')]));
+const clusterSecrets = groups => JSON.stringify({kind: 'List', items: Object.entries(groups).map(([group, data]) => ({metadata: {name: `battlefield-${group}`}, data: encoded(data)}))});
+
+function inDirectory(run) {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'battlefield-settings-'));
+  try { run(directory); } finally { fs.rmSync(directory, {recursive: true, force: true}); }
+}
+
+function decodedSecrets(settings) {
+  return Object.fromEntries(secrets(settings).items.map(({metadata, data}) => [metadata.name,
+    Object.fromEntries(Object.entries(data).map(([name, value]) => [name, Buffer.from(value, 'base64').toString('utf8')]))]));
+}
+
+test('values are literal, and a line that is not KEY=value or repeats a name is refused', () => inDirectory(directory => {
+  const file = path.join(directory, '.env');
+  fs.writeFileSync(file, '# comment\r\n\r\nPOSTGRES_PASSWORD=p=a#ss$word\r\nBATTLEFIELD_ADMIN_PASSWORD=a long $(literal) "password"\n');
+  assert.deepEqual([...read(file)], [['POSTGRES_PASSWORD', 'p=a#ss$word'], ['BATTLEFIELD_ADMIN_PASSWORD', 'a long $(literal) "password"']]);
+  for (const [text, error] of [['KEY=one\nKEY=two\n', /Duplicate/], ['export KEY=value\n', /literal/], ['key=value\n', /literal/]]) {
+    fs.writeFileSync(file, text);
+    assert.throws(() => read(file), error);
+  }
+}));
+
+test('an invalid value, an unknown name or a broken rule is refused', () => {
+  check(values());
+  check(values({ANTHROPIC_PROFILE_AVAILABLE: 'true', ANTHROPIC_API_KEY: 'key', ANTHROPIC_MODEL: 'ignored'}));
+  for (const [changes, error] of [
+    [{POSTGRES_PASSWORD: ''}, /POSTGRES_PASSWORD requires/],
+    [{ANTHROPIC_PROFILE_AVAILABLE: 'true'}, /ANTHROPIC_API_KEY requires/],
+    [{BATTLEFIELD_MANAGED_PLAYERS: 'yes'}, /Invalid boolean/],
+    [{AI_GATEWAY_DATABASE_URL: 'https://example'}, /Invalid database URL/],
+    [{BATTLEFIELD_AGENT_SECRET: 'short'}, /at least 32 bytes/],
+    [{BF_UID: 'deployment setting'}, /Unknown application/],
+    [{BATTLEFIELD_AUTH_MODE: 'local-password'}, /BATTLEFIELD_ADMIN_USERNAME requires/],
+  ]) assert.throws(() => check(values(changes)), error);
+});
+
+test('each group becomes its own Secret with defaults, and ignored names reach none', () => {
+  const found = decodedSecrets(values({OPENAI_API_KEY: 'key', LOG_LEVEL: 'debug', ANTHROPIC_MODEL: 'ignored'}));
+  assert.deepEqual(Object.keys(found).sort(), ['ai', 'auth', 'cache', 'database', 'members', 'runtime'].map(group => `battlefield-${group}`));
+  assert.equal(found['battlefield-database'].POSTGRES_PASSWORD, 'p=a#ss$word');
+  assert.equal(found['battlefield-ai'].OPENAI_API_KEY, 'key');
+  assert.equal(found['battlefield-ai'].GEMINI_PROFILE_AVAILABLE, 'false');
+  assert.equal(found['battlefield-runtime'].LOG_LEVEL, 'debug');
+  assert.deepEqual(found['battlefield-auth'], {BATTLEFIELD_AUTH_MODE: 'disabled-development'});
+  assert.ok(!JSON.stringify(found).includes('ANTHROPIC_MODEL'));
+});
+
+test('the AI gateway shares the database login unless it has its own', () => {
+  const login = changes => decodedSecrets(values(changes))['battlefield-database'].AI_GATEWAY_DATABASE_URL;
+  assert.equal(login(), 'postgres://example');
+  assert.equal(login({MCP_DATABASE_URL: 'postgres://former-name'}), 'postgres://former-name');
+  assert.equal(login({AI_GATEWAY_DATABASE_URL: 'postgres://own'}), 'postgres://own');
+});
+
+test('a first file gets random secrets, a login and unavailable providers', () => {
+  const first = create(live(''), ''), second = create(live(''), '');
+  for (const name of ['POSTGRES_PASSWORD', 'BATTLEFIELD_ADMIN_PASSWORD', 'BATTLEFIELD_SESSION_SECRET', 'BATTLEFIELD_AGENT_SECRET', 'BATTLEFIELD_MCP_CAPABILITY_SECRET']) {
+    assert.ok(first.get(name).length >= 48, name);
+    assert.notEqual(first.get(name), second.get(name), name);
+  }
+  assert.ok(first.get('DATABASE_URL').includes(first.get('POSTGRES_PASSWORD')));
+  for (const provider of ['OPENAI', 'GEMINI', 'ANTHROPIC']) assert.equal(first.get(`${provider}_PROFILE_AVAILABLE`), 'false');
+});
+
+test('credentials of the cluster are kept, and only what is missing is generated', () => {
+  const {POSTGRES_DB, POSTGRES_USER, POSTGRES_PASSWORD, DATABASE_URL} = valid;
+  const database = {POSTGRES_DB, POSTGRES_USER, POSTGRES_PASSWORD, DATABASE_URL};
+  const kept = create(live(clusterSecrets({database, ai: {OPENAI_API_KEY: 'live key'}})), 'the volume');
+  assert.equal(kept.get('POSTGRES_PASSWORD'), POSTGRES_PASSWORD);
+  assert.equal(kept.get('OPENAI_API_KEY'), 'live key');
+  assert.ok(kept.get('BATTLEFIELD_AGENT_SECRET').length >= 32);
+  assert.throws(() => create(live(''), 'the volume'), /recover the password/);
+  assert.throws(() => create(live(clusterSecrets({database: {POSTGRES_DB}})), ''), /POSTGRES_USER requires/);
+  assert.throws(() => live(clusterSecrets({database: {...database, POSTGRES_PASSWORD: 'two\nlines'}})), /cannot represent/);
+});
+
+test('the command writes a private file once and names no value in an error', () => inDirectory(directory => {
+  const script = path.join(__dirname, '../dev/local-settings.cjs'), file = path.join(directory, '.env');
+  execFileSync('node', [script, 'create', file, ''], {input: ''});
+  assert.equal(fs.statSync(file).mode & 0o777, 0o600);
+  const before = fs.readFileSync(file);
+  assert.notEqual(spawnSync('node', [script, 'create', file, ''], {input: ''}).status, 0);
+  assert.deepEqual(fs.readFileSync(file), before);
+  assert.equal(JSON.parse(execFileSync('node', [script, 'secrets', file])).items.length, 6);
+  fs.appendFileSync(file, 'BATTLEFIELD_MANAGED_PLAYERS=private-value\n');
+  const refused = spawnSync('node', [script, 'secrets', file], {encoding: 'utf8'});
+  assert.equal(refused.status, 1);
+  assert.equal(refused.stdout, '');
+  assert.match(refused.stderr, /^Invalid boolean: BATTLEFIELD_MANAGED_PLAYERS\n$/);
+}));

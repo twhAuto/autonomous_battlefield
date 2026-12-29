@@ -1,19 +1,16 @@
-# Infrastructure
+# Infrastructure of the game
 
-Deployment assets, standalone development services and platform provisioning live
-here. Application source stays in `backend/` and `frontend/`; executable workflows
-live in `scripts/`. See the [documentation index](../docs/README.md) for runbooks.
+What the game needs to run, on a workstation and in production. The servers, the cluster,
+monitoring, delivery and Jenkins are in
+[`ordinalfrontier-infra`](https://github.com/twhAuto/ordinalfrontier-infra), which reads the
+files in `deploy/` from the release it deploys.
 
-| Directory | Ownership and entry point |
+| Directory | Holds |
 | --- | --- |
-| [`deploy/`](deploy/) | Kubernetes bases/overlays, image admission, CLI worker assets and [deployment policies](deploy/policy/README.md); [deployment guide](../docs/operations/deployment.md) |
-| [`local/`](local/) | Standalone PostgreSQL with optional Redis/DBHub; [local setup](../docs/developer/local-setup.md#standalone-development-services) |
-| [`ansible/`](ansible/) | Host and service configuration; [server bootstrap](../docs/operations/server-bootstrap.md) |
-| [`libvirt/`](libvirt/) | Persistent VM, network and disks; [K3s VM](../docs/operations/k3s-vm.md) |
-| [`k3s/`](k3s/) | Cluster configuration and platform pins; [K3s platform](../docs/operations/k3s-platform.md) |
-| [`jenkins/`](jenkins/) | Auxiliary pipelines, job definitions and plugin pins; [platform jobs](../docs/operations/platform-jobs.md) |
-| [`aws/`](aws/README.md) | Separate Terraform reference for AWS |
-
-Kind is the normal local application environment. Production uses the registered
-K3s environment and verified image delivery. The root `Jenkinsfile` owns the
-application pipeline; infrastructure administration has separate entry points.
+| [`deploy/base/`](deploy/base) | The game's [Kubernetes files](../docs/developer/tooling-guide.md#deployment-code) |
+| [`deploy/overlays/local/`](deploy/overlays/local) | What differs on Kind |
+| [`deploy/agent-vm/`](deploy/agent-vm) | [Settings](../docs/architecture/configuration.md#change-a-setting) and supported CLI versions of the production CLI worker |
+| [`deploy/policy/kubernetes/`](deploy/policy/kubernetes) | Rules that the rendered workloads must meet |
+| [`deploy/kind.yaml`](deploy/kind.yaml) | The local cluster |
+| [`local/`](local) | [What the game needs around it on Kind](local/cluster/kustomization.yaml), and standalone PostgreSQL with optional Redis and DBHub; [local setup](../docs/developer/local-setup.md) |
+| [`jenkins/`](jenkins) | The pipeline of the on-demand [assurance job](https://github.com/twhAuto/ordinalfrontier-infra/blob/main/docs/operations/jenkins.md#assurance-job) |

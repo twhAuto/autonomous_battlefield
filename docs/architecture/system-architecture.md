@@ -59,7 +59,7 @@ the detail:
 | Battle rules | [Game rules](../game/game-rules.md) |
 | Source layout | [Codebase guide](../developer/codebase-guide.md) and its [launchers](../developer/codebase-guide.md#executable-entry-points), [backend packages](../developer/backend-guide.md#backend-organization), [frontend guide](../developer/frontend-guide.md) |
 | Verification | [Contributor CI](../developer/ci.md) |
-| Operating an environment | [Deployment](../operations/deployment.md), [observability operations](../operations/observability.md), [server rebuild contract](../operations/server-rebuild-contract.md) |
+| Operating an environment | [Deployment](https://github.com/twhAuto/ordinalfrontier-infra/blob/main/docs/operations/deployment.md), [observability operations](https://github.com/twhAuto/ordinalfrontier-infra/blob/main/docs/operations/observability.md), [server rebuild contract](https://github.com/twhAuto/ordinalfrontier-infra/blob/main/docs/operations/server-rebuild-contract.md) |
 
 ## 2. System context
 
@@ -189,7 +189,7 @@ version, at the cost of larger JSONB rows and explicit version provenance.
 Snapshot versions describe data compatibility; they do not retain previous engine
 implementations. A retry, restart or replay re-simulates a saved battle with the
 deployed engine, so a release that changes engine behavior follows the
-[gameplay rules cutover](../operations/deployment.md#gameplay-rules-cutover).
+[gameplay rules cutover](../developer/releases.md#changes-to-battle-rules).
 
 The live catalog has one `battlefield` ruleset and shared `battlefield.yaml`
 timing/controller configuration. Scenario YAML contains only map ID and geometry.
@@ -220,7 +220,7 @@ The browser never connects to the engine, AI gateway or PostgreSQL.
 
 The cost is that Cloudflare owns sessions, so revoking one happens there and
 offline token verification cannot observe it. [Security](#8-security-and-trust-boundaries)
-covers each boundary and [production access](../operations/access.md) the procedures.
+covers each boundary and [production access](https://github.com/twhAuto/ordinalfrontier-infra/blob/main/docs/operations/access.md) the procedures.
 
 ## 5. Core runtime flows
 
@@ -533,7 +533,7 @@ no invalidation. Any future result edit, battle deletion or reuse, or restart of
 completed battle must add invalidation or versioning first, and an incompatible
 snapshot change must bump the key namespace. After restoring PostgreSQL, clear the
 cache. Use a separate Redis database per environment; see
-[Redis operations](../operations/redis.md) for keys, TTL and setup.
+[Redis operations](../developer/result-cache.md) for keys, TTL and setup.
 
 ### Battle retries
 
@@ -617,7 +617,7 @@ The API and engines share PostgreSQL. Inspect database CPU and throttling, query
 latency and connection-pool pressure alongside API pod usage when assessing
 capacity. Adding API replicas does not remove shared database work; the limiting
 resource and sustainable request rate depend on the workload and resource limits.
-Use [reliability testing](../operations/observability.md#load-tests-and-failure-drills) to measure them.
+Use [reliability testing](../developer/battle-diagnostics.md#load-tests) to measure them.
 
 These contracts come from the
 [worker loop](../../backend/internal/battle/worker/worker.go),
@@ -695,7 +695,7 @@ flowchart TB
 | AI gateway | Database login restricted to the `battlefield_ai_gateway` role | Read and resolve decisions and generation jobs, and record admission |
 
 The subsections below give the detail for each boundary. The
-[production access runbook](../operations/access.md) owns credential provisioning,
+[production access runbook](https://github.com/twhAuto/ordinalfrontier-infra/blob/main/docs/operations/access.md) owns credential provisioning,
 network verification and enablement procedures.
 
 ### Access identity, roles and owners
@@ -726,7 +726,7 @@ The audience claim accepts a single string or an array of strings (RFC 7519 sect
 4.1.3), matched exactly and case-sensitively to the configured audience. Invalid types
 and arrays with non-string entries are rejected. Missing or unverifiable credentials
 deny access, with a generic response and a bounded `auth_failure` reason in the server log
-([diagnosis](../operations/access.md#diagnose-an-origin-401)).
+([diagnosis](https://github.com/twhAuto/ordinalfrontier-infra/blob/main/docs/operations/access.md#diagnose-an-origin-401)).
 
 **Sessions.** Access owns sessions and logout; the application issues no production
 auth cookie, and logout sends the browser to `/cdn-cgi/access/logout`.
@@ -793,7 +793,7 @@ game URL, never the token. Empty membership sends an explicitly deny-all group. 
 policy edits or account-wide session revocation are automated. New grants stay
 inactive until confirmed; removals block subsequent API requests immediately,
 without cancelling already accepted work. See
-[Player invitations](../operations/player-invitations.md) for activation, policy
+[Player invitations](https://github.com/twhAuto/ordinalfrontier-infra/blob/main/docs/operations/player-invitations.md) for activation, policy
 separation, credential rotation, rollback limitations and live acceptance checks.
 
 ### Model access and role preview
@@ -901,7 +901,7 @@ isolated VM and reach it through an authenticated private bridge. Their provider
 egress is allowlisted; provider login state stays inside that VM. Development
 bridges bind to loopback. Agents poll the durable operator AI switch and cancel work
 on stop or loss of policy connectivity. The
-[CLI worker guide](../operations/cli-worker-verification.md) owns addresses, proxy
+[CLI worker guide](https://github.com/twhAuto/ordinalfrontier-infra/blob/main/docs/operations/cli-worker-verification.md) owns addresses, proxy
 settings, firewall rules and service installation.
 
 ### Production automation identity
@@ -914,7 +914,7 @@ scenario-catalog routes. It cannot control
 battles or use admin/inspection routes. Human roles and direct-origin denial
 remain independent. The application receives the client ID, while the client
 secret stays with the verification tooling. Credential setup and rotation live
-in the [service authentication runbook](../operations/access.md#ci-service-identity).
+in the [service authentication runbook](https://github.com/twhAuto/ordinalfrontier-infra/blob/main/docs/operations/access.md#ci-service-identity).
 
 ### Runtime security requirements
 
@@ -1009,18 +1009,18 @@ Four properties of the topology matter to the design:
   and the application and CLI worker VMs share a physical host, so their
   process/network isolation does not eliminate the common host failure domain.
 - **Images.** Production admits only images with verified provenance
-  ([admission verification](../operations/supply-chain-runbook.md#admission-verification)).
+  ([admission verification](https://github.com/twhAuto/ordinalfrontier-infra/blob/main/docs/operations/supply-chain-runbook.md#admission-verification)).
 
 The operations guides own how an environment is built and delivered:
 
 | Topic | Guide |
 | --- | --- |
-| How delivery works: overlays, components, image identity, migrations and runtime requirements | [Deployment](../operations/deployment.md) |
-| Delivering to K3s, rollback and moving production | [K3s delivery](../operations/k3s-delivery.md) |
-| Host and VM layout, networks, state locations and recovery | [Server rebuild contract](../operations/server-rebuild-contract.md) |
+| How delivery works: overlays, components, image identity, migrations and runtime requirements | [Deployment](https://github.com/twhAuto/ordinalfrontier-infra/blob/main/docs/operations/deployment.md) |
+| Delivering to K3s, rollback and moving production | [K3s delivery](https://github.com/twhAuto/ordinalfrontier-infra/blob/main/docs/operations/k3s-delivery.md) |
+| Host and VM layout, networks, state locations and recovery | [Server rebuild contract](https://github.com/twhAuto/ordinalfrontier-infra/blob/main/docs/operations/server-rebuild-contract.md) |
 | Workload Secrets and the ConfigMap | [Configuration model](configuration.md) |
-| Image signing, evidence and admission | [Supply-chain runbook](../operations/supply-chain-runbook.md) |
-| CLI worker VM, bridge and provider proxy | [CLI worker verification](../operations/cli-worker-verification.md) |
+| Image signing, evidence and admission | [Supply-chain runbook](https://github.com/twhAuto/ordinalfrontier-infra/blob/main/docs/operations/supply-chain-runbook.md) |
+| CLI worker VM, bridge and provider proxy | [CLI worker verification](https://github.com/twhAuto/ordinalfrontier-infra/blob/main/docs/operations/cli-worker-verification.md) |
 
 ## 11. Observability
 
@@ -1061,6 +1061,6 @@ Every `/v1` error's `requestId` equals the `X-Request-ID` header and the
   profile IDs. A compromised agent could claim another placement's profiles. The
   secret cannot be rotated without changing every holder at once; the CLI VM's copy
   is replaced through the managed
-  [`battlefield-platform/cli`](../operations/cli-worker.md) job.
+  [`battlefield-platform/cli`](https://github.com/twhAuto/ordinalfrontier-infra/blob/main/docs/operations/cli-worker.md) job.
 - Rigorous controller experiments may need experiment identity, model parameters,
   and cost normalization beyond the current evaluation view.

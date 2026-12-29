@@ -141,7 +141,11 @@ else
 fi
 
 manifest_file="${artifact_dir}/rendered-manifests.yaml"
-"${project_dir}/scripts/ci/render-security-manifests.sh" >"${manifest_file}"
+# The game's own manifests: what production deploys, and what a workstation needs around it.
+for folder in infra/deploy/base/{application-settings,application-route,migration,application} infra/local/cluster; do
+  printf '%s\n' '---'
+  kubectl kustomize "${project_dir}/${folder}"
+done >"${manifest_file}"
 
 echo "Scanning freshly rendered Kubernetes configuration with Trivy..."
 if ! docker run --rm \

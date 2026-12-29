@@ -1,7 +1,7 @@
 {
   "uid": "battle-traces",
   "title": "Battle Traces",
-  "description": "Follow one battle end to end: the creating request, the engine attempt with its decision windows, and each AI decision (see docs/operations/observability.md#distributed-traces).",
+  "description": "Follow one battle end to end: the creating request, the engine attempt with its decision windows, and each AI decision (see docs/architecture/observability.md#distributed-traces).",
   "tags": [
     "autonomous-battlefield",
     "traces"

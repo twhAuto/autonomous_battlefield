@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Checks runtime-assurance launchers in isolated workspaces, including paths with spaces
-# and forwarded configuration.
+# Checks the k6 and ZAP launchers in an isolated workspace, including paths with spaces and
+# forwarded configuration, and the k6 smoke scenario itself.
 
 set -Eeuo pipefail
 
@@ -10,13 +10,13 @@ trap 'rm -rf -- "${test_dir}"' EXIT
 
 # Exercise the real launchers in an isolated workspace, including paths with spaces.
 fixture="${test_dir}/project with spaces"
-mkdir -p "${fixture}/scripts/"{perf,security,ci,lib} "${fixture}/backend/test/performance" "${test_dir}/bin"
-cp "${project_dir}/scripts/lib/access_service.py" "${fixture}/scripts/lib/"
+mkdir -p "${fixture}/scripts/"{perf,security,ci,dev} "${fixture}/backend/test/performance" "${test_dir}/bin"
 cp "${project_dir}/scripts/perf/run-k6.sh" "${fixture}/scripts/perf/"
 cp "${project_dir}/scripts/security/zap-baseline.sh" "${fixture}/scripts/security/"
 cp "${project_dir}/scripts/ci/tool-versions.env" "${fixture}/scripts/ci/"
-cat >"${fixture}/scripts/lib/deployment-environment.sh" <<'STUB'
-battlefield_env_preflight() { :; }
+cat >"${fixture}/scripts/dev/local-cluster.sh" <<'STUB'
+local_cluster_load() { export TARGET_URL=http://battlefield.localhost:8888; }
+local_cluster_verify() { :; }
 STUB
 touch "${fixture}/backend/test/performance/k6-smoke.js" "${fixture}/backend/test/performance/custom scenario.js"
 
@@ -40,10 +40,10 @@ const env = Object.fromEntries(values('-e').map((item) => {
 const mounts = values('-v');
 let reportDir, reports;
 if ('TARGET_URL' in env) {
-  for (const [name, fallback] of Object.entries({
-    TARGET_URL: 'http://battlefield.localhost:8888',
-    ADMIN_USERNAME: '', ADMIN_PASSWORD: '', K6_BATTLES: '', K6_BATTLE_TICKS: '',
-  })) assert.equal(env[name], expected(name, fallback));
+  assert.equal(env.TARGET_URL, 'http://battlefield.localhost:8888');
+  for (const name of ['ADMIN_USERNAME', 'ADMIN_PASSWORD', 'K6_BATTLES', 'K6_BATTLE_TICKS']) assert.equal(env[name], expected(name, ''));
+  // The password is passed by name, not as an argument that other users can see.
+  if (process.env.ADMIN_PASSWORD) assert.ok(!args.some((arg) => arg.includes(process.env.ADMIN_PASSWORD)));
   // k6 rejects duration combined with stages.
   if (process.env.K6_STAGES) {
     assert.equal(env.K6_STAGES, process.env.K6_STAGES);
@@ -56,18 +56,9 @@ if ('TARGET_URL' in env) {
   assert.ok(args.includes('--summary-export=/reports/k6-summary.json'));
   assert.equal(args.at(-1), '/work/' + expected('EXPECTED_SCENARIO', 'backend/test/performance/k6-smoke.js'));
   reportDir = mounts.find((m) => m.endsWith(':/reports')).slice(0, -':/reports'.length);
-  assert.equal(env.SSL_CERT_FILE, '/certs/ca-bundle.crt');
-  assert.ok(mounts.includes(`${fs.realpathSync(expected('K6_CA_BUNDLE', '/etc/ssl/certs/ca-certificates.crt'))}:/certs/ca-bundle.crt:ro`));
-  assert.ok(!args.includes('--insecure-skip-tls-verify'));
-  if (process.env.DEPLOY_ENV === 'production') {
-    assert.equal(env.BATTLEFIELD_K6_SERVICE_FILE, '/run/battlefield-access.json');
-    const credential = process.env.BATTLEFIELD_ACCESS_SERVICE_TOKEN_FILE;
-    assert.ok(mounts.includes(`${fs.realpathSync(credential)}:/run/battlefield-access.json:ro`));
-    assert.ok(!JSON.stringify(args).includes(JSON.parse(fs.readFileSync(credential)).client_secret));
-  }
   reports = ['k6-summary.json'];
 } else {
-  assert.equal(value('-t'), expected('ZAP_TARGET_URL', 'http://battlefield.localhost:8888'));
+  assert.equal(value('-t'), 'http://battlefield.localhost:8888');
   assert.equal(value('-m'), expected('ZAP_SPIDER_MINUTES', '2'));
   assert.equal(env.HOME, '/tmp');
   assert.equal(env.JAVA_TOOL_OPTIONS, '-Duser.home=/tmp');
@@ -81,31 +72,20 @@ process.exit(Number(expected('SCANNER_EXIT', '0')));
 STUB
 chmod +x "${test_dir}/bin/docker"
 export PATH="${test_dir}/bin:${PATH}"
-unset TARGET_URL ZAP_TARGET_URL K6_VUS K6_DURATION K6_STAGES K6_BATTLES K6_BATTLE_TICKS ADMIN_USERNAME ADMIN_PASSWORD ZAP_SPIDER_MINUTES SCANNER_EXIT EXPECTED_SCENARIO
+unset K6_VUS K6_DURATION K6_STAGES K6_BATTLES K6_BATTLE_TICKS ADMIN_USERNAME ADMIN_PASSWORD ZAP_SPIDER_MINUTES SCANNER_EXIT EXPECTED_SCENARIO
 
-unset K6_CA_BUNDLE
 bash "${fixture}/scripts/perf/run-k6.sh"
-printf 'test CA bundle\n' >"${test_dir}/custom ca.crt"
-K6_CA_BUNDLE="${test_dir}/custom ca.crt" bash "${fixture}/scripts/perf/run-k6.sh"
-for bundle in "${test_dir}/missing.crt" "${test_dir}/empty.crt"; do
-  touch "${test_dir}/empty.crt"
-  status=0
-  K6_CA_BUNDLE="${bundle}" bash "${fixture}/scripts/perf/run-k6.sh" 2>"${test_dir}/error" || status=$?
-  [[ "${status}" == 1 ]]
-  grep -q 'k6 CA bundle must be a readable, nonempty file' "${test_dir}/error"
-done
 bash "${fixture}/scripts/security/zap-baseline.sh"
 [[ -s "${fixture}/artifacts/performance/k6-summary.json" ]]
 for report in json md html; do
   [[ -s "${fixture}/artifacts/security/zap/zap-report.${report}" ]]
 done
-TARGET_URL=http://custom.example:9000 K6_VUS=5 K6_DURATION=2s K6_BATTLES=1 K6_BATTLE_TICKS=90 \
+K6_VUS=5 K6_DURATION=2s K6_BATTLES=1 K6_BATTLE_TICKS=90 \
   ADMIN_USERNAME=test ADMIN_PASSWORD='dummy password' \
   EXPECTED_SCENARIO='backend/test/performance/custom scenario.js' \
   bash "${fixture}/scripts/perf/run-k6.sh" 'backend/test/performance/custom scenario.js'
 K6_STAGES=10s:5,10s:0 K6_DURATION=2s bash "${fixture}/scripts/perf/run-k6.sh"
-ZAP_TARGET_URL=http://custom.example:9000 ZAP_SPIDER_MINUTES=1 \
-  bash "${fixture}/scripts/security/zap-baseline.sh"
+ZAP_SPIDER_MINUTES=1 bash "${fixture}/scripts/security/zap-baseline.sh"
 
 for script in perf/run-k6 security/zap-baseline; do
   status=0
@@ -113,47 +93,10 @@ for script in perf/run-k6 security/zap-baseline; do
   [[ "${status}" == 23 ]] || { echo "Scanner failure was lost: ${script}" >&2; exit 1; }
 done
 
-# A pipeline that runs the launchers from another checkout keeps their reports, even of a failed scan.
-rm -rf -- "${fixture}/artifacts"
-for script in perf/run-k6 security/zap-baseline; do
-  status=0
-  ASSURANCE_ARTIFACT_DIR="${test_dir}/other workspace" SCANNER_EXIT=23 bash "${fixture}/scripts/${script}.sh" || status=$?
-  [[ "${status}" == 23 ]]
-done
-[[ -s "${test_dir}/other workspace/performance/k6-summary.json" ]]
-[[ -s "${test_dir}/other workspace/security/zap/zap-report.json" ]]
-[[ ! -e "${fixture}/artifacts" ]]
 status=0
 bash "${fixture}/scripts/perf/run-k6.sh" missing.js 2>"${test_dir}/error" || status=$?
 [[ "${status}" == 1 ]]
 grep -q 'k6 test not found: missing.js' "${test_dir}/error"
-# Production resolves deployed credentials without putting them in Docker arguments.
-cat >"${test_dir}/bin/kubectl" <<'STUB'
-#!/usr/bin/env python3
-import base64, json, os
-import sys
-value = 'a'*32+'.access' if 'BATTLEFIELD_ACCESS_CI_CLIENT_ID' in sys.argv[-1] else os.environ.get("TEST_AUTH_MODE", "cloudflare")
-print(base64.b64encode(value.encode()).decode())
-STUB
-chmod +x "${test_dir}/bin/kubectl"
-python3 - "${test_dir}/access-token" <<'TOKEN'
-import json, sys
-from datetime import datetime, timedelta, timezone
-from pathlib import Path
-p=Path(sys.argv[1])
-p.write_text(json.dumps(dict(client_id='a'*32+'.access',client_secret='b'*64,origin='https://play.example.com',
-    expires_at=(datetime.now(timezone.utc)+timedelta(days=90)).strftime('%Y-%m-%dT%H:%M:%SZ'))))
-p.chmod(0o600)
-TOKEN
-DEPLOY_ENV=production KUBERNETES_CONTEXT=test KUBERNETES_NAMESPACE=battlefield \
-  BATTLEFIELD_ACCESS_SERVICE_TOKEN_FILE="${test_dir}/access-token" TARGET_URL=https://play.example.com \
-  bash "${fixture}/scripts/perf/run-k6.sh"
-status=0
-DEPLOY_ENV=production KUBERNETES_CONTEXT=test KUBERNETES_NAMESPACE=battlefield TEST_AUTH_MODE=local-password \
-  bash "${fixture}/scripts/perf/run-k6.sh" 2>"${test_dir}/error" || status=$?
-[[ "${status}" == 1 ]]
-grep -q 'requires Cloudflare authentication' "${test_dir}/error"
-
 # Exercise the real k6 scenario with HTTP doubles without requiring k6 locally.
 node --input-type=module - "${project_dir}/backend/test/performance/k6-smoke.js" <<'JS'
 import fs from 'node:fs';

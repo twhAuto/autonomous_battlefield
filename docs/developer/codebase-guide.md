@@ -8,10 +8,11 @@ own the detail:
 - [Local setup](local-setup.md) and [continuous integration](ci.md): development environment and verification.
 - [Backend guide](backend-guide.md): package ownership, persistence, configuration, AI execution, and a [feature map](backend-guide.md#feature-map) of where each cross-cutting feature's code and tests live.
 - [Frontend guide](frontend-guide.md): feature ownership, shared contracts and styles.
-- [Tooling guide](tooling-guide.md): scripts, test layout, platform automation and CI implementation.
+- [Tooling guide](tooling-guide.md): scripts, test layout and CI implementation.
+- [Releases](releases.md): image versions, image reuse, the release file and changes to battle rules.
 
 On this page: [repository map](#repository-map) · [layers](#layers) · [executables](#executable-entry-points) ·
-[infrastructure](#infrastructure-and-delivery-entry-points) · [change paths](#common-change-paths) ·
+[change paths](#common-change-paths) ·
 [reading order](#suggested-reading-order) · [contribution workflow](#contribution-workflow)
 
 ## Repository map
@@ -60,68 +61,44 @@ autonomous_battlefield/
 │   ├── pages/                  # General pages, including Home
 │   └── test/                   # Shared test setup
 ├── infra/
-│   ├── deploy/                # Kubernetes bases, overlays, policy, supply-chain and CLI VM assets
-│   ├── ansible/               # Ubuntu host foundation, Vault inputs, control dependencies
-│   ├── libvirt/               # Pinned Terraform VM, network and retained disks
-│   ├── k3s/                   # Cluster settings and pinned platform assets
-│   ├── jenkins/               # Auxiliary pipelines, job definitions and plugin pins
-│   ├── local/                 # Standalone PostgreSQL, optional Redis and DBHub
-│   └── aws/                   # AWS provisioning with Terraform
+│   ├── deploy/                # The game's Kubernetes files, their local overlays and policy, and
+│   │                          # the settings and supported CLI versions of the CLI worker
+│   ├── jenkins/               # The on-demand assurance pipeline
+│   └── local/                 # Cluster services for Kind; standalone PostgreSQL, optional Redis and DBHub
 ├── scripts/
-│   ├── infra/                  # Server registration, inspection and Ansible entry point
 │   ├── dev/                    # Dev cluster, local deployment, host agents and failure drills
 │   ├── test/                   # Test runners, deployment and runtime assurance script tests
 │   ├── ci/                     # Lint, builds, coverage summaries, image assurance
-│   ├── cd/                     # Deployment, smoke checks, rollback
 │   ├── perf/                   # k6 launcher and PostgreSQL query-plan measurement
 │   ├── security/               # Security-test launcher
-│   ├── ops/                    # Operational reports and production preparation
 │   ├── review/                 # Codex/Claude cross-review runner
 │   └── lib/                    # Shared script functions
-└── docs/{game,developer,architecture,operations}/
+└── docs/{game,developer,architecture}/
 ```
 
 ## Layers
 
-Every file belongs to one of four layers. The layer says what a file is for, not which
-folder it is in. A few files are shared instead: both infra and the other layers need
-them, so each side gets its own copy when infra moves out.
+The system has four layers. A layer says what something is for, not which folder it is in.
 
-| Layer | What it holds |
-| --- | --- |
-| Infra | Where things run: servers, cluster, delivery, Jenkins, monitoring, backups |
-| Platform | Shared services any game could use: identity, agent orchestration, shared service code |
-| Game | The battlefield itself, with its images, Kubernetes files and settings |
-| Dev tools | How it is built and checked: local environment, tests, AI evaluation, review tools |
+| Layer | What it holds | Where |
+| --- | --- | --- |
+| Infra | Where things run: servers, cluster, delivery, Jenkins, monitoring, backups | [`ordinalfrontier-infra`](https://github.com/twhAuto/ordinalfrontier-infra) |
+| Platform | Shared services any game could use: identity, agent orchestration, shared service code | `backend/internal`, mainly `platform/agents`, `authn`, `httpapi`, `members`, `people`, `postgres` and `observability` |
+| Game | The battlefield itself, with its images, Kubernetes files and settings | The rest of this repository |
+| Dev tools | How it is built and checked: local environment, tests, AI evaluation, review tools | See the [tooling guide](tooling-guide.md#dev-tools); the parts that every repository shares come from [`wh-dev-tools`](https://github.com/twhAuto/wh-dev-tools) |
 
-The game may use the platform, but the platform should not use the game. Infra deploys
-what the game publishes, and the game and its tools should not need infra files. This
-keeps infra ready to move to its own repository. The
-[tooling guide](tooling-guide.md#dev-tools) maps the dev tools to their folders.
+The game may use the platform, but the platform should not use the game. The game says what
+runs and what it needs; infra decides where and how. Nothing here needs a checkout of
+`ordinalfrontier-infra` to build, test or run the game locally.
 
-Infra scripts look for the game's files and Git history in the checkout that
-`BATTLEFIELD_APPLICATION_DIR` names, an absolute path. Without it they use their own
-checkout. [`application-files.sh`](../../scripts/lib/application-files.sh) lists the
-game's Kubernetes folders and combines them with infra's before a deployment renders them.
-Pipelines that run the game's load and security scripts from that checkout set
-`ASSURANCE_ARTIFACT_DIR`, so the reports land in the workspace they archive.
+Infra reads these files from the release it deploys, so moving or renaming one breaks
+delivery until infra follows:
 
-[`file-layers.txt`](../../scripts/test/file-layers.txt) gives each file its layer. It also
-lists the links across the infra boundary: the ones that stay, and the ones still to be
-removed. [`test-file-layers.py`](../../scripts/test/test-file-layers.py) runs with the
-deployment checks. It checks the infra boundary only, not the one between platform and
-game. It also renders all manifests with infra and the game in separate folders. It fails
-when:
-
-- a file has no layer: add a pattern for it;
-- a file names a path across the infra boundary and the link is not listed: move the code
-  to the side that needs it, or pass the value in;
-- a shared file names a file of either side: pass the value in;
-- the manifests differ or do not render from separate folders: read the game's file through
-  `BATTLEFIELD_APPLICATION_DIR`;
-- a pattern or a listed link is unused: remove its line;
-- an infra script, Ansible role or Jenkins job names a model, a player role or a part of the
-  game: read the value from the game's settings, or move the code to the game.
+- the folders `application*` and `migration` in `infra/deploy/base`, and `infra/deploy/overlays/local`;
+- the supported CLI versions and managed settings in `infra/deploy/agent-vm`;
+- the [settings list](../../backend/settings/environment.json) and its
+  [rules](../../scripts/lib/application-rules.cjs);
+- the load scenario `backend/test/performance/k6-smoke.js`.
 
 ## Executable entry points
 
@@ -152,33 +129,6 @@ so the agent, which has no database access, never imports it.
 Most `internal` packages are shared, so a package's folder doesn't say which process
 runs it. The generated [component map](component-map.md) lists the binaries that link
 each internal package, and the rules that keep them apart.
-
-## Infrastructure and delivery entry points
-
-Each area has one entry point and one runbook. The
-[server rebuild contract](../operations/server-rebuild-contract.md) connects them to
-state ownership and recovery; the [tooling guide](tooling-guide.md#platform-automation)
-lists their helpers, offline tests and disposable rehearsals.
-
-| Area | Entry point | Jenkins job | Runbook |
-| --- | --- | --- | --- |
-| Ubuntu host foundation | [`scripts/infra/server.sh`](../../scripts/infra/server.sh) → `infra/ansible/site.yml` | `battlefield-platform/host` (`infra/jenkins/Jenkinsfile.platform`) | [Server bootstrap](../operations/server-bootstrap.md), [platform jobs](../operations/platform-jobs.md) |
-| Jenkins | `server.sh ci-*` → `scripts/infra/ci-bootstrap.py`, `infra/ansible/ci.yml` | None; runs outside Jenkins | [CI bootstrap](../operations/ci-bootstrap.md) |
-| K3s VM | `scripts/infra/vm.py` → `infra/libvirt` (Terraform) | `battlefield-platform/vm` (`Jenkinsfile.vm`) | [K3s VM](../operations/k3s-vm.md) |
-| K3s platform | `scripts/infra/k3s.py` → `infra/ansible/k3s.yml`, `infra/k3s/` | `battlefield-platform/k3s` (`Jenkinsfile.k3s`) | [K3s platform](../operations/k3s-platform.md) |
-| Application delivery | [`scripts/cd/check-release.py`](../../scripts/cd/check-release.py), `deploy.sh`, `smoke-test.sh`, `rollback.sh` | `battlefield-platform/delivery` (`Jenkinsfile.delivery`) | [Release pin](../operations/jenkins.md#release-pin), [deployment](../operations/deployment.md), [K3s delivery](../operations/k3s-delivery.md) |
-| Production monitoring | `scripts/infra/observability.py` → `scripts/cd/observability.sh` | `battlefield-platform/observability` (`Jenkinsfile.observability`) | [Observability operations](../operations/observability.md#change-production-monitoring) |
-| Image signing and evidence | `scripts/ci/` publish, scan, attest and sign scripts | `main` build (`Jenkinsfile`) | [Supply chain](../operations/supply-chain-runbook.md) |
-| CLI worker VM | `scripts/infra/cli-vm.py` → `infra/ansible/cli-vm.yml` | None | [CLI VM platform](../operations/cli-vm-platform.md) |
-| CLI worker services | `server.sh cli-*` → `scripts/infra/cli-bootstrap.py`, `infra/ansible/cli.yml` | None | [CLI bootstrap](../operations/cli-bootstrap.md) |
-| CLI worker repair and upgrade | `scripts/infra/cli-worker.py` | `battlefield-platform/cli` (`Jenkinsfile.cli`) | [CLI worker operations](../operations/cli-worker.md) |
-| Cloudflare tunnel, DNS and Access | `scripts/infra/cloudflare.py` → `infra/ansible/cloudflare.yml` | None | [Cloudflare platform](../operations/cloudflare-platform.md) |
-| Local HTTPS and retained CA | `scripts/infra/https.py` → `infra/ansible/https.yml` | None | [Local HTTPS](../operations/local-https-platform.md) |
-
-Application delivery never runs host, VM, K3s, monitoring, CLI, Cloudflare or HTTPS
-provisioning; it only runs read-only CLI worker and monitoring checks. Those are
-reviewed, operator-started workflows that coordinate with production rollout through the
-shared host operator lock (`scripts/infra/operation-lock.py`).
 
 ## Common change paths
 
