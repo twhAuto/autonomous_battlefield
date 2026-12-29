@@ -3,9 +3,10 @@ package app
 import "github.com/twhAuto/autonomous_battlefield/backend/internal/authn"
 
 // apiRoutes is the complete public API access policy, the platform's own routes
-// included. authn.Policy enforces it: a /v1 route not listed here is denied, whatever
-// handler is registered. The OpenAPI contract test checks the published specification
-// against it, so the policy cannot drift between those places.
+// included. authn.Policy denies a /v1 request that matches no entry, whatever handler is
+// registered. A wildcard also matches more specific paths: without its own entry,
+// /v1/battles/allowance would get the permission of /v1/battles/{id}. The OpenAPI contract
+// test checks the published specification against this table.
 var apiRoutes = []authn.Route{
 	{Pattern: "GET /v1/auth/session", Public: true, CI: true},
 	{Pattern: "POST /v1/auth/login", Public: true},

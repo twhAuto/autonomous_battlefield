@@ -26,8 +26,7 @@ func testPolicy() *Policy {
 	})
 }
 
-// A careless edit to an application's table must stop the process, not widen access.
-func TestNewPolicyRefusesTablesThatCouldWidenAccess(t *testing.T) {
+func TestNewPolicyRefusesMalformedTables(t *testing.T) {
 	for _, tt := range []struct {
 		name, message string
 		routes        []Route

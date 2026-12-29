@@ -157,8 +157,8 @@ type Route struct {
 const identityPrefix = "/v1/auth/"
 
 // Policy enforces an application's complete table of public API routes. Authorize denies
-// any /v1 route the table does not list, and RequireAuthentication admits only its public
-// ones without an identity, so an empty table admits nothing.
+// any /v1 request that matches no route, and RequireAuthentication admits only public
+// routes without an identity, so an empty table admits nothing.
 type Policy struct {
 	routes []Route
 	// Identity and public routes are matched by path for every method, so another method
@@ -167,8 +167,9 @@ type Policy struct {
 	ciPatterns                 map[string]bool
 }
 
-// NewPolicy checks the table and panics on a mistake that could widen access, as
-// http.ServeMux does for a bad pattern: the table is code, so the process must not start.
+// NewPolicy panics on a malformed table, as http.ServeMux does for a bad pattern, because
+// one could skip the permission check: the table is code, so the process must not start.
+// Whether each permission is the right one is for the application's tests to check.
 func NewPolicy(routes []Route) *Policy {
 	policy := &Policy{routes: slices.Clone(routes), publicPaths: map[string]bool{}, identityPaths: map[string]bool{}, ciPatterns: map[string]bool{}}
 	seen := map[string]bool{}

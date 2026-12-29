@@ -8,8 +8,10 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/authn"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/battle/catalog"
 )
 
 func routeStatus(role authn.Role, method, path string) int {
@@ -72,6 +74,24 @@ func TestRoutesAdmitOnlyTheIntendedRoles(t *testing.T) {
 	} {
 		if got := routeStatus(tt.role, tt.method, tt.path); got != tt.want {
 			t.Errorf("%s %s %s = %d, want %d", tt.role, tt.method, tt.path, got, tt.want)
+		}
+	}
+}
+
+// The page asks who is signed in, and signs in, before it has an identity.
+func TestSignInRoutesAnswerWithoutAnIdentity(t *testing.T) {
+	handler := New(appDatabase{}, &catalog.Catalog{}, 10_000, Options{Auth: authn.Config{
+		Enabled: true, Username: "admin", Password: "a-long-test-password",
+		SessionSecret: "a-test-session-secret-with-32-characters", SessionTTL: time.Hour,
+	}}).HTTPHandler()
+	for _, tt := range []struct{ method, path, body, want string }{
+		{"GET", "/v1/auth/session", "", `"authenticated":false`},
+		{"POST", "/v1/auth/login", `{"username":"admin","password":"wrong"}`, "invalid username or password"},
+	} {
+		response := httptest.NewRecorder()
+		handler.ServeHTTP(response, httptest.NewRequest(tt.method, tt.path, strings.NewReader(tt.body)))
+		if response.Code != http.StatusUnauthorized || !strings.Contains(response.Body.String(), tt.want) {
+			t.Errorf("%s %s = %d %s, want the handler's own answer with %q", tt.method, tt.path, response.Code, response.Body, tt.want)
 		}
 	}
 }
