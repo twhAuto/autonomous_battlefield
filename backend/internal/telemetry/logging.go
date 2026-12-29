@@ -4,8 +4,9 @@ package telemetry
 
 import "github.com/twhAuto/autonomous_battlefield/backend/internal/observability/logging"
 
-// LogMessages is how every backend binary words its log lines. Only operational fields
-// belong in it: observations, prompts and provider payloads must never be listed.
+// LogMessages is how the API, engine, AI gateway and agent word their log lines. Only
+// operational fields belong in it: observations, prompts and provider payloads must
+// never be listed.
 var LogMessages = logging.Messages{
 	Fields: []logging.Field{
 		{Key: "request_id", Label: "request"},

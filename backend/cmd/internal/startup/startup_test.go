@@ -53,7 +53,7 @@ func TestTracingWithoutExporterStopsCleanly(t *testing.T) {
 	stop()
 }
 
-// Every binary keeps battle attempts whatever the sampling ratio is.
+// Battle attempts are kept whatever the sampling ratio is.
 func TestTracingKeepsBattleAttempts(t *testing.T) {
 	previous := otel.GetTracerProvider()
 	t.Cleanup(func() { otel.SetTracerProvider(previous) })
@@ -65,7 +65,7 @@ func TestTracingKeepsBattleAttempts(t *testing.T) {
 	}
 	defer stop()
 	for name, want := range map[string]bool{telemetry.EngineProcessSpan: true, "battlefield.engine.other": false} {
-		if _, span := tracing.StartSpan(context.Background(), name); span.SpanContext().IsSampled() != want {
+		if _, span := tracing.StartQueuedWork(context.Background(), name, "", ""); span.SpanContext().IsSampled() != want {
 			t.Errorf("span %s sampled = %t, want %t", name, !want, want)
 		}
 	}

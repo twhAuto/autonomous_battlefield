@@ -145,10 +145,11 @@ func TestRecordHTTPRouteSetsTheRouteOnlyWhenKnown(t *testing.T) {
 	RecordHTTPRoute(context.Background(), "GET /v1/battles/{id}") // no span: must not panic
 }
 
-// recordSpans installs a tracer provider that samples nothing by ratio, so any recorded
-// span was kept by an always-sample rule.
-func recordSpans(t *testing.T, alwaysSample func(tracesdk.SamplingParameters) bool) *tracetest.SpanRecorder {
+// recordWork installs a tracer provider that samples nothing by ratio and always samples
+// spans named "work".
+func recordWork(t *testing.T) *tracetest.SpanRecorder {
 	t.Helper()
+	alwaysSample := func(span tracesdk.SamplingParameters) bool { return span.Name == "work" }
 	recorder := tracetest.NewSpanRecorder()
 	provider := tracesdk.NewTracerProvider(tracesdk.WithSpanProcessor(recorder),
 		tracesdk.WithSampler(decisionSampler{alwaysSample: alwaysSample, fallback: tracesdk.ParentBased(tracesdk.NeverSample())}))
@@ -164,7 +165,7 @@ func recordSpans(t *testing.T, alwaysSample func(tracesdk.SamplingParameters) bo
 }
 
 func TestQueuedWorkIsARootLinkedToTheQueuingRequest(t *testing.T) {
-	recorder := recordSpans(t, func(span tracesdk.SamplingParameters) bool { return span.Name == "work" })
+	recorder := recordWork(t)
 	// The queuing request was not sampled (flags 00).
 	queued := "00-0102030405060708090a0b0c0d0e0f10-0102030405060708-00"
 	ctx, work := StartQueuedWork(context.Background(), "work", queued, "", attribute.String("job_id", "j"))

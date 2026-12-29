@@ -434,9 +434,9 @@ both the handler and registry to the service; policy reads do not depend on HTTP
   packages every binary uses to observe itself. `test/boundaries` lets them import only
   each other, so any package can use them without an import cycle. The game keeps its own
   part outside them: [`internal/telemetry`](../../backend/internal/telemetry) holds the
-  log messages and the rule for always-sampled traces that every binary passes in, and
-  [`internal/battle/metrics`](../../backend/internal/battle/metrics) the engine and
-  result-cache metrics.
+  log messages and the rule for always-sampled traces that the API, engine, AI gateway
+  and agent pass in, and [`internal/battle/metrics`](../../backend/internal/battle/metrics)
+  the engine and result-cache metrics.
   - [`logging`](../../backend/internal/observability/logging) configures `LOG_LEVEL`
     (an unrecognised value falls back to INFO and logs `log_level_invalid`), redacts
     error attributes, formats
