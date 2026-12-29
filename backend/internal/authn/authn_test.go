@@ -26,6 +26,10 @@ func TestLoginSessionAndLogout(t *testing.T) {
 		t.Fatalf("login status=%d cookies=%v", login.Code, login.Result().Cookies())
 	}
 	cookie := login.Result().Cookies()[0]
+	// Browsers hold this name: changing it signs everyone out.
+	if cookie.Name != "battlefield_session" {
+		t.Fatalf("session cookie name = %q", cookie.Name)
+	}
 	if !cookie.HttpOnly || cookie.SameSite != http.SameSiteStrictMode || !cookie.Secure {
 		t.Fatalf("session cookie flags = %#v", cookie)
 	}
@@ -117,9 +121,9 @@ func TestSessionRejectsMissingTamperedAndExpiredTokens(t *testing.T) {
 }
 
 func TestAuthenticationMiddlewareProtectsOnlyApplicationAPI(t *testing.T) {
-	manager := testManager()
+	manager, policy := testManager(), testPolicy()
 	downstream := http.HandlerFunc(func(response http.ResponseWriter, request *http.Request) {
-		if strings.HasPrefix(request.URL.Path, "/v1/") && !publicPaths[request.URL.Path] {
+		if strings.HasPrefix(request.URL.Path, "/v1/") && !policy.publicPaths[request.URL.Path] {
 			actor, ok := ActorFromContext(request.Context())
 			if !ok || actor.ID != "admin" {
 				t.Errorf("actor=%#v ok=%t", actor, ok)
@@ -127,10 +131,10 @@ func TestAuthenticationMiddlewareProtectsOnlyApplicationAPI(t *testing.T) {
 		}
 		response.WriteHeader(http.StatusNoContent)
 	})
-	handler := RequireAuthentication(true, manager, downstream)
+	handler := policy.RequireAuthentication(true, manager, downstream)
 
 	unauthorized := httptest.NewRecorder()
-	handler.ServeHTTP(unauthorized, httptest.NewRequest(http.MethodGet, "/v1/factions", nil))
+	handler.ServeHTTP(unauthorized, httptest.NewRequest(http.MethodGet, "/v1/items", nil))
 	if unauthorized.Code != http.StatusUnauthorized {
 		t.Fatalf("unauthorized status=%d", unauthorized.Code)
 	}
@@ -143,7 +147,7 @@ func TestAuthenticationMiddlewareProtectsOnlyApplicationAPI(t *testing.T) {
 		}
 	}
 
-	authorizedRequest := httptest.NewRequest(http.MethodGet, "/v1/factions", nil)
+	authorizedRequest := httptest.NewRequest(http.MethodGet, "/v1/items", nil)
 	authorizedRequest.AddCookie(&http.Cookie{Name: sessionCookieName, Value: manager.createToken(Actor{ID: "admin"}, manager.now().Add(time.Hour))})
 	authorized := httptest.NewRecorder()
 	handler.ServeHTTP(authorized, authorizedRequest)
@@ -163,8 +167,8 @@ func TestDisabledAuthenticationPreservesLocalWorkflow(t *testing.T) {
 	}
 
 	called := false
-	handler := RequireAuthentication(false, rejectingAuthenticator{}, http.HandlerFunc(func(http.ResponseWriter, *http.Request) { called = true }))
-	handler.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/v1/factions", nil))
+	handler := testPolicy().RequireAuthentication(false, rejectingAuthenticator{}, http.HandlerFunc(func(http.ResponseWriter, *http.Request) { called = true }))
+	handler.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/v1/items", nil))
 	if !called {
 		t.Fatal("disabled middleware did not call downstream")
 	}

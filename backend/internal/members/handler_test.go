@@ -47,8 +47,17 @@ func request(h *Handler, method, path, body string, role authn.Role, origin, pre
 		r = r.WithContext(authn.WithActor(r.Context(), authn.Actor{ID: "verified-admin", Role: role}))
 	}
 	w := httptest.NewRecorder()
-	authn.BrowserProtection([]string{"https://game.example"}, authn.RolePreview(authn.RoutePolicy(mux))).ServeHTTP(w, r)
+	authn.BrowserProtection([]string{"https://game.example"}, authn.RolePreview(memberPolicy().Authorize(mux))).ServeHTTP(w, r)
 	return w
+}
+
+func memberPolicy() *authn.Policy {
+	return authn.NewPolicy([]authn.Route{
+		{Pattern: "GET /v1/admin/members", Permission: authn.PermissionAdmin},
+		{Pattern: "POST /v1/admin/members", Permission: authn.PermissionAdmin},
+		{Pattern: "DELETE /v1/admin/members/{id}", Permission: authn.PermissionAdmin},
+		{Pattern: "POST /v1/admin/members/retry", Permission: authn.PermissionAdmin},
+	})
 }
 
 type memberRoute struct{ method, path, body string }

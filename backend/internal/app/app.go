@@ -81,10 +81,11 @@ func New(db postgres.Pool, catalog *catalog.Catalog, maxTicks uint64, options Op
 	factionHandler := factionapi.NewHandler(factionService).WithOwnerNames(peopleStore)
 	battleHandler := battleapi.NewHandler(battleService).WithOwnerNames(peopleStore)
 	authenticationManager := authn.NewManager(authentication)
+	policy := authn.NewPolicy(apiRoutes)
 	authenticationMiddleware := func(next http.Handler) http.Handler {
 		return authn.BrowserProtection(
 			[]string{authentication.Origin, authentication.GuestOrigin},
-			authn.RequireAuthentication(authenticationManager.Enabled(), authenticationManager, authn.RolePreview(authn.RoutePolicy(next))),
+			policy.RequireAuthentication(authenticationManager.Enabled(), authenticationManager, authn.RolePreview(policy.Authorize(next))),
 		)
 	}
 	router := httpapi.NewRouterWithMiddleware(

@@ -90,7 +90,7 @@ func TestNewAPIWithAuthenticationProtectsApplicationRoutes(t *testing.T) {
 }
 
 // Every unmatched /v1 request must still produce the envelope. Unregistered routes are
-// denied by RoutePolicy rather than reported missing, so their existence is not
+// denied by the access policy rather than reported missing, so their existence is not
 // revealed; the auth routes bypass that policy, so a wrong method on them reaches
 // ServeMux, whose plain-text 405 the router replaces.
 func TestAssembledAPIReturnsTheEnvelopeForUnmatchedRequests(t *testing.T) {

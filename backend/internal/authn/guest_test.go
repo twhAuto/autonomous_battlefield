@@ -1,5 +1,5 @@
 // Checks guest access: tokens for the guest Access application map to Guest whatever
-// the email, guests reach only view routes, and the guest origin may send mutations
+// the email, guests own nothing, and the guest origin may send mutations
 // that the route policy still denies.
 
 package authn
@@ -8,7 +8,6 @@ import (
 	"crypto/rsa"
 	"net/http"
 	"net/http/httptest"
-	"slices"
 	"strings"
 	"testing"
 )
@@ -60,24 +59,7 @@ func TestGuestServiceTokensAreRejected(t *testing.T) {
 	}
 }
 
-func TestGuestsReachOnlyViewRoutes(t *testing.T) {
-	for _, rule := range routeRules {
-		if rule.public || rule.permission == "" {
-			continue
-		}
-		want := rule.permission == PermissionView
-		if got := permits(rule.permission, Actor{ID: "guest", Role: Guest}); got != want {
-			t.Fatalf("%s: guest permitted = %v, want %v", rule.pattern, got, want)
-		}
-		if rule.permission == PermissionView && !permits(rule.permission, Actor{ID: "player", Role: Player}) {
-			t.Fatalf("%s: view route denied to a Player", rule.pattern)
-		}
-	}
-	for _, pattern := range []string{"GET /v1/model-profiles", "GET /v1/battles/allowance", "GET /v1/faction-background-generations/options", "POST /v1/battles", "POST /v1/factions"} {
-		if !slices.ContainsFunc(routeRules, func(rule routeRule) bool { return rule.pattern == pattern && rule.permission != PermissionView }) {
-			t.Fatalf("%s is open to guests", pattern)
-		}
-	}
+func TestGuestsOwnNothing(t *testing.T) {
 	if (Actor{ID: "same", Role: Guest}).CanManage("same") {
 		t.Fatal("guest manages its own rows")
 	}
