@@ -53,8 +53,8 @@ do not agree merely to end the discussion. Agreement is advisory, not approval.
 
 
 # Change reviewer models here; commands, metadata and usage accounting follow.
-REVIEWERS = {"claude": {"model": "opus", "reasoning_effort": "provider default"},
-             "codex": {"model": "gpt-6-astra", "reasoning_effort": "medium"}}
+REVIEWERS = {"claude": {"model": "claude-opus-5-6", "reasoning_effort": "xhigh"},
+             "codex": {"model": "gpt-6.3-astra", "reasoning_effort": "xhigh"}}
 
 
 def git(repo, *args):
@@ -98,7 +98,9 @@ def prepare(repo, base, head, destination, previous_head=None):
 
 def command(reviewer, executable, snapshot, report):
     if reviewer == "claude":
-        return [executable, "-p", "--model", REVIEWERS["claude"]["model"], "--restricted", "--tools", "Read,Glob,Grep",
+        claude = REVIEWERS["claude"]
+        return [executable, "-p", "--model", claude["model"], "--effort", claude["reasoning_effort"],
+                "--restricted", "--tools", "Read,Glob,Grep",
                 "--allowedTools", "Read,Glob,Grep", "--permission-mode", "dontAsk",
                 "--strict-mcp-config", "--mcp-config", '{"mcpServers":{}}',
                 "--setting-sources", "", "--settings", '{"disableAllHooks":true}',

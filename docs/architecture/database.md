@@ -45,7 +45,7 @@ people or policy tables beyond these columns. When `AI_GATEWAY_DATABASE_URL` is 
 deployment scripts use the pre-rename `MCP_DATABASE_URL` if present, and otherwise
 reuse `DATABASE_URL`, which is acceptable only for local development. Production
 must supply the restricted login
-([deployment configuration](../operations/deployment.md)).
+([deployment configuration](https://github.com/twhAuto/ordinalfrontier-infra/blob/main/docs/operations/deployment.md)).
 
 ## Schema
 
@@ -539,7 +539,7 @@ starts with a test copy of the singleton policy table where the column is named
 
 The [backend guide](../developer/backend-guide.md#database-migrations-and-adapters)
 covers adapter structure and migration tests. Production migrations save and
-validate a database backup first. [Jenkins production delivery](../operations/jenkins.md#production-delivery)
+validate a database backup first. [Jenkins production delivery](https://github.com/twhAuto/ordinalfrontier-infra/blob/main/docs/operations/jenkins.md#production-delivery)
 owns the migration gate, the [local walkthrough](../developer/local-kubernetes.md#migration-gate)
-shows how to inspect it, and [K3s delivery](../operations/k3s-delivery.md) covers
+shows how to inspect it, and [K3s delivery](https://github.com/twhAuto/ordinalfrontier-infra/blob/main/docs/operations/k3s-delivery.md) covers
 backup, restore and recovery records.

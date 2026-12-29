@@ -8,10 +8,10 @@ shared agent can replace a cached one, so:
   together with a digest, so it could mislead), under a
   `# Base image: name:tag` comment recording the tag the digest came from;
 - each `*_IMAGE` in scripts/ci/tool-versions.env and each third-party `image:` in the
-  infra/deploy manifests is `name:tag@sha256:<digest>`. Repository-built images are
-  replaced with verified digests at deploy time.
+  infra/deploy and infra/local/cluster manifests is `name:tag@sha256:<digest>`.
+  Repository-built images are replaced with the deployed ones.
 
-The refresh procedure in the supply-chain runbook resolves the recorded tags again.
+The refresh procedure in docs/developer/ci.md resolves the recorded tags again.
 """
 
 import re
@@ -82,6 +82,7 @@ CHECKS = (
     ('*/Dockerfile*', unpinned, 'base image {} must be name@sha256:<digest> under a "# Base image: name:tag" comment'),
     ('scripts/ci/tool-versions.env', unpinned_tools, 'tool image {!r} must be name:tag@sha256:<digest>'),
     ('infra/deploy/**/*.y*ml', unpinned_workloads, 'third-party image {} must be name:tag@sha256:<digest>'),
+    ('infra/local/cluster/*.yaml', unpinned_workloads, 'third-party image {} must be name:tag@sha256:<digest>'),
 )
 
 

@@ -75,8 +75,8 @@ an existing login and a running local bridge in a second terminal:
 The helper also accepts `antigravity`, `claude`, `both` (Codex and Antigravity),
 `all` (all three CLIs) and `auto` (every available authenticated CLI).
 Local CLIs allow the selected stable version or newer.
-See [Antigravity setup](../operations/antigravity-cli.md),
-[Claude setup](../operations/claude-cli.md) and
+See [Antigravity setup](antigravity-cli.md),
+[Claude setup](claude-cli.md) and
 [subscription CLI details](local-kubernetes.md#subscription-clis).
 See the [model catalog](../../backend/internal/config/model-catalog.yaml) for choices and
 `backend/config.yaml` for local version prefixes. The
@@ -110,7 +110,7 @@ Application processes started separately need their own `DATABASE_URL` pointing
 to this PostgreSQL instance. The Compose environment file is not the Kind root
 `.env` and is not loaded by Go commands. Redis is a disposable cache on loopback
 port 6379; DBHub uses loopback port 8082. PostgreSQL retains its existing published
-port 5432. See [Redis operations](../operations/redis.md) for cache configuration.
+port 5432. See [Redis operations](result-cache.md) for cache configuration.
 
 ## Standalone process ports
 

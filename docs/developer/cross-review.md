@@ -18,17 +18,18 @@ native installation is described in [its setup guide](https://code.claude.com/do
 The installed launcher is normally `~/.local/bin/claude`; ensure `~/.local/bin`
 is in PATH. Use `claude auth status` and `codex login status` to check login.
 If needed, run `claude auth login` interactively; do not put login tokens into the
-repository or reports. Use compatible CLI versions with the options below; the
-Claude integration was checked with 2.1.267 and 2.1.285. Codex requires 0.155.0 or newer
-for this Astra configuration; the runner rejects older or unrecognized versions
-and enables strict config validation. 0.152.0 is rejected by the provider.
+repository or reports. Use compatible CLI versions with the options below: the
+reviewers were checked with Claude Code 2.1.325 and Codex 0.178.0. The runner
+rejects a Codex version that is older than 0.155.0 or unrecognized, and enables
+strict config validation.
 
-Claude reviews explicitly use `--model opus`, regardless of the interactive IDE
-model selection. `opus` follows the provider's current Opus alias rather than
-pinning a specific version. The CLI's private JSON output records the models
-actually used. Codex reviews explicitly use `gpt-6-astra` with `model_reasoning_effort="medium"`.
-Both settings live in `REVIEWERS` at the top of `scripts/review/cross-review.py`;
-change a model there, and the command, metadata and usage accounting follow.
+`REVIEWERS` at the top of `scripts/review/cross-review.py` sets each reviewer's
+model and reasoning effort, regardless of the interactive IDE selection. Change
+them there; the command, metadata and usage accounting follow. Use the full name
+of a Claude model: an alias such as `opus` means the newest version that the
+installed Claude Code knows, which can be older than the provider's. Claude Code
+prints an `unrecognized_model` warning for a newer model and still uses it. Its
+private JSON output records the models actually used.
 
 The runner uses existing account login. It intentionally does not forward
 `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, or arbitrary application credentials.
@@ -44,12 +45,13 @@ fetch or alter branches. From the checkout you want reviewed:
 ```bash
 git fetch origin
 python3 scripts/review/cross-review.py --author codex \
-  --pr 75 --base origin/dev --head HEAD \
+  --pr 75 --base origin/TARGET --head HEAD \
   --output "$HOME/battlefield-reviews/change-claude-1"
 ```
 
 For Claude-authored work, use `--author claude` to select Codex. Optional `--repo`
-selects another checkout. Replace 75 with the actual PR number. Automated handoffs
+selects another checkout. Replace 75 with the actual PR number and `TARGET` with the
+PR's target branch, normally the integration branch that `AGENTS.md` names. Automated handoffs
 must use `--pr`; local-only runs are for explicit manual use, never to evade limits. The output directory must be new and outside that
 repository. Use `--dry-run` to prepare evidence without calling a provider;
 metadata explicitly marks it as not reviewed. The default timeout is 1800 seconds (30 minutes);
@@ -179,7 +181,7 @@ per round using a body file, then launch the next review:
 ```bash
 gh pr comment 75 --body-file "$HOME/battlefield-reviews/author-response.md"
 python3 scripts/review/cross-review.py --author codex --pr 75 \
-  --base origin/dev --head HEAD \
+  --base origin/TARGET --head HEAD \
   --output "$HOME/battlefield-reviews/pr75-claude-next"
 ```
 
@@ -206,11 +208,11 @@ status`; use `gh auth login` if needed). For a pushed Codex-authored draft PR:
 ```bash
 git fetch origin
 python3 scripts/review/cross-review.py --author codex --pr 75 \
-  --base origin/dev --head HEAD \
+  --base origin/TARGET --head HEAD \
   --output "$HOME/battlefield-reviews/pr75-claude-1"
 ```
 
-Replace 75 with the actual PR number. The runner checks that the reviewed head and
+Replace 75 and `TARGET` as above. The runner checks that the reviewed head and
 base match the live open PR head and current target-branch tip before inference and again before publishing. The target branch is resolved separately because GitHub's stored PR base SHA
 can lag behind it. A moved head/base requires a new review; a completed report for the old commit is not a
 review of new changes. GitHub comments are not transactional with branch updates:

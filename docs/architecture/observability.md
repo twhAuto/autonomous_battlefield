@@ -4,8 +4,8 @@ OrdinalFrontier exposes Prometheus metrics from the API and engine and ships one
 metrics, tracing, and logging stack. Prometheus and Grafana provide metrics;
 Fluent Bit, Elasticsearch, and Kibana provide centralized logs; the OpenTelemetry
 Collector and Tempo provide traces. Development Kind and production K3s deploy the
-same manifests (`infra/deploy/base/observability`, with the application's own alerts
-and dashboards from `infra/deploy/base/application-monitoring`);
+same manifests from [`ordinalfrontier-infra`](https://github.com/twhAuto/ordinalfrontier-infra),
+with the game's own alerts and dashboards from `infra/deploy/base/application-monitoring`;
 [environments](#environments) lists the differences. The dashboard and
 objectives in this guide are internal operating targets. They are not a
 customer-facing service-level agreement.
@@ -55,7 +55,7 @@ network can read dashboards and logs, and can change Kibana saved objects. Logs
 exclude credentials, tokens and full observations (see
 [structured logs](#structured-logs)). Revisit this before granting anyone else
 network access to the host, or before using a shared cluster. Retained storage is
-not a backup; see [observability operations](../operations/observability.md#storage-and-access-by-environment).
+not a backup; see [observability operations](https://github.com/twhAuto/ordinalfrontier-infra/blob/main/docs/operations/observability.md#storage-and-access-by-environment).
 
 Fluent Bit runs once per node and tails API, engine, agent, AI gateway, frontend
 and migration container logs from the `battlefield` namespace. It adds pod,
@@ -88,7 +88,7 @@ A battle is traced as three linked parts, all always sampled; other spans use
    provider calls (`battlefield.model.api_call`) and the MCP tool spans.
 
 Links point from the engine attempt to the creating request, and from each
-decision to its decision window. See [trace lookup](../operations/observability.md#find-a-battle-trace)
+decision to its decision window. See [trace lookup](../developer/battle-diagnostics.md#find-a-battle-trace)
 for operational queries.
 
 Spans carry `deployment.environment` from `BATTLEFIELD_ENVIRONMENT`: the base manifests
@@ -98,7 +98,7 @@ to `dev` along with `BATTLEFIELD_ENV`. A process started without it, such as a l
 
 See [`internal/observability/tracing/tracing.go`](../../backend/internal/observability/tracing/tracing.go)
 for environment configuration and instrumentation, and the
-[collector configuration](../../infra/deploy/base/observability/otel-collector/config.yaml)
+[collector configuration](https://github.com/twhAuto/ordinalfrontier-infra/blob/main/infra/deploy/base/observability/otel-collector/config.yaml)
 for the in-cluster path. Prompts, credentials, capabilities, full observations,
 and raw provider responses are excluded from span attributes. Tempo keeps traces
 for 24 hours on disposable storage; it is not an audit archive.
@@ -112,7 +112,7 @@ ingestion credentials, and the API reads an optional public URL and project for
 inspector links. Export is asynchronous and never takes part in decision
 acceptance or timeouts. Decision trace IDs are derived from the request ID, so the
 AI gateway's tool spans join the right trace even when a CLI does not propagate
-trace headers. [Langfuse operations](../operations/langfuse.md) owns installation,
+trace headers. [Langfuse operations](https://github.com/twhAuto/ordinalfrontier-infra/blob/main/docs/operations/langfuse.md) owns installation,
 sampling, privacy, storage and token accounting.
 
 ## Application metrics
@@ -171,7 +171,7 @@ kube-state-metrics watches only the `battlefield` namespace and the workload typ
 in its manifest; it does not read Secrets. cAdvisor is scraped directly from each
 kubelet as described in the [signal path](#signal-path), so no privileged
 DaemonSet or host mounts are needed. Kubelet certificate handling differs by
-environment; see [production kubelet TLS](../operations/observability.md#production-kubelet-tls).
+environment; see [production kubelet TLS](https://github.com/twhAuto/ordinalfrontier-infra/blob/main/docs/operations/observability.md#production-kubelet-tls).
 
 Workload telemetry explains pod health and resource use; it does not directly
 measure whether a user request succeeded. For engine queueing, claim timing and
@@ -295,4 +295,4 @@ work for (`profiles`) and the reason each other configured profile cannot run he
 ownership and lifecycle tests.
 
 For stack deployment, access, storage recovery and trusted kubelet certificates,
-see the [observability runbook](../operations/observability.md).
+see the [observability runbook](https://github.com/twhAuto/ordinalfrontier-infra/blob/main/docs/operations/observability.md).

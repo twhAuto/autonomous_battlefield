@@ -208,7 +208,7 @@ the castle has an authored roster. Core v7 sets `ruleset.continuousProduction: t
 Historical stored states retain their data; replaying them uses the current engine
 rules, so pre-change transition hashes are not preserved. Before deploying this
 overhaul, finish all queued/running/paused battles on the old engine and prevent
-new battle creation during the cutover; see the [release precondition](../operations/deployment.md#gameplay-rules-cutover).
+new battle creation during the cutover; see the [release precondition](../developer/releases.md#changes-to-battle-rules).
 
 ## Plan submission
 

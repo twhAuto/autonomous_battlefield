@@ -28,7 +28,7 @@ returns `503` if that record cannot be read or written.
 Unsafe browser requests must send the configured `Origin`, and nonempty bodies
 must be `application/json`. Missing or invalid credentials return `401`; a missing
 role or permission never grants access. See the
-[production access runbook](../operations/access.md) for the production setup.
+[production access runbook](https://github.com/twhAuto/ordinalfrontier-infra/blob/main/docs/operations/access.md) for the production setup.
 
 ### Administrator session
 
@@ -332,7 +332,7 @@ segment returns
 events with an empty `data` object, as on the events route. The engine re-simulates
 ticks between checkpoints with the current engine, so a replay is exact for battles
 run on the deployed engine version; see the
-[gameplay cutover](../operations/deployment.md#gameplay-rules-cutover) for engine
+[gameplay cutover](../developer/releases.md#changes-to-battle-rules) for engine
 upgrades.
 
 ### Decision history and saved context
@@ -493,7 +493,7 @@ are trimmed and lowercased, and must use a dotted DNS domain, a local part of at
 most 64 bytes and a total of at most 254 bytes. A configured Admin or Tester email
 returns `409`. `syncError` is a sanitized group-level failure, and automatic
 retries continue with bounded backoff. No route returns Cloudflare credentials.
-See [Player invitations](../operations/player-invitations.md) for the lifecycle.
+See [Player invitations](https://github.com/twhAuto/ordinalfrontier-infra/blob/main/docs/operations/player-invitations.md) for the lifecycle.
 
 ## Model access administration
 

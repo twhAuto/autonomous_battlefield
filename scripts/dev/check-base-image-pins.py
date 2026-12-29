@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Report whether each pinned image still matches its recorded tag.
 
-Run on demand before the image refresh in the supply-chain runbook. Pins are every
+Run on demand before the image refresh in docs/developer/ci.md. Pins are every
 `# Base image: name:tag` comment above a Dockerfile `FROM name@sha256:<digest>` line,
 and every `name:tag@sha256:<digest>` image in scripts/ci/tool-versions.env and the
-infra/deploy manifests. For each, resolve the tag's current multi-platform index digest
+infra/deploy and infra/local/cluster manifests. For each, resolve the tag's current multi-platform index digest
 with `docker buildx imagetools inspect` and compare. Nothing is edited. Exit status: 0
 when every pin is current, 1 when any pin is stale, 2 when a tag could not be resolved
 or no pins were found.
@@ -50,7 +50,8 @@ def pinned_images():
     """Yield (path, line number, name, tag, digest) for every recorded image pin."""
     for path in sorted(ROOT.glob('*/Dockerfile*')):
         yield from ((path, *pin) for pin in pins(path))
-    for path in [ROOT / 'scripts/ci/tool-versions.env', *sorted(ROOT.glob('infra/deploy/**/*.y*ml'))]:
+    for path in [ROOT / 'scripts/ci/tool-versions.env', *sorted(ROOT.glob('infra/deploy/**/*.y*ml')),
+                 *sorted(ROOT.glob('infra/local/cluster/*.yaml'))]:
         if path.is_file():
             yield from ((path, *pin) for pin in references(path))
 

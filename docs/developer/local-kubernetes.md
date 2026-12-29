@@ -88,7 +88,7 @@ Name a CLI explicitly to see why it was rejected.
 The host agent runs `HOST_AGENT_CONCURRENCY` decision slots (default `8`, range
 1–8) shared across the enabled CLIs. A model-vs-model battle needs two at once, so
 eight covers the engine's four concurrent battles. Set the database CLI limit to
-the same number ([limits and the stop switch](../operations/access.md#limits-and-the-stop-switch)
+the same number ([limits and the stop switch](https://github.com/twhAuto/ordinalfrontier-infra/blob/main/docs/operations/access.md#limits-and-the-stop-switch)
 explains why):
 
 ```bash
@@ -109,8 +109,8 @@ restarts the agent once; it exits if the agent serves none of the selected CLIs.
 No CLI login directory or provider credential is mounted into the cluster. Keep it
 running for the whole battle and press Ctrl+C afterwards. The host agent passes the
 [selected model](../architecture/ai-decisions.md#model-selection-and-latency)
-to the CLI with `--model`. Install and sign in with [Claude setup](../operations/claude-cli.md) and
-[Antigravity setup](../operations/antigravity-cli.md). Do not reuse these
+to the CLI with `--model`. Install and sign in with [Claude setup](claude-cli.md) and
+[Antigravity setup](antigravity-cli.md). Do not reuse these
 credentials outside the disposable local cluster.
 
 ## Deploy a revision
@@ -145,7 +145,7 @@ CI_BUILD_NUMBER=27 ./scripts/ci/build-images.sh
 On its own, the build refuses a dirty worktree, because a Git SHA cannot identify
 uncommitted source. `ALLOW_DIRTY=1` turns that off for a local experiment; do not
 publish an image produced that way. Image names, `VERSION` and build-number aliases are
-described in [image identity and releases](../operations/deployment.md#image-identity-and-releases).
+described in [image identity and releases](releases.md#versions-and-image-names).
 
 ## Inspect each stage
 
