@@ -38,9 +38,9 @@ wait and the requested model/effort. These are trace attributes, not unbounded
 Prometheus labels. Compare accepted decisions separately from fallback/failure.
 
 Total wait ends at plan acceptance or fallback/failure. Completion is the gateway's
-receipt of the worker report, so it includes reporting transport time. Context
-latency includes startup and tool/provider round trips and cannot isolate private
-model reasoning. Historical absent measurements stay unknown. Reclaimed leases
+receipt of the worker report, so it includes reporting transport time. What context
+latency covers depends on [how the context is delivered](../architecture/ai-decisions.md#context-prefetch).
+Historical absent measurements stay unknown. Reclaimed leases
 use the latest claim for execution breakdown and the original request for total
 wait. No live speed improvement is established by these measurements alone.
 
@@ -53,7 +53,12 @@ relevant Notion task or evidence page. Measurements from one host do not establi
 current production capacity. The [observability architecture](../architecture/observability.md#proposed-slis-and-slos)
 defines the proposed objectives; watch its metrics while testing.
 
+Select that cluster's registration for every command here. Without it, the scripts act on
+the default local cluster and the drills restart its database.
+
 ```bash
+export BATTLEFIELD_ENV_FILE=/path/to/disposable/deployment.env
+
 # Representative load: 20 viewers for 10 minutes against two scripted battles.
 # Set the load explicitly; run-k6.sh otherwise applies its 3-viewer, 30 s smoke defaults.
 ADMIN_USERNAME=... ADMIN_PASSWORD=... DEPLOY_ENV=dev K6_VUS=20 K6_DURATION=10m \
@@ -65,8 +70,9 @@ ADMIN_USERNAME=... ADMIN_PASSWORD=... DEPLOY_ENV=dev \
   ./scripts/perf/run-k6.sh backend/test/performance/k6-representative.js
 ```
 
-`backend/test/performance/k6-representative.js` queues the admitted number of
-scripted battles (two per person) and replays the battle page: each viewer
+`backend/test/performance/k6-representative.js` signs in as Admin, whose battles bypass the
+[admission limits](../architecture/api.md#admission-limits). It queues two scripted
+battles, or `K6_BATTLES`, and replays the battle page: each viewer
 polls status, the next event page, and decision history once a second, and
 browses history once the battle settles. It records two battle metrics from
 server timestamps: `battle_queue_wait_seconds` (queued to started) and
@@ -76,7 +82,8 @@ run even when thousands of polling checks pass.
 
 ## Failure drills
 
-The drills need `BF_DISPOSABLE=1` in the dev profile; restore it afterwards.
+The drills need `BF_DISPOSABLE=1` in the disposable cluster's registration. Never set it
+for a cluster whose data you want to keep.
 
 ```bash
 DEPLOY_ENV=dev RUN_DESTRUCTIVE_KIND_DRILLS=I_UNDERSTAND_THIS_RESTARTS_DISPOSABLE_KIND_WORKLOADS \

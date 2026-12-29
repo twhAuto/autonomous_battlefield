@@ -15,7 +15,8 @@ import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-LINK = re.compile(r'!?\[[^\]]*\]\(\s*<?([^)\s>]+)>?(?:\s+"[^"]*")?\s*\)')
+# Starts at the end of the label, because a label may begin on an earlier line.
+LINK = re.compile(r'\]\(\s*<?([^)\s>]+)>?(?:\s+"[^"]*")?\s*\)')
 HEADING = re.compile(r'^(#{1,6})\s+(.*?)\s*#*\s*$')
 FENCE = re.compile(r'^ {0,3}(`{3,}|~{3,})(.*)$')
 DEFINITION = re.compile(r'^ {0,3}\[[^\]]+\]:\s*<?([^\s>]+)>?(?:\s+(?:"[^"]*"|\'[^\']*\'|\([^)]*\)))?\s*$')
@@ -110,7 +111,8 @@ def self_test() -> None:
             '````md\n```\n[nested](missing.md)\n```\n````\n'
             '[Ref][r1] [Other][r2]\n'
             '[r1]: guide.md#run-it\n[r2]: missing-ref.md "Title"\n[r3]: guide.md#gone\n'
-            '[r4]:\n  guide.md#run-it\n[r5]:\n  missing-next.md\n[r6]:\n  <guide.md#absent> "T"\n')
+            '[r4]:\n  guide.md#run-it\n[r5]:\n  missing-next.md\n[r6]:\n  <guide.md#absent> "T"\n'
+            '[wrapped\nlabel](missing-wrapped.md)\n')
         assert broken_links([page], root) == [
             'docs/page.md:8: missing target missing.md',
             'docs/page.md:8: missing anchor guide.md#nope',
@@ -119,6 +121,7 @@ def self_test() -> None:
             'docs/page.md:17: missing anchor guide.md#gone',
             'docs/page.md:21: missing target missing-next.md',
             'docs/page.md:23: missing anchor guide.md#absent',
+            'docs/page.md:25: missing target missing-wrapped.md',
         ], broken_links([page], root)
 
 

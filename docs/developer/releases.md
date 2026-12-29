@@ -11,8 +11,9 @@ adds OCI labels for the revision, version and source. Clean builds identify thei
 revision; local dirty builds require an explicit opt-in and must not be published as
 release evidence.
 
-`VERSION` contains the release line in semantic `major.minor.patch` form. When a CI build
-number is present, the same image also gets a readable alias:
+`VERSION` contains the release line in semantic `major.minor.patch` form. Local and pull
+request builds that have a CI build number also give the image a readable alias. A
+[main build](ci.md#main-build) publishes the commit tag only.
 
 ```text
 autonomous-battlefield-backend:<full-git-sha>
@@ -25,7 +26,7 @@ Jenkins supplies `BUILD_NUMBER` automatically. GitHub Actions supplies
 
 The local cluster runs the full-SHA tag loaded into Kind. Production runs verified
 `repository@sha256:...` references from GHCR. Build-number aliases are for human
-navigation and are not deployment identities.
+navigation, not for finding a release or deploying one.
 
 Do not create a Git tag for every CI build. Create an annotated tag only for an
 intentional release, using the value in `VERSION`:

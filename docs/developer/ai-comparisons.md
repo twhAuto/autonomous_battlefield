@@ -94,7 +94,7 @@ Codex or Claude profile as `prefetchContext`. Do not run baseline and prefetch w
 against the same profile concurrently: finish current battles and drain the worker before
 switching modes, and restart it without the override afterwards.
 
-Run short battles using identical scenario, factions, seed, model, effort and
+Run short battles using identical scenario, factions, timing, model, effort and
 concurrency. Compare accepted-plan median/p95, failure/fallback count and tokens;
 record the code/prompt revision and `contextDelivery`. The context interval ends
 before CLI startup in prefetch mode and cannot by itself establish a speedup.
