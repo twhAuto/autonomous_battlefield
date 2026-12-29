@@ -98,7 +98,7 @@ to `dev` along with `BATTLEFIELD_ENV`. A process started without it, such as a l
 
 See [`internal/observability/tracing/tracing.go`](../../backend/internal/observability/tracing/tracing.go)
 for environment configuration and instrumentation, and the
-[collector configuration](https://github.com/twhAuto/ordinalfrontier-infra/blob/main/infra/deploy/base/observability/otel-collector/config.yaml)
+[collector configuration](https://github.com/twhAuto/ordinalfrontier-infra/blob/main/services/observability/otel-collector/config.yaml)
 for the in-cluster path. Prompts, credentials, capabilities, full observations,
 and raw provider responses are excluded from span attributes. Tempo keeps traces
 for 24 hours on disposable storage; it is not an audit archive.
