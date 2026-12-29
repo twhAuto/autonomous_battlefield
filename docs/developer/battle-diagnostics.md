@@ -53,8 +53,8 @@ relevant Notion task or evidence page. Measurements from one host do not establi
 current production capacity. The [observability architecture](../architecture/observability.md#proposed-slis-and-slos)
 defines the proposed objectives; watch its metrics while testing.
 
-Select that cluster's registration for every command here. Without it, the scripts act on
-the default local cluster and the drills restart its database.
+Select that cluster's registration in every terminal you use for these commands. Without
+it, the scripts act on the default local cluster.
 
 ```bash
 export BATTLEFIELD_ENV_FILE=/path/to/disposable/deployment.env
@@ -82,10 +82,12 @@ run even when thousands of polling checks pass.
 
 ## Failure drills
 
-The drills need `BF_DISPOSABLE=1` in the disposable cluster's registration. Never set it
-for a cluster whose data you want to keep.
+The drills restart the engine and the database and stop the AI gateway for a while. They
+refuse a cluster whose registration does not set `BF_DISPOSABLE=1`. Never set it for a
+cluster whose data you want to keep.
 
 ```bash
+export BATTLEFIELD_ENV_FILE=/path/to/disposable/deployment.env
 DEPLOY_ENV=dev RUN_DESTRUCTIVE_KIND_DRILLS=I_UNDERSTAND_THIS_RESTARTS_DISPOSABLE_KIND_WORKLOADS \
   ./scripts/dev/run-kind-failure-drills.sh
 ```

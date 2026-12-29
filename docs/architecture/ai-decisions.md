@@ -574,7 +574,7 @@ claim-to-first-context and claim-to-resolution timings. Acceptance ends the main
 wait measurement immediately; `runnerCompletedAt` records the gateway receipt of
 the later worker report. Process-launch milliseconds measure only OS process
 creation, not provider readiness. With tool-fetched context, claim-to-context
-includes CLI initialization, provider activity and MCP work; with
+includes provider activity, MCP work and, for CLI profiles, CLI initialization; with
 [prefetched context](#context-prefetch) it ends before the model starts. Neither
 is pure inference or reasoning time.
 A timestamp a record lacks stays unknown. A lease reclaim resets claim/context
