@@ -292,14 +292,17 @@ func (r *Routes) logout(response http.ResponseWriter, _ *http.Request) {
 	response.WriteHeader(http.StatusNoContent)
 }
 
-func RequireAuthentication(enabled bool, authenticator Authenticator, next http.Handler) http.Handler {
+// RequireAuthentication attaches the verified actor to every /v1 request and refuses one
+// without an identity, except on the policy's public routes. When sign-in is not enabled,
+// every request acts as the local administrator.
+func (p *Policy) RequireAuthentication(enabled bool, authenticator Authenticator, next http.Handler) http.Handler {
 	if !enabled {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			next.ServeHTTP(w, r.WithContext(WithActor(r.Context(), Actor{ID: localDevelopmentActor, Role: Admin})))
 		})
 	}
 	return http.HandlerFunc(func(response http.ResponseWriter, request *http.Request) {
-		if !strings.HasPrefix(request.URL.Path, "/v1/") || publicPaths[request.URL.Path] {
+		if !strings.HasPrefix(request.URL.Path, "/v1/") || p.publicPaths[request.URL.Path] {
 			next.ServeHTTP(response, request)
 			return
 		}

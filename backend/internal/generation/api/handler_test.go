@@ -55,7 +55,7 @@ func generationHTTP(t *testing.T, r generation.Repository, enabled bool) http.Ha
 	)
 	mux := http.NewServeMux()
 	NewHandler(r, c, profiles).RegisterRoutes(mux)
-	return authn.RequireAuthentication(false, authn.NewManager(authn.Config{}), mux)
+	return authn.NewPolicy(nil).RequireAuthentication(false, authn.NewManager(authn.Config{}), mux)
 }
 
 func TestGenerationEndpoints(t *testing.T) {

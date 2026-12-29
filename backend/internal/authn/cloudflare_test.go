@@ -55,7 +55,7 @@ func TestCloudflareIdentityAndKeyRotation(t *testing.T) {
 		return map[string]any{"iss": verifier.Issuer, "sub": "subject", "email": "Friend@example.com", "aud": []string{"battlefield"}, "iat": now.Unix(), "exp": now.Add(time.Hour).Unix(), "type": "app"}
 	}
 	request := func(token string) *http.Request {
-		r := httptest.NewRequest("GET", "/v1/battles", nil)
+		r := httptest.NewRequest("GET", "/v1/items", nil)
 		r.Header.Set("Cf-Access-Jwt-Assertion", token)
 		return r
 	}
@@ -143,22 +143,22 @@ func TestRouteRolesAndOrigins(t *testing.T) {
 		path, method, origin, content string
 		want                          int
 	}{
-		{Player, "/v1/battles", "GET", "", "", 204},
-		{Player, "/v1/battles/b/decisions", "GET", "", "", 204},
-		{Player, "/v1/battles/b/decisions/r/context", "GET", "", "", 403},
-		{Tester, "/v1/battles/b/decisions/r/context", "GET", "", "", 204},
+		{Player, "/v1/items", "GET", "", "", 204},
+		{Player, "/v1/items/b/history", "GET", "", "", 204},
+		{Player, "/v1/items/b/history/r/details", "GET", "", "", 403},
+		{Tester, "/v1/items/b/history/r/details", "GET", "", "", 204},
 		{Admin, "/v1/new-admin-route", "GET", "", "", 403},
-		{Player, "/v1/factions", "POST", "https://evil.example", "application/json", 403},
-		{Admin, "/v1/factions", "POST", "", "application/json", 403},
-		{Player, "/v1/factions", "POST", "https://battle.example", "text/plain", 415},
-		{Player, "/v1/factions", "POST", "https://battle.example", "application/json", 204},
-		{Guest, "/v1/battles", "GET", "", "", 204},
-		{Guest, "/v1/battles/b/decisions", "GET", "", "", 204},
-		{Guest, "/v1/model-profiles", "GET", "", "", 403},
-		{Guest, "/v1/battles/allowance", "GET", "", "", 403},
-		{Guest, "/v1/battles/b/decisions/r/context", "GET", "", "", 403},
-		{Guest, "/v1/factions", "POST", "https://guest.example", "application/json", 403},
-		{Guest, "/v1/battles/b/stop", "POST", "https://guest.example", "application/json", 403},
+		{Player, "/v1/items", "POST", "https://evil.example", "application/json", 403},
+		{Admin, "/v1/items", "POST", "", "application/json", 403},
+		{Player, "/v1/items", "POST", "https://battle.example", "text/plain", 415},
+		{Player, "/v1/items", "POST", "https://battle.example", "application/json", 204},
+		{Guest, "/v1/items", "GET", "", "", 204},
+		{Guest, "/v1/items/b/history", "GET", "", "", 204},
+		{Guest, "/v1/choices", "GET", "", "", 403},
+		{Guest, "/v1/items/allowance", "GET", "", "", 403},
+		{Guest, "/v1/items/b/history/r/details", "GET", "", "", 403},
+		{Guest, "/v1/items", "POST", "https://guest.example", "application/json", 403},
+		{Guest, "/v1/items/b/stop", "POST", "https://guest.example", "application/json", 403},
 		{Guest, "/v1/auth/logout", "POST", "https://guest.example", "application/json", 204},
 	} {
 		r := httptest.NewRequest(test.method, test.path, strings.NewReader("{}"))
@@ -166,7 +166,7 @@ func TestRouteRolesAndOrigins(t *testing.T) {
 		r.Header.Set("Origin", test.origin)
 		r.Header.Set("Content-Type", test.content)
 		w := httptest.NewRecorder()
-		BrowserProtection([]string{"https://battle.example", "https://guest.example"}, RoutePolicy(next)).ServeHTTP(w, r)
+		BrowserProtection([]string{"https://battle.example", "https://guest.example"}, testPolicy().Authorize(next)).ServeHTTP(w, r)
 		if w.Code != test.want {
 			t.Fatalf("%+v got %d", test, w.Code)
 		}

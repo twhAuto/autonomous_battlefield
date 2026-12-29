@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/apierror"
@@ -137,130 +138,99 @@ func Permit(permission Permission, next http.HandlerFunc) http.HandlerFunc {
 	}
 }
 
-// routeRule is one public API route and every access decision made about it.
-type routeRule struct {
-	// pattern is "METHOD /path" as registered on the router.
-	pattern string
-	// permission is required by RoutePolicy. Identity routes leave it empty: they
-	// establish or describe identity, so RoutePolicy passes their paths through.
-	permission Permission
-	// public routes are served without authentication.
-	public bool
-	// ci routes are the only ones the CI service identity may call. CI matches the
+// Route is one public API route and every access decision made about it.
+type Route struct {
+	// Pattern is "METHOD /path" as registered on the router.
+	Pattern string
+	// Permission is required by Policy.Authorize. Identity routes, under /v1/auth/, leave
+	// it empty: they establish or describe identity, so Authorize passes their paths
+	// through.
+	Permission Permission
+	// Public routes are served without authentication.
+	Public bool
+	// CI routes are the only ones the CI service identity may call. CI matches the
 	// exact method and path, so these patterns must not contain wildcards.
-	ci bool
+	CI bool
 }
 
-// routeRules is the complete public API access policy. RoutePolicy denies any /v1
-// route not listed here, RequireAuthentication admits only the public ones without
-// an identity, and the OpenAPI contract test checks the published specification
-// against it, so the policy cannot drift between those places.
-var routeRules = []routeRule{
-	{pattern: "GET /v1/auth/session", public: true, ci: true},
-	{pattern: "POST /v1/auth/login", public: true},
-	{pattern: "POST /v1/auth/logout"},
-	{pattern: "PUT /v1/profile", permission: PermissionPlay},
+// identityPrefix holds the routes that sign people in and out or describe them.
+const identityPrefix = "/v1/auth/"
 
-	{pattern: "GET /v1/factions", permission: PermissionView},
-	{pattern: "GET /v1/faction-rulesets", permission: PermissionView},
-	{pattern: "POST /v1/factions", permission: PermissionPlay},
-	{pattern: "PUT /v1/factions/{id}", permission: PermissionPlay},
-	{pattern: "DELETE /v1/factions/{id}", permission: PermissionPlay},
-	{pattern: "GET /v1/scenarios", permission: PermissionView, ci: true},
-	{pattern: "GET /v1/model-profiles", permission: PermissionPlay},
-	{pattern: "POST /v1/battles", permission: PermissionPlay},
-	{pattern: "GET /v1/battles/allowance", permission: PermissionPlay},
-	{pattern: "GET /v1/battles", permission: PermissionView},
-	{pattern: "GET /v1/battles/rules-versions", permission: PermissionView},
-	{pattern: "GET /v1/battles/{id}", permission: PermissionView},
-	{pattern: "POST /v1/battles/{id}/stop", permission: PermissionPlay},
-	{pattern: "POST /v1/battles/{id}/pause", permission: PermissionPlay},
-	{pattern: "POST /v1/battles/{id}/resume", permission: PermissionPlay},
-	{pattern: "GET /v1/battles/{id}/factions/{factionId}/view", permission: PermissionView},
-	{pattern: "GET /v1/battles/{id}/events", permission: PermissionView},
-	{pattern: "GET /v1/battles/{id}/spectator", permission: PermissionView},
-	{pattern: "GET /v1/battles/{id}/replay", permission: PermissionView},
-	{pattern: "GET /v1/battles/{id}/decisions", permission: PermissionView},
-	{pattern: "GET /v1/faction-background-generations/options", permission: PermissionPlay},
-	{pattern: "POST /v1/faction-background-generations", permission: PermissionPlay},
-	{pattern: "GET /v1/faction-background-generations/{id}", permission: PermissionPlay},
-
-	{pattern: "GET /v1/battles/{id}/decisions/{requestId}/context", permission: PermissionInspect},
-
-	{pattern: "GET /v1/leagues", permission: PermissionView},
-	{pattern: "GET /v1/leagues/{id}", permission: PermissionView},
-	{pattern: "GET /v1/analytics", permission: PermissionView},
-	{pattern: "GET /v1/analytics/elo", permission: PermissionView},
-	{pattern: "POST /v1/leagues", permission: PermissionAdmin},
-	{pattern: "POST /v1/leagues/{id}/cancel", permission: PermissionAdmin},
-	{pattern: "POST /v1/leagues/{id}/entrants/{entrant}/disqualify", permission: PermissionAdmin},
-
-	{pattern: "GET /v1/admin/model-access", permission: PermissionAdmin},
-	{pattern: "PUT /v1/admin/model-access", permission: PermissionAdmin},
-	{pattern: "GET /v1/admin/members", permission: PermissionAdmin},
-	{pattern: "POST /v1/admin/members", permission: PermissionAdmin},
-	{pattern: "DELETE /v1/admin/members/{id}", permission: PermissionAdmin},
-	{pattern: "POST /v1/admin/members/retry", permission: PermissionAdmin},
+// Policy enforces an application's complete table of public API routes. Authorize denies
+// any /v1 request that matches no route, and RequireAuthentication admits only public
+// routes without an identity, so an empty table admits nothing.
+type Policy struct {
+	routes []Route
+	// Identity and public routes are matched by path for every method, so another method
+	// on the same path reaches the handler and receives its method-not-allowed response.
+	publicPaths, identityPaths map[string]bool
+	ciPatterns                 map[string]bool
 }
 
-// PublicAPIRoutes lists every "METHOD /path" pattern the public API serves.
-func PublicAPIRoutes() []string {
-	routes := make([]string, 0, len(routeRules))
-	for _, rule := range routeRules {
-		routes = append(routes, rule.pattern)
-	}
-	return routes
-}
-
-// rulePaths returns the paths of the rules selected by keep. Identity and public
-// routes are matched by path for every method, so another method on the same path
-// reaches the handler and receives its method-not-allowed response.
-func rulePaths(keep func(routeRule) bool) map[string]bool {
-	paths := map[string]bool{}
-	for _, rule := range routeRules {
-		if keep(rule) {
-			_, path, _ := strings.Cut(rule.pattern, " ")
-			paths[path] = true
+// NewPolicy panics on a malformed table, as http.ServeMux does for a bad pattern, because
+// one could skip the permission check: the table is code, so the process must not start.
+// Whether each permission is the right one is for the application's tests to check.
+func NewPolicy(routes []Route) *Policy {
+	policy := &Policy{routes: slices.Clone(routes), publicPaths: map[string]bool{}, identityPaths: map[string]bool{}, ciPatterns: map[string]bool{}}
+	seen := map[string]bool{}
+	for _, route := range policy.routes {
+		if mistake := route.mistake(); mistake != "" {
+			panic("authn: route " + strconv.Quote(route.Pattern) + ": " + mistake)
+		}
+		if seen[route.Pattern] {
+			panic("authn: route " + strconv.Quote(route.Pattern) + ": listed twice")
+		}
+		seen[route.Pattern] = true
+		_, path, _ := strings.Cut(route.Pattern, " ")
+		if route.Public {
+			policy.publicPaths[path] = true
+		}
+		if route.Permission == "" {
+			policy.identityPaths[path] = true
+		}
+		if route.CI {
+			policy.ciPatterns[route.Pattern] = true
 		}
 	}
-	return paths
+	return policy
 }
 
-func rulePatterns(keep func(routeRule) bool) map[string]bool {
-	patterns := map[string]bool{}
-	for _, rule := range routeRules {
-		if keep(rule) {
-			patterns[rule.pattern] = true
-		}
+// mistake describes what is wrong with the route, or "" when it is valid.
+func (route Route) mistake() string {
+	method, path, ok := strings.Cut(route.Pattern, " ")
+	switch {
+	case !ok || method == "" || !strings.HasPrefix(path, "/v1/"):
+		return `the pattern must be "METHOD /v1/..."`
+	case route.Permission == "" && !strings.HasPrefix(path, identityPrefix):
+		return "only " + identityPrefix + " routes may omit a permission"
+	case route.Public && route.Permission != "":
+		return "a public route cannot also require a permission"
+	case route.CI && strings.ContainsAny(path, "{}"):
+		return "a CI route must be a literal path"
+	default:
+		return ""
 	}
-	return patterns
 }
 
-var (
-	publicPaths   = rulePaths(func(rule routeRule) bool { return rule.public })
-	identityPaths = rulePaths(func(rule routeRule) bool { return rule.permission == "" })
-	ciPatterns    = rulePatterns(func(rule routeRule) bool { return rule.ci })
-)
-
-// RoutePolicy enforces routeRules. Unregistered /v1 routes deny.
-func RoutePolicy(next http.Handler) http.Handler {
+// Authorize enforces the table's permissions. Unlisted /v1 routes deny.
+func (p *Policy) Authorize(next http.Handler) http.Handler {
 	mux := http.NewServeMux()
-	for _, rule := range routeRules {
-		if rule.permission != "" {
-			mux.HandleFunc(rule.pattern, Permit(rule.permission, next.ServeHTTP))
+	for _, route := range p.routes {
+		if route.Permission != "" {
+			mux.HandleFunc(route.Pattern, Permit(route.Permission, next.ServeHTTP))
 		}
 	}
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) { apierror.Write(w, r, 403, permissionDeniedMessage) })
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if actor, ok := ActorFromContext(r.Context()); ok && actor.Role == CI {
-			if ciPatterns[r.Method+" "+r.URL.Path] {
+			if p.ciPatterns[r.Method+" "+r.URL.Path] {
 				next.ServeHTTP(w, r)
 			} else {
 				apierror.Write(w, r, http.StatusForbidden, permissionDeniedMessage)
 			}
 			return
 		}
-		if identityPaths[r.URL.Path] || !strings.HasPrefix(r.URL.Path, "/v1/") {
+		if p.identityPaths[r.URL.Path] || !strings.HasPrefix(r.URL.Path, "/v1/") {
 			next.ServeHTTP(w, r)
 			return
 		}

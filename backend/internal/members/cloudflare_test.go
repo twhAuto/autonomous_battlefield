@@ -20,6 +20,7 @@ type transport func(*http.Request) (*http.Response, error)
 func (f transport) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
 
 type cloudflarePayload struct {
+	Name    string
 	Include []map[string]any
 	Exclude []map[string]any
 	Require []map[string]any
@@ -46,6 +47,10 @@ func captureCloudflarePayload(t *testing.T, emails []string) cloudflarePayload {
 func TestCloudflareGroupPayload(t *testing.T) {
 	emails := []string{"one@example.com", "two@example.com"}
 	payload := captureCloudflarePayload(t, emails)
+	// The update also sets the name, so a new one renames the live Access group.
+	if payload.Name != "Battlefield managed Players" {
+		t.Fatalf("group name = %q", payload.Name)
+	}
 	if len(payload.Include) != len(emails) || len(payload.Exclude) != 0 || len(payload.Require) != 0 {
 		t.Fatal(payload)
 	}

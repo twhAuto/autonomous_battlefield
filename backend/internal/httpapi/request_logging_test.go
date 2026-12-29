@@ -151,7 +151,7 @@ func TestRouteLabelSurvivesMiddlewareAndEarlyRejection(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			authenticate := func(next http.Handler) http.Handler {
-				return authn.RequireAuthentication(true, auditAuthenticator{test.allowed}, next)
+				return authn.NewPolicy(nil).RequireAuthentication(true, auditAuthenticator{test.allowed}, next)
 			}
 			handler := tracing.HTTPHandler("test.api", NewRouterWithMiddleware([]Middleware{authenticate}, routes))
 			label := test.route
@@ -213,7 +213,7 @@ func (a auditAuthenticator) Authenticate(*http.Request) (authn.Actor, bool) {
 func TestRequestLoggingUsesVerifiedActorAcrossMiddleware(t *testing.T) {
 	for _, allowed := range []bool{false, true} {
 		var output bytes.Buffer
-		handler := requestLogging(authn.RequireAuthentication(true, auditAuthenticator{allowed}, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		handler := requestLogging(authn.NewPolicy(nil).RequireAuthentication(true, auditAuthenticator{allowed}, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			// A denied ownership check must still identify the authenticated caller.
 			w.WriteHeader(http.StatusForbidden)
 		})), nil, slog.New(slog.NewJSONHandler(&output, nil)))

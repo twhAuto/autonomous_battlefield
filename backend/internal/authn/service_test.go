@@ -94,17 +94,17 @@ func TestCloudflareServiceIdentity(t *testing.T) {
 func TestCIReadOnlyRouteBoundary(t *testing.T) {
 	actor := Actor{ID: "ci", Role: CI}
 	next := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(204) })
-	handler := BrowserProtection([]string{"https://play.example.com"}, RoutePolicy(next))
+	handler := BrowserProtection([]string{"https://play.example.com"}, testPolicy().Authorize(next))
 	for _, test := range []struct {
 		method, path string
 		want         int
 	}{
-		{"GET", "/v1/scenarios", 204}, {"GET", "/v1/auth/session", 204},
-		{"HEAD", "/v1/scenarios", 403}, {"POST", "/v1/scenarios", 403},
-		{"GET", "/v1/battles", 403}, {"POST", "/v1/battles", 403},
-		{"POST", "/v1/battles/id/stop", 403}, {"GET", "/v1/factions", 403},
-		{"GET", "/v1/admin/model-access", 403}, {"PUT", "/v1/admin/model-access", 403},
-		{"GET", "/v1/battles/id/decisions", 403}, {"GET", "/v1/future", 403},
+		{"GET", "/v1/catalog", 204}, {"GET", "/v1/auth/session", 204},
+		{"HEAD", "/v1/catalog", 403}, {"POST", "/v1/catalog", 403},
+		{"GET", "/v1/items", 403}, {"POST", "/v1/items", 403},
+		{"POST", "/v1/items/id/stop", 403},
+		{"GET", "/v1/admin/settings", 403}, {"PUT", "/v1/admin/settings", 403},
+		{"GET", "/v1/items/id/history", 403}, {"GET", "/v1/future", 403},
 		{"POST", "/v1/auth/logout", 403}, {"POST", "/v1/auth/login", 403},
 	} {
 		t.Run(test.method+test.path, func(t *testing.T) {

@@ -15,8 +15,8 @@ info:
     separate `cmd/aigateway` binary.
 
     **Drift protection.** `backend/test/apicontract` fails the build if the set of
-    operations here differs from `authn.PublicAPIRoutes()`, the permission registry
-    that `RoutePolicy` enforces. Add a route to both, or neither.
+    operations here differs from `app.PublicAPIRoutes()`, the route table that
+    `authn.Policy` enforces. Add a route to both, or neither.
 
     **Request bodies.** The server decodes JSON strictly: one value per body, at most
     64 KiB, and unknown fields are rejected. Every request schema therefore sets
