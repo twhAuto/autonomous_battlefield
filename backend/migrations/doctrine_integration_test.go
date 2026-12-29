@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5/stdlib"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/faction"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/postgres"
+	"github.com/twhAuto/autonomous_battlefield/backend/migrations"
 )
 
 func TestDoctrineMigrationBackfillsWithoutRewritingHistory(t *testing.T) {
@@ -26,7 +27,7 @@ func TestDoctrineMigrationBackfillsWithoutRewritingHistory(t *testing.T) {
 	config.RuntimeParams["search_path"] = schema
 	db := stdlib.OpenDB(*config)
 	defer db.Close()
-	provider, err := postgres.NewMigrationProvider(db)
+	provider, err := postgres.NewMigrationProvider(db, migrations.Files)
 	if err != nil {
 		t.Fatal(err)
 	}

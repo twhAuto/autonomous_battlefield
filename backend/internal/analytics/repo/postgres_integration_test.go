@@ -15,6 +15,7 @@ import (
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/analytics"
 	analyticsservice "github.com/twhAuto/autonomous_battlefield/backend/internal/analytics/service"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/postgres"
+	"github.com/twhAuto/autonomous_battlefield/backend/migrations"
 )
 
 const (
@@ -50,7 +51,7 @@ func privateDatabase(t *testing.T) *pgxpool.Pool {
 	query := parsed.Query()
 	query.Set("search_path", schema)
 	parsed.RawQuery = query.Encode()
-	if _, err := postgres.Migrate(ctx, parsed.String(), 10*time.Second); err != nil {
+	if _, err := postgres.Migrate(ctx, parsed.String(), migrations.Files, 10*time.Second); err != nil {
 		t.Fatal(err)
 	}
 	db, err := postgres.Connect(ctx, parsed.String(), postgres.Options{MaxConnections: 2, MaxConnectionLifetime: time.Minute})

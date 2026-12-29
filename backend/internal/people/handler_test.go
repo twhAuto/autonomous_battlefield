@@ -111,18 +111,19 @@ func TestNormalizeName(t *testing.T) {
 }
 
 func TestLabel(t *testing.T) {
+	store := NewStore(nil, unnamed)
 	for _, test := range []struct {
 		owner, name, want string
 		role              authn.Role
 	}{
 		{"issuer|ada", "Ada", "Ada", authn.Player},
-		{"issuer|grace", "", UnnamedLabel, authn.Tester},
+		{"issuer|grace", "", unnamed, authn.Tester},
 		{"issuer|boss", "The Boss", AdminLabel, authn.Admin},
 		{authn.LegacyOwner, "", AdminLabel, ""},
-		{"issuer|unknown", "", UnnamedLabel, ""},
+		{"issuer|unknown", "", unnamed, ""},
 	} {
-		if got := Label(test.owner, test.role, test.name); got != test.want {
-			t.Fatalf("Label(%q, %q, %q) = %q, want %q", test.owner, test.role, test.name, got, test.want)
+		if got := store.label(test.owner, test.role, test.name); got != test.want {
+			t.Fatalf("label(%q, %q, %q) = %q, want %q", test.owner, test.role, test.name, got, test.want)
 		}
 	}
 }

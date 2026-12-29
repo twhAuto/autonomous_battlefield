@@ -93,13 +93,15 @@ func DecisionTraceURL(requestID string) string {
 	return strings.TrimRight(base.String(), "/") + "/project/" + url.PathEscape(project) + "/traces/" + DecisionTraceID(requestID)
 }
 
-type decisionSampler struct{ fallback sdk.Sampler }
+type decisionSampler struct {
+	alwaysSample func(sdk.SamplingParameters) bool // may be nil
+	fallback     sdk.Sampler
+}
 
-// ShouldSample keeps every AI decision, battle-creation request, and battle attempt:
-// together they are low volume and form the end-to-end battle trace. Other spans use
-// the fallback ratio.
+// ShouldSample keeps every AI decision and every span the application always samples.
+// Other spans use the fallback ratio.
 func (s decisionSampler) ShouldSample(p sdk.SamplingParameters) sdk.SamplingResult {
-	if p.Name == EngineProcessSpan || battleCreation(p) {
+	if s.alwaysSample != nil && s.alwaysSample(p) {
 		return sdk.SamplingResult{Decision: sdk.RecordAndSample}
 	}
 	for _, a := range p.Attributes {
@@ -110,25 +112,7 @@ func (s decisionSampler) ShouldSample(p sdk.SamplingParameters) sdk.SamplingResu
 	return s.fallback.ShouldSample(p)
 }
 func (s decisionSampler) Description() string {
-	return "AI decisions and battles always; " + s.fallback.Description()
-}
-
-// battleCreation matches the API server span for POST /v1/battles by the attributes
-// otelhttp sets when the span starts.
-func battleCreation(p sdk.SamplingParameters) bool {
-	if p.Kind != trace.SpanKindServer {
-		return false
-	}
-	var method, path string
-	for _, a := range p.Attributes {
-		switch a.Key {
-		case "http.request.method":
-			method = a.Value.AsString()
-		case "url.path":
-			path = a.Value.AsString()
-		}
-	}
-	return method == "POST" && path == "/v1/battles"
+	return "AI decisions and the application's own rule always; " + s.fallback.Description()
 }
 
 type decisionIDGenerator struct{}

@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/observability/tracing"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/telemetry"
 )
 
 // tracingShutdownTimeout bounds the final span flush when a process stops.
@@ -38,7 +39,7 @@ func ParseFlags(binary string, arguments []string, register func(*flag.FlagSet))
 // Tracing configures trace export for service and returns a stop function that flushes
 // pending spans within tracingShutdownTimeout.
 func Tracing(ctx context.Context, service string) (func(), error) {
-	shutdown, err := tracing.Configure(ctx, service)
+	shutdown, err := tracing.Configure(ctx, service, telemetry.AlwaysSample)
 	if err != nil {
 		return nil, fmt.Errorf("configure tracing: %w", err)
 	}

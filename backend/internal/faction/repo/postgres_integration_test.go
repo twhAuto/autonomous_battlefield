@@ -18,6 +18,7 @@ import (
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/faction"
 	factionservice "github.com/twhAuto/autonomous_battlefield/backend/internal/faction/service"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/postgres"
+	"github.com/twhAuto/autonomous_battlefield/backend/migrations"
 )
 
 // The test database is shared, so the walk checks this owner's rows among all others.
@@ -217,7 +218,7 @@ func integrationDatabase(t *testing.T) (context.Context, *pgxpool.Pool) {
 		t.Skip("TEST_DATABASE_URL is not set")
 	}
 	ctx := context.Background()
-	if _, err := postgres.Migrate(ctx, url, 5*time.Second); err != nil {
+	if _, err := postgres.Migrate(ctx, url, migrations.Files, 5*time.Second); err != nil {
 		t.Fatalf("postgres.Migrate() returned an error: %v", err)
 	}
 	// The concurrency test holds one connection and waits on two more while polling.

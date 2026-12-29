@@ -1,7 +1,7 @@
 // Package people records the role and optional display name of each Admin, Tester and
-// Player who signs in, and turns owner IDs into the labels shown on the battles and
-// factions they own. Guests and service identities are never recorded, and labels
-// never fall back to an email.
+// Player who signs in, and turns owner IDs into the labels shown on what they own.
+// Guests and service identities are never recorded, and labels never fall back to an
+// email.
 
 package people
 
@@ -27,13 +27,9 @@ var (
 	ErrNameTaken   = errors.New("that display name is taken")
 )
 
-const (
-	// AdminLabel names whatever an Admin owns, including league battles and rows
-	// created before ownership existed.
-	AdminLabel = "Admin"
-	// UnnamedLabel names what a Player or Tester owns before choosing a name.
-	UnnamedLabel = "Unnamed commander"
-)
+// AdminLabel names whatever an Admin owns, including rows created before ownership
+// existed.
+const AdminLabel = "Admin"
 
 // labelTimeout bounds the optional owner lookup, so a stalled database delays a read
 // by at most this long before the response leaves the names out.
@@ -43,11 +39,14 @@ const labelTimeout = time.Second
 var namePattern = regexp.MustCompile(`^[A-Za-z0-9_-][A-Za-z0-9 _-]{1,22}[A-Za-z0-9_-]$`)
 
 type Store struct {
-	DB postgres.DBTX
+	DB      postgres.DBTX
+	unnamed string
 }
 
-func NewStore(db postgres.DBTX) *Store {
-	return &Store{DB: db}
+// NewStore returns a store whose labels say unnamed for what a Player or Tester owns
+// before choosing a name.
+func NewStore(db postgres.DBTX, unnamed string) *Store {
+	return &Store{DB: db, unnamed: unnamed}
 }
 
 // NormalizeName trims a requested display name and checks it.
@@ -124,7 +123,7 @@ func (s *Store) SetName(ctx context.Context, actor authn.Actor, name string) (st
 }
 
 // Labels returns a label for each distinct, nonempty owner ID in one query: "Admin"
-// for an Admin or the legacy owner, otherwise the display name, otherwise UnnamedLabel.
+// for an Admin or the legacy owner, otherwise the display name, otherwise the unnamed label.
 func (s *Store) Labels(ctx context.Context, ownerIDs []string) (map[string]string, error) {
 	ids := slices.DeleteFunc(slices.Compact(slices.Sorted(slices.Values(ownerIDs))), func(id string) bool { return id == "" })
 	labels := make(map[string]string, len(ids))
@@ -132,7 +131,7 @@ func (s *Store) Labels(ctx context.Context, ownerIDs []string) (map[string]strin
 		return labels, nil
 	}
 	for _, id := range ids {
-		labels[id] = Label(id, "", "")
+		labels[id] = s.label(id, "", "")
 	}
 	ctx, cancel := context.WithTimeout(ctx, labelTimeout)
 	defer cancel()
@@ -147,7 +146,7 @@ func (s *Store) Labels(ctx context.Context, ownerIDs []string) (map[string]strin
 		if err := rows.Scan(&id, &role, &name); err != nil {
 			return nil, fmt.Errorf("scan owner name: %w", err)
 		}
-		labels[id] = Label(id, authn.Role(role), deref(name))
+		labels[id] = s.label(id, authn.Role(role), deref(name))
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("iterate owner names: %w", err)
@@ -155,16 +154,16 @@ func (s *Store) Labels(ctx context.Context, ownerIDs []string) (map[string]strin
 	return labels, nil
 }
 
-// Label names an owner from its recorded role and display name. An Admin's items say
+// label names an owner from its recorded role and display name. An Admin's items say
 // "Admin" whatever name the person holds.
-func Label(ownerID string, role authn.Role, name string) string {
+func (s *Store) label(ownerID string, role authn.Role, name string) string {
 	switch {
 	case ownerID == authn.LegacyOwner || role == authn.Admin:
 		return AdminLabel
 	case name != "":
 		return name
 	default:
-		return UnnamedLabel
+		return s.unnamed
 	}
 }
 

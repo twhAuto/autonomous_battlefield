@@ -30,6 +30,7 @@ import (
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/battle/service"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/game"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/httpapi"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/telemetry"
 )
 
 func TestNewAPIComposesHTTPApplication(t *testing.T) {
@@ -206,7 +207,7 @@ func TestCachedResultHTTPAndAuthentication(t *testing.T) {
 func TestAccessLogSharesIncomingTrace(t *testing.T) {
 	var output bytes.Buffer
 	previousLogger := slog.Default()
-	slog.SetDefault(slog.New(logging.NewHandler(slog.NewJSONHandler(&output, nil))))
+	slog.SetDefault(slog.New(logging.NewHandler(slog.NewJSONHandler(&output, nil), telemetry.LogMessages)))
 	t.Cleanup(func() { slog.SetDefault(previousLogger) })
 	previousProvider := otel.GetTracerProvider()
 	previousPropagator := otel.GetTextMapPropagator()

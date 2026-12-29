@@ -18,6 +18,7 @@ import (
 	battle "github.com/twhAuto/autonomous_battlefield/backend/internal/game"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/game/controller"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/postgres"
+	"github.com/twhAuto/autonomous_battlefield/backend/migrations"
 )
 
 func TestBattleRepositoryLifecycleAgainstPostgres(t *testing.T) {
@@ -252,7 +253,7 @@ func integrationDatabase(t *testing.T) (context.Context, *pgxpool.Pool) {
 		t.Skip("TEST_DATABASE_URL is not set")
 	}
 	ctx := context.Background()
-	if _, err := postgres.Migrate(ctx, url, 5*time.Second); err != nil {
+	if _, err := postgres.Migrate(ctx, url, migrations.Files, 5*time.Second); err != nil {
 		t.Fatalf("postgres.Migrate() returned an error: %v", err)
 	}
 	db, err := postgres.Connect(ctx, url, postgres.Options{MaxConnections: 4, MinConnections: 0, MaxConnectionLifetime: time.Minute})

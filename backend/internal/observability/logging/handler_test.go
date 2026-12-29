@@ -38,7 +38,7 @@ func decodeLogs(t *testing.T, data []byte) []map[string]any {
 
 func TestHandlerPreservesStructuredLogging(t *testing.T) {
 	var output bytes.Buffer
-	handler := NewHandler(slog.NewJSONHandler(&output, nil))
+	handler := NewHandler(slog.NewJSONHandler(&output, nil), testMessages)
 	{
 		err := slogtest.TestHandler(handler, func() []map[string]any { return decodeLogs(t, output.Bytes()) })
 		if err != nil {
@@ -47,42 +47,35 @@ func TestHandlerPreservesStructuredLogging(t *testing.T) {
 	}
 }
 
-func TestReadableMessagesPreserveEventsAndFields(t *testing.T) {
-	cases := []struct {
+// testMessages stands in for an application's message list.
+var testMessages = Messages{
+	Titles: map[string]string{"job_started": "Job started; reading input", "retry_scheduled": "Request failed; retrying"},
+	Fields: []Field{{"job_id", "job"}, {"attempt", "attempt"}, {"status", "HTTP status"}, {"retry_in", "retry in"}, {"error", "error"}},
+}
+
+func TestReadableMessages(t *testing.T) {
+	for _, tc := range []struct {
 		event string
 		attrs []any
-		want  []string
+		want  string
 	}{
+		// Fields follow the list's order, not the caller's.
 		{
-			"database_connect_retry",
-			[]any{"attempt", 3, "retry_in", time.Second, "error", errors.New("connection refused")},
-			[]string{"Database connection failed; retrying", "attempt: 3", "retry in: 1s", "error: connection refused"},
+			"retry_scheduled",
+			[]any{"error", errors.New("connection refused"), "retry_in", time.Second, "attempt", 3},
+			"[api] Request failed; retrying; job: job-1; attempt: 3; retry in: 1s; error: connection refused",
 		},
-		{"battle_claimed", []any{"battle_id", "castle-42", "attempt", 1}, []string{"Battle claimed; starting simulation", "battle: castle-42", "worker: engine-1", "attempt: 1"}},
-		{
-			"battle_progress",
-			[]any{"battle_id", "castle-42", "current_tick", 120, "requested_ticks", 600, "elapsed_ms", 94000},
-			[]string{"Battle simulation progressing", "tick: 120", "requested ticks: 600", "elapsed (ms): 94000"},
-		},
-		{"decision_window_waiting", []any{"target_tick", 120, "pending_count", 2}, []string{"Waiting for faction decisions", "pending factions: 2", "target tick: 120"}},
-		{
-			"decision_resolved",
-			[]any{"faction_id", "blue", "decision_status", "fallback", "error_category", "timeout", "fallback_source", "previous_plan"},
-			[]string{"faction: blue", "decision status: fallback", "cause: timeout", "fallback: previous_plan"},
-		},
-		{"battle_completed", []any{"ticks_run", 600, "winner_faction_id", nil}, []string{"Battle completed", "ticks completed: 600"}},
-		{"new_operational_event", []any{"reason", "", "prompt", "PRIVATE-PROMPT", "observation", "PRIVATE-OBSERVATION"}, []string{"New operational event"}},
-	}
-	for _, tc := range cases {
+		{"job_started", []any{"attempt", nil, "error", ""}, "[api] Job started; reading input; job: job-1"},
+		{"new_event_seen", []any{"prompt", "PRIVATE-PROMPT"}, "[api] New event seen; job: job-1"},
+	} {
 		t.Run(tc.event, func(t *testing.T) {
 			var output bytes.Buffer
-			logger := slog.New(NewHandler(slog.NewJSONHandler(&output, nil))).With("service", "engine", "worker_id", "engine-1")
+			logger := slog.New(NewHandler(slog.NewJSONHandler(&output, nil), testMessages)).With("service", "api", "job_id", "job-1")
 			logger.Info(tc.event, tc.attrs...)
 			row := decodeLogs(t, output.Bytes())[0]
-			if row["event"] != tc.event || row["service"] != "engine" {
-				t.Fatal(row)
+			if row["msg"] != tc.want || row["event"] != tc.event || row["service"] != "api" {
+				t.Fatalf("logged %v, want message %q", row, tc.want)
 			}
-			checkReadableMessage(t, row["msg"].(string), append(tc.want, "[engine]"))
 			if _, ok := row["trace_id"]; ok {
 				t.Fatal("invented trace ID")
 			}
@@ -90,28 +83,12 @@ func TestReadableMessagesPreserveEventsAndFields(t *testing.T) {
 	}
 }
 
-// checkReadableMessage requires every wanted fragment and no private fields, nil
-// values or empty winner in a readable log message.
-func checkReadableMessage(t *testing.T, msg string, want []string) {
-	t.Helper()
-	for _, fragment := range want {
-		if !strings.Contains(msg, fragment) {
-			t.Fatalf("%q missing %q", msg, fragment)
-		}
-	}
-	for _, forbidden := range []string{"PRIVATE-", "<nil>", "winner:"} {
-		if strings.Contains(msg, forbidden) {
-			t.Fatal(msg)
-		}
-	}
-}
-
 func TestHandlerCorrelatesActiveSpanWithoutLeakingAcrossCalls(t *testing.T) {
 	span := trace.NewSpanContext(trace.SpanContextConfig{TraceID: trace.TraceID{1}, SpanID: trace.SpanID{2}, TraceFlags: trace.FlagsSampled})
 	ctx := trace.ContextWithSpanContext(context.Background(), span)
 	var output bytes.Buffer
-	logger := slog.New(NewHandler(slog.NewJSONHandler(&output, nil))).With("service", "api")
-	logger.WithGroup("details").With("status", 200).InfoContext(ctx, "http_request_completed", "path", "/v1/battles")
+	logger := slog.New(NewHandler(slog.NewJSONHandler(&output, nil), testMessages)).With("service", "api")
+	logger.WithGroup("details").With("status", 200).InfoContext(ctx, "http_request_completed", "path", "/v1/jobs")
 	logger.Info("database_connected")
 	rows := decodeLogs(t, output.Bytes())
 	if rows[0]["trace_id"] != span.TraceID().String() || rows[0]["span_id"] != span.SpanID().String() || rows[0]["event"] != "http_request_completed" {
@@ -130,14 +107,14 @@ func TestHandlerCorrelatesActiveSpanWithoutLeakingAcrossCalls(t *testing.T) {
 
 func TestHandlerPreservesFreeTextAndSiblingAttributes(t *testing.T) {
 	var output bytes.Buffer
-	logger := slog.New(NewHandler(slog.NewJSONHandler(&output, nil)))
-	a := logger.With("battle_id", "a")
-	b := logger.With("battle_id", "b")
-	a.Info("battle_paused")
-	b.Info("battle_paused")
+	logger := slog.New(NewHandler(slog.NewJSONHandler(&output, nil), testMessages))
+	a := logger.With("job_id", "a")
+	b := logger.With("job_id", "b")
+	a.Info("job_paused")
+	b.Info("job_paused")
 	logger.Info("already readable_error text")
 	rows := decodeLogs(t, output.Bytes())
-	if !strings.Contains(rows[0]["msg"].(string), "battle: a") || !strings.Contains(rows[1]["msg"].(string), "battle: b") {
+	if !strings.Contains(rows[0]["msg"].(string), "job: a") || !strings.Contains(rows[1]["msg"].(string), "job: b") {
 		t.Fatal(rows)
 	}
 	if rows[2]["msg"] != "already readable_error text" || rows[2]["event"] != nil {
@@ -152,7 +129,7 @@ func (v countingValue) LogValue() slog.Value { *v.calls++; return slog.IntValue(
 func TestHandlerResolvesValuesOnce(t *testing.T) {
 	calls := 0
 	var output bytes.Buffer
-	logger := slog.New(NewHandler(slog.NewJSONHandler(&output, nil))).With(slog.Group("", "attempt", countingValue{&calls}))
+	logger := slog.New(NewHandler(slog.NewJSONHandler(&output, nil), testMessages)).With(slog.Group("", "attempt", countingValue{&calls}))
 	logger.Info("database_connect_retry", "status", countingValue{&calls})
 	logger.Info("database_connect_retry")
 	rows := decodeLogs(t, output.Bytes())
@@ -166,7 +143,7 @@ func TestHandlerResolvesValuesOnce(t *testing.T) {
 
 func TestHandlerRedactsErrorValuesUnderAnyKey(t *testing.T) {
 	var output bytes.Buffer
-	logger := slog.New(NewHandler(slog.NewJSONHandler(&output, nil)))
+	logger := slog.New(NewHandler(slog.NewJSONHandler(&output, nil), testMessages))
 	dial := &net.OpError{Op: "dial", Net: "tcp", Addr: &net.TCPAddr{IP: net.ParseIP("10.0.0.5"), Port: 5432}, Err: errors.New("connect: connection refused")}
 	logger.With("cause", dial).Error("database_connect_retry", "error", fmt.Errorf("ping: %w", dial), slog.Group("detail", "inner", dial), "plain", "kept")
 	got := output.String()
@@ -188,7 +165,7 @@ func TestHandlerRedactsErrorValuesUnderAnyKey(t *testing.T) {
 func TestHandlerLogsTypedNilErrorsWithoutPanicking(t *testing.T) {
 	var output bytes.Buffer
 	var operation *net.OpError
-	slog.New(NewHandler(slog.NewJSONHandler(&output, nil))).Error("database_connect_retry", "error", operation)
+	slog.New(NewHandler(slog.NewJSONHandler(&output, nil), testMessages)).Error("database_connect_retry", "error", operation)
 	if !strings.Contains(output.String(), `"error":"<nil>"`) {
 		t.Fatalf("typed-nil error logged as %s", output.String())
 	}

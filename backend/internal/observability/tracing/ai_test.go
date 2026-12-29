@@ -52,7 +52,7 @@ func TestDecisionCorrelationAndSampling(t *testing.T) {
 	if sampler.ShouldSample(sdk.SamplingParameters{Attributes: []attribute.KeyValue{}}).Decision != sdk.Drop {
 		t.Fatal("infra sampling changed")
 	}
-	if !strings.Contains(sampler.Description(), "AI decisions and battles") {
+	if !strings.Contains(sampler.Description(), "AI decisions") || !strings.Contains(sampler.Description(), sdk.NeverSample().Description()) {
 		t.Fatal("sampler description")
 	}
 	// Non-AI root IDs remain random.
@@ -60,6 +60,14 @@ func TestDecisionCorrelationAndSampling(t *testing.T) {
 	b, _ := (decisionIDGenerator{}).NewIDs(context.Background())
 	if a == b || !a.IsValid() {
 		t.Fatal("invalid infrastructure IDs")
+	}
+}
+
+// The API, the gateway and the agent each derive a decision's trace ID from its request
+// ID, so a changed derivation splits traces between releases and breaks stored links.
+func TestDecisionTraceIDIsStable(t *testing.T) {
+	if got := DecisionTraceID("request-a"); got != "2f3e1744cfe518a128862a70b340101a" {
+		t.Fatalf("trace ID = %s", got)
 	}
 }
 

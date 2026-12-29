@@ -1,5 +1,5 @@
-// Package postgres opens PostgreSQL connection pools, runs the embedded migrations and
-// listens for notifications. Repositories depend on its DBTX and Pool interfaces rather
+// Package postgres opens PostgreSQL connection pools, runs an application's
+// migrations and listens for notifications. Repositories depend on its DBTX and Pool interfaces rather
 // than on pgx types.
 package postgres
 

@@ -37,7 +37,7 @@ func TestTraceContextRoundTrip(t *testing.T) {
 func TestConfigureTracingDisabledWithoutEndpoint(t *testing.T) {
 	t.Setenv("OTEL_EXPORTER_OTLP_ENDPOINT", "")
 	t.Setenv("OTEL_EXPORTER_OTLP_TRACES_ENDPOINT", "")
-	shutdown, err := Configure(context.Background(), "test")
+	shutdown, err := Configure(context.Background(), "test", nil)
 	if err != nil || shutdown == nil {
 		t.Fatalf("Configure() error = %v, shutdown nil = %t", err, shutdown == nil)
 	}
@@ -50,7 +50,7 @@ func TestConfigureTracingRejectsInvalidSamplingRatio(t *testing.T) {
 	t.Setenv("OTEL_EXPORTER_OTLP_ENDPOINT", "http://127.0.0.1:4318")
 	t.Setenv("OTEL_EXPORTER_OTLP_TRACES_ENDPOINT", "")
 	t.Setenv("OTEL_TRACES_SAMPLER_ARG", "invalid")
-	shutdown, err := Configure(context.Background(), "test")
+	shutdown, err := Configure(context.Background(), "test", nil)
 	if err == nil || shutdown != nil {
 		t.Fatalf("Configure() error = %v, shutdown nil = %t", err, shutdown == nil)
 	}
@@ -63,9 +63,14 @@ func TestConfigureTracingWithExporter(t *testing.T) {
 	t.Setenv("OTEL_EXPORTER_OTLP_TRACES_ENDPOINT", "")
 	t.Setenv("OTEL_TRACES_SAMPLER_ARG", "0")
 	t.Setenv("BATTLEFIELD_ENVIRONMENT", "test")
-	shutdown, err := Configure(context.Background(), "test-service")
+	shutdown, err := Configure(context.Background(), "test-service", func(span tracesdk.SamplingParameters) bool { return span.Name == "kept" })
 	if err != nil || shutdown == nil {
 		t.Fatalf("Configure() error = %v, shutdown nil = %t", err, shutdown == nil)
+	}
+	for name, want := range map[string]bool{"kept": true, "other": false} {
+		if _, span := StartSpan(context.Background(), name); span.SpanContext().IsSampled() != want {
+			t.Errorf("span %q sampled = %t with ratio 0, want %t", name, !want, want)
+		}
 	}
 	if err := shutdown(context.Background()); err != nil {
 		t.Fatalf("shutdown() error = %v", err)
@@ -140,13 +145,13 @@ func TestRecordHTTPRouteSetsTheRouteOnlyWhenKnown(t *testing.T) {
 	RecordHTTPRoute(context.Background(), "GET /v1/battles/{id}") // no span: must not panic
 }
 
-// productionSampler mirrors ConfigureTracing with a ratio that never samples, so any
-// recorded span was kept by an always-sample rule.
-func productionSampler(t *testing.T) *tracetest.SpanRecorder {
+// recordSpans installs a tracer provider that samples nothing by ratio, so any recorded
+// span was kept by an always-sample rule.
+func recordSpans(t *testing.T, alwaysSample func(tracesdk.SamplingParameters) bool) *tracetest.SpanRecorder {
 	t.Helper()
 	recorder := tracetest.NewSpanRecorder()
 	provider := tracesdk.NewTracerProvider(tracesdk.WithSpanProcessor(recorder),
-		tracesdk.WithSampler(decisionSampler{fallback: tracesdk.ParentBased(tracesdk.NeverSample())}))
+		tracesdk.WithSampler(decisionSampler{alwaysSample: alwaysSample, fallback: tracesdk.ParentBased(tracesdk.NeverSample())}))
 	previous, previousPropagator := otel.GetTracerProvider(), otel.GetTextMapPropagator()
 	otel.SetTracerProvider(provider)
 	otel.SetTextMapPropagator(propagation.TraceContext{})
@@ -158,70 +163,49 @@ func productionSampler(t *testing.T) *tracetest.SpanRecorder {
 	return recorder
 }
 
-func TestBattleProcessIsSampledRootLinkedToQueuingRequest(t *testing.T) {
-	recorder := productionSampler(t)
+func TestQueuedWorkIsARootLinkedToTheQueuingRequest(t *testing.T) {
+	recorder := recordSpans(t, func(span tracesdk.SamplingParameters) bool { return span.Name == "work" })
 	// The queuing request was not sampled (flags 00).
 	queued := "00-0102030405060708090a0b0c0d0e0f10-0102030405060708-00"
-	ctx, process := StartBattleProcess(context.Background(), queued, "", attribute.String("battlefield.battle_id", "b"))
-	_, window := StartSpan(ctx, "battlefield.engine.decision_window")
-	EndSpan(window, errors.New("window failed"))
+	ctx, work := StartQueuedWork(context.Background(), "work", queued, "", attribute.String("job_id", "j"))
+	_, step := StartSpan(ctx, "step")
+	EndSpan(step, errors.New("step failed"))
 	_, database := StartDatabaseSpan(ctx, "claim")
 	database.End()
-	process.End()
-	_, unlinked := StartBattleProcess(context.Background(), "", "")
+	work.End()
+	_, unlinked := StartQueuedWork(context.Background(), "work", "", "")
 	unlinked.End()
+	_, dropped := StartQueuedWork(context.Background(), "other work", queued, "")
+	dropped.End()
 
 	spans := recorder.Ended()
 	if len(spans) != 4 {
 		t.Fatalf("recorded %d spans; want 4", len(spans))
 	}
-	windowSpan, databaseSpan, processSpan, unlinkedSpan := spans[0], spans[1], spans[2], spans[3]
-	if processSpan.Name() != EngineProcessSpan || processSpan.SpanKind() != trace.SpanKindConsumer || processSpan.Parent().IsValid() {
-		t.Fatalf("process span name=%q kind=%v parent=%v", processSpan.Name(), processSpan.SpanKind(), processSpan.Parent())
+	stepSpan, databaseSpan, workSpan, unlinkedSpan := spans[0], spans[1], spans[2], spans[3]
+	if workSpan.Name() != "work" || workSpan.SpanKind() != trace.SpanKindConsumer || workSpan.Parent().IsValid() || !slices.Contains(workSpan.Attributes(), attribute.String("job_id", "j")) {
+		t.Fatalf("work span name=%q kind=%v parent=%v attributes=%v", workSpan.Name(), workSpan.SpanKind(), workSpan.Parent(), workSpan.Attributes())
 	}
-	links := processSpan.Links()
+	links := workSpan.Links()
 	if len(links) != 1 || links[0].SpanContext.TraceID().String() != "0102030405060708090a0b0c0d0e0f10" || links[0].SpanContext.SpanID().String() != "0102030405060708" {
-		t.Fatalf("process links = %#v", links)
+		t.Fatalf("work links = %#v", links)
 	}
-	if processSpan.SpanContext().TraceID() == links[0].SpanContext.TraceID() {
-		t.Fatal("battle trace reused the queuing request trace")
+	if workSpan.SpanContext().TraceID() == links[0].SpanContext.TraceID() {
+		t.Fatal("the work reused the queuing request's trace")
 	}
-	for _, child := range []tracesdk.ReadOnlySpan{windowSpan, databaseSpan} {
-		if child.Parent().SpanID() != processSpan.SpanContext().SpanID() {
-			t.Fatalf("%s is not a child of the battle span", child.Name())
+	for _, child := range []tracesdk.ReadOnlySpan{stepSpan, databaseSpan} {
+		if child.Parent().SpanID() != workSpan.SpanContext().SpanID() {
+			t.Fatalf("%s is not a child of the work span", child.Name())
 		}
 	}
-	if windowSpan.Status().Code != codes.Error || len(windowSpan.Events()) == 0 {
-		t.Fatalf("window error status=%v events=%d", windowSpan.Status(), len(windowSpan.Events()))
+	if stepSpan.Status().Code != codes.Error || len(stepSpan.Events()) == 0 {
+		t.Fatalf("step error status=%v events=%d", stepSpan.Status(), len(stepSpan.Events()))
 	}
 	if databaseSpan.SpanKind() != trace.SpanKindClient || databaseSpan.Name() != "postgresql.claim" {
 		t.Fatalf("database span kind=%v name=%q", databaseSpan.SpanKind(), databaseSpan.Name())
 	}
 	if len(unlinkedSpan.Links()) != 0 {
-		t.Fatal("battle without a queuing trace has a link")
-	}
-}
-
-func TestBattleCreationRequestsAreAlwaysSampled(t *testing.T) {
-	recorder := productionSampler(t)
-	handler := HTTPHandler("battlefield-api.http", http.HandlerFunc(func(response http.ResponseWriter, _ *http.Request) {
-		response.WriteHeader(http.StatusAccepted)
-	}))
-	for _, request := range []*http.Request{
-		httptest.NewRequest(http.MethodPost, "/v1/battles", nil),
-		httptest.NewRequest(http.MethodGet, "/v1/battles", nil),
-		httptest.NewRequest(http.MethodPost, "/v1/factions", nil),
-	} {
-		handler.ServeHTTP(httptest.NewRecorder(), request)
-	}
-	spans := recorder.Ended()
-	if len(spans) != 1 || spans[0].SpanKind() != trace.SpanKindServer {
-		t.Fatalf("recorded %d spans; want only the POST /v1/battles server span", len(spans))
-	}
-	for _, a := range spans[0].Attributes() {
-		if a.Key == "url.path" && a.Value.AsString() != "/v1/battles" {
-			t.Fatalf("recorded path %q", a.Value.AsString())
-		}
+		t.Fatal("work without a queuing trace has a link")
 	}
 }
 
