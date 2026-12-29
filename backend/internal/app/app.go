@@ -33,6 +33,9 @@ import (
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/postgres"
 )
 
+// unnamedOwner names the owner of a battle or faction who has not chosen a display name.
+const unnamedOwner = "Unnamed commander"
+
 // App is the application's composition root. It constructs and connects the
 // repositories, services, and handlers used by the process.
 type App struct {
@@ -76,7 +79,7 @@ func New(db postgres.Pool, catalog *catalog.Catalog, maxTicks uint64, options Op
 	leagueService := leagueservice.New(leaguerepo.NewPostgres(db), battleService, factionRepository, leagueservice.Options{BattleSlots: options.EngineConcurrency, Profiles: profiles})
 	analyticsService := analyticsservice.New(analyticsrepo.NewPostgres(db), currentRulesVersion(catalog))
 
-	peopleStore := people.NewStore(db)
+	peopleStore := people.NewStore(db, unnamedOwner)
 	authentication.People = peopleStore.SessionName
 	factionHandler := factionapi.NewHandler(factionService).WithOwnerNames(peopleStore)
 	battleHandler := battleapi.NewHandler(battleService).WithOwnerNames(peopleStore)

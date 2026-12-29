@@ -10,12 +10,13 @@ import (
 	"testing"
 
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/postgres"
+	"github.com/twhAuto/autonomous_battlefield/backend/migrations"
 )
 
 func TestLeagueDisqualificationMigration(t *testing.T) {
 	db, _ := privateSchema(t)
 	ctx := context.Background()
-	provider, err := postgres.NewMigrationProvider(db)
+	provider, err := postgres.NewMigrationProvider(db, migrations.Files)
 	if err != nil {
 		t.Fatal(err)
 	}

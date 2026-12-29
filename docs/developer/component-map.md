@@ -39,6 +39,7 @@ introduce a new boundary.
 | [`authn`](../../backend/internal/authn) | ✓ | ✓ | ✓ | ✓ |  |
 | [`battle/api`](../../backend/internal/battle/api) | ✓ |  |  |  |  |
 | [`battle/catalog`](../../backend/internal/battle/catalog) | ✓ |  |  |  |  |
+| [`battle/metrics`](../../backend/internal/battle/metrics) | ✓ | ✓ |  |  |  |
 | [`battle/queue`](../../backend/internal/battle/queue) | ✓ | ✓ | ✓ |  |  |
 | [`battle/repo`](../../backend/internal/battle/repo) | ✓ | ✓ | ✓ |  |  |
 | [`battle/resultcache`](../../backend/internal/battle/resultcache) | ✓ |  |  |  |  |
@@ -77,4 +78,5 @@ introduce a new boundary.
 | [`platform/agents/worker`](../../backend/internal/platform/agents/worker) |  |  |  | ✓ |  |
 | [`postgres`](../../backend/internal/postgres) | ✓ | ✓ | ✓ |  |  |
 | [`signedtoken`](../../backend/internal/signedtoken) | ✓ | ✓ | ✓ | ✓ | ✓ |
+| [`telemetry`](../../backend/internal/telemetry) | ✓ | ✓ | ✓ | ✓ |  |
 <!-- component-map:end -->

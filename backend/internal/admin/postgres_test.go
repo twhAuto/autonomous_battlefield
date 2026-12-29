@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/authn"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/postgres"
+	"github.com/twhAuto/autonomous_battlefield/backend/migrations"
 )
 
 func isolatedAdminDatabase(t *testing.T) string {
@@ -38,7 +39,7 @@ func isolatedAdminDatabase(t *testing.T) string {
 	q := u.Query()
 	q.Set("search_path", schema)
 	u.RawQuery = q.Encode()
-	if _, err = postgres.Migrate(ctx, u.String(), 5*time.Second); err != nil {
+	if _, err = postgres.Migrate(ctx, u.String(), migrations.Files, 5*time.Second); err != nil {
 		t.Fatal(err)
 	}
 	return u.String()

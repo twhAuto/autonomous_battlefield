@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"testing"
+	"testing/fstest"
 	"time"
 
 	"github.com/pressly/goose/v3/lock"
@@ -13,6 +14,13 @@ import (
 // migrationLockBudget bounds each test, including waits for the global migration lock,
 // which other test packages hold while they migrate their own schemas in parallel.
 const migrationLockBudget = 2 * time.Minute
+
+// testMigrations stands in for an application's migrations.
+var testMigrations = fstest.MapFS{
+	"00001_first.sql":  {Data: []byte("-- +goose Up\nCREATE TABLE first (id int);\n-- +goose Down\nDROP TABLE first;\n")},
+	"00002_second.sql": {Data: []byte("-- +goose Up\nCREATE TABLE second (id int);\n-- +goose Down\nDROP TABLE second;\n")},
+	"00003_third.sql":  {Data: []byte("-- +goose Up\nCREATE TABLE third (id int);\n-- +goose Down\nDROP TABLE third;\n")},
+}
 
 func TestMigrationProviderLocksAcrossSchemas(t *testing.T) {
 	schemaURL, schema, admin := privateSchemaURL(t)
@@ -23,7 +31,7 @@ func TestMigrationProviderLocksAcrossSchemas(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	provider, err := NewMigrationProvider(db)
+	provider, err := NewMigrationProvider(db, testMigrations)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -45,7 +53,7 @@ func TestMigrationProviderLocksAcrossSchemas(t *testing.T) {
 		t.Fatal(err)
 	}
 	blockedContext, cancelBlocked := context.WithTimeout(ctx, 250*time.Millisecond)
-	_, err = provider.UpTo(blockedContext, 4)
+	_, err = provider.UpTo(blockedContext, 2)
 	cancelBlocked()
 	if !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("migration with another runner holding the lock = %v, want deadline exceeded", err)
@@ -60,8 +68,8 @@ func TestMigrationProviderLocksAcrossSchemas(t *testing.T) {
 	if err := locker.SessionUnlock(ctx, connection); err != nil {
 		t.Fatal(err)
 	}
-	results, err := provider.UpTo(ctx, 4)
-	if err != nil || len(results) != 4 {
+	results, err := provider.UpTo(ctx, 2)
+	if err != nil || len(results) != 2 {
 		t.Fatalf("migration after releasing the lock applied %d versions: %v", len(results), err)
 	}
 }
@@ -70,25 +78,17 @@ func TestMigrateAppliesPendingMigrationsOnce(t *testing.T) {
 	schemaURL, schema, admin := privateSchemaURL(t)
 	ctx, cancel := context.WithTimeout(t.Context(), migrationLockBudget)
 	defer cancel()
-	db, err := sql.Open("pgx", schemaURL)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer db.Close()
-	provider, err := NewMigrationProvider(db)
-	if err != nil {
-		t.Fatal(err)
-	}
 
-	applied, err := Migrate(ctx, schemaURL, 5*time.Second)
-	if err != nil || applied != len(provider.ListSources()) {
-		t.Fatalf("first Migrate applied %d of %d migrations: %v", applied, len(provider.ListSources()), err)
+	applied, err := Migrate(ctx, schemaURL, testMigrations, 5*time.Second)
+	if err != nil || applied != len(testMigrations) {
+		t.Fatalf("first Migrate applied %d of %d migrations: %v", applied, len(testMigrations), err)
 	}
-	var factions int
-	if err := admin.QueryRowContext(ctx, "SELECT count(*) FROM pg_tables WHERE schemaname=$1 AND tablename='factions'", schema).Scan(&factions); err != nil || factions != 1 {
-		t.Fatalf("factions table in %s: %d, %v", schema, factions, err)
+	var tables int
+	err = admin.QueryRowContext(ctx, "SELECT count(*) FROM pg_tables WHERE schemaname=$1 AND tablename IN ('first', 'second', 'third')", schema).Scan(&tables)
+	if err != nil || tables != len(testMigrations) {
+		t.Fatalf("tables in %s: %d, %v", schema, tables, err)
 	}
-	if applied, err = Migrate(ctx, schemaURL, 5*time.Second); err != nil || applied != 0 {
+	if applied, err = Migrate(ctx, schemaURL, testMigrations, 5*time.Second); err != nil || applied != 0 {
 		t.Fatalf("second Migrate applied %d migrations: %v", applied, err)
 	}
 }

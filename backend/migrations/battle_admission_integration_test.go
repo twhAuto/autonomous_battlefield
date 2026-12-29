@@ -16,6 +16,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/postgres"
+	"github.com/twhAuto/autonomous_battlefield/backend/migrations"
 )
 
 func insertBattle(db *pgxpool.Pool, n int, owner string) error {
@@ -167,7 +168,7 @@ func TestAdminBattlesSkipAllowancesButCountGlobally(t *testing.T) {
 func TestRoleBattleAllowancesMigration(t *testing.T) {
 	ctx := context.Background()
 	db, _ := privateSchema(t)
-	provider, err := postgres.NewMigrationProvider(db)
+	provider, err := postgres.NewMigrationProvider(db, migrations.Files)
 	if err != nil {
 		t.Fatal(err)
 	}

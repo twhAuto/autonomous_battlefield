@@ -10,6 +10,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/postgres"
+	"github.com/twhAuto/autonomous_battlefield/backend/migrations"
 )
 
 func insertBudgetBattle(t *testing.T, db *pgxpool.Pool, exempt bool, executions int) string {
@@ -83,7 +84,7 @@ func TestLeagueBattlesSkipTheDecisionBudget(t *testing.T) {
 func TestLeagueDowngradeRefusesRunningLeagues(t *testing.T) {
 	db, _ := privateSchema(t)
 	ctx := context.Background()
-	provider, err := postgres.NewMigrationProvider(db)
+	provider, err := postgres.NewMigrationProvider(db, migrations.Files)
 	if err != nil {
 		t.Fatal(err)
 	}

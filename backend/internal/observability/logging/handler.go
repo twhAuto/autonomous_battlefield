@@ -13,9 +13,11 @@ import (
 	"go.opentelemetry.io/otel/trace"
 )
 
-// NewHandler decorates structured application events with readable messages and
-// the active span. Attribute groups retain their normal slog semantics.
-func NewHandler(sink slog.Handler) slog.Handler { return &eventHandler{sink: sink} }
+// NewHandler decorates structured application events with readable messages, worded by
+// messages, and the active span. Attribute groups retain their normal slog semantics.
+func NewHandler(sink slog.Handler, messages Messages) slog.Handler {
+	return &eventHandler{sink: sink, messages: messages}
+}
 
 type binding struct {
 	group string
@@ -24,6 +26,7 @@ type binding struct {
 
 type eventHandler struct {
 	sink     slog.Handler
+	messages Messages
 	bindings []binding
 }
 
@@ -53,7 +56,7 @@ func (h *eventHandler) Handle(ctx context.Context, record slog.Record) error {
 	metadata := []slog.Attr{}
 	if isEvent(record.Message) {
 		metadata = append(metadata, slog.String("event", record.Message))
-		record.Message = readableMessage(record.Message, fields)
+		record.Message = h.messages.readable(record.Message, fields)
 	}
 	span := trace.SpanContextFromContext(ctx)
 	if span.IsValid() {
@@ -76,14 +79,14 @@ func (h *eventHandler) WithAttrs(attrs []slog.Attr) slog.Handler {
 	for i := range resolved {
 		resolved[i] = resolveAttr(resolved[i])
 	}
-	return &eventHandler{sink: h.sink, bindings: append(slices.Clone(h.bindings), binding{attrs: resolved})}
+	return &eventHandler{sink: h.sink, messages: h.messages, bindings: append(slices.Clone(h.bindings), binding{attrs: resolved})}
 }
 
 func (h *eventHandler) WithGroup(name string) slog.Handler {
 	if name == "" {
 		return h
 	}
-	return &eventHandler{sink: h.sink, bindings: append(slices.Clone(h.bindings), binding{group: name})}
+	return &eventHandler{sink: h.sink, messages: h.messages, bindings: append(slices.Clone(h.bindings), binding{group: name})}
 }
 
 func collectFields(fields map[string]slog.Value, attrs []slog.Attr) {

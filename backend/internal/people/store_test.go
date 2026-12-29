@@ -14,7 +14,10 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/authn"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/postgres"
+	"github.com/twhAuto/autonomous_battlefield/backend/migrations"
 )
+
+const unnamed = "Someone without a name"
 
 // testStore migrates a private schema and returns a store on it.
 func testStore(t *testing.T) *Store {
@@ -41,7 +44,7 @@ func testStore(t *testing.T) *Store {
 	q := u.Query()
 	q.Set("search_path", schema)
 	u.RawQuery = q.Encode()
-	if _, err = postgres.Migrate(ctx, u.String(), 5*time.Second); err != nil {
+	if _, err = postgres.Migrate(ctx, u.String(), migrations.Files, 5*time.Second); err != nil {
 		t.Fatal(err)
 	}
 	db, err := pgxpool.New(ctx, u.String())
@@ -49,7 +52,7 @@ func testStore(t *testing.T) *Store {
 		t.Fatal(err)
 	}
 	t.Cleanup(db.Close)
-	return NewStore(db)
+	return NewStore(db, unnamed)
 }
 
 // succeeds returns a function that fails the test on an error and passes the value on.
@@ -131,7 +134,7 @@ func TestLabelsNameEveryOwnerWithoutEmails(t *testing.T) {
 	text(store.Record(ctx, grace))
 	text(store.SetName(ctx, boss, "The Boss"))
 	labels := labelled(store.Labels(ctx, []string{ada.ID, grace.ID, boss.ID, authn.LegacyOwner, "issuer|unknown", ada.ID, ""}))
-	want := map[string]string{ada.ID: "Ada", grace.ID: UnnamedLabel, boss.ID: AdminLabel, authn.LegacyOwner: AdminLabel, "issuer|unknown": UnnamedLabel}
+	want := map[string]string{ada.ID: "Ada", grace.ID: unnamed, boss.ID: AdminLabel, authn.LegacyOwner: AdminLabel, "issuer|unknown": unnamed}
 	if !reflect.DeepEqual(labels, want) {
 		t.Fatalf("labels = %v, want %v", labels, want)
 	}
@@ -178,7 +181,7 @@ func (stalledDB) Query(ctx context.Context, _ string, _ ...any) (pgx.Rows, error
 
 func TestLabelsGiveUpOnAStalledDatabase(t *testing.T) {
 	started := time.Now()
-	_, err := NewStore(stalledDB{}).Labels(context.Background(), []string{"issuer|ada"})
+	_, err := NewStore(stalledDB{}, unnamed).Labels(context.Background(), []string{"issuer|ada"})
 	if elapsed := time.Since(started); !errors.Is(err, context.DeadlineExceeded) || elapsed > 3*labelTimeout {
 		t.Fatalf("err = %v after %v", err, elapsed)
 	}

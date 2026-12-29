@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/postgres"
+	"github.com/twhAuto/autonomous_battlefield/backend/migrations"
 )
 
 // testDatabaseConfig skips the test unless the isolated PostgreSQL harness is running.
@@ -46,7 +47,7 @@ func randomUUID(t *testing.T) string {
 func migratedSchema(t *testing.T) *pgxpool.Pool {
 	t.Helper()
 	db, config := privateSchema(t)
-	provider, err := postgres.NewMigrationProvider(db)
+	provider, err := postgres.NewMigrationProvider(db, migrations.Files)
 	if err != nil {
 		t.Fatal(err)
 	}

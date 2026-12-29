@@ -27,8 +27,10 @@ import (
 const instrumentationName = "github.com/twhAuto/autonomous_battlefield/backend"
 
 // Configure installs the trace propagator and, when an OTLP endpoint is set, an
-// exporting tracer provider for service. The returned function flushes and stops it.
-func Configure(ctx context.Context, service string) (func(context.Context) error, error) {
+// exporting tracer provider for service. AI decisions and the spans that alwaysSample,
+// which may be nil, picks are always sampled; OTEL_TRACES_SAMPLER_ARG is the ratio for
+// the rest. The returned function flushes and stops the provider.
+func Configure(ctx context.Context, service string, alwaysSample func(tracesdk.SamplingParameters) bool) (func(context.Context) error, error) {
 	otel.SetTextMapPropagator(propagation.NewCompositeTextMapPropagator(propagation.TraceContext{}, propagation.Baggage{}))
 	if strings.TrimSpace(os.Getenv("OTEL_EXPORTER_OTLP_ENDPOINT")) == "" && strings.TrimSpace(os.Getenv("OTEL_EXPORTER_OTLP_TRACES_ENDPOINT")) == "" {
 		return func(context.Context) error { return nil }, nil
@@ -54,7 +56,7 @@ func Configure(ctx context.Context, service string) (func(context.Context) error
 	}
 	provider := tracesdk.NewTracerProvider(
 		tracesdk.WithBatcher(exporter, tracesdk.WithBatchTimeout(time.Second)),
-		tracesdk.WithSampler(decisionSampler{fallback: tracesdk.ParentBased(tracesdk.TraceIDRatioBased(ratio))}),
+		tracesdk.WithSampler(decisionSampler{alwaysSample: alwaysSample, fallback: tracesdk.ParentBased(tracesdk.TraceIDRatioBased(ratio))}),
 		tracesdk.WithIDGenerator(decisionIDGenerator{}),
 		tracesdk.WithResource(serviceResource),
 	)
@@ -101,18 +103,15 @@ func ContextWithTrace(ctx context.Context, traceparent, tracestate string) conte
 	return otel.GetTextMapPropagator().Extract(ctx, carrier)
 }
 
-// EngineProcessSpan names the root span of one battle attempt in the engine.
-const EngineProcessSpan = "battlefield.engine.process"
-
-// StartBattleProcess starts a battle attempt's engine trace as a new root linked to
-// the request that queued the battle. A battle outlives that request, and the sampler
-// keeps every battle trace even when the queuing request was not sampled.
-func StartBattleProcess(ctx context.Context, traceparent, tracestate string, attributes ...attribute.KeyValue) (context.Context, trace.Span) {
+// StartQueuedWork starts the trace of work taken from a queue: a new root linked to the
+// request that queued it, whose trace context the queue stored. The work can outlive
+// that request and is sampled on its own.
+func StartQueuedWork(ctx context.Context, name, traceparent, tracestate string, attributes ...attribute.KeyValue) (context.Context, trace.Span) {
 	options := []trace.SpanStartOption{trace.WithNewRoot(), trace.WithSpanKind(trace.SpanKindConsumer), trace.WithAttributes(attributes...)}
 	if queued := trace.SpanContextFromContext(ContextWithTrace(ctx, traceparent, tracestate)); queued.IsValid() {
 		options = append(options, trace.WithLinks(trace.Link{SpanContext: queued}))
 	}
-	return otel.Tracer(instrumentationName).Start(ctx, EngineProcessSpan, options...)
+	return otel.Tracer(instrumentationName).Start(ctx, name, options...)
 }
 
 // StartSpan starts an internal span under the current span.

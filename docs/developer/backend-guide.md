@@ -428,23 +428,28 @@ both the handler and registry to the service; policy reads do not depend on HTTP
 - [`internal/authn`](../../backend/internal/authn) provides Cloudflare JWT verification, explicit development login modes, role/ownership helpers, exact-origin mutations, deny-by-default route permissions, and mode-aware session/logout routes. It names no route of the game: `NewPolicy` takes the application's table, and the `Policy` it returns authenticates and authorizes every `/v1` request. Each `Route` states its `Permission` (`view`, `play`, `inspect`, `admin`), whether it is `Public` (no authentication; login and session), and whether the `CI` identity may call it. Identity routes under `/v1/auth/` carry no permission and skip that check. `NewPolicy` panics on a malformed or duplicate route and on one that would skip the permission check by mistake, so the API cannot start with one. It cannot tell whether a permission is the right one. `cloudflare_test.go` exercises signatures, key rotation, forged headers, legacy cookies and role removal. `service_test.go` covers enrolled CI service JWTs, invalid claims, disabled enrollment and the read-only route boundary. CI uses a separate `ci` actor, never a human role.
 - [`internal/app/routes.go`](../../backend/internal/app/routes.go) is the one table of every API route and who may call it; `routes_test.go` checks that each role reaches only the routes meant for it. A wildcard route also matches more specific paths, so give each of those its own entry. When adding a `/v1` route, add it there **and** document the operation in the OpenAPI contract in the same change: [`test/apicontract`](../../backend/test/apicontract) fails the build if [`docs/architecture/openapi.yaml`](../architecture/openapi.yaml) lists a different set.
 - [`internal/config/config.go`](../../backend/internal/config/config.go) strictly decodes one YAML document, rejects unknown fields, and provides one loader and one result type per binary: `LoadAPI` → `APIConfig`, `LoadEngine` → `EngineConfig`, `LoadAgent` → `AgentConfig`, `LoadAIGateway` → `AIGatewayConfig`. [`environment.go`](../../backend/internal/config/environment.go) names every fixed environment variable and validates `BATTLEFIELD_ENV` for all four.
-- [`internal/postgres`](../../backend/internal/postgres) manages the `pgx` pool, embedded Goose migrations, startup retries (`ConnectWithRetry`, which logs each failed attempt as `database_connect_retry`), and `LISTEN/NOTIFY`. `DBTX` covers pools and transactions; `Pool` adds `Begin` for code that opens its own transactions, such as `app.New` and the generation repository.
+- [`internal/postgres`](../../backend/internal/postgres) manages the `pgx` pool, the Goose migrations its caller passes in, startup retries (`ConnectWithRetry`, which logs each failed attempt as `database_connect_retry`), and `LISTEN/NOTIFY`. `DBTX` covers pools and transactions; `Pool` adds `Begin` for code that opens its own transactions, such as `app.New` and the generation repository.
 - [`internal/httpapi`](../../backend/internal/httpapi) provides bounded strict JSON, lifecycle/readiness routes, request IDs, routing, and access logging. The API uses all of it; the engine uses only `LifecycleHandler` for its probe and metrics port. A caller's `X-Request-ID` is kept only if it matches `[A-Za-z0-9._:-]{1,128}`; otherwise the server generates a 32-hex ID.
 - [`internal/observability`](../../backend/internal/observability) groups the leaf
   packages every binary uses to observe itself. `test/boundaries` lets them import only
-  each other, so any package can use them without an import cycle:
+  each other, so any package can use them without an import cycle. The game keeps its own
+  part outside them: [`internal/telemetry`](../../backend/internal/telemetry) holds the
+  log messages and the rule for always-sampled traces that the API, engine, AI gateway
+  and agent pass in, and [`internal/battle/metrics`](../../backend/internal/battle/metrics)
+  the engine and result-cache metrics.
   - [`logging`](../../backend/internal/observability/logging) configures `LOG_LEVEL`
     (an unrecognised value falls back to INFO and logs `log_level_invalid`), redacts
     error attributes, formats
     readable operational messages while retaining stable event names, and enriches
     logs with active trace/span IDs. `handler.go` preserves slog attribute grouping;
-    `messages.go` selects the operational fields shown in compact messages.
-  - [`metrics`](../../backend/internal/observability/metrics) defines the API and
-    engine Prometheus metrics with bounded labels; `metrics.Handler` serves them.
+    the `Messages` passed to `logging.New` select the operational fields shown in
+    compact messages.
+  - [`metrics`](../../backend/internal/observability/metrics) defines the HTTP request
+    metrics with bounded labels; `metrics.Handler` serves every registered metric.
   - [`tracing`](../../backend/internal/observability/tracing) configures OpenTelemetry
     export (`tracing.Configure`), HTTP and database spans, durable trace-context
-    propagation through queued jobs, and AI decision tracing. Spans carry
-    `deployment.environment` from `BATTLEFIELD_ENVIRONMENT`.
+    propagation through queued jobs (`tracing.StartQueuedWork`), and AI decision
+    tracing. Spans carry `deployment.environment` from `BATTLEFIELD_ENVIRONMENT`.
   - [`requestid`](../../backend/internal/observability/requestid) carries the HTTP
     correlation ID in the request context for `httpapi` and `apierror`.
   - [`redact`](../../backend/internal/observability/redact) strips database
@@ -501,7 +506,7 @@ Tests for an individual migration's upgrade, downgrade or backfill live beside t
 `backend/migrations` (`*_integration_test.go`, package `migrations_test`). Each migrates a
 private schema to the version before the change and checks the data it leaves behind.
 
-`internal/postgres.NewMigrationProvider` configures embedded Goose migrations with
+`internal/postgres.NewMigrationProvider` configures the Goose migrations with
 the same database-wide advisory session lock for application startup and tests
 that run `Up`, `UpTo`, or `Down`. Separate test schemas still share the cluster-wide AI gateway role
 and public-schema permissions; constructing an unlocked provider can cause

@@ -22,10 +22,11 @@ import (
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/observability/tracing"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents/dispatch"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/postgres"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/telemetry"
 )
 
 func main() {
-	slog.SetDefault(logging.New("ai-gateway"))
+	slog.SetDefault(logging.New("ai-gateway", telemetry.LogMessages))
 	os.Exit(startup.Command[config.AIGatewayConfig]{Name: "ai_gateway", Load: config.LoadAIGateway, Run: run}.Main(os.Args[1:]))
 }
 
