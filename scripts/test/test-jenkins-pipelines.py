@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """Keep the Jenkins pipelines safe and in step with the Jenkins that runs them."""
 
-import json
 import re
 import unittest
 from pathlib import Path
@@ -13,8 +12,8 @@ def quoted(text: str) -> list[str]:
     return re.findall(r"'([^']+)'", text)
 
 
-def mode_problems(pipeline: str, dsl: str) -> list[str]:
-    """Where the assurance pipeline's modes, its stages and its Job DSL definition differ.
+def mode_problems(pipeline: str) -> list[str]:
+    """Where the assurance pipeline's modes and its stages differ.
 
     A job runs with the parameter definition it stored at its previous build, so a
     retired mode can still arrive. The pipeline must reject any MODE outside its own
@@ -35,30 +34,21 @@ def mode_problems(pipeline: str, dsl: str) -> list[str]:
             found.append(f'mode {mode!r} has no stage')
     for mode in staged - set(modes):
         found.append(f'a stage handles undeclared mode {mode!r}')
-    job = re.search(r"choiceParam\('MODE', \[([^\]]*)\]\)", dsl)
-    if not job or quoted(job.group(1)) != modes:
-        found.append('assurance.groovy must offer exactly the pipeline MODES, in order')
-    if re.search(r'\btriggers\s*\{', dsl):
-        found.append('the assurance job must not be scheduled: production is not kept running')
     return found
 
 
 class AssurancePipelineTests(unittest.TestCase):
-    def test_modes_stages_and_job_definition_agree(self):
-        self.assertEqual([], mode_problems((ROOT / 'infra/jenkins/Jenkinsfile.assurance').read_text(),
-                                           (ROOT / 'infra/jenkins/assurance.groovy').read_text()))
+    def test_every_mode_has_a_stage(self):
+        self.assertEqual([], mode_problems((ROOT / 'infra/jenkins/Jenkinsfile.assurance').read_text()))
 
     def test_each_difference_is_reported(self):
         pipeline = ("def MODES = ['offline', 'load']\nchoice(name: 'MODE', choices: MODES)\n"
                     "if (!(params.MODE in MODES)) {\n error('x')\n}\n"
                     "when { expression { params.MODE == 'offline' } }\nwhen { expression { params.MODE == 'load' } }\n")
-        dsl = "parameters { choiceParam('MODE', ['offline', 'load']) }\n"
-        self.assertEqual([], mode_problems(pipeline, dsl))
-        for changed in ((pipeline.replace('if (!(params.MODE in MODES))', 'if (false)'), dsl),
-                        (pipeline.replace("params.MODE == 'load'", "params.MODE == 'nightly'"), dsl),
-                        (pipeline, dsl.replace("'load'", "'nightly'")),
-                        (pipeline, dsl + "triggers { cron('H 1 * * *') }\n")):
-            self.assertTrue(mode_problems(*changed))
+        self.assertEqual([], mode_problems(pipeline))
+        for old, new in (('if (!(params.MODE in MODES))', 'if (false)'), ("params.MODE == 'load'", "params.MODE == 'nightly'"),
+                         ("['offline', 'load']", "['offline']"), ('choices: MODES', "choices: ['offline']")):
+            self.assertTrue(mode_problems(pipeline.replace(old, new)), new)
 
 
 class GamePipelineTests(unittest.TestCase):
@@ -103,14 +93,12 @@ class GamePipelineTests(unittest.TestCase):
 
 
 class GoVersionTests(unittest.TestCase):
-    def test_pinned_go_toolchains_meet_the_backend_minimum(self):
+    def test_the_image_toolchain_meets_the_backend_minimum(self):
         def version(pattern, path):
             return tuple(map(int, re.search(pattern, (ROOT / path).read_text(), re.M).group(1).split('.')))
 
         minimum = version(r'^go ([\d.]+)$', 'backend/go.mod')
         self.assertGreaterEqual(version(r'^# Base image: golang:([\d.]+)-alpine$', 'backend/Dockerfile'), minimum)
-        agent = json.loads((ROOT / 'infra/jenkins/controller-lock.json').read_text())['go']['version']
-        self.assertGreaterEqual(tuple(map(int, agent.split('.'))), minimum)
 
 
 if __name__ == '__main__':

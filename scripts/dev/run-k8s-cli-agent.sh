@@ -4,18 +4,15 @@
 
 set -Eeuo pipefail
 project_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)"
-source "${project_dir}/scripts/lib/deployment-environment.sh"
-[[ "${DEPLOY_ENV:-dev}" == dev ]] || { echo "Local CLI agent requires dev." >&2; exit 1; }
-battlefield_env_preflight
+source "${project_dir}/scripts/dev/local-cluster.sh"
+local_cluster_load
+local_cluster_verify
 
-
-project_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)"
 backend_dir="${project_dir}/backend"
 requested_provider="${1:-auto}"
 export PATH="${HOME}/.local/bin:${PATH}"
-cluster_name="${KIND_CLUSTER_NAME:-battlefield}"
-kube_context="${KUBERNETES_CONTEXT:-kind-${cluster_name}}"
-namespace="${KUBERNETES_NAMESPACE:-battlefield}"
+kube_context="${KUBERNETES_CONTEXT}"
+namespace=battlefield
 gateway_port="${HOST_AI_GATEWAY_PORT:-18084}"
 health_port="${HOST_AGENT_HEALTH_PORT:-18083}"
 # Concurrent decision slots across all enabled CLIs. Eight lets both factions of four
@@ -388,8 +385,10 @@ start_port_forward "${runtime_dir}/port-forward.log" service/battlefield-ai-gate
 port_forward_pid=$!
 wait_for_endpoint "http://127.0.0.1:${gateway_port}/healthz" "${port_forward_pid}" "AI gateway port-forward" "${runtime_dir}/port-forward.log"
 
-LANGFUSE_ENABLED="$(battlefield_env_langfuse_enabled)"
-if [[ "${LANGFUSE_ENABLED}" == 1 ]]; then
+# With Langfuse on the cluster, the host agent's traces go there too. An error stops the
+# script, so tracing is never dropped unnoticed.
+langfuse="$(kube get configmap battlefield-langfuse-links --ignore-not-found -o name)"
+if [[ -n "${langfuse}" ]]; then
   otel_port="${HOST_OTEL_PORT:-14318}"
   otel_health_port="${HOST_OTEL_HEALTH_PORT:-14333}"
   start_port_forward "${runtime_dir}/otel-forward.log" service/battlefield-otel-collector "${otel_port}:4318" "${otel_health_port}:13133"

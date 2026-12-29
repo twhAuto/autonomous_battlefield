@@ -92,15 +92,15 @@ or newer.
 | --- | --- |
 | [`backend/`](backend/) | Go API, deterministic engine, model execution, migrations and authored game content |
 | [`frontend/`](frontend/) | React application, component tests and browser tests |
-| [`infra/`](infra/README.md) | Deployment manifests and policies, local services, and copies of the platform provisioning and auxiliary pipelines |
+| [`infra/`](infra/README.md) | Kubernetes files of the game, the local environment, and copies of the platform provisioning and auxiliary pipelines |
 | [`scripts/`](scripts/) | Development, CI, deployment, verification and operations commands |
 | [`backend/test/performance/`](backend/test/performance/) | Load scenarios and query-plan SQL fixtures; launchers are in `scripts/perf/` |
 | [`docs/`](docs/README.md) | Game rules, developer guides, architecture and operations runbooks |
 
 Go and React unit tests live beside the code they exercise. The root `Jenkinsfile`
 is the application pipeline; auxiliary pipelines live in `infra/jenkins/`.
-Use `scripts/test/` for shared test runners and `scripts/cd/{deploy,rollback,smoke-test}.sh`
-for deployment commands. Their registered environment selects Kind or K3s.
+`scripts/dev/` runs the game on a workstation, `scripts/test/` holds the shared test
+runners, and `scripts/ci/` holds what the pipeline runs.
 
 ## Documentation
 

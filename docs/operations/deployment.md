@@ -244,10 +244,7 @@ compatible features, and major for breaking releases.
 
 ## Deployment components
 
-`DEPLOY_COMPONENTS` limits a deployment, and the image build and scan scripts
-consume the same value, ignoring non-image components. The
-[local walkthrough](../developer/local-kubernetes.md#deploy-a-revision) shows
-examples.
+`DEPLOY_COMPONENTS` limits a deployment.
 
 Supported components are `infrastructure`, `migration`, `backend`, `frontend`,
 `application`, `observability`, `gateway`, and `network-policy`. Selecting `backend`
@@ -276,7 +273,7 @@ The selected components have these deployment effects:
 | `gateway` | Apply Envoy Gateway routes and wait for the local Gateway to become programmed. |
 | `network-policy` | Reconcile production API/frontend ingress policies without image builds or a tunnel restart. |
 | `all` | Execute every action above, except `observability` in production. |
-| `none` | Build, scan, and deployment commands exit without changing Kubernetes. |
+| `none` | Exit without changing Kubernetes. |
 
 Every nonempty production deployment reconciles ingress policies before application rollout;
 explicit `network-policy` selection performs that reconciliation without application
@@ -292,8 +289,7 @@ Automation is grouped by pipeline responsibility: `scripts/ci` contains lint,
 coverage, and image build and scan; `scripts/cd` contains cluster setup, deploy,
 rollback, and smoke-test commands. `scripts/cd/deploy.sh` is the public deployment
 orchestrator. Its internal functions live in `scripts/cd/lib/kubernetes-deployment.sh`, while
-`scripts/lib/deployment-components.sh` provides the component-selection rules
-shared by CI and CD. Files under either `lib` directory are sourced libraries
+`scripts/lib/deployment-components.sh` provides the component-selection rules. Files under either `lib` directory are sourced libraries
 and are not intended to be run directly.
 
 ## Verified registry delivery

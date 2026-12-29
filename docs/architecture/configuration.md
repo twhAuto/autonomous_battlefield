@@ -2,7 +2,7 @@
 
 Use this reference to choose where a setting belongs and understand how it reaches
 the application. For setup commands, use [local development](../developer/local-setup.md)
-or [production setup](../operations/deployment.md#production-setup).
+or [production setup](https://github.com/twhAuto/ordinalfrontier-infra/blob/main/docs/operations/deployment.md#production-setup).
 
 ## Configuration sources
 
@@ -15,7 +15,7 @@ YAML file and process environment at startup.
 | Application `.env` | Deployment scripts | Dev uses the project-root file; production uses the file that `BATTLEFIELD_APPLICATION_FILE` names, or else `.env` beside its deployment profile. Supplies credentials and environment-specific settings using [`.env.example`](../../.env.example). Exported application credentials do not override this file during deployment. |
 | `deployment.env` | Deployment scripts | `DEPLOY_ENV` selects `dev` or `production`; `BATTLEFIELD_ENV_FILE` can select another profile for that environment. Pins deployment identity and infrastructure endpoints using the [deployment template](../../infra/deploy/environments/deployment.env.example). |
 | Backend YAML, such as [`backend/config.yaml`](../../backend/config.yaml) | API, engine, agent and AI gateway binaries | `-config` selects one file; the default is `config.yaml` relative to the process working directory. Defines listeners, timeouts, limits and model profiles. It is not merged with a deployment profile. |
-| [`backend/settings/`](../../backend/settings) | [`render-settings.sh`](../../scripts/dev/render-settings.sh) and the shared `.env` parser | `cluster.yaml` and `worker.yaml` hold only what each environment changes in `backend/config.yaml`. `environment.json` lists every environment variable the application reads, with its Secret group and checks. |
+| [`backend/settings/`](../../backend/settings) | [`render-settings.sh`](../../scripts/dev/render-settings.sh) and the deployment scripts' `.env` parsers | `cluster.yaml` and `worker.yaml` hold only what each environment changes in `backend/config.yaml`. `environment.json` lists every environment variable the application reads, with its Secret group and checks. |
 | [Model catalog](../../backend/internal/config/model-catalog.yaml) | API and agent | The binaries embed named profiles. A `catalogProfile` reference supplies the [model choices](ai-decisions.md#model-selection-and-latency) and the default model. The provider and runtime must match the entry. A profile can instead supply inline `model` and `modelOptions` fields, but cannot combine them with a reference. An API profile's default must be one of its options. |
 | Kubernetes `battlefield-config` ConfigMap | Backend pods | Mounted from the generated [ConfigMap](../../infra/deploy/base/application-settings/configmap.yaml) as `/etc/battlefield/config.yaml`. Its `catalogProfile` references resolve against the catalog in each pod's own image. |
 | Process environment | Backend binaries | Supplies settings such as `DATABASE_URL`, authentication and provider credentials. Pods receive these from manifests and Secrets; standalone processes inherit them from their launcher. Binaries do not load `.env` or `deployment.env` themselves. |
@@ -79,9 +79,8 @@ no `.env` in this directory.
 successful delivery; never edit it by hand.
 
 Application files contain literal `KEY=value` lines: do not quote values,
-interpolate variables, or source them as shell scripts. The
-[shared parser](../../scripts/lib/application-env.cjs) rejects unknown and duplicate
-settings. Each environment has its own credentials; private directories use mode
+interpolate variables, or source them as shell scripts. Deployment rejects unknown and
+duplicate settings. Each environment has its own credentials; private directories use mode
 700 and credential files use mode 600.
 
 The deployment profile holds the driver, context, cluster identity, gateway URL,
@@ -91,12 +90,12 @@ without `BF_DRIVER` selects Kind, which only the retained recovery profile uses.
 Dev uses local Kind. See
 [K3s delivery](../operations/k3s-delivery.md) for K3s registration requirements.
 
-The [environment resolver](../../scripts/lib/deployment-environment.sh) verifies
-the selected environment and the registered `kube-system` namespace UID before
-deployment. It rejects conflicting cluster, URL, secret-file and image-source
-overrides. Jenkins may bind its deployment kubeconfig; the live UID must still match.
+The scripts of [dev](../../scripts/dev/local-cluster.sh) and
+[production](https://github.com/twhAuto/ordinalfrontier-infra/blob/main/scripts/lib/deployment-environment.sh) compare the registered
+`kube-system` namespace UID with the live cluster before they change anything, and reject
+variables that name another cluster or address. Jenkins may bind its deployment kubeconfig; the live UID must still match.
 Jenkins also binds the production application file through
-`BATTLEFIELD_APPLICATION_FILE`, an absolute path that the resolver accepts only for
+`BATTLEFIELD_APPLICATION_FILE`, an absolute path that is accepted only for
 production.
 
 ## Secret rendering and restart behavior
@@ -104,8 +103,8 @@ production.
 Deployment classifies application fields into database, auth, AI, cache, runtime
 and managed-Player Secrets. Pod manifests select which values each process
 receives; cache and managed-Player settings are API-only. Deployment identity and
-tunnel settings never enter application Secrets. Rendering uses temporary files
-that are removed on exit.
+tunnel settings never enter application Secrets. In dev the values reach `kubectl`
+through a pipe; production writes temporary files and removes them on exit.
 
 After changing `.env`, rerun `./scripts/dev/deploy-local.sh` in dev, or start
 the [delivery job](../operations/jenkins.md#production-delivery) in production. Both reapply

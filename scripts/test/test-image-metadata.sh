@@ -10,8 +10,7 @@ root = pathlib.Path(sys.argv[1])
 with tempfile.TemporaryDirectory(prefix='battlefield-images-') as tmp:
     tmp = pathlib.Path(tmp)
     project = tmp/'project with spaces'
-    for name in ['scripts/lib/image-metadata.sh', 'scripts/lib/deployment-components.sh',
-                 'scripts/ci/publish-images.sh', 'scripts/ci/reuse-images.py', 'scripts/lib/release_file.py', 'scripts/ci/build-images.sh', 'scripts/ci/scan-published-images.sh', 'scripts/ci/tool-versions.env']:
+    for name in ['scripts/lib/image-metadata.sh', 'scripts/ci/publish-images.sh', 'scripts/ci/reuse-images.py', 'scripts/lib/release_file.py', 'scripts/ci/build-images.sh', 'scripts/ci/scan-published-images.sh', 'scripts/ci/tool-versions.env']:
         target = project/name; target.parent.mkdir(parents=True, exist_ok=True); shutil.copy(root/name, target)
     (project/'scripts/ci/verify-frontend-image.py').write_text('''import json, os, sys
 with open(os.environ['TEST_COMMAND_LOG'], 'a') as f:
@@ -40,7 +39,7 @@ if '--metadata-file' in args:
     docker.chmod(0o755)
     config = tmp/'docker config'; config.mkdir(); (config/'config.json').write_text('{}')
     log = tmp/'commands'
-    env = {k:v for k,v in os.environ.items() if not k.startswith(('PUBLISHED_', 'REGISTRY_', 'SOURCE_', 'IMAGE_', 'BUILD_', 'CI_BUILD_', 'GITHUB_', 'BACKEND_', 'FRONTEND_')) and k not in ['VERSION_FILE','ALLOW_DIRTY','DEPLOY_COMPONENTS','BUILDX_BUILDER','BUILD_NUMBER']}
+    env = {k:v for k,v in os.environ.items() if not k.startswith(('PUBLISHED_', 'REGISTRY_', 'SOURCE_', 'IMAGE_', 'BUILD_', 'CI_BUILD_', 'GITHUB_', 'BACKEND_', 'FRONTEND_')) and k not in ['VERSION_FILE','ALLOW_DIRTY','BUILDX_BUILDER','BUILD_NUMBER']}
     env.update(PATH=str(bins)+':'+os.environ['PATH'], TEST_COMMAND_LOG=str(log), DOCKER_CONFIG=str(config))
     def run(script, ok=True, **overrides):
         log.write_text('')
@@ -66,7 +65,6 @@ if '--metadata-file' in args:
                 assert ['verify-frontend', 'autonomous-battlefield-frontend:'+git('rev-parse', 'HEAD')] in calls
                 assert all(args[args.index('--builder')+1] == 'default' for args in builds)
     run('scripts/ci/build-images.sh', ok=False, TEST_FRONTEND_PROBE_EXIT='23')
-    run('scripts/ci/build-images.sh', BUILD_COMPONENTS='backend', TEST_FRONTEND_PROBE_EXIT='23')
     image_file = tmp/'published.env'
     backend_ref = 'ghcr.io/test/backend@sha256:' + 'a'*64
     frontend_ref = 'ghcr.io/test/frontend@sha256:' + 'b'*64

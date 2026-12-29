@@ -7,7 +7,7 @@ live in `scripts/`. See the [documentation index](../docs/README.md) for runbook
 | Directory | Ownership and entry point |
 | --- | --- |
 | [`deploy/`](deploy/) | Kubernetes bases/overlays, image admission, CLI worker assets and [deployment policies](deploy/policy/README.md); [deployment guide](../docs/operations/deployment.md) |
-| [`local/`](local/) | Standalone PostgreSQL with optional Redis/DBHub; [local setup](../docs/developer/local-setup.md#standalone-development-services) |
+| [`local/`](local/) | [What the game needs around it on Kind](local/cluster/kustomization.yaml), and standalone PostgreSQL with optional Redis/DBHub; [local setup](../docs/developer/local-setup.md) |
 | [`ansible/`](ansible/) | Host and service configuration; [server bootstrap](../docs/operations/server-bootstrap.md) |
 | [`libvirt/`](libvirt/) | Persistent VM, network and disks; [K3s VM](../docs/operations/k3s-vm.md) |
 | [`k3s/`](k3s/) | Cluster configuration and platform pins; [K3s platform](../docs/operations/k3s-platform.md) |
