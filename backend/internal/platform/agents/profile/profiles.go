@@ -36,9 +36,9 @@ func NewRegistry(environment string, configured []agents.ModelProfile) *Registry
 	return newProfileRegistry(environment, configured, profileExecutor)
 }
 
-// NewCatalog evaluates profiles for battle selection. In a cluster it
-// may advertise an operator-enabled local CLI profile supplied by an external
-// host worker, without claiming that the API pod itself can execute the CLI.
+// NewCatalog evaluates profiles for selection. In a cluster it may advertise an
+// operator-enabled local CLI profile supplied by an external host worker, without
+// claiming that the API pod itself can execute the CLI.
 func NewCatalog(environment string, configured []agents.ModelProfile) *Registry {
 	return newProfileRegistry(environment, configured, profileCatalog)
 }

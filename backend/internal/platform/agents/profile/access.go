@@ -9,7 +9,7 @@ import (
 )
 
 // AccessPolicy restricts new selections; deployment configuration still determines
-// which models can run. Existing battle controller snapshots are unchanged.
+// which models can run. Selections already stored are unchanged.
 type AccessPolicy struct {
 	Providers map[string]bool   `json:"providers"`
 	Profiles  map[string]Access `json:"profiles"`

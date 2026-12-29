@@ -40,12 +40,12 @@ var binaries = []struct{ dir, name string }{
 var forbidden = map[string][]string{
 	// The agent is outbound-only: no database, battle state, or gateway signing code.
 	"cmd/agent": {
-		"internal/postgres",
+		"internal/platform/postgres",
 		"internal/battle/...",
 		"internal/faction/repo",
 		"internal/generation/repo",
-		"internal/admin",
-		"internal/members",
+		"internal/platform/agents/access",
+		"internal/platform/identity/members",
 		"internal/app",
 		"internal/ai/mcpserver",
 		"internal/platform/agents/capability",
@@ -76,31 +76,31 @@ var forbidden = map[string][]string{
 	// Shared AI contracts import none of the subpackages built on them.
 	"internal/ai": {"internal/ai/..."},
 	// Loading configuration must not link database code.
-	"internal/config": {"internal/postgres"},
+	"internal/config": {"internal/platform/postgres"},
 	// The simulation domain stays free of AI, persistence, and HTTP code.
-	"internal/game": {"internal/ai/...", "internal/platform/...", "internal/postgres", "internal/httpapi"},
+	"internal/game": {"internal/ai/...", "internal/platform/..."},
 	// Domain services own the rules and depend on repository interfaces, not on the
 	// adapters around them.
-	"internal/battle/service":    {"internal/battle/repo", "internal/battle/api", "internal/battle/worker", "internal/postgres", "internal/httpapi"},
-	"internal/faction/service":   {"internal/faction/repo", "internal/faction/api", "internal/postgres", "internal/httpapi"},
-	"internal/league/service":    {"internal/league/repo", "internal/league/api", "internal/battle/repo", "internal/postgres", "internal/httpapi"},
-	"internal/analytics/service": {"internal/analytics/repo", "internal/analytics/api", "internal/postgres", "internal/httpapi"},
+	"internal/battle/service":    {"internal/battle/repo", "internal/battle/api", "internal/battle/worker", "internal/platform/postgres", "internal/platform/httpapi"},
+	"internal/faction/service":   {"internal/faction/repo", "internal/faction/api", "internal/platform/postgres", "internal/platform/httpapi"},
+	"internal/league/service":    {"internal/league/repo", "internal/league/api", "internal/battle/repo", "internal/platform/postgres", "internal/platform/httpapi"},
+	"internal/analytics/service": {"internal/analytics/repo", "internal/analytics/api", "internal/platform/postgres", "internal/platform/httpapi"},
 	// Analytics summaries are pure: storage and transport stay with their callers.
-	"internal/analytics":     {"internal/battle/...", "internal/ai/...", "internal/platform/...", "internal/postgres", "internal/httpapi"},
-	"internal/analytics/api": {"internal/analytics/repo", "internal/postgres"},
+	"internal/analytics":     {"internal/battle/...", "internal/ai/...", "internal/platform/..."},
+	"internal/analytics/api": {"internal/analytics/repo", "internal/platform/postgres"},
 	// League rules are pure: battles, storage and transport stay with their callers.
-	"internal/league": {"internal/battle/...", "internal/ai/...", "internal/platform/...", "internal/postgres", "internal/httpapi"},
+	"internal/league": {"internal/battle/...", "internal/ai/...", "internal/platform/..."},
 	// HTTP handlers reach storage only through their service.
-	"internal/battle/api":  {"internal/battle/repo", "internal/postgres"},
-	"internal/faction/api": {"internal/faction/repo", "internal/postgres"},
-	"internal/league/api":  {"internal/league/repo", "internal/battle/repo", "internal/postgres"},
+	"internal/battle/api":  {"internal/battle/repo", "internal/platform/postgres"},
+	"internal/faction/api": {"internal/faction/repo", "internal/platform/postgres"},
+	"internal/league/api":  {"internal/league/repo", "internal/battle/repo", "internal/platform/postgres"},
 	// The decision pipeline is pure: storage and transport stay with its callers.
-	"internal/ai/decision":  {"internal/postgres", "internal/httpapi"},
-	"internal/ai/briefing":  {"internal/postgres", "internal/httpapi"},
-	"internal/ai/agentview": {"internal/postgres", "internal/httpapi"},
+	"internal/ai/decision":  {"internal/platform/postgres", "internal/platform/httpapi"},
+	"internal/ai/briefing":  {"internal/platform/postgres", "internal/platform/httpapi"},
+	"internal/ai/agentview": {"internal/platform/postgres", "internal/platform/httpapi"},
 	// Generation's domain types serve both the API and the AI gateway; HTTP lives in
 	// generation/api and storage in generation/repo.
-	"internal/generation": {"internal/httpapi", "internal/apierror", "internal/postgres", "internal/generation/api", "internal/generation/repo"},
+	"internal/generation": {"internal/platform/httpapi", "internal/platform/apierror", "internal/platform/postgres", "internal/generation/api", "internal/generation/repo"},
 }
 
 func TestForbiddenDependencies(t *testing.T) {
@@ -125,10 +125,10 @@ func TestForbiddenDependencies(t *testing.T) {
 // forbidden, it also stops a dependency on a package that nobody has thought of yet.
 var layers = map[string][]string{
 	// Any package can log, count, trace, redact, or read the request ID without an import cycle.
-	"internal/observability/...": {},
-	// The platform serves any game, so it must not know this one. Model profiles read the
-	// signed-in person's role from authn, which reports refusals through apierror.
-	"internal/platform/...": {"internal/observability/...", "internal/signedtoken", "internal/authn", "internal/apierror"},
+	"internal/platform/observability/...": {},
+	// The platform serves any game, so it must not know this one, its content or its
+	// migrations.
+	"internal/platform/...": {},
 }
 
 func TestLayersDependOnlyOnWhatTheyMay(t *testing.T) {
@@ -203,8 +203,9 @@ func matches(dep, rule string) bool {
 	return dep == rule
 }
 
-// listDependencies returns each package's transitive internal dependencies, as paths
-// relative to the module root. Test-only imports are excluded.
+// listDependencies returns each package's transitive dependencies within this module,
+// such as internal/game or migrations, as paths relative to the module root. Test-only
+// imports are excluded.
 func listDependencies(t *testing.T) map[string][]string {
 	t.Helper()
 	trackSources(t)
@@ -226,13 +227,13 @@ func listDependencies(t *testing.T) map[string][]string {
 			t.Fatal(err)
 		}
 		prefix := pkg.Module.Path + "/"
-		var internal []string
+		var linked []string
 		for _, dep := range pkg.Deps {
-			if relative, ok := strings.CutPrefix(dep, prefix); ok && strings.HasPrefix(relative, "internal/") {
-				internal = append(internal, relative)
+			if relative, ok := strings.CutPrefix(dep, prefix); ok {
+				linked = append(linked, relative)
 			}
 		}
-		result[strings.TrimPrefix(pkg.ImportPath, prefix)] = internal
+		result[strings.TrimPrefix(pkg.ImportPath, prefix)] = linked
 	}
 	return result
 }
@@ -242,7 +243,7 @@ func listDependencies(t *testing.T) map[string][]string {
 // the cached result.
 func trackSources(t *testing.T) {
 	t.Helper()
-	for _, root := range []string{"go.mod", "cmd", "internal"} {
+	for _, root := range []string{"go.mod", "cmd", "gamedata", "internal", "migrations"} {
 		err := filepath.WalkDir(filepath.Join(moduleRoot, root), func(path string, entry os.DirEntry, err error) error {
 			if err != nil || entry.IsDir() || !strings.HasSuffix(path, ".go") {
 				return err
@@ -256,16 +257,25 @@ func trackSources(t *testing.T) {
 	}
 }
 
-func componentMap(deps map[string][]string) string {
+// linkedBinaries maps each internal package to the binaries that link it.
+func linkedBinaries(deps map[string][]string) map[string]map[string]bool {
 	linkedBy := map[string]map[string]bool{}
 	for _, binary := range binaries {
 		for _, dep := range deps[binary.dir] {
+			if !strings.HasPrefix(dep, "internal/") {
+				continue
+			}
 			if linkedBy[dep] == nil {
 				linkedBy[dep] = map[string]bool{}
 			}
 			linkedBy[dep][binary.dir] = true
 		}
 	}
+	return linkedBy
+}
+
+func componentMap(deps map[string][]string) string {
+	linkedBy := linkedBinaries(deps)
 	packages := make([]string, 0, len(linkedBy))
 	for pkg := range linkedBy {
 		packages = append(packages, pkg)

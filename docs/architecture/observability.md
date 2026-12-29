@@ -96,7 +96,7 @@ set `production` on the API, engine, AI gateway and agent, and a dev deployment 
 to `dev` along with `BATTLEFIELD_ENV`. A process started without it, such as a local
 `go run`, reports `local`.
 
-See [`internal/observability/tracing/tracing.go`](../../backend/internal/observability/tracing/tracing.go)
+See [`internal/platform/observability/tracing/tracing.go`](../../backend/internal/platform/observability/tracing/tracing.go)
 for environment configuration and instrumentation, and the
 [collector configuration](https://github.com/twhAuto/ordinalfrontier-infra/blob/main/services/observability/otel-collector/config.yaml)
 for the in-cluster path. Prompts, credentials, capabilities, full observations,

@@ -481,7 +481,7 @@ accepted.
 Migrations are SQL files in [`backend/migrations`](../../backend/migrations),
 embedded into the backend binary (`migrations.Files`) and applied with Goose by
 `cmd/server -migrate`. Deployment runs this as the `battlefield-migrate` Job before
-rolling out application workloads. `internal/postgres.NewMigrationProvider` holds a
+rolling out application workloads. `internal/platform/postgres.NewMigrationProvider` holds a
 database-wide advisory session lock, so concurrent runs and parallel tests cannot
 interleave DDL.
 

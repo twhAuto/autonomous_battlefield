@@ -26,24 +26,27 @@ autonomous_battlefield/
 │   ├── cmd/{server,engine,aigateway,agent,aieval}/ # Startup and command wiring
 │   │   └── internal/startup/   # Flags, tracing, listener and pool wiring shared by cmd/*
 │   ├── internal/
-│   │   ├── battle/{api,service,catalog,worker,repo,resultcache}/
+│   │   ├── battle/{api,service,catalog,worker,repo,resultcache,metrics}/
 │   │   ├── faction/{api,service,repo}/
 │   │   ├── league/{api,service,repo}/ # AI leagues; the league package holds the pure rules
 │   │   ├── analytics/{api,service,repo}/ # Completed-battle summaries; the analytics package aggregates
 │   │   ├── game/               # Deterministic state transitions
 │   │   │   └── controller/     # Infrastructure-free controller contracts
-│   │   ├── platform/agents/    # Agent code that knows nothing about the game: job dispatch,
-│   │   │                       # the worker, runners, model profiles, providers and tokens
+│   │   ├── platform/           # Code any game could use; it imports nothing outside this folder
+│   │   │   ├── agents/         # Job dispatch, the worker, runners, providers and tokens;
+│   │   │   │                   # model profiles and who may use them
+│   │   │   ├── identity/{authn,members,people}/ # Sign-in and permissions, invitations, display names
+│   │   │   ├── observability/  # logging, metrics, tracing, requestid, redact (leaf packages)
+│   │   │   ├── httpapi/        # Routing, strict JSON, access logs, health and readiness
+│   │   │   ├── apierror/       # Stable JSON error envelope and codes for /v1
+│   │   │   ├── postgres/       # Connection pool, migration runner, notifications
+│   │   │   ├── pagination/     # Cursors for lists ordered by creation time and ID
+│   │   │   └── signedtoken/    # HMAC signing for capability tokens and local session cookies
 │   │   ├── ai/                 # Shared decision contracts; subpackages for validation, model
 │   │   │                       # views, prompts, jobs, the AI gateway's tools and evaluations
-│   │   ├── admin/              # Model-access handler, service, and repository
-│   │   ├── members/            # Player membership and reconciliation
 │   │   ├── generation/         # Faction background generation jobs and quotas
-│   │   ├── apierror/           # Stable JSON error envelope and codes for /v1
-│   │   ├── pagination/         # Cursors for lists ordered by creation time and ID
-│   │   ├── signedtoken/        # HMAC signing for capability tokens and local session cookies
-│   │   ├── observability/      # logging, metrics, tracing, requestid, redact (leaf packages)
-│   │   └── ...                 # app, authn, config, httpapi, postgres
+│   │   ├── telemetry/          # The game's log messages and the traces it always keeps
+│   │   └── ...                 # app, config
 │   ├── test/                   # Cross-package tests and fixtures; no runtime code
 │   │   ├── apicontract/        # openapi.yaml stays in step with served routes
 │   │   ├── boundaries/         # Forbidden dependencies and the generated component map
@@ -83,12 +86,13 @@ The system has four layers. A layer says what something is for, not which folder
 | Layer | What it holds | Where |
 | --- | --- | --- |
 | Infra | Where things run: servers, cluster, delivery, Jenkins, monitoring, backups | [`ordinalfrontier-infra`](https://github.com/twhAuto/ordinalfrontier-infra) |
-| Platform | Shared services any game could use: identity, agent orchestration, shared service code | `backend/internal`, mainly `platform/agents`, `authn`, `httpapi`, `members`, `people`, `postgres` and `observability` |
+| Platform | Shared services any game could use: identity, agent orchestration, shared service code | [`backend/internal/platform`](../../backend/internal/platform) |
 | Game | The battlefield itself, with its images, Kubernetes files and settings | The rest of this repository |
 | Dev tools | How it is built and checked: local environment, tests, AI evaluation, review tools | See the [tooling guide](tooling-guide.md#dev-tools); the parts that every repository shares come from [`wh-dev-tools`](https://github.com/twhAuto/wh-dev-tools) |
 
-The game may use the platform, but the platform should not use the game. The game says what
-runs and what it needs; infra decides where and how. Nothing here needs a checkout of
+The game may use the platform, but the platform must not use the game, which
+[`test/boundaries`](../../backend/test/boundaries/boundaries_test.go) checks. The game says
+what runs and what it needs; infra decides where and how. Nothing here needs a checkout of
 `ordinalfrontier-infra` to build, test or run the game locally.
 
 Infra reads these files from the release it deploys, so moving or renaming one breaks
