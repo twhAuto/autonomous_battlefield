@@ -13,7 +13,7 @@ YAML file and process environment at startup.
 | Source | Consumer | Selection and responsibility |
 | --- | --- | --- |
 | Application `.env` | Deployment scripts | Dev uses the project-root file; production uses the file that `BATTLEFIELD_APPLICATION_FILE` names, or else `.env` beside its deployment profile. Supplies credentials and environment-specific settings using [`.env.example`](../../.env.example). Exported application credentials do not override this file during deployment. |
-| `deployment.env` | Deployment scripts | `DEPLOY_ENV` selects `dev` or `production`; `BATTLEFIELD_ENV_FILE` can select another profile for that environment. Pins deployment identity and infrastructure endpoints using the [deployment template](../../infra/deploy/environments/deployment.env.example). |
+| `deployment.env` | Deployment scripts | `DEPLOY_ENV` selects `dev` or `production`; `BATTLEFIELD_ENV_FILE` can select another profile for that environment. Pins deployment identity and infrastructure endpoints using the [deployment template](https://github.com/twhAuto/ordinalfrontier-infra/blob/main/infra/deploy/environments/deployment.env.example). |
 | Backend YAML, such as [`backend/config.yaml`](../../backend/config.yaml) | API, engine, agent and AI gateway binaries | `-config` selects one file; the default is `config.yaml` relative to the process working directory. Defines listeners, timeouts, limits and model profiles. It is not merged with a deployment profile. |
 | [`backend/settings/`](../../backend/settings) | [`render-settings.sh`](../../scripts/dev/render-settings.sh) and the deployment scripts' `.env` parsers | `cluster.yaml` and `worker.yaml` hold only what each environment changes in `backend/config.yaml`. `environment.json` lists every environment variable the application reads, with its Secret group and checks. |
 | [Model catalog](../../backend/internal/config/model-catalog.yaml) | API and agent | The binaries embed named profiles. A `catalogProfile` reference supplies the [model choices](ai-decisions.md#model-selection-and-latency) and the default model. The provider and runtime must match the entry. A profile can instead supply inline `model` and `modelOptions` fields, but cannot combine them with a reference. An API profile's default must be one of its options. |
@@ -26,7 +26,7 @@ validate each binary's settings and reject unknown YAML keys. For example,
 database pool limits come from YAML, while the connection URL comes from
 `DATABASE_URL`. Editing the project-root `.env` alone has no effect on a directly
 launched `go run ./cmd/server` process. The registered CLI VM has a separate
-[managed worker configuration workflow](../operations/cli-worker.md).
+[managed worker configuration workflow](https://github.com/twhAuto/ordinalfrontier-infra/blob/main/docs/operations/cli-worker.md).
 
 ## Change a setting
 
@@ -88,7 +88,7 @@ kubeconfig path and applicable Docker, tunnel and kubelet TLS settings. File pat
 inside it are relative to the profile. Production uses `BF_DRIVER=k3s`; a profile
 without `BF_DRIVER` selects Kind, which only the retained recovery profile uses.
 Dev uses local Kind. See
-[K3s delivery](../operations/k3s-delivery.md) for K3s registration requirements.
+[K3s delivery](https://github.com/twhAuto/ordinalfrontier-infra/blob/main/docs/operations/k3s-delivery.md) for K3s registration requirements.
 
 The scripts of [dev](../../scripts/dev/local-cluster.sh) and
 [production](https://github.com/twhAuto/ordinalfrontier-infra/blob/main/scripts/lib/deployment-environment.sh) compare the registered
@@ -107,7 +107,7 @@ tunnel settings never enter application Secrets. In dev the values reach `kubect
 through a pipe; production writes temporary files and removes them on exit.
 
 After changing `.env`, rerun `./scripts/dev/deploy-local.sh` in dev, or start
-the [delivery job](../operations/jenkins.md#production-delivery) in production. Both reapply
+the [delivery job](https://github.com/twhAuto/ordinalfrontier-infra/blob/main/docs/operations/jenkins.md#production-delivery) in production. Both reapply
 infrastructure and application configuration and restart application pods even
 when images are unchanged. Backend YAML and environment settings are
 loaded at startup; standalone processes must also be restarted after changes.
@@ -118,13 +118,13 @@ Editing a password file does not rotate the PostgreSQL role.
 Kubernetes-generated observability credentials remain in Kubernetes; CI credentials
 remain in Jenkins. Shared SSH and Cloudflare account credentials belong to their
 platform workflows. The
-[server rebuild contract](../operations/server-rebuild-contract.md#state-and-credential-locations)
+[server rebuild contract](https://github.com/twhAuto/ordinalfrontier-infra/blob/main/docs/operations/server-rebuild-contract.md#state-and-credential-locations)
 lists every state and credential location, including database backups.
 
 ## Optional managed Players
 
 Managed-Player configuration belongs in the private application `.env` and is
 rendered into `battlefield-members`, consumed only by API pods. The
-[Player invitation activation guide](../operations/player-invitations.md#enable-managed-players)
+[Player invitation activation guide](https://github.com/twhAuto/ordinalfrontier-infra/blob/main/docs/operations/player-invitations.md#enable-managed-players)
 lists the required settings and validation rules. Once enabled, invitation changes
 are stored in PostgreSQL and need no deployment.

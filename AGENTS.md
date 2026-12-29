@@ -13,10 +13,10 @@ this repository only.
   user requests it. It builds a release and deploys nothing.
 - Production is managed from [`ordinalfrontier-infra`](https://github.com/twhAuto/ordinalfrontier-infra),
   including deployments, rollbacks and the
-  [release pin](docs/operations/jenkins.md#release-pin). Do not change production from
+  [release pin](https://github.com/twhAuto/ordinalfrontier-infra/blob/main/docs/operations/jenkins.md#release-pin). Do not change production from
   this repository.
-- The files with the layer `infra` in `scripts/test/file-layers.txt` are copies for the
-  local cluster and the tests. Change such a file in `ordinalfrontier-infra` first.
+- `ordinalfrontier-infra` reads [some files of this repository](docs/developer/codebase-guide.md#layers)
+  when it deploys. Before moving or renaming one, prepare the matching change there.
 - The checks to run before opening a PR include `./scripts/ci/lint-go.sh` for backend
   changes (gofmt, vet, static analysis, line length and cognitive complexity) and
   `./scripts/test/test-deployment.sh` for deployment changes. Jenkins verifies PRs on the
@@ -40,8 +40,8 @@ Owning docs:
 - Source layout, entry points and change paths: `docs/developer/codebase-guide.md`
   and the focused developer guides. `docs/developer/component-map.md` is
   generated; never hand-edit it.
-- Procedures for operating production: `docs/operations/` of `ordinalfrontier-infra`. The
-  guides in this repository's `docs/operations/` are copies.
+- Building and versioning a release: `docs/developer/releases.md`. Procedures for operating
+  production: `docs/operations/` of `ordinalfrontier-infra`.
 - Setup, capabilities, ports and documentation entry points: `README.md`.
 
 `python3 scripts/test/test-doc-links.py` checks every internal

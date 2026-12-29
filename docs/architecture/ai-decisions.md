@@ -79,7 +79,7 @@ lease, for leases under twenty seconds) is not claimed and falls back at the
 deadline. Pausing a battle extends the engine's wait but not a claimed lease. Claims carry the database lease
 deadline, which also bounds the request capability, so network delay never extends
 a worker's time; keep the database, AI gateway and VM clocks synchronized.
-[CLI worker operations](../operations/cli-worker.md) give the production worker's
+[CLI worker operations](https://github.com/twhAuto/ordinalfrontier-infra/blob/main/docs/operations/cli-worker.md) give the production worker's
 current setting.
 
 The executor runs either an `APIRunner` or a `CLIRunner` from
@@ -155,7 +155,7 @@ The Claude profile (`claude-subscription-local`) runs in Claude Code's restricte
 mode with no built-in tools, hooks or settings discovery, a strict MCP configuration
 and `dontAsk` permissions; its capability lives in a private temporary file. Its
 version pin, model alias and personal-memory caveat are in
-[Claude operations](../operations/claude-cli.md).
+[Claude operations](../developer/claude-cli.md).
 
 ## Prompt provenance and faction memory
 
@@ -401,7 +401,7 @@ omitting it enables default construction. Older plans may use
 When a runner fails before the deadline, the engine keeps its error category in the
 fallback record instead of replacing it with `timeout`. Malformed tool calls are
 logged as `decision_tool_input_rejected` with only the request ID and missing field
-names; see [Antigravity troubleshooting](../operations/antigravity-cli.md#missing-plans).
+names; see [Antigravity troubleshooting](../developer/antigravity-cli.md#missing-plans).
 Each rejected submission issue is logged as `decision_validation_rejected` with its
 field, code and validator message. Every quoted (`%q`) value, the only way
 validators insert submitted text, is masked as `"…"`, text after an unbalanced quote
@@ -557,14 +557,14 @@ encodes the effort in each model ID, so it has no separate effort selector.
 The [runtime configuration](configuration.md#configuration-sources) selects a
 named catalog entry for each profile. The profile keeps its own endpoints,
 credentials and availability settings. Model access also depends on the
-provider account and the [installed CLI version](../operations/cli-worker.md#cli-updates).
+provider account and the [installed CLI version](https://github.com/twhAuto/ordinalfrontier-infra/blob/main/docs/operations/cli-worker.md#cli-updates).
 
 The claim request carries `selectionVersion: 1`. An older worker receives HTTP 409
 before leasing a job, preventing it from silently ignoring frozen choices. Workers
 that run API model options also send `apiModelSelection: true`; claims without it
 lease only CLI decisions, because such a worker would run an API decision on its own
 model whatever the battle chose. See
-[worker rollout ordering](../operations/cli-worker.md#model-selection-rollout).
+[worker rollout ordering](https://github.com/twhAuto/ordinalfrontier-infra/blob/main/docs/operations/cli-worker.md#model-selection-rollout).
 
 Context timestamp recording is best-effort: a failed timing write is logged and
 the frozen context remains available; its missing timing stays unknown.
@@ -599,4 +599,4 @@ prefetch, `contextServedAt` precedes the first model request: compare request/cl
 success/fallback rates across modes, not just claim-to-context time. Model,
 effort, scenario, concurrency and prompt revision must be recorded for comparisons.
 The option does not promise a latency reduction; provider variance and prompt
-cache state affect results. See the [test procedure](../operations/cli-worker.md#context-prefetch-comparison).
+cache state affect results. See the [test procedure](../developer/ai-comparisons.md#context-prefetch-in-real-battles).

@@ -130,7 +130,7 @@ and `resultcache/redis_test.go` cover caching, failure behavior and the
 `battlefield_result_cache_operations_total` counter with an
 in-process Redis protocol server; no external Redis process is required.
 See [cache behavior](../architecture/system-architecture.md#completed-battle-result-caching) and
-[Redis operations](../operations/redis.md).
+[Redis operations](result-cache.md).
 
 ### `internal/battle/api`: battle HTTP delivery
 
@@ -519,7 +519,6 @@ cancellation without application DDL, then verifies successful migration after r
 | [`backend/gamedata/content`](../../backend/gamedata/content) | Versioned unit, upgrade, building and knowledge-card libraries |
 | [`backend/gamedata/rulesets`](../../backend/gamedata/rulesets) | Library selections, starting gold, building limits and combat values |
 | [`backend/gamedata/scenarios`](../../backend/gamedata/scenarios) | Map identity and geometry; shared timing/plans live in `backend/gamedata/battlefield.yaml` |
-| [`infra/deploy/environments/deployment.env.example`](../../infra/deploy/environments/deployment.env.example) | Deployment environment profile template consumed by the shared resolver |
 
 Edit the [catalog](../../backend/internal/config/model-catalog.yaml) to change
 model choices. The YAML anchor `&openai_models` shares the OpenAI list with
@@ -539,7 +538,7 @@ The [loader](../../backend/internal/config/catalog.go) embeds the catalog, so
 rebuild the backend after editing it. Run `go test ./internal/config` from
 `backend/` to check profile resolution. For deployment, see
 [configuration sources](../architecture/configuration.md#configuration-sources)
-and [CLI rollout](../operations/cli-worker.md#model-selection-rollout).
+and [CLI rollout](https://github.com/twhAuto/ordinalfrontier-infra/blob/main/docs/operations/cli-worker.md#model-selection-rollout).
 
 `internal/config/config.go` owns the per-binary result types, strict decoding,
 common parsing helpers, and the loaders. Each loader parses only the sections its
@@ -567,10 +566,10 @@ Where to start for each cross-cutting feature. The linked page owns its behavior
 | Feature | Backend | Frontend | Key tests | Behavior owner |
 | --- | --- | --- | --- | --- |
 | Agent context projection | `ai/agentview`: `agent_context.go`, `battlefield_context.go` (v4 view), `faction_groups.go`, `context_duplicates.go`, `context_order.go`, `compact_ids.go`, `compact_tables.go`, `compact_state.go`, `session_context.go`; `ai/prompts/context_policy.go` | `features/battles/components/DecisionContextPanel.tsx` | `agentview` tests, including `compact_data_test.go` and `TestBattlefieldContextExternalFixture` (below); prompt tests | [Compact battlefield view](../architecture/ai-decisions.md#compact-battlefield-view) |
-| AI observability | `observability/tracing/ai.go`, `platform/agents/runner/observability.go`, `codex_usage.go`, `ai/mcpserver/tool_logging.go`, `context_telemetry.go` | `AIDecisionPanel` trace links and usage | `context_transport_test.go`; `scripts/test/test-cli-agent.py` | [Langfuse operations](../operations/langfuse.md) |
+| AI observability | `observability/tracing/ai.go`, `platform/agents/runner/observability.go`, `codex_usage.go`, `ai/mcpserver/tool_logging.go`, `context_telemetry.go` | `AIDecisionPanel` trace links and usage | `context_transport_test.go`; `scripts/test/test-cli-agent.py` | [Langfuse operations](https://github.com/twhAuto/ordinalfrontier-infra/blob/main/docs/operations/langfuse.md) |
 | Access and roles | `authn/cloudflare.go`, `audience.go`, `diagnostics.go`, `authorization.go`, `preview.go` | `features/auth/SessionContext.tsx`, `RolePreviewContext.ts` | `config/access_test.go`, `battle/api/player_test.go`, [`test/integration`](#end-to-end-api-integration-test) | [Security boundaries](../architecture/system-architecture.md#8-security-and-trust-boundaries) |
 | Admission and AI limits | Triggers in migrations `00011`, `00014`, `00016`; `platform/agents/worker/policy.go`, `credentials_linux.go`; `platform/agents/runner/process_linux.go` | — | `migrations/battle_admission_integration_test.go`, `generation/repo/cli_capacity_integration_test.go` | [Database](../architecture/database.md#admission-triggers) |
-| Managed Players and Testers | `internal/members`, `config/members.go` | `features/admin/pages/MembersPage.tsx` | `internal/members` integration tests | [Player invitations](../operations/player-invitations.md) |
+| Managed Players and Testers | `internal/members`, `config/members.go` | `features/admin/pages/MembersPage.tsx` | `internal/members` integration tests | [Player invitations](https://github.com/twhAuto/ordinalfrontier-infra/blob/main/docs/operations/player-invitations.md) |
 | Display names and owner labels | `internal/people` (store, `PUT /v1/profile`); `authn.Config.People` session hook; `WithOwnerNames` on the `battle/api` and `faction/api` handlers, wired in `internal/app`; migration `00029` | `features/profile`; `BattleHistoryPage`, `BattlePresentation`, `FactionsPage` | `internal/people` integration tests, `owner_names_test.go` in both handler packages, `test/integration`, `e2e/display-names.spec.ts` | [HTTP API](../architecture/api.md#display-names) |
 | Content catalog | `battle/catalog/library.go`, `shared_content.go`; `ai/decision/validate.go` | `ExpansionMap.test.tsx` | `game/expansion_test.go`; catalog `expansion_test.go`, `balance_test.go`, `maps_test.go` | [Content libraries](content-library.md), [Frontier Siege](../game/frontier-siege.md) |
 | Doctrine and opening purchases | `faction/service/update.go`; `game/opening.go`, `upgrades.go` | `/factions/new`, `/factions/:id/edit` editor | `game` opening and upgrade tests | [Game rules](../game/game-rules.md) |

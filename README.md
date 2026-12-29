@@ -19,8 +19,8 @@ of a production service.
 | Distributed workflow | API, engine, AI gateway and decision agent run as separate processes coordinated through PostgreSQL leases and `LISTEN/NOTIFY`, so any of them can restart: an interrupted battle is reclaimed and rerun deterministically from tick 0 ([system architecture](docs/architecture/system-architecture.md)). |
 | AI integration | OpenAI, Gemini and Claude APIs and the Codex, Claude and Antigravity CLIs share one MCP tool surface with request-scoped signed capabilities, battlefield data handled as untrusted prompt input, and an offline evaluation harness. |
 | Testing | Go unit and PostgreSQL integration tests, React component tests and Playwright browser tests behind an 80% coverage gate, plus k6 load runs and ZAP scans ([contributor CI](docs/developer/ci.md)). |
-| Delivery and supply chain | A Jenkins pipeline scans with gitleaks and Trivy and builds images with SBOMs, SLSA provenance and Cosign signatures; Kyverno admits only signed, attested image digests ([deployment](docs/operations/deployment.md)). |
-| Operations | Ansible host bootstrap, libvirt VMs, K3s behind Cloudflare Tunnel and Access, Prometheus and Grafana metrics, OpenTelemetry traces in Tempo, and release and recovery runbooks ([observability](docs/architecture/observability.md)). |
+| Delivery and supply chain | A Jenkins pipeline scans with gitleaks and Trivy and builds images with SBOMs, SLSA provenance and Cosign signatures; Kyverno admits only signed, attested image digests ([releases](docs/developer/releases.md)). |
+| Operations | [`ordinalfrontier-infra`](https://github.com/twhAuto/ordinalfrontier-infra) runs production: Ansible host bootstrap, libvirt VMs, K3s behind Cloudflare Tunnel and Access, Prometheus and Grafana metrics, OpenTelemetry traces in Tempo, and release and recovery runbooks ([observability](docs/architecture/observability.md)). |
 
 **Stack:** Go (standard `net/http`, pgx, goose, OpenTelemetry, MCP Go SDK), PostgreSQL,
 React with TypeScript and Vite, Vitest, Playwright, Kubernetes (Kind locally, K3s in
@@ -92,13 +92,13 @@ or newer.
 | --- | --- |
 | [`backend/`](backend/) | Go API, deterministic engine, model execution, migrations and authored game content |
 | [`frontend/`](frontend/) | React application, component tests and browser tests |
-| [`infra/`](infra/README.md) | Kubernetes files of the game, the local environment, and copies of the platform provisioning and auxiliary pipelines |
-| [`scripts/`](scripts/) | Development, CI, deployment, verification and operations commands |
+| [`infra/`](infra/README.md) | Kubernetes files of the game, the local environment and the assurance pipeline |
+| [`scripts/`](scripts/) | Development, CI, local deployment and verification commands |
 | [`backend/test/performance/`](backend/test/performance/) | Load scenarios and query-plan SQL fixtures; launchers are in `scripts/perf/` |
-| [`docs/`](docs/README.md) | Game rules, developer guides, architecture and operations runbooks |
+| [`docs/`](docs/README.md) | Game rules, developer guides and architecture |
 
 Go and React unit tests live beside the code they exercise. The root `Jenkinsfile`
-is the application pipeline; auxiliary pipelines live in `infra/jenkins/`.
+is the application pipeline.
 `scripts/dev/` runs the game on a workstation, `scripts/test/` holds the shared test
 runners, and `scripts/ci/` holds what the pipeline runs.
 
