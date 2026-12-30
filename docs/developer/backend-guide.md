@@ -254,12 +254,9 @@ pulls the ones its available profiles can run and hands each to the matching run
 
 [`executor.go`](../../backend/internal/platform/agents/worker/executor.go) starts one claim
 loop per concurrency slot, which long-polls the dispatch API and runs a claimed task at once
-in its own slot. [`run.go`](../../backend/internal/platform/agents/worker/run.go) runs it:
-
-1. build the task, and require its capability token and its profile from the local registry;
-2. apply the model that the task froze, and the task's own limits;
-3. create an API or CLI runner and run it until the claim's deadline;
-4. report usage or failure to the AI gateway, again after a passing network failure.
+in its own slot. [`run.go`](../../backend/internal/platform/agents/worker/run.go) prepares the
+run, starts its runner and reports the end.
+[Model execution](../architecture/ai-decisions.md#model-execution) describes the rules it keeps.
 
 The default runner factory is the only place that chooses concrete provider implementations from a model profile.
 
@@ -422,11 +419,9 @@ Deleting a faction removes it from the active registry but does not affect the c
 | [`repo/postgres.go`](../../backend/internal/generation/repo/postgres.go) | PostgreSQL adapter built by `NewPostgres(postgres.Pool)`, since admission needs transactions: account quotas, idempotency, and the request with its task. Lookups validate the UUID and compare the primary key directly |
 
 This package runs background writing as an [agent task](#add-a-task-type) rather than
-inline. `Admit` opens a transaction per actor, evaluates the account quota, returns
-the first request when the idempotency key and input hash match, and otherwise stores
-the request with its task. The model's tools read the draft with `Draft` and store the
-text with `Submit`. `Get` combines the request with the state of its task. None of it
-touches battle or simulation state.
+inline, and touches no battle or simulation state.
+[Background generation](../architecture/ai-decisions.md#background-generation) describes
+its quotas and lifecycle.
 
 ### Shared service packages
 

@@ -174,8 +174,12 @@ func (s *Store) Get(ctx context.Context, id string) (Record, error) {
 
 // Open returns the owner's oldest task of a type that still waits or runs, or ErrNotFound.
 func (s *Store) Open(ctx context.Context, taskType, ownerID string) (Record, error) {
+	// Closing overdue tasks first waits for a claim that is just starting one of them.
+	if _, err := s.db.Exec(ctx, overdue+` AND type = $1 AND owner_id = $2`, taskType, ownerID); err != nil {
+		return Record{}, err
+	}
 	record, err := scan(s.db.QueryRow(ctx, `SELECT `+columns+` FROM agent_tasks
-		WHERE status IN ('queued', 'running') AND expires_at > now() AND type = $1 AND owner_id = $2 ORDER BY created_at, id LIMIT 1`, taskType, ownerID))
+		WHERE status IN ('queued', 'running') AND type = $1 AND owner_id = $2 ORDER BY created_at, id LIMIT 1`, taskType, ownerID))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Record{}, ErrNotFound
 	}

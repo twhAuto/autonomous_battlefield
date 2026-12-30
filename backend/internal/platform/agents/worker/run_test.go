@@ -148,6 +148,32 @@ func TestRunWithoutAStoredAnswerIsAFailure(t *testing.T) {
 	}
 }
 
+// A CLI can crash after the model submitted its answer. The answer still counts, and the
+// report and the log keep the crash.
+func TestFailureAfterAStoredAnswerIsASuccess(t *testing.T) {
+	run := newTestRun(t, fakeRunner{err: errors.New("exit status 1")}, accepted)
+	run.runTask(context.Background(), testClaim("request"))
+	if report := run.report(t); report.Category != "runner" || report.Metadata["runnerOutcome"] != "execution_error" {
+		t.Fatalf("report %+v", report)
+	}
+	logs := run.logs.String()
+	if strings.Contains(logs, "agent_task_failed") || !strings.Contains(logs, `"msg":"agent_task_completed"`) || !strings.Contains(logs, `"error":"exit status 1"`) {
+		t.Fatalf("logs %s", logs)
+	}
+}
+
+// Without the gateway's word, a failed run is logged as a failure beside the lost report.
+func TestFailedRunIsLoggedWhenItsReportIsLost(t *testing.T) {
+	run := newTestRun(t, fakeRunner{err: errors.New("exit status 1")}, accepted)
+	run.Client = &http.Client{Transport: agentRoundTrip(func(*http.Request) (*http.Response, error) { return agentResponse(http.StatusNotFound, ""), nil })}
+	run.runTask(context.Background(), testClaim("request"))
+	for _, expected := range []string{`"msg":"agent_task_failed"`, `"msg":"agent_task_report_failed"`} {
+		if !strings.Contains(run.logs.String(), expected) {
+			t.Errorf("logs lack %s: %s", expected, run.logs.String())
+		}
+	}
+}
+
 func TestShutdownStillReportsInterruptedRuns(t *testing.T) {
 	for name, tc := range map[string]struct {
 		runner            fakeRunner

@@ -232,9 +232,15 @@ func TestCreationWakesWaitingWorkers(t *testing.T) {
 	if _, err = connection.Exec(ctx, "LISTEN "+ReadyChannel); err != nil {
 		t.Fatal(err)
 	}
-	s.create(nil)
-	if notification, err := connection.Conn().WaitForNotification(ctx); err != nil || notification.Payload != "summary" {
-		t.Fatal(notification, err)
+	// Tests of other packages share the database's channels, so their tasks may come first.
+	const taskType = "wakes waiting workers"
+	s.create(func(task *New) { task.Type = taskType })
+	for payload := ""; payload != taskType; {
+		notification, err := connection.Conn().WaitForNotification(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		payload = notification.Payload
 	}
 }
 
@@ -369,6 +375,46 @@ func TestOpenFindsOnlyWhatStillWaitsOrRuns(t *testing.T) {
 	requireOpen(task.ID)
 	s.passTime(task.ID)
 	requireOpen("")
+}
+
+// A claim that began just before the task's time ran out may still be under way. Until it is
+// done, the task must not look closed, or its owner could start a second one beside it.
+func TestOpenWaitsForAClaimThatIsUnderWay(t *testing.T) {
+	s, ctx := newTestStore(t), context.Background()
+	task := s.create(nil)
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	// The transaction's time stands still from its first statement, so its claim is in time.
+	if _, err = tx.Exec(ctx, `SELECT now()`); err != nil {
+		t.Fatal(err)
+	}
+	s.exec(`UPDATE agent_tasks SET expires_at = clock_timestamp() WHERE id = $1`, task.ID)
+	if claimed, err := NewStore(tx).Claim(ctx, summaries); err != nil || claimed.ID != task.ID {
+		t.Fatalf("claimed %+v: %v", claimed, err)
+	}
+	type result struct {
+		task Record
+		err  error
+	}
+	found := make(chan result, 1)
+	go func() {
+		open, err := s.Open(ctx, "summary", "owner")
+		found <- result{open, err}
+	}()
+	select {
+	case early := <-found:
+		t.Fatalf("did not wait for the claim: %+v", early)
+	case <-time.After(100 * time.Millisecond):
+	}
+	if err = tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if open := <-found; open.err != nil || open.task.ID != task.ID || open.task.Status != StatusRunning {
+		t.Fatalf("open task %+v", open)
+	}
 }
 
 func TestCLISlotsAreSharedAndHeldUntilTheReport(t *testing.T) {

@@ -84,6 +84,7 @@ func TestDecisionReports(t *testing.T) {
 		failures         []string
 	}{
 		"accepted plan":        {status: "accepted", result: tasks.Record{Status: tasks.StatusSucceeded}, usage: 1},
+		"failed after a plan":  {status: "accepted", category: "runner", result: tasks.Record{Status: tasks.StatusSucceeded}, failures: []string{"runner"}},
 		"no plan":              {status: "running", result: tasks.Record{Status: tasks.StatusFailed, ErrorCategory: "plan_not_submitted"}, failures: []string{"plan_not_submitted"}},
 		"closed by the engine": {status: "fallback", result: tasks.Record{Status: tasks.StatusFailed, ErrorCategory: "plan_not_submitted"}, failures: []string{"plan_not_submitted"}},
 		"failed run":           {status: "running", category: "provider", result: tasks.Record{Status: tasks.StatusFailed, ErrorCategory: "provider"}, failures: []string{"provider"}},

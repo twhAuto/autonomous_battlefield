@@ -399,7 +399,8 @@ block on or double-claim the same row.
   cannot write, requeue or fail the battle after a reclaim.
 - **Decisions:** the AI gateway claims `model` decisions that are `pending`, or `running` with
   an expired lease, for the worker's profile IDs, and sets `status='running'` with a
-  lease. The capability token issued with the claim expires at that lease deadline.
+  lease. [Model execution](ai-decisions.md#model-execution) gives when the run and its
+  capability token end.
   The `battle_decision_claim_time` trigger (`record_decision_claim_time`) sets
   `claimed_at` and clears
   `context_served_at` and `runner_completed_at` whenever a decision becomes

@@ -1,6 +1,6 @@
 // Checks that the agent task migration (00032) moves finished background requests onto
-// tasks without losing anything, that its Down brings them back, and that it refuses to run
-// while model work is open.
+// tasks without losing anything, that its Down brings them back, and that it closes abandoned
+// model work but refuses to run while any is open.
 
 package migrations_test
 
@@ -109,17 +109,46 @@ func TestAgentTasksMigrationMovesBackgroundsAndBack(t *testing.T) {
 	}
 }
 
-func TestAgentTasksMigrationRefusesOpenWork(t *testing.T) {
-	const battle = `INSERT INTO battle_runs(id,scenario_id,scenario_digest,scenario_snapshot,requested_ticks,initial_state,current_state,status)
+// These statements add a battle with a status, one of its decisions with a status and a
+// lease, and a background request with a status and an expiry.
+const (
+	battleRow = `INSERT INTO battle_runs(id,scenario_id,scenario_digest,scenario_snapshot,requested_ticks,initial_state,current_state,status)
 		VALUES('00000000-0000-4000-8000-000000000001','s','d','{}',10,'{}','{}',%s)`
+	decisionRow = `INSERT INTO battle_decisions(id,battle_id,attempt,faction_id,target_tick,controller_type,runtime,
+		prompt_version,tool_schema_version,observation,observation_hash,status,lease_owner,lease_expires_at)
+		VALUES(gen_random_uuid(),'00000000-0000-4000-8000-000000000001',1,gen_random_uuid(),1,'model','cli','v','v','{}','h',%s)`
+	writerRow     = `INSERT INTO faction_generation_accounts(actor_id) VALUES('writer')`
+	backgroundRow = `INSERT INTO faction_background_generations(id,actor_id,idempotency_key,input_hash,input,profile_id,model_label,prompt_version,
+		execution_seconds,status,expires_at) VALUES(gen_random_uuid(),'writer','k','h','{}','p','m','v',120,%s)`
+)
+
+// A crash can leave work open that nothing will ever finish. It must not block the migration.
+func TestAgentTasksMigrationClosesAbandonedWork(t *testing.T) {
+	db, provider := beforeAgentTasks(t)
+	dbExec(t, db, fmt.Sprintf(battleRow, `'completed'`))
+	dbExec(t, db, fmt.Sprintf(decisionRow, `'pending',NULL,NULL`))
+	dbExec(t, db, fmt.Sprintf(decisionRow, `'running','worker',now()-interval '1 second'`))
+	dbExec(t, db, fmt.Sprintf(decisionRow, `'accepted',NULL,NULL`))
+	dbExec(t, db, writerRow)
+	dbExec(t, db, fmt.Sprintf(backgroundRow, `'queued',now()-interval '1 second'`))
+	if _, err := provider.UpTo(context.Background(), agentTasksVersion); err != nil {
+		t.Fatal(err)
+	}
+	const closed = `{"status": "failed", "resolved": true, "error_category": "battle_stopped"}`
+	if got, want := rowsAsJSON(t, db, `SELECT status, error_category, resolved_at IS NOT NULL AS resolved FROM battle_decisions`),
+		[]string{`{"status": "accepted", "resolved": false, "error_category": ""}`, closed, closed}; !slices.Equal(got, want) {
+		t.Errorf("decisions %v, want %v", got, want)
+	}
+	if got, want := rowsAsJSON(t, db, `SELECT status, error_category FROM agent_tasks`), []string{`{"status": "failed", "error_category": "queue_timeout"}`}; !slices.Equal(got, want) {
+		t.Errorf("tasks %v, want %v", got, want)
+	}
+}
+
+func TestAgentTasksMigrationRefusesOpenWork(t *testing.T) {
 	for name, seed := range map[string][]string{
-		"battle": {fmt.Sprintf(battle, `'queued'`)},
-		"decision": {fmt.Sprintf(battle, `'stopped'`), `INSERT INTO battle_decisions(id,battle_id,attempt,faction_id,target_tick,status,controller_type,runtime,
-			prompt_version,tool_schema_version,observation,observation_hash) VALUES('10000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000001',
-			1,'40000000-0000-4000-8000-000000000001',1,'pending','model','cli','v','v','{}','h')`},
-		"background request": {`INSERT INTO faction_generation_accounts(actor_id) VALUES('writer')`, `INSERT INTO faction_background_generations(id,actor_id,
-			idempotency_key,input_hash,input,profile_id,model_label,prompt_version,status,expires_at,execution_seconds)
-			VALUES('20000000-0000-4000-8000-000000000001','writer','k','h','{}','p','m','v','queued',now()+interval '1 minute',120)`},
+		"battle":             {fmt.Sprintf(battleRow, `'queued'`)},
+		"decision":           {fmt.Sprintf(battleRow, `'stopped'`), fmt.Sprintf(decisionRow, `'running','worker',now()+interval '1 minute'`)},
+		"background request": {writerRow, fmt.Sprintf(backgroundRow, `'queued',now()+interval '1 minute'`)},
 	} {
 		t.Run(name, func(t *testing.T) {
 			db, provider := beforeAgentTasks(t)

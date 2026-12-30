@@ -117,8 +117,8 @@ func resolveProfile(profile agents.ModelProfile, claim agents.Claim, task agents
 	return profile, nil
 }
 
-// finishRun reports the end of a run. The gateway has the last word on a run that ended
-// well: without an accepted answer it still failed.
+// finishRun reports the end of a run. The gateway has the last word on it: a run that ended
+// well without an accepted answer failed, and one that failed after its answer succeeded.
 func (e *Executor) finishRun(ctx context.Context, run taskRun, result agents.Result, outcome string, runErr error) {
 	if result.ProviderData == nil {
 		result.ProviderData = map[string]any{}
@@ -132,35 +132,39 @@ func (e *Executor) finishRun(ctx context.Context, run taskRun, result agents.Res
 	if runErr != nil || !result.Accepted {
 		category = cmp.Or(result.ErrorCategory, "runner")
 		result.ProviderData["runnerOutcome"] = outcome
-		run.logFailure(ctx, category, outcome, runErr)
 	}
 	response, err := e.finish(ctx, agents.FinishRequest{
 		RequestID: run.claim.RequestID, TaskType: run.claim.TaskType, Category: category, Model: run.profile.Model, Usage: result.Usage, Metadata: result.ProviderData,
 	})
 	switch {
 	case err != nil:
+		if category != "" {
+			run.log(ctx, slog.LevelWarn, "agent_task_failed", result.Usage, outcome, runErr, "error_category", category)
+		}
 		run.logger.ErrorContext(ctx, "agent_task_report_failed", "error", err)
 		category = cmp.Or(category, "report_failed")
-	case category == "" && !response.Accepted:
-		category = response.ErrorCategory
-		run.logFailure(ctx, category, "not_accepted", nil)
-	case category == "":
-		run.logger.InfoContext(ctx, "agent_task_completed", "provider", run.profile.Provider, "runtime", run.profile.Runtime,
-			"duration_ms", time.Since(run.started).Milliseconds(), "input_tokens", result.Usage.InputTokens,
-			"output_tokens", result.Usage.OutputTokens, "provider_requests", result.Usage.Requests)
+	case response.Accepted:
+		category = ""
+		run.log(ctx, slog.LevelInfo, "agent_task_completed", result.Usage, outcome, runErr)
+	default:
+		if category == "" {
+			category, outcome = response.ErrorCategory, "not_accepted"
+		}
+		run.log(ctx, slog.LevelWarn, "agent_task_failed", result.Usage, outcome, runErr, "error_category", category)
 	}
 	tracing.AIOutcome(span, category != "", category)
 }
 
-// logFailure includes a bounded, credential-redacted error detail so operators can
-// tell provider limits and CLI errors apart without the CLI's full output.
-func (run taskRun) logFailure(ctx context.Context, category, outcome string, runErr error) {
-	attributes := []any{"provider", run.profile.Provider, "runtime", run.profile.Runtime, "error_category", category, "runner_outcome", outcome, "duration_ms", time.Since(run.started).Milliseconds()}
+// log records how the run ended. It includes a bounded, credential-redacted error detail so
+// operators can tell provider limits and CLI errors apart without the CLI's full output.
+func (run taskRun) log(ctx context.Context, level slog.Level, event string, usage agents.Usage, outcome string, runErr error, attributes ...any) {
+	attributes = append(attributes, "runner_outcome", outcome, "provider", run.profile.Provider, "runtime", run.profile.Runtime,
+		"duration_ms", time.Since(run.started).Milliseconds(), "input_tokens", usage.InputTokens, "output_tokens", usage.OutputTokens, "provider_requests", usage.Requests)
 	if runErr != nil {
 		// redact first: a string attribute bypasses the handler's typed-error redaction.
 		attributes = append(attributes, "error", runner.CLIFailureDetail(redact.Error(runErr)))
 	}
-	run.logger.WarnContext(ctx, "agent_task_failed", attributes...)
+	run.logger.Log(ctx, level, event, attributes...)
 }
 
 func runnerOutcome(ctx context.Context, err error, accepted bool) string {

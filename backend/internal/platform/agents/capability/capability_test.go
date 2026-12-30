@@ -17,9 +17,9 @@ func grant(requestID string) Grant { return Grant{TaskType: "answer", RequestID:
 // Tokens already handed to a model session must keep verifying, so the format is fixed.
 func TestMintKeepsTokenFormat(t *testing.T) {
 	const requestID = "9f2c1e4a-7b3d-5e21-8c4f-1a2b3c4d5e6f"
-	payload := base64.RawURLEncoding.EncodeToString([]byte(`{"taskType":"answer","requestId":"` + requestID + `","expiresAt":1794400000}`))
-	want := payload + ".D5i9I8J8u7wcX1nLC__1qugJLLvTtnxOt-FAEx9lhZA"
-	got, err := Mint(testSecret, grant(requestID), time.Unix(1794400000, 0))
+	payload := base64.RawURLEncoding.EncodeToString([]byte(`{"taskType":"answer","requestId":"` + requestID + `","expiresAt":1794400000250}`))
+	want := payload + ".i9TK8iYUbrnvuxz82rbk9tCXC0uoBwXOyyGnPVFpsTM"
+	got, err := Mint(testSecret, grant(requestID), time.UnixMilli(1794400000250))
 	if err != nil || got != want {
 		t.Fatalf("Mint=%q,%v want %q", got, err, want)
 	}
@@ -55,6 +55,21 @@ func TestVerifyReportsWhyATokenIsRejected(t *testing.T) {
 				t.Fatalf("Verify=%+v,%v want error %q", got, err, test.want)
 			}
 		})
+	}
+}
+
+// A task may end between two whole seconds, and its token must last as long.
+func TestTokenLastsUntilAFractionOfASecond(t *testing.T) {
+	expires := time.UnixMilli(1794400000900)
+	token, err := Mint(testSecret, grant("request"), expires)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = Verify(testSecret, token, expires.Add(-time.Millisecond)); err != nil {
+		t.Errorf("refused just before its end: %v", err)
+	}
+	if _, err = Verify(testSecret, token, expires); err == nil {
+		t.Error("accepted at its end")
 	}
 }
 

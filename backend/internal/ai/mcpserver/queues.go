@@ -3,6 +3,7 @@
 package mcpserver
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -62,21 +63,22 @@ func (q decisionQueue) runEnd(decision ai.DecisionRecord) time.Time {
 	return *decision.LeaseExpiresAt
 }
 
-// Finish records the usage of an accepted plan, or why there is none.
+// Finish records the end of a run. An accepted plan counts even when the run failed after it.
 func (q decisionQueue) Finish(ctx context.Context, requestID string, report tasks.Report) (tasks.Record, error) {
-	if report.Category == "" {
-		decision, err := q.repository.GetDecision(ctx, requestID)
-		if errors.Is(err, ai.ErrDecisionNotFound) {
-			return tasks.Record{}, tasks.ErrNotFound
-		}
-		if err != nil {
-			return tasks.Record{}, err
-		}
-		if decision.Status == "accepted" {
-			return tasks.Record{Status: tasks.StatusSucceeded}, q.repository.RecordDecisionUsage(ctx, requestID, report.Usage, report.Metadata)
-		}
-		report.Category = "plan_not_submitted"
+	decision, err := q.repository.GetDecision(ctx, requestID)
+	if errors.Is(err, ai.ErrDecisionNotFound) {
+		return tasks.Record{}, tasks.ErrNotFound
 	}
-	return tasks.Record{Status: tasks.StatusFailed, ErrorCategory: report.Category},
-		q.repository.FinishDecisionFailure(ctx, requestID, report.Category, report.Usage, report.Metadata)
+	if err != nil {
+		return tasks.Record{}, err
+	}
+	result := tasks.Record{Status: tasks.StatusSucceeded}
+	if decision.Status != "accepted" {
+		report.Category = cmp.Or(report.Category, "plan_not_submitted")
+		result = tasks.Record{Status: tasks.StatusFailed, ErrorCategory: report.Category}
+	}
+	if report.Category == "" {
+		return result, q.repository.RecordDecisionUsage(ctx, requestID, report.Usage, report.Metadata)
+	}
+	return result, q.repository.FinishDecisionFailure(ctx, requestID, report.Category, report.Usage, report.Metadata)
 }

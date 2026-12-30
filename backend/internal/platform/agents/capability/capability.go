@@ -20,6 +20,7 @@ type Grant struct {
 
 type capabilityClaims struct {
 	Grant
+	// ExpiresAt is in Unix milliseconds: whole seconds would end a token before its task.
 	ExpiresAt int64 `json:"expiresAt"`
 }
 
@@ -29,7 +30,7 @@ func Mint(secret string, grant Grant, expiresAt time.Time) (string, error) {
 	if secret == "" || grant.TaskType == "" || grant.RequestID == "" {
 		return "", errors.New("capability secret, task type and request ID are required")
 	}
-	payload, err := json.Marshal(capabilityClaims{Grant: grant, ExpiresAt: expiresAt.Unix()})
+	payload, err := json.Marshal(capabilityClaims{Grant: grant, ExpiresAt: expiresAt.UnixMilli()})
 	if err != nil {
 		return "", err
 	}
@@ -48,7 +49,7 @@ func Verify(secret, token string, now time.Time) (Grant, error) {
 		return Grant{}, errors.New("invalid capability token")
 	}
 	var claims capabilityClaims
-	if json.Unmarshal(payload, &claims) != nil || claims.TaskType == "" || claims.RequestID == "" || now.Unix() >= claims.ExpiresAt {
+	if json.Unmarshal(payload, &claims) != nil || claims.TaskType == "" || claims.RequestID == "" || now.UnixMilli() >= claims.ExpiresAt {
 		return Grant{}, errors.New("expired capability token")
 	}
 	return claims.Grant, nil

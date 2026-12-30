@@ -2,13 +2,24 @@
 -- switch, the CLI slots and each group's run limit. Moves background generation onto it:
 -- the game keeps the request and its draft, and the task holds the run and the answer.
 -- Refuses to start while a battle, a decision or a background request is open, because a
--- run that began before cannot report afterwards.
+-- run that began before cannot report afterwards. Work that was left open and that nothing
+-- will finish is closed first.
 
 -- +goose Up
 -- +goose StatementBegin
 DO $$
 BEGIN
     LOCK TABLE battle_runs, battle_decisions, faction_background_generations IN SHARE ROW EXCLUSIVE MODE;
+    -- An engine crash can leave the decisions of an earlier attempt open after the battle ends.
+    UPDATE battle_decisions d SET status = 'failed', error_category = 'battle_stopped', lease_owner = NULL, lease_expires_at = NULL, resolved_at = now()
+    FROM battle_runs r
+    WHERE r.id = d.battle_id AND r.status NOT IN ('queued', 'running')
+      AND d.status IN ('pending', 'running') AND (d.lease_expires_at IS NULL OR d.lease_expires_at <= now());
+    -- A request whose time has passed is only closed when its owner looks at it.
+    UPDATE faction_background_generations SET
+        status = CASE status WHEN 'queued' THEN 'expired' ELSE 'failed' END,
+        error_category = CASE status WHEN 'queued' THEN 'queue_timeout' ELSE 'timeout' END, finished_at = now()
+    WHERE status IN ('queued', 'running') AND expires_at <= now();
     IF EXISTS (SELECT 1 FROM battle_runs WHERE status IN ('queued', 'running'))
        OR EXISTS (SELECT 1 FROM battle_decisions WHERE status IN ('pending', 'running'))
        OR EXISTS (SELECT 1 FROM faction_background_generations WHERE status IN ('queued', 'running')) THEN
