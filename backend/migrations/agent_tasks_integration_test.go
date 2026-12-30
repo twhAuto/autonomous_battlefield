@@ -149,6 +149,8 @@ func TestAgentTasksMigrationRefusesOpenWork(t *testing.T) {
 		"battle":             {fmt.Sprintf(battleRow, `'queued'`)},
 		"decision":           {fmt.Sprintf(battleRow, `'stopped'`), fmt.Sprintf(decisionRow, `'running','worker',now()+interval '1 minute'`)},
 		"background request": {writerRow, fmt.Sprintf(backgroundRow, `'queued',now()+interval '1 minute'`)},
+		"run without its report": {writerRow, fmt.Sprintf(backgroundRow, `'running',now()-interval '1 second'`),
+			`INSERT INTO agent_execution_leases(id,expires_at) SELECT id, now() + interval '1 minute' FROM faction_background_generations`},
 	} {
 		t.Run(name, func(t *testing.T) {
 			db, provider := beforeAgentTasks(t)

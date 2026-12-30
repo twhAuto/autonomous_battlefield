@@ -33,6 +33,8 @@ type fakeRepository struct {
 	claimedProfiles []string
 	claimedLease    time.Duration
 	err             error
+	// acceptedMeanwhile lets a plan be stored just before a failure is.
+	acceptedMeanwhile bool
 }
 
 func decisionGrant(requestID string) capability.Grant {
@@ -65,6 +67,9 @@ func (r *fakeRepository) ClaimModelDecision(_ context.Context, _ string, profile
 }
 func (r *fakeRepository) FinishDecisionFailure(_ context.Context, _, category string, _ agents.Usage, _ map[string]any) error {
 	r.failures = append(r.failures, category)
+	if r.acceptedMeanwhile {
+		r.record.Status = "accepted"
+	}
 	return nil
 }
 func (r *fakeRepository) RecordDecisionValidation(context.Context, string) (int, error) {

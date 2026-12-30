@@ -3,7 +3,6 @@
 package mcpserver
 
 import (
-	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -65,20 +64,34 @@ func (q decisionQueue) runEnd(decision ai.DecisionRecord) time.Time {
 
 // Finish records the end of a run. An accepted plan counts even when the run failed after it.
 func (q decisionQueue) Finish(ctx context.Context, requestID string, report tasks.Report) (tasks.Record, error) {
-	decision, err := q.repository.GetDecision(ctx, requestID)
-	if errors.Is(err, ai.ErrDecisionNotFound) {
-		return tasks.Record{}, tasks.ErrNotFound
+	if report.Category == "" {
+		accepted, err := q.accepted(ctx, requestID)
+		if err != nil {
+			return tasks.Record{}, err
+		}
+		if accepted {
+			return tasks.Record{Status: tasks.StatusSucceeded}, q.repository.RecordDecisionUsage(ctx, requestID, report.Usage, report.Metadata)
+		}
+		report.Category = "plan_not_submitted"
 	}
+	if err := q.repository.FinishDecisionFailure(ctx, requestID, report.Category, report.Usage, report.Metadata); err != nil {
+		return tasks.Record{}, err
+	}
+	// The update waited for a plan that was being stored as the run ended, so read after it.
+	accepted, err := q.accepted(ctx, requestID)
 	if err != nil {
 		return tasks.Record{}, err
 	}
-	result := tasks.Record{Status: tasks.StatusSucceeded}
-	if decision.Status != "accepted" {
-		report.Category = cmp.Or(report.Category, "plan_not_submitted")
-		result = tasks.Record{Status: tasks.StatusFailed, ErrorCategory: report.Category}
+	if accepted {
+		return tasks.Record{Status: tasks.StatusSucceeded}, nil
 	}
-	if report.Category == "" {
-		return result, q.repository.RecordDecisionUsage(ctx, requestID, report.Usage, report.Metadata)
+	return tasks.Record{Status: tasks.StatusFailed, ErrorCategory: report.Category}, nil
+}
+
+func (q decisionQueue) accepted(ctx context.Context, requestID string) (bool, error) {
+	decision, err := q.repository.GetDecision(ctx, requestID)
+	if errors.Is(err, ai.ErrDecisionNotFound) {
+		return false, tasks.ErrNotFound
 	}
-	return result, q.repository.FinishDecisionFailure(ctx, requestID, report.Category, report.Usage, report.Metadata)
+	return decision.Status == "accepted", err
 }

@@ -20,9 +20,11 @@ BEGIN
         status = CASE status WHEN 'queued' THEN 'expired' ELSE 'failed' END,
         error_category = CASE status WHEN 'queued' THEN 'queue_timeout' ELSE 'timeout' END, finished_at = now()
     WHERE status IN ('queued', 'running') AND expires_at <= now();
+    -- A CLI run holds its execution lease until it has reported, even after its work is closed.
     IF EXISTS (SELECT 1 FROM battle_runs WHERE status IN ('queued', 'running'))
        OR EXISTS (SELECT 1 FROM battle_decisions WHERE status IN ('pending', 'running'))
-       OR EXISTS (SELECT 1 FROM faction_background_generations WHERE status IN ('queued', 'running')) THEN
+       OR EXISTS (SELECT 1 FROM faction_background_generations WHERE status IN ('queued', 'running'))
+       OR EXISTS (SELECT 1 FROM agent_execution_leases WHERE expires_at > now()) THEN
         RAISE EXCEPTION 'let open battles, decisions and background requests finish, or stop them, before this migration';
     END IF;
 END

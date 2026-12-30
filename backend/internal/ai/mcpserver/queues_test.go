@@ -78,6 +78,7 @@ func TestDecisionReports(t *testing.T) {
 	down := errors.New("database down")
 	for name, tc := range map[string]struct {
 		status, category string
+		meanwhile        bool
 		stored, want     error
 		result           tasks.Record
 		usage            int
@@ -88,10 +89,12 @@ func TestDecisionReports(t *testing.T) {
 		"no plan":              {status: "running", result: tasks.Record{Status: tasks.StatusFailed, ErrorCategory: "plan_not_submitted"}, failures: []string{"plan_not_submitted"}},
 		"closed by the engine": {status: "fallback", result: tasks.Record{Status: tasks.StatusFailed, ErrorCategory: "plan_not_submitted"}, failures: []string{"plan_not_submitted"}},
 		"failed run":           {status: "running", category: "provider", result: tasks.Record{Status: tasks.StatusFailed, ErrorCategory: "provider"}, failures: []string{"provider"}},
+		"plan during failure":  {status: "running", category: "runner", meanwhile: true, result: tasks.Record{Status: tasks.StatusSucceeded}, failures: []string{"runner"}},
+		"unknown failed run":   {category: "runner", stored: ai.ErrDecisionNotFound, want: tasks.ErrNotFound, failures: []string{"runner"}},
 		"unknown decision":     {stored: ai.ErrDecisionNotFound, want: tasks.ErrNotFound},
 		"read fails":           {stored: down, want: down},
 	} {
-		repository := &fakeRepository{record: ai.DecisionRecord{ID: "decision", Status: tc.status}, err: tc.stored}
+		repository := &fakeRepository{record: ai.DecisionRecord{ID: "decision", Status: tc.status}, err: tc.stored, acceptedMeanwhile: tc.meanwhile}
 		result, err := DecisionQueue(repository, time.Minute).Finish(context.Background(), "decision", tasks.Report{Category: tc.category})
 		if !errors.Is(err, tc.want) || !reflect.DeepEqual(result, tc.result) || repository.usage != tc.usage || !reflect.DeepEqual(repository.failures, tc.failures) {
 			t.Errorf("%s: %+v %v, %d usages, failures %v", name, result, err, repository.usage, repository.failures)
