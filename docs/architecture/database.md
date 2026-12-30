@@ -454,7 +454,8 @@ when a plan arrives: it counts the window's open tasks until none is left or its
   increments the decision's `version`, which a submission must name together with its
   `target_tick`.
 - A decision's task is created under a share lock on its battle, and only while the attempt
-  is running. Whatever ends the attempt therefore either closes the task or prevents it.
+  is running, so stopping, expiring or requeueing a battle either closes the task or prevents
+  it. The tasks of an attempt whose engine crashed stay open until they expire.
 - Background requests are unique per `(actor_id, idempotency_key)`.
 - Battle creation retries with the same ID reach the primary-key constraint without
   counting against admission.

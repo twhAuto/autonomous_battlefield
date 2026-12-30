@@ -126,8 +126,8 @@ const (
 // askModel creates the task of a decision. Its time counts from here rather than from the
 // claim, because the engine waits from here; docs/architecture/ai-decisions.md says how the
 // two line up. The runs of a battle share one limit, unless the battle is exempt. An attempt
-// that has ended gets no task: the row lock makes whatever ends it wait until the task can be
-// seen, and closed.
+// that has ended gets no task, and the row lock makes a stop, an expiry or a requeue wait until
+// it can see the task and close it.
 func askModel(ctx context.Context, tx pgx.Tx, params ai.CreateDecisionParams) error {
 	task := tasks.New{
 		ID: params.ID, Type: jobs.DecisionType, Priority: jobs.DecisionPriority, ProfileID: params.ProfileID, Runtime: params.Runtime,
