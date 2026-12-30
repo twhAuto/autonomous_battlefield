@@ -16,6 +16,7 @@ import (
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai/briefing"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/game/controller"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents/tasks"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/observability/tracing"
 )
 
@@ -64,7 +65,7 @@ func (r *Postgres) CreateOrReuseDecision(ctx context.Context, params ai.CreateDe
 			ON CONFLICT (battle_id, attempt, faction_id, target_tick) DO UPDATE SET battle_id = EXCLUDED.battle_id
 			RETURNING *
 		), notified AS (
-			SELECT pg_notify('`+ai.DecisionReadyChannel+`', profile_id) AS sent
+			SELECT pg_notify('`+tasks.ReadyChannel+`', profile_id) AS sent
 			FROM stored WHERE controller_type='model' AND status='pending'
 		)
 		SELECT `+decisionColumns+` FROM stored LEFT JOIN notified ON true`,

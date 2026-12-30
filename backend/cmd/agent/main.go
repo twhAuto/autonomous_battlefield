@@ -89,18 +89,14 @@ func run(ctx context.Context, configuration config.AgentConfig) error {
 	}
 	defer stopTracing()
 	executor := &worker.Executor{
-		Jobs: worker.Jobs{
-			Decision:   worker.JobType{Name: jobs.DecisionType, Task: jobs.Decision},
-			Generation: worker.JobType{Name: jobs.BackgroundType, Task: jobs.Background},
-		},
-		PolicyPolling:   true,
-		MCPURL:          configuration.Agent.MCPURL,
-		Secret:          configuration.Agent.Secret,
-		WorkerID:        hostname(),
-		Profiles:        profile.NewRegistry(configuration.Models.Environment, configuration.Models.Profiles),
-		PollInterval:    time.Second,
-		DecisionTimeout: configuration.Models.DecisionTimeout,
-		Concurrency:     configuration.Agent.Concurrency,
+		TaskTypes:     worker.TaskTypes{jobs.DecisionType: jobs.Decision, jobs.BackgroundType: jobs.Background},
+		PolicyPolling: true,
+		MCPURL:        configuration.Agent.MCPURL,
+		Secret:        configuration.Agent.Secret,
+		WorkerID:      hostname(),
+		Profiles:      profile.NewRegistry(configuration.Models.Environment, configuration.Models.Profiles),
+		PollInterval:  time.Second,
+		Concurrency:   configuration.Agent.Concurrency,
 	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {

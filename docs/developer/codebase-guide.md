@@ -33,7 +33,7 @@ autonomous_battlefield/
 │   │   ├── game/               # Deterministic state transitions
 │   │   │   └── controller/     # Infrastructure-free controller contracts
 │   │   ├── platform/           # Code any game could use
-│   │   │   ├── agents/         # Job dispatch, the worker, runners, providers and tokens;
+│   │   │   ├── agents/         # Tasks, their dispatch, the worker, runners, providers and tokens;
 │   │   │   │                   # model profiles and who may use them
 │   │   │   ├── identity/{authn,members,people}/ # Sign-in and permissions, invitations, display names
 │   │   │   ├── observability/  # logging, metrics, tracing, requestid, redact (leaf packages)
@@ -44,7 +44,7 @@ autonomous_battlefield/
 │   │   │   └── signedtoken/    # HMAC signing for capability tokens and local session cookies
 │   │   ├── ai/                 # Shared decision contracts; subpackages for validation, model
 │   │   │                       # views, prompts, jobs, the AI gateway's tools and evaluations
-│   │   ├── generation/         # Faction background generation jobs and quotas
+│   │   ├── generation/         # Faction background requests and quotas
 │   │   ├── telemetry/          # The game's log messages and the traces it always keeps
 │   │   └── ...                 # app, config
 │   ├── test/                   # Cross-package tests and fixtures; no runtime code

@@ -17,7 +17,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/generation"
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents/tasks"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/postgres"
 	"github.com/twhAuto/autonomous_battlefield/backend/migrations"
 )
@@ -73,6 +73,29 @@ func admit(t *testing.T, p *Postgres, actor, key string, c generation.Config) ge
 	}
 	return j
 }
+
+// claim takes the next background task as a worker with this profile does.
+func claim(p *Postgres, profile string) (tasks.Record, error) {
+	return tasks.NewStore(p.db).Claim(context.Background(), tasks.Worker{ID: "worker", Types: []string{generation.TaskType}, ProfileIDs: []string{profile}})
+}
+
+// mustClaim requires the next background task to be this one.
+func mustClaim(t *testing.T, p *Postgres, id string) tasks.Record {
+	t.Helper()
+	task, err := claim(p, writer.ProfileID)
+	if err != nil || task.ID != id || task.Status != tasks.StatusRunning {
+		t.Fatalf("claimed %+v (%v), want %s", task, err, id)
+	}
+	return task
+}
+
+func finish(t *testing.T, p *Postgres, id string, report tasks.Report) {
+	t.Helper()
+	if _, err := tasks.NewStore(p.db).Finish(context.Background(), id, report); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func sqlExec(t *testing.T, p *Postgres, query string, args ...any) {
 	t.Helper()
 	{
@@ -158,10 +181,10 @@ func checkQueuedExpiryKeepsCooldown(t *testing.T, p *Postgres, c generation.Conf
 	t.Helper()
 	ctx := context.Background()
 	j := admit(t, p, "one", "queued", c)
-	if _, err := p.Claim(ctx, "worker", []string{"wrong-profile"}); !errors.Is(err, generation.ErrNotFound) {
+	if _, err := claim(p, "wrong-profile"); !errors.Is(err, tasks.ErrNone) {
 		t.Fatal(err)
 	}
-	sqlExec(t, p, "UPDATE faction_background_generations SET expires_at=now()-interval '1 second' WHERE id=$1", j.ID)
+	sqlExec(t, p, "UPDATE agent_tasks SET expires_at=now()-interval '1 second' WHERE id=$1", j.ID)
 	expired, err := p.Get(ctx, "one", j.ID)
 	if err != nil || expired.Status != "expired" || expired.ErrorCategory != "queue_timeout" {
 		t.Fatalf("%+v %v", expired, err)
@@ -182,17 +205,18 @@ func checkRunningTimeoutCountsAndIsNotRetried(t *testing.T, p *Postgres, c gener
 	t.Helper()
 	ctx := context.Background()
 	j := admit(t, p, "one", "running", c)
-	running, err := p.Claim(ctx, "worker", []string{c.ProfileID})
-	if err != nil || running.ID != j.ID || running.StartedAt == nil || running.Status != "running" {
-		t.Fatalf("claim %+v %v", running, err)
+	if _, err := p.Draft(ctx, j.ID); !errors.Is(err, generation.ErrNotFound) {
+		t.Fatal("draft readable before a claim", err)
 	}
-	if _, err = p.Claim(ctx, "other", []string{c.ProfileID}); !errors.Is(err, generation.ErrNotFound) {
-		t.Fatal("double claim", err)
+	mustClaim(t, p, j.ID)
+	running, err := p.Get(ctx, "one", j.ID)
+	if err != nil || running.StartedAt == nil || running.Status != "running" || running.ExecutionSeconds != int(c.ExecutionTimeout.Seconds()) {
+		t.Fatalf("running %+v %v", running, err)
 	}
-	if v, err := p.Context(ctx, j.ID); err != nil || v.Input.Doctrine != "Defend the weak." {
+	if v, err := p.Draft(ctx, j.ID); err != nil || v.Doctrine != "Defend the weak." {
 		t.Fatal(v, err)
 	}
-	sqlExec(t, p, "UPDATE faction_background_generations SET expires_at=now()-interval '1 second' WHERE id=$1", j.ID)
+	sqlExec(t, p, "UPDATE agent_tasks SET expires_at=now()-interval '1 second' WHERE id=$1", j.ID)
 	if ok, err := p.Submit(ctx, j.ID, "late"); err != nil || ok {
 		t.Fatal("late submit", ok, err)
 	}
@@ -200,14 +224,14 @@ func checkRunningTimeoutCountsAndIsNotRetried(t *testing.T, p *Postgres, c gener
 	if err != nil || expired.Status != "failed" || expired.ErrorCategory != "timeout" {
 		t.Fatal(expired, err)
 	}
-	if _, err = p.Context(ctx, j.ID); !errors.Is(err, generation.ErrNotFound) {
+	if _, err = p.Draft(ctx, j.ID); !errors.Is(err, generation.ErrNotFound) {
 		t.Fatal(err)
 	}
 	o, err := p.Options(ctx, "one", c)
 	if err != nil || o.Remaining != 8 {
 		t.Fatal("started failure must count", o, err)
 	}
-	if _, err = p.Claim(ctx, "retry", []string{c.ProfileID}); !errors.Is(err, generation.ErrNotFound) {
+	if _, err = claim(p, c.ProfileID); !errors.Is(err, tasks.ErrNone) {
 		t.Fatal("running timeout retried", err)
 	}
 }
@@ -235,18 +259,8 @@ func TestSubmissionLimitsDailyResetAndMetadata(t *testing.T) {
 		t.Fatal(o, err)
 	}
 	j := admit(t, p, "one", "newday", c)
-	{
-		_, err = p.Claim(ctx, "worker", []string{c.ProfileID})
-		if err != nil {
-			t.Fatal(err)
-		}
-	}
-	{
-		ok, err := p.Finish(ctx, j.ID, "", agents.Usage{}, nil)
-		if !ok || err != nil {
-			t.Fatal(ok, err)
-		}
-	}
+	mustClaim(t, p, j.ID)
+	finish(t, p, j.ID, tasks.Report{})
 	v, err := p.Get(ctx, "one", j.ID)
 	if err != nil || v.Status != "failed" || v.ErrorCategory != "no_submission" {
 		t.Fatal(v, err)
@@ -256,17 +270,10 @@ func consumeGenerationAllowance(t *testing.T, p *Postgres, ctx context.Context, 
 	for i := range 2 {
 		sqlExec(t, p, "UPDATE faction_generation_accounts SET last_admitted_at=now()-interval '31 seconds'")
 		j := admit(t, p, "one", fmt.Sprint(i), c)
-		{
-			_, err := p.Claim(ctx, "worker", []string{c.ProfileID})
-			if err != nil {
-				t.Fatal(err)
-			}
-		}
+		mustClaim(t, p, j.ID)
 		if i == 0 {
 			checkInvalidSubmissionLimit(t, p, ctx, j)
-			if _, err := p.Finish(ctx, j.ID, "invalid_output", agents.Usage{}, nil); err != nil {
-				t.Fatal(err)
-			}
+			finish(t, p, j.ID, tasks.Report{})
 		} else {
 			checkSuccessfulSubmission(t, p, ctx, j)
 		}
@@ -313,12 +320,7 @@ func checkSuccessfulSubmission(t *testing.T, p *Postgres, ctx context.Context, j
 		}
 	}
 	for range 2 {
-		{
-			ok, err := p.Finish(ctx, j.ID, "", agents.Usage{}, map[string]any{"modelIdentifier": "actual-model"})
-			if err != nil || !ok {
-				t.Fatal(ok, err)
-			}
-		}
+		finish(t, p, j.ID, tasks.Report{Model: "actual-model"})
 	}
 	v, err := p.Get(ctx, "one", j.ID)
 	if err != nil || v.Background != value || v.Status != "succeeded" || v.ModelLabel != "actual-model" {

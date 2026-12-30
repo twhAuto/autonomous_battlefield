@@ -64,6 +64,8 @@ only through their service. Add a rule there when you introduce a new boundary.
 | [`platform/agents/profile`](../../backend/internal/platform/agents/profile) | ✓ | ✓ | ✓ | ✓ |  |
 | [`platform/agents/providers`](../../backend/internal/platform/agents/providers) |  |  |  | ✓ | ✓ |
 | [`platform/agents/runner`](../../backend/internal/platform/agents/runner) |  |  |  | ✓ | ✓ |
+| [`platform/agents/tasks`](../../backend/internal/platform/agents/tasks) | ✓ | ✓ | ✓ |  | ✓ |
+| [`platform/agents/toolserver`](../../backend/internal/platform/agents/toolserver) |  |  | ✓ |  | ✓ |
 | [`platform/agents/worker`](../../backend/internal/platform/agents/worker) |  |  |  | ✓ |  |
 | [`platform/apierror`](../../backend/internal/platform/apierror) | ✓ | ✓ | ✓ | ✓ |  |
 | [`platform/httpapi`](../../backend/internal/platform/httpapi) | ✓ | ✓ |  |  |  |
@@ -76,7 +78,7 @@ only through their service. Add a rule there when you introduce a new boundary.
 | [`platform/observability/requestid`](../../backend/internal/platform/observability/requestid) | ✓ | ✓ | ✓ | ✓ |  |
 | [`platform/observability/tracing`](../../backend/internal/platform/observability/tracing) | ✓ | ✓ | ✓ | ✓ | ✓ |
 | [`platform/pagination`](../../backend/internal/platform/pagination) | ✓ | ✓ | ✓ |  |  |
-| [`platform/postgres`](../../backend/internal/platform/postgres) | ✓ | ✓ | ✓ |  |  |
+| [`platform/postgres`](../../backend/internal/platform/postgres) | ✓ | ✓ | ✓ |  | ✓ |
 | [`platform/signedtoken`](../../backend/internal/platform/signedtoken) | ✓ | ✓ | ✓ | ✓ | ✓ |
 | [`telemetry`](../../backend/internal/telemetry) | ✓ | ✓ | ✓ | ✓ |  |
 <!-- component-map:end -->

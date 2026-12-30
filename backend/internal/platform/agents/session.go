@@ -7,8 +7,8 @@ import (
 	"go.opentelemetry.io/otel/attribute"
 )
 
-// Session is one run of a model on one job: what to do, with which model, and the scoped
-// access to the job's tools.
+// Session is one run of a model on one task: what to do, with which model, and the scoped
+// access to the task's tools.
 type Session struct {
 	RequestID       string
 	CapabilityToken string
@@ -17,16 +17,16 @@ type Session struct {
 	Task            Task
 }
 
-// Task is what a job asks of a model. The service that creates the jobs supplies it, so the
-// code that runs models does not know what any job is about.
+// Task is what a task type asks of a model. The service that creates the tasks supplies it,
+// so the code that runs models does not know what any task is about.
 type Task struct {
 	SystemPrompt string
-	// FirstMessage returns the first user message. Its argument is the job's context when
+	// FirstMessage returns the first user message. Its argument is the task's context when
 	// the message must carry it, or nil when the model reads it with ContextTool.
 	FirstMessage func(inline json.RawMessage) Message
-	// Tools are all the tools the job's server offers and the model may call.
+	// Tools are all the tools the gateway offers for the type and the model may call.
 	Tools []string
-	// ContextTool returns the job's context as {"context":{"requestId":...}}.
+	// ContextTool returns the task's context as {"context":{"requestId":...}}.
 	ContextTool string
 	// SubmitTool takes the model's answer and returns {"accepted":true} when it is valid,
 	// which ends the session.
@@ -42,16 +42,17 @@ type Task struct {
 	// PromptVersion and ToolSchema tell traces and reports what the model was given.
 	PromptVersion string
 	ToolSchema    string
-	// TraceAttributes describe the job on its trace.
+	// TraceAttributes describe the task on its trace.
 	TraceAttributes []attribute.KeyValue
+	// MaxSteps and MaxOutputTokens lower the profile's limits. Zero keeps them.
+	MaxSteps, MaxOutputTokens int
 }
 
 type Result struct {
 	// Accepted means different things per runtime. API runners set it from the submit
 	// tool's result, so it means the answer was accepted. CLI runners set it when the CLI
-	// ends successfully, which proves nothing about submission; the worker then reports
-	// usage, and the gateway rejects that report unless the answer was accepted, which
-	// turns the result into plan_not_submitted.
+	// ends successfully, which proves nothing about submission; the gateway then tells the
+	// worker whether the task has an accepted answer.
 	Accepted      bool
 	ErrorCategory string
 	Usage         Usage

@@ -12,7 +12,7 @@ import (
 	"testing"
 
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/generation"
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents/tasks"
 )
 
 // insertBattle queues a minimal battle owned by owner; the admission triggers apply.
@@ -33,28 +33,20 @@ func TestGlobalCLISlotHeldUntilWorkerCompletion(t *testing.T) {
 	c := generation.DefaultConfig()
 	first := admit(t, p, "one", "a", c)
 	second := admit(t, p, "two", "a", c)
-	job, e := p.Claim(ctx, "vm-one", []string{c.ProfileID})
-	if e != nil || job.ID != first.ID {
-		t.Fatal(job, e)
-	}
-	if _, e = p.Claim(ctx, "vm-two", []string{c.ProfileID}); !errors.Is(e, generation.ErrNotFound) {
+	mustClaim(t, p, first.ID)
+	if _, e := claim(p, c.ProfileID); !errors.Is(e, tasks.ErrNone) {
 		t.Fatalf("second CLI started: %v", e)
 	}
 	if ok, e := p.Submit(ctx, first.ID, "A valid background"); e != nil || !ok {
 		t.Fatal(ok, e)
 	}
-	if _, e = p.Claim(ctx, "vm-two", []string{c.ProfileID}); !errors.Is(e, generation.ErrNotFound) {
+	if _, e := claim(p, c.ProfileID); !errors.Is(e, tasks.ErrNone) {
 		t.Fatalf("submission released slot too early: %v", e)
 	}
-	if ok, e := p.Finish(ctx, first.ID, "", agents.Usage{}, nil); e != nil || !ok {
-		t.Fatal(ok, e)
-	}
-	job, e = p.Claim(ctx, "vm-two", []string{c.ProfileID})
-	if e != nil || job.ID != second.ID {
-		t.Fatal(job, e)
-	}
+	finish(t, p, first.ID, tasks.Report{})
+	mustClaim(t, p, second.ID)
 	sqlExec(t, p, "UPDATE runtime_policy SET ai_enabled=false")
-	if _, _, e = p.Admit(ctx, "third", "a", draft, c, writer); !errors.Is(e, generation.ErrLimited) {
+	if _, _, e := p.Admit(ctx, "third", "a", draft, c, writer); !errors.Is(e, generation.ErrLimited) {
 		t.Fatalf("kill switch admitted work: %v", e)
 	}
 }
@@ -79,7 +71,7 @@ func TestDecisionExecutionBudgetAndSharedGenerationSlot(t *testing.T) {
 			battleID,
 		)
 	}
-	claim := func(id string) string {
+	claimDecision := func(id string) string {
 		var status string
 		e := p.db.QueryRow(ctx, `UPDATE battle_decisions SET status='running',lease_owner='vm',lease_expires_at=now()+interval '1 minute' WHERE id=$1 RETURNING status`, id).Scan(&status)
 		if e != nil {
@@ -89,16 +81,16 @@ func TestDecisionExecutionBudgetAndSharedGenerationSlot(t *testing.T) {
 	}
 	first := "10000000-0000-4000-8000-000000000001"
 	second := "10000000-0000-4000-8000-000000000002"
-	if s := claim(first); s != "running" {
+	if s := claimDecision(first); s != "running" {
 		t.Fatal(s)
 	}
 	c := generation.DefaultConfig()
 	admit(t, p, "friend", "a", c)
-	if _, e := p.Claim(ctx, "vm-two", []string{c.ProfileID}); !errors.Is(e, generation.ErrNotFound) {
+	if _, e := claim(p, c.ProfileID); !errors.Is(e, tasks.ErrNone) {
 		t.Fatalf("generation overlapped decision: %v", e)
 	}
 	sqlExec(t, p, "UPDATE battle_decisions SET status='failed',usage='{}',lease_owner=NULL,lease_expires_at=NULL WHERE id=$1", first)
-	if s := claim(second); s != "failed" {
+	if s := claimDecision(second); s != "failed" {
 		t.Fatalf("budget exceeded: %s", s)
 	}
 	var used int
@@ -106,14 +98,13 @@ func TestDecisionExecutionBudgetAndSharedGenerationSlot(t *testing.T) {
 		t.Fatal(used, e)
 	}
 	sqlExec(t, p, "UPDATE runtime_policy SET ai_enabled=false")
-	if _, e := p.Claim(ctx, "vm", []string{c.ProfileID}); !errors.Is(e, generation.ErrNotFound) {
+	if _, e := claim(p, c.ProfileID); !errors.Is(e, tasks.ErrNone) {
 		t.Fatalf("disabled worker claim: %v", e)
 	}
 }
 
 func TestFourSharedCLISlotsAcrossConcurrentClaims(t *testing.T) {
 	p := database(t)
-	ctx := context.Background()
 	c := generation.DefaultConfig()
 	if err := insertBattle(p, 1, "legacy-admin"); err != nil {
 		t.Fatal(err)
@@ -133,13 +124,11 @@ func TestFourSharedCLISlotsAcrossConcurrentClaims(t *testing.T) {
 	}
 	var wg sync.WaitGroup
 	results := make(chan error, 6)
-	for i := range 6 {
-		wg.Add(1)
-		go func(n int) {
-			defer wg.Done()
-			_, err := p.Claim(ctx, fmt.Sprintf("vm-%d", n), []string{c.ProfileID})
+	for range 6 {
+		wg.Go(func() {
+			_, err := claim(p, c.ProfileID)
 			results <- err
-		}(i)
+		})
 	}
 	wg.Wait()
 	close(results)
@@ -147,7 +136,7 @@ func TestFourSharedCLISlotsAcrossConcurrentClaims(t *testing.T) {
 	for err := range results {
 		if err == nil {
 			claimed++
-		} else if !errors.Is(err, generation.ErrNotFound) {
+		} else if !errors.Is(err, tasks.ErrNone) {
 			t.Fatal(err)
 		}
 	}
@@ -155,19 +144,19 @@ func TestFourSharedCLISlotsAcrossConcurrentClaims(t *testing.T) {
 		t.Fatalf("generation claimed %d slots alongside one battle; want 3", claimed)
 	}
 	sqlExec(t, p, `UPDATE battle_decisions SET status='accepted' WHERE id=$1`, decision)
-	if _, err := p.Claim(ctx, "vm", []string{c.ProfileID}); !errors.Is(err, generation.ErrNotFound) {
+	if _, err := claim(p, c.ProfileID); !errors.Is(err, tasks.ErrNone) {
 		t.Fatalf("accepted plan prematurely released capacity: %v", err)
 	}
 	sqlExec(t, p, `UPDATE battle_decisions SET usage='{}' WHERE id=$1`, decision)
-	if _, err := p.Claim(ctx, "vm", []string{c.ProfileID}); err != nil {
+	if _, err := claim(p, c.ProfileID); err != nil {
 		t.Fatalf("completion did not release capacity: %v", err)
 	}
 	sqlExec(t, p, `UPDATE agent_execution_leases SET expires_at=now()-interval '1 second'`)
-	if _, err := p.Claim(ctx, "vm", []string{c.ProfileID}); err != nil {
+	if _, err := claim(p, c.ProfileID); err != nil {
 		t.Fatalf("expired leases blocked capacity: %v", err)
 	}
 	sqlExec(t, p, `UPDATE runtime_policy SET ai_enabled=false`)
-	if _, err := p.Claim(ctx, "vm", []string{c.ProfileID}); !errors.Is(err, generation.ErrNotFound) {
+	if _, err := claim(p, c.ProfileID); !errors.Is(err, tasks.ErrNone) {
 		t.Fatalf("disabled AI admitted work: %v", err)
 	}
 }

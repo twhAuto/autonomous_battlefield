@@ -237,7 +237,7 @@ func (r Runner) compareSample(ctx context.Context, c Case, observation ai.Decisi
 	server := &http.Server{Handler: handler, ReadHeaderTimeout: 5 * time.Second}
 	go func() { _ = server.Serve(listener) }()
 	defer server.Close()
-	token, _ := capability.Mint(secret, c.RequestID, time.Now().Add(options.Timeout+time.Second))
+	token, _ := capability.Mint(secret, capability.Grant{TaskType: jobs.DecisionType, RequestID: c.RequestID}, time.Now().Add(options.Timeout+time.Second))
 	started := time.Now()
 	result, runErr := variant.NewRunner().Run(ctx, agents.Session{
 		Task: jobs.DecisionTask(ai.DecisionRequest{

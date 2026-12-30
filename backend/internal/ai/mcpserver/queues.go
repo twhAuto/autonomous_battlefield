@@ -1,100 +1,82 @@
-// Offers battle decisions and background drafts to the dispatch API, which hands them to
-// agent workers.
+// Offers battle decisions to the dispatch API as agent tasks.
 
 package mcpserver
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"time"
 
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai/jobs"
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/generation"
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents/dispatch"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents/tasks"
 )
 
-// DecisionJobs offers the battle decisions that wait for a model.
-func DecisionJobs(repository ai.DecisionRepository) dispatch.DecisionJobs {
-	return dispatch.DecisionJobs{Name: jobs.DecisionType, Queue: decisionQueue{repository}}
+// reportWindow is added to a decision's time, so that a run that uses all of it can still
+// report before its lease ends.
+const reportWindow = 5 * time.Second
+
+// DecisionQueue offers the battle decisions that wait for a model. Each may run for timeout.
+func DecisionQueue(repository ai.DecisionRepository, timeout time.Duration) dispatch.Queue {
+	return decisionQueue{repository, timeout}
 }
 
-// BackgroundJobs offers the faction backgrounds that wait for a draft.
-func BackgroundJobs(repository generation.WorkerRepository) dispatch.GenerationJobs {
-	return dispatch.GenerationJobs{Name: jobs.BackgroundType, TokenPrefix: generationLeasePrefix, Queue: backgroundQueue{repository}}
+type decisionQueue struct {
+	repository ai.DecisionRepository
+	timeout    time.Duration
 }
 
-type decisionQueue struct{ repository ai.DecisionRepository }
-
-func (q decisionQueue) Claim(ctx context.Context, worker dispatch.Worker) (dispatch.Job, error) {
-	record, err := q.repository.ClaimModelDecision(ctx, worker.ID, worker.ProfileIDs, worker.APIModelSelection, worker.Lease)
+func (q decisionQueue) Claim(ctx context.Context, worker tasks.Worker) (tasks.Record, error) {
+	decision, err := q.repository.ClaimModelDecision(ctx, worker.ID, worker.ProfileIDs, true, q.timeout+reportWindow)
 	if errors.Is(err, ai.ErrNoDecision) {
-		return dispatch.Job{}, dispatch.ErrNoJob
+		return tasks.Record{}, tasks.ErrNone
 	}
 	if err != nil {
-		return dispatch.Job{}, err
+		return tasks.Record{}, err
 	}
-	job := dispatch.Job{
-		RequestID: record.ID,
-		Claim: map[string]any{
-			"profileId":       record.ProfileID,
-			"modelIdentifier": record.ModelIdentifier,
-			"reasoningEffort": record.ReasoningEffort,
-			"doctrine":        record.Observation.Doctrine,
-			"factionName":     record.Observation.FactionName,
-			"background":      record.Observation.Background,
-			"traceparent":     record.Traceparent,
-			"tracestate":      record.Tracestate,
-			"createdAt":       record.CreatedAt,
-			"claimedAt":       record.ClaimedAt,
-			"battleId":        record.BattleID,
-			"factionId":       record.FactionID,
-			"attempt":         record.Attempt,
-			"targetTick":      record.TargetTick,
-		},
-		LogAttributes: []any{"battle_id", record.BattleID, "attempt", record.Attempt, "faction_id", record.FactionID, "target_tick", record.TargetTick,
-			"profile_id", record.ProfileID, "provider", record.Provider, "runtime", record.Runtime},
-	}
-	if record.LeaseExpiresAt != nil {
-		job.ExpiresAt = *record.LeaseExpiresAt
-	}
-	return job, nil
-}
-
-func (q decisionQueue) Fail(ctx context.Context, requestID, category string, usage agents.Usage, metadata map[string]any) error {
-	return q.repository.FinishDecisionFailure(ctx, requestID, category, usage, metadata)
-}
-
-func (q decisionQueue) Accepted(ctx context.Context, requestID string) (bool, error) {
-	record, err := q.repository.GetDecision(ctx, requestID)
-	return record.Status == "accepted", err
-}
-
-func (q decisionQueue) RecordUsage(ctx context.Context, requestID string, usage agents.Usage, metadata map[string]any) error {
-	return q.repository.RecordDecisionUsage(ctx, requestID, usage, metadata)
-}
-
-type backgroundQueue struct{ repository generation.WorkerRepository }
-
-func (q backgroundQueue) Claim(ctx context.Context, worker dispatch.Worker) (dispatch.Job, error) {
-	job, err := q.repository.Claim(ctx, worker.ID, worker.ProfileIDs)
-	if errors.Is(err, generation.ErrNotFound) {
-		return dispatch.Job{}, dispatch.ErrNoJob
-	}
+	input, err := json.Marshal(jobs.DecisionInput{
+		BattleID: decision.BattleID, Attempt: decision.Attempt, FactionID: decision.FactionID, TargetTick: decision.TargetTick,
+		FactionName: decision.Observation.FactionName, Background: decision.Observation.Background, Doctrine: decision.Observation.Doctrine,
+	})
 	if err != nil {
-		return dispatch.Job{}, err
+		return tasks.Record{}, err
 	}
-	return dispatch.Job{
-		RequestID: job.ID,
-		ExpiresAt: job.ExpiresAt,
-		Claim: map[string]any{
-			"jobType":                 jobs.BackgroundType,
-			"profileId":               job.ProfileID,
-			"executionTimeoutSeconds": job.ExecutionSeconds,
-		},
+	return tasks.Record{
+		ID: decision.ID, Type: jobs.DecisionType, ProfileID: decision.ProfileID, Runtime: decision.Runtime,
+		ModelIdentifier: decision.ModelIdentifier, ReasoningEffort: decision.ReasoningEffort, Input: input, ExpiresAt: q.runEnd(decision),
+		Traceparent: decision.Traceparent, Tracestate: decision.Tracestate, CreatedAt: decision.CreatedAt, ClaimedAt: decision.ClaimedAt,
 	}, nil
 }
 
-func (q backgroundQueue) Finish(ctx context.Context, requestID, category string, usage agents.Usage, metadata map[string]any) (bool, error) {
-	return q.repository.Finish(ctx, requestID, category, usage, metadata)
+// runEnd is when the run must stop: with the lease, which counts from the decision's
+// creation, and never later than the full time after the claim.
+func (q decisionQueue) runEnd(decision ai.DecisionRecord) time.Time {
+	if decision.LeaseExpiresAt == nil {
+		return time.Time{}
+	}
+	if decision.ClaimedAt != nil && decision.ClaimedAt.Add(q.timeout).Before(*decision.LeaseExpiresAt) {
+		return decision.ClaimedAt.Add(q.timeout)
+	}
+	return *decision.LeaseExpiresAt
+}
+
+// Finish records the usage of an accepted plan, or why there is none.
+func (q decisionQueue) Finish(ctx context.Context, requestID string, report tasks.Report) (tasks.Record, error) {
+	if report.Category == "" {
+		decision, err := q.repository.GetDecision(ctx, requestID)
+		if errors.Is(err, ai.ErrDecisionNotFound) {
+			return tasks.Record{}, tasks.ErrNotFound
+		}
+		if err != nil {
+			return tasks.Record{}, err
+		}
+		if decision.Status == "accepted" {
+			return tasks.Record{Status: tasks.StatusSucceeded}, q.repository.RecordDecisionUsage(ctx, requestID, report.Usage, report.Metadata)
+		}
+		report.Category = "plan_not_submitted"
+	}
+	return tasks.Record{Status: tasks.StatusFailed, ErrorCategory: report.Category},
+		q.repository.FinishDecisionFailure(ctx, requestID, report.Category, report.Usage, report.Metadata)
 }

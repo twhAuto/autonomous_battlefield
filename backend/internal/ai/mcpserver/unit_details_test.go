@@ -113,7 +113,7 @@ func TestCompactDecisionThroughAPIAndCLI(t *testing.T) {
 				repo := &fakeRepository{record: compactRecord()}
 				server := httptest.NewServer(New(repo, "secret", nil).Handler())
 				defer server.Close()
-				token, _ := capability.Mint("secret", "sample", time.Now().Add(time.Minute))
+				token, _ := capability.Mint("secret", decisionGrant("sample"), time.Now().Add(time.Minute))
 				session := agents.Session{
 					Task: jobs.DecisionTask(ai.DecisionRequest{RequestID: "sample"}), RequestID: "sample", MCPURL: server.URL, CapabilityToken: token,
 					Profile: agents.ModelProfile{MaxSteps: 3, MaxOutputTokens: 1000},
@@ -136,7 +136,7 @@ func TestUnitDetailsToolAuthorizationAndErrors(t *testing.T) {
 	repo := &fakeRepository{record: compactRecord()}
 	server := httptest.NewServer(New(repo, "secret", nil).Handler())
 	defer server.Close()
-	token, _ := capability.Mint("secret", "sample", time.Now().Add(time.Minute))
+	token, _ := capability.Mint("secret", decisionGrant("sample"), time.Now().Add(time.Minute))
 	client, err := (runner.MCPClient{}).Connect(context.Background(), agents.Session{Task: jobs.DecisionTask(ai.DecisionRequest{RequestID: "sample"}), MCPURL: server.URL, CapabilityToken: token})
 	if err != nil {
 		t.Fatal(err)

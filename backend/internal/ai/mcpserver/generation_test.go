@@ -6,11 +6,13 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai/jobs"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/generation"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents"
@@ -18,27 +20,20 @@ import (
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents/runner"
 )
 
-type generationRepo struct {
-	job      generation.Job
-	value    string
-	fail     error
-	finished bool
+type draftRepo struct {
+	draft generation.Input
+	value string
+	fail  error
 }
 
-func (r *generationRepo) Claim(_ context.Context, _ string, p []string) (generation.Job, error) {
-	if len(p) != 1 || p[0] != "writer" {
-		return generation.Job{}, generation.ErrNotFound
+func (r *draftRepo) Draft(_ context.Context, id string) (generation.Input, error) {
+	if id != "draft" {
+		return generation.Input{}, generation.ErrNotFound
 	}
-	return r.job, r.fail
+	return r.draft, r.fail
 }
-func (r *generationRepo) Context(_ context.Context, id string) (generation.Job, error) {
-	if id != r.job.ID {
-		return generation.Job{}, generation.ErrNotFound
-	}
-	return r.job, r.fail
-}
-func (r *generationRepo) Submit(_ context.Context, id, value string) (bool, error) {
-	if id != r.job.ID {
+func (r *draftRepo) Submit(_ context.Context, id, value string) (bool, error) {
+	if id != "draft" {
 		return false, generation.ErrNotFound
 	}
 	if value == "" {
@@ -46,10 +41,6 @@ func (r *generationRepo) Submit(_ context.Context, id, value string) (bool, erro
 	}
 	r.value = value
 	return true, r.fail
-}
-func (r *generationRepo) Finish(_ context.Context, id, _ string, _ agents.Usage, _ map[string]any) (bool, error) {
-	r.finished = true
-	return id == r.job.ID, r.fail
 }
 
 type generationProvider struct {
@@ -124,11 +115,10 @@ func TestGenerationThroughAPIAndCLITools(t *testing.T) {
 // requires the draft-scoped capability to refuse other requests and empty submissions.
 func checkGenerationThroughRuntime(t *testing.T, runtime string) {
 	t.Helper()
-	repo := &generationRepo{job: generation.Job{ID: "draft", Input: generation.Input{Name: "Northwind", Doctrine: "Defend", Background: "Old roots"}}}
-	service := New(&fakeRepository{}, "secret", nil).WithGenerations(repo)
-	server := httptest.NewServer(service.GenerationHandler())
+	repo := &draftRepo{draft: generation.Input{Name: "Northwind", Doctrine: "Defend", Background: "Old roots"}}
+	server := httptest.NewServer(New(&fakeRepository{}, "secret", nil).WithDrafts(repo).Handler())
 	defer server.Close()
-	token, err := capability.Mint("secret", "generation:draft", time.Now().Add(time.Minute))
+	token, err := capability.Mint("secret", capability.Grant{TaskType: jobs.BackgroundType, RequestID: "draft"}, time.Now().Add(time.Minute))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -158,26 +148,45 @@ func checkGenerationThroughRuntime(t *testing.T, runtime string) {
 	}
 }
 
-func TestGenerationToolsRequireTheirOwnCapability(t *testing.T) {
-	repo := &generationRepo{job: generation.Job{ID: "draft", ProfileID: "writer", ExecutionSeconds: 120}}
-	service := New(&fakeRepository{}, "secret", nil).WithGenerations(repo)
-	for _, id := range []string{"", "battle-request"} {
-		token, _ := capability.Mint("secret", id, time.Now().Add(time.Minute))
-		req := httptest.NewRequest("POST", "/generation-mcp", nil)
-		req.Header.Set("Authorization", "Bearer "+token)
-		w := httptest.NewRecorder()
-		service.GenerationHandler().ServeHTTP(w, req)
-		if w.Code != 401 {
-			t.Fatal(w.Code)
+// Each token opens the tools of its own task type, also when both types have a task with the ID.
+func TestTokensOpenOnlyTheToolsOfTheirType(t *testing.T) {
+	server := httptest.NewServer(New(&fakeRepository{record: compactRecord()}, "secret", nil).WithDrafts(&draftRepo{}).Handler())
+	defer server.Close()
+	connect := func(taskType, requestID string, task agents.Task) (runner.ToolSession, error) {
+		token, err := capability.Mint("secret", capability.Grant{TaskType: taskType, RequestID: requestID}, time.Now().Add(time.Minute))
+		if err != nil {
+			t.Fatal(err)
 		}
+		return (runner.MCPClient{}).Connect(t.Context(), agents.Session{Task: task, MCPURL: server.URL, CapabilityToken: token})
 	}
-	token, _ := capability.Mint("secret", "generation:draft", time.Now().Add(time.Minute))
-	req := httptest.NewRequest("POST", "/generation-mcp", nil)
-	req.Header.Set("Authorization", "Bearer "+token)
-	req.Header.Set("Origin", "https://evil.example")
-	w := httptest.NewRecorder()
-	service.GenerationHandler().ServeHTTP(w, req)
-	if w.Code != 403 {
-		t.Fatal(w.Code)
+	decision, background := jobs.DecisionTask(ai.DecisionRequest{RequestID: "sample"}), jobs.BackgroundTask("draft")
+	for name, tc := range map[string]struct {
+		taskType, requestID, tool string
+		task                      agents.Task
+		opens                     bool
+	}{
+		"decision token, decision tool":     {jobs.DecisionType, "sample", "get_decision_context", decision, true},
+		"decision token, background tool":   {jobs.DecisionType, "draft", "get_background_context", background, false},
+		"background token, background tool": {jobs.BackgroundType, "draft", "get_background_context", background, true},
+		"background token, decision tool":   {jobs.BackgroundType, "sample", "get_decision_context", decision, false},
+	} {
+		client, err := connect(tc.taskType, tc.requestID, tc.task)
+		if err != nil {
+			t.Fatal(name, err)
+		}
+		payload, _, err := client.Call(t.Context(), agents.ToolCall{Name: tc.tool, Arguments: json.RawMessage(`{"requestId":"` + tc.requestID + `"}`)})
+		if opens := err == nil && strings.Contains(string(payload), `"context"`); opens != tc.opens {
+			t.Errorf("%s: %s %v", name, payload, err)
+		}
+		_ = client.Close()
+	}
+	// A gateway without backgrounds has no tools for them.
+	request := httptest.NewRequest(http.MethodPost, "/mcp", nil)
+	token, _ := capability.Mint("secret", capability.Grant{TaskType: jobs.BackgroundType, RequestID: "draft"}, time.Now().Add(time.Minute))
+	request.Header.Set("Authorization", "Bearer "+token)
+	response := httptest.NewRecorder()
+	New(&fakeRepository{}, "secret", nil).Handler().ServeHTTP(response, request)
+	if response.Code != http.StatusUnauthorized {
+		t.Errorf("no background tools: status %d", response.Code)
 	}
 }

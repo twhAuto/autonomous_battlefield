@@ -8,6 +8,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai/agentview"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents/toolserver"
 )
 
 func TestContextTransportSingleJSONCopy(t *testing.T) {
@@ -17,8 +18,8 @@ func TestContextTransportSingleJSONCopy(t *testing.T) {
 			record.Observation.SchemaVersion = schema
 			server := New(&fakeRepository{record: record}, "secret", nil)
 			clientTransport, serverTransport := mcp.NewInMemoryTransports()
-			ctx := context.WithValue(context.Background(), requestIDKey{}, "sample")
-			ss, err := server.mcpServer().Connect(ctx, serverTransport, nil)
+			ctx := toolserver.ContextWithRequest(context.Background(), "sample")
+			ss, err := server.decisionTools().Connect(ctx, serverTransport, nil)
 			if err != nil {
 				t.Fatal(err)
 			}

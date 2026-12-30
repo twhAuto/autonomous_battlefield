@@ -193,14 +193,15 @@ func TestDecisionContextKeepsCompactedTables(t *testing.T) {
 }
 
 func TestClaimsBuildTheirTasks(t *testing.T) {
-	task, err := Decision(json.RawMessage(
-		`{"requestId":"request","battleId":"battle","factionId":"faction","targetTick":73,"factionName":"Northwind","background":"Old roots","doctrine":"Protect income"}`,
-	))
-	if err != nil || task.FirstMessage(nil).Content != prompts.Decision(northwind, nil) || task.PromptVersion != prompts.Version || task.ToolSchema != ai.ToolSchema {
+	task, err := Decision(agents.Claim{RequestID: "request", Input: json.RawMessage(
+		`{"battleId":"battle","attempt":2,"factionId":"faction","targetTick":73,"factionName":"Northwind","background":"Old roots","doctrine":"Protect income"}`,
+	)})
+	if err != nil || task.FirstMessage(nil).Content != prompts.Decision(northwind, nil) || task.PromptVersion != prompts.Version || task.ToolSchema != ai.ToolSchema ||
+		task.MaxSteps != 0 || task.MaxOutputTokens != 0 {
 		t.Fatalf("task=%+v err=%v", task, err)
 	}
 	want := map[attribute.Key]string{
-		"langfuse.session.id": "battle", "langfuse.trace.metadata.battle_id": "battle",
+		"langfuse.session.id": "battle", "langfuse.trace.metadata.battle_id": "battle", "langfuse.trace.metadata.attempt": "2",
 		"langfuse.trace.metadata.faction_id": "faction", "langfuse.trace.metadata.target_tick": "73",
 	}
 	for _, value := range task.TraceAttributes {
@@ -212,14 +213,14 @@ func TestClaimsBuildTheirTasks(t *testing.T) {
 	if len(want) != 0 {
 		t.Errorf("missing trace attributes %v", want)
 	}
-	task, err = Background(json.RawMessage(`{"requestId":"draft","jobType":"faction_background"}`))
-	if err != nil || task.FirstMessage(nil).Content != prompts.Generation("draft", nil) || task.PromptVersion != prompts.GenerationVersion || task.ToolSchema != ai.ToolSchema {
-		t.Fatalf("task=%+v err=%v", task, err)
+	var wrongType *json.UnmarshalTypeError
+	if _, err := Decision(agents.Claim{Input: json.RawMessage(`{"battleId":7}`)}); !errors.As(err, &wrongType) {
+		t.Errorf("unreadable input: %v", err)
 	}
-	for name, build := range map[string]func(json.RawMessage) (agents.Task, error){DecisionType: Decision, BackgroundType: Background} {
-		var wrongType *json.UnmarshalTypeError
-		if _, err := build(json.RawMessage(`{"requestId":7}`)); !errors.As(err, &wrongType) {
-			t.Errorf("%s: unreadable claim: %v", name, err)
-		}
+	// A background needs little, so it may use less than its profile allows.
+	task, err = Background(agents.Claim{RequestID: "draft"})
+	if err != nil || task.FirstMessage(nil).Content != prompts.Generation("draft", nil) || task.PromptVersion != prompts.GenerationVersion || task.ToolSchema != ai.ToolSchema ||
+		task.MaxSteps != 3 || task.MaxOutputTokens != 1200 {
+		t.Fatalf("task=%+v err=%v", task, err)
 	}
 }

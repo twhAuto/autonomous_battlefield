@@ -18,8 +18,6 @@ var (
 	ErrNoDecision       = errors.New("no model decision available")
 )
 
-const DecisionReadyChannel = "battlefield_decision_ready"
-
 type CreateDecisionParams struct {
 	ReasoningEffort   string `json:"reasoningEffort,omitempty" yaml:"reasoningEffort,omitempty"`
 	ID                string

@@ -7,6 +7,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/game"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents/toolserver"
 )
 
 func TestProductionOrdersThroughMCP(t *testing.T) {
@@ -20,7 +21,7 @@ func TestProductionOrdersThroughMCP(t *testing.T) {
 	}
 	service := New(repository, "secret", nil)
 	clientTransport, serverTransport := mcp.NewInMemoryTransports()
-	serverSession, err := service.mcpServer().Connect(context.WithValue(context.Background(), requestIDKey{}, "repeat"), serverTransport, nil)
+	serverSession, err := service.decisionTools().Connect(toolserver.ContextWithRequest(context.Background(), "repeat"), serverTransport, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

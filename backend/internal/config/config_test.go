@@ -283,13 +283,12 @@ func TestEngineWorkerIDUsesEnvironmentOrHost(t *testing.T) {
 
 func TestParseModelsDefaultsProfilesAndValidation(t *testing.T) {
 	configuration, err := parseModels(fileConfig{}, false)
-	if err != nil || configuration.Environment != "local" || configuration.DecisionTimeout != 3*time.Minute {
+	if err != nil || configuration.Environment != "local" {
 		t.Fatalf("Models=%#v err=%v", configuration, err)
 	}
 	valid := func() fileConfig {
 		var raw fileConfig
 		raw.AI.Environment = "cluster"
-		raw.AI.DecisionTimeout = "2s"
 		raw.AI.Profiles = []agents.ModelProfile{
 			{
 				ID: "profile", DisplayName: "Profile", Provider: "openai", Runtime: "api", Scope: "cluster",
@@ -303,7 +302,6 @@ func TestParseModelsDefaultsProfilesAndValidation(t *testing.T) {
 	}
 	for _, mutate := range []func(*fileConfig){
 		func(raw *fileConfig) { raw.AI.Environment = "remote" },
-		func(raw *fileConfig) { raw.AI.DecisionTimeout = "bad" },
 		func(raw *fileConfig) { raw.AI.Profiles[0].MaxSteps = 0 },
 		func(raw *fileConfig) { raw.AI.Profiles[0].MaxOutputTokens = 0 },
 		func(raw *fileConfig) { raw.AI.Profiles = append(raw.AI.Profiles, raw.AI.Profiles[0]) },
@@ -363,8 +361,14 @@ func TestLoadAgentAndAIGatewayRequireSecrets(t *testing.T) {
 	}
 	t.Setenv(envCapabilitySecret, strings.Repeat("m", 32))
 	gateway, err := LoadAIGateway(path)
-	if err != nil || gateway.Gateway.CapabilitySecret != strings.Repeat("m", 32) || gateway.Gateway.Address != ":8084" {
+	if err != nil || gateway.Gateway.CapabilitySecret != strings.Repeat("m", 32) || gateway.Gateway.Address != ":8084" || gateway.Gateway.DecisionTimeout != 3*time.Minute {
 		t.Fatalf("gateway=%#v err=%v", gateway.Gateway, err)
+	}
+	for timeout, want := range map[string]time.Duration{"2s": 2 * time.Second, "bad": 0} {
+		gateway, err := LoadAIGateway(writeEngineConfigFile(t, "ai:\n  decisionTimeout: "+timeout+"\n"))
+		if gateway.Gateway.DecisionTimeout != want || (err == nil) != (want > 0) {
+			t.Fatalf("decision timeout %q: %s, %v", timeout, gateway.Gateway.DecisionTimeout, err)
+		}
 	}
 }
 

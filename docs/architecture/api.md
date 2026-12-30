@@ -564,8 +564,8 @@ model the provider reported running (see
 the provider names none. Absent timestamps mean unknown. `createdAt` to
 `resolvedAt` measures total wait until acceptance/fallback/failure, not subprocess
 shutdown. Reclaimed jobs report the latest claim while preserving total wait.
-Internal agent claims require `selectionVersion: 1`; incompatible workers receive
-409 before any job is leased.
+Internal agent claims name the task protocol version; a worker of another version
+receives 409 before it is given a task.
 
 Decision-history rows optionally include `contextDelivery: "tool" | "prefetch"`.
 This identifies the runner's configured delivery path; absence means unknown.

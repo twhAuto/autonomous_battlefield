@@ -300,7 +300,7 @@ sequenceDiagram
 
     Note over DB,Agent: 2. Gateway claims the row for the waiting agent
     Gateway->>DB: FOR UPDATE SKIP LOCKED: pending to running + lease
-    Gateway-->>Agent: Answer the held claim: job + request capability token
+    Gateway-->>Agent: Answer the held claim: task + capability token
 
     Note over Gateway,Model: 3. Model works only through the gateway's MCP tools
     Agent->>Gateway: get_decision_context with capability token (prefetch)
@@ -334,12 +334,12 @@ How the plan travels:
    at the gateway. The gateway holds it for up to the agent's wait (5 seconds by
    default, 20 at most) and then answers `204`; the agent reissues it at once.
 2. **The engine writes the row.** The same statement that inserts a pending model
-   decision calls `pg_notify('battlefield_decision_ready', ...)`, so PostgreSQL
+   decision calls `pg_notify('battlefield_agent_task_ready', ...)`, so PostgreSQL
    delivers the notification only after the row is committed.
 3. **The gateway claims it.** Its `LISTEN` connection wakes every held claim
    request. Each runs the locked claim query; `SKIP LOCKED` gives each row to one
-   request, and the rest keep waiting. The winner's response is the job itself, with
-   a capability token valid only for that decision until its lease ends.
+   request, and the rest keep waiting. The winner's response is the task itself, with
+   a capability token valid only for that decision until its run must end.
 4. **The model submits through the gateway.** The runner (an API tool loop or a CLI
    configured with the gateway's MCP URL) calls the tools with the token. The
    gateway validates the plan and sets the row to `accepted`.
@@ -879,19 +879,19 @@ navigation.
 
 ### Model-facing capability
 
-The AI gateway mints each model session an HMAC-signed token containing one request
-ID and expiry. Agents cannot mint capabilities and never receive the signing
-secret. The gateway's MCP endpoints verify the signature, expiry, and equality
-between the authorized and supplied request IDs.
+The AI gateway mints each model session an HMAC-signed token containing the type and ID
+of one task and an expiry. Agents cannot mint capabilities and never receive the signing
+secret. The gateway's MCP endpoint verifies the signature and expiry, offers only the
+tools of the token's task type, and requires every call to name the token's task.
 
 Tool bodies are bounded, plan fields are validated, and model-provided state is never authoritative.
 
 ### Agent control plane
 
-`/internal/agent/claim`, `/fail`, `/usage`, `/generation-finish` and `/enabled`
-require a distinct worker bearer secret of at least 32 bytes, compared in constant
-time. The AI gateway refuses to start, and denies agent authentication, when it is
-missing, shorter or equal to the signing secret. Both agent placements, the API
+`/internal/agent/claim`, `/finish` and `/enabled` require a distinct worker bearer
+secret of at least 32 bytes, compared in constant time. The AI gateway refuses to
+start, and denies agent authentication, when it is missing, shorter or equal to the
+signing secret. Both agent placements, the API
 agent in K3s and the CLI agent in its VM, share this one secret (see
 [limitations](#12-current-limitations)). Claims return server-minted,
 request-scoped capabilities; agents never receive the signing key.
@@ -970,7 +970,7 @@ it:
 | `engine.concurrency` | 4 | Battles one engine runs at once (1–8), one claim loop per slot |
 | `engine.maxAttempts` | 3 | Crashed or lease-expired attempts per battle before `attempts_exhausted`; graceful requeues are refunded |
 | `engine.shutdownTimeout` | 10s | Bound for final writes and requeue during shutdown |
-| `ai.decisionTimeout` | 3m | Engine decision deadline and agent execution timeout; a battle whose windows all run to it must still end within the one-hour battle limit |
+| `ai.decisionTimeout` | 3m | How long the engine waits for a decision, and how long the AI gateway lets a model run for one; a battle whose windows all run to it must still end within the one-hour battle limit |
 | `ai.agentConcurrency` | 1 when omitted; the checked-in configurations set 4 | Execution slots per agent process (1–8) |
 | `resultCache.ttl` / `resultCache.timeout` | 1h / 100ms | Completed-battle cache entry lifetime and per-operation deadline |
 

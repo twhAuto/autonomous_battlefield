@@ -9,10 +9,14 @@ import (
 	"unicode/utf8"
 
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/faction"
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents"
 )
 
-const JobType = "faction_background"
+// TaskType is the agent task type that writes a background.
+const TaskType = "faction_background"
+
+// InvalidSubmissionLimit is how many invalid backgrounds a model may submit before its
+// request fails.
+const InvalidSubmissionLimit = 3
 
 var (
 	ErrNotFound = errors.New("generation not found")
@@ -98,10 +102,11 @@ type Repository interface {
 	Get(ctx context.Context, actor, id string) (Job, error)
 }
 
-// WorkerRepository serves the AI gateway's generation worker.
-type WorkerRepository interface {
-	Claim(context.Context, string, []string) (Job, error)
-	Context(context.Context, string) (Job, error)
-	Submit(context.Context, string, string) (bool, error)
-	Finish(context.Context, string, string, agents.Usage, map[string]any) (bool, error)
+// DraftRepository serves the tools of the model that writes a background.
+type DraftRepository interface {
+	// Draft returns the profile to write for, or ErrNotFound once the request is closed.
+	Draft(ctx context.Context, id string) (Input, error)
+	// Submit stores the background. It returns ErrInvalid for one that a faction cannot
+	// have, and false once the request is closed.
+	Submit(ctx context.Context, id, background string) (bool, error)
 }
