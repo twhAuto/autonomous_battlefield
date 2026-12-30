@@ -19,15 +19,15 @@ import (
 
 const agentTasksVersion = 32
 
-// beforeAgentTasks returns a private schema at the version before the migration.
-func beforeAgentTasks(t *testing.T) (*sql.DB, *goose.Provider) {
+// schemaBefore returns a private schema at the version before a migration.
+func schemaBefore(t *testing.T, version int64) (*sql.DB, *goose.Provider) {
 	t.Helper()
 	db, _ := privateSchema(t)
 	provider, err := postgres.NewMigrationProvider(db, migrations.Files)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err = provider.UpTo(context.Background(), agentTasksVersion-1); err != nil {
+	if _, err = provider.UpTo(context.Background(), version-1); err != nil {
 		t.Fatal(err)
 	}
 	return db, provider
@@ -64,7 +64,7 @@ func rowsAsJSON(t *testing.T, db *sql.DB, query string) []string {
 }
 
 func TestAgentTasksMigrationMovesBackgroundsAndBack(t *testing.T) {
-	db, provider := beforeAgentTasks(t)
+	db, provider := schemaBefore(t, agentTasksVersion)
 	ctx := context.Background()
 	dbExec(t, db, `INSERT INTO faction_generation_accounts(actor_id) VALUES('writer')`)
 	for n, outcome := range []struct{ status, background, category, started string }{
@@ -124,7 +124,7 @@ const (
 
 // A crash can leave work open that nothing will ever finish. It must not block the migration.
 func TestAgentTasksMigrationClosesAbandonedWork(t *testing.T) {
-	db, provider := beforeAgentTasks(t)
+	db, provider := schemaBefore(t, agentTasksVersion)
 	dbExec(t, db, fmt.Sprintf(battleRow, `'completed'`))
 	dbExec(t, db, fmt.Sprintf(decisionRow, `'pending',NULL,NULL`))
 	dbExec(t, db, fmt.Sprintf(decisionRow, `'running','worker',now()-interval '1 second'`))
@@ -153,7 +153,7 @@ func TestAgentTasksMigrationRefusesOpenWork(t *testing.T) {
 			`INSERT INTO agent_execution_leases(id,expires_at) SELECT id, now() + interval '1 minute' FROM faction_background_generations`},
 	} {
 		t.Run(name, func(t *testing.T) {
-			db, provider := beforeAgentTasks(t)
+			db, provider := schemaBefore(t, agentTasksVersion)
 			for _, statement := range seed {
 				dbExec(t, db, statement)
 			}
@@ -174,7 +174,7 @@ func TestAgentTasksMigrationKeepsWhatItCannotMoveBack(t *testing.T) {
 		"other type":      `'summary','failed'`,
 	} {
 		t.Run(name, func(t *testing.T) {
-			db, provider := beforeAgentTasks(t)
+			db, provider := schemaBefore(t, agentTasksVersion)
 			if _, err := provider.UpTo(context.Background(), agentTasksVersion); err != nil {
 				t.Fatal(err)
 			}

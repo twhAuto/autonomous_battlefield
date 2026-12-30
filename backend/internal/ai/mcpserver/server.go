@@ -30,11 +30,11 @@ type Server struct {
 	logger         *slog.Logger
 }
 
-func New(repository ai.DecisionRepository, secret string, origins []string) *Server {
+func New(repository decision.Repository, secret string, origins []string) *Server {
 	return NewWithLogger(repository, secret, origins, slog.Default())
 }
 
-func NewWithLogger(repository ai.DecisionRepository, secret string, origins []string, logger *slog.Logger) *Server {
+func NewWithLogger(repository decision.Repository, secret string, origins []string, logger *slog.Logger) *Server {
 	if logger == nil {
 		logger = slog.Default()
 	}

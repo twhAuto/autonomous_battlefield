@@ -118,9 +118,9 @@ func TestGetBattleMapsReadAndDecodeErrors(t *testing.T) {
 }
 
 func TestStopBattleMapsStateAndDatabaseResults(t *testing.T) {
-	stopRow := func(stopped, previous string, decisions int) pgx.Row {
+	stopRow := func(stopped, previous string) pgx.Row {
 		return battleRow(func(destinations ...any) error {
-			return assignBattleValues(destinations, []any{stopped, previous, decisions})
+			return assignBattleValues(destinations, []any{stopped, previous})
 		})
 	}
 	for _, test := range []struct {
@@ -128,12 +128,12 @@ func TestStopBattleMapsStateAndDatabaseResults(t *testing.T) {
 		row  pgx.Row
 		want error
 	}{
-		{name: "running", row: stopRow("stopped", "running", 1)},
-		{name: "queued", row: stopRow("stopped", "queued", 0)},
-		{name: "missing", row: stopRow("", "", 0), want: battleservice.ErrBattleNotFound},
-		{name: "settled", row: stopRow("", "completed", 0), want: battleservice.ErrBattleNotActive},
-		{name: "failed", row: stopRow("", "failed", 0), want: battleservice.ErrBattleNotActive},
-		{name: "already stopped retry", row: stopRow("", "stopped", 0)},
+		{name: "running", row: stopRow("stopped", "running")},
+		{name: "queued", row: stopRow("stopped", "queued")},
+		{name: "missing", row: stopRow("", ""), want: battleservice.ErrBattleNotFound},
+		{name: "settled", row: stopRow("", "completed"), want: battleservice.ErrBattleNotActive},
+		{name: "failed", row: stopRow("", "failed"), want: battleservice.ErrBattleNotActive},
+		{name: "already stopped retry", row: stopRow("", "stopped")},
 		{name: "database", row: battleRow(func(...any) error { return errDatabase }), want: errDatabase},
 	} {
 		t.Run(test.name, func(t *testing.T) {
@@ -145,8 +145,8 @@ func TestStopBattleMapsStateAndDatabaseResults(t *testing.T) {
 			if test.want != nil && !errors.Is(err, test.want) {
 				t.Fatalf("error = %v, want %v", err, test.want)
 			}
-			if test.name == "running" && (!strings.Contains(db.queryRowSQL, "status = 'stopped'") || !strings.Contains(db.queryRowSQL, "battle_stopped")) {
-				t.Fatalf("stop SQL does not settle the run and decisions: %s", db.queryRowSQL)
+			if test.name == "running" && (!strings.Contains(db.queryRowSQL, "status = 'stopped'") || db.committed != 1) {
+				t.Fatalf("stop SQL does not settle the run (%d commits): %s", db.committed, db.queryRowSQL)
 			}
 		})
 	}
@@ -261,10 +261,10 @@ func TestExpireBattlesPassesTheTimeoutPolicy(t *testing.T) {
 	if err := NewPostgres(db).ExpireBattles(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	if len(db.execArgs) != 2 || db.execArgs[0] != "1h0m0s" || db.execArgs[1] != battleTimeoutMessage {
-		t.Fatalf("args=%v", db.execArgs)
+	if len(db.queryArgs) != 2 || db.queryArgs[0] != "1h0m0s" || db.queryArgs[1] != battleTimeoutMessage {
+		t.Fatalf("args=%v", db.queryArgs)
 	}
-	if err := NewPostgres(&battleDB{execErr: errDatabase}).ExpireBattles(context.Background()); !errors.Is(err, errDatabase) {
+	if err := NewPostgres(&battleDB{queryErr: errDatabase}).ExpireBattles(context.Background()); !errors.Is(err, errDatabase) {
 		t.Fatalf("ExpireBattles() error = %v, want %v", err, errDatabase)
 	}
 }
@@ -326,7 +326,7 @@ func TestLeaseMutations(t *testing.T) {
 	})
 
 	t.Run("requeue", func(t *testing.T) {
-		for _, test := range leaseRowCases() {
+		for _, test := range leaseExecCases() {
 			t.Run(test.name, func(t *testing.T) {
 				assertLeaseError(t, NewPostgres(test.db()).RequeueBattle(context.Background(), lease), test.want)
 			})
@@ -415,6 +415,36 @@ type battleDB struct {
 	querySQL    string
 	queryArgs   []any
 	queryRowSQL string
+	beginErr    error
+	committed   int
+}
+
+// battleTx is a transaction whose statements go to the same double.
+type battleTx struct {
+	pgx.Tx
+	*battleDB
+}
+
+func (tx battleTx) Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error) {
+	return tx.battleDB.Exec(ctx, sql, args...)
+}
+
+func (tx battleTx) Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error) {
+	return tx.battleDB.Query(ctx, sql, args...)
+}
+
+func (tx battleTx) QueryRow(ctx context.Context, sql string, args ...any) pgx.Row {
+	return tx.battleDB.QueryRow(ctx, sql, args...)
+}
+
+func (tx battleTx) Begin(ctx context.Context) (pgx.Tx, error) { return tx.battleDB.Begin(ctx) }
+
+func (tx battleTx) Commit(context.Context) error { tx.committed++; return nil }
+
+func (tx battleTx) Rollback(context.Context) error { return nil }
+
+func (db *battleDB) Begin(context.Context) (pgx.Tx, error) {
+	return battleTx{battleDB: db}, db.beginErr
 }
 
 func (db *battleDB) Exec(_ context.Context, _ string, arguments ...any) (pgconn.CommandTag, error) {
@@ -431,6 +461,9 @@ func (db *battleDB) Query(_ context.Context, sql string, args ...any) (pgx.Rows,
 		rows := db.rowsQueue[0]
 		db.rowsQueue = db.rowsQueue[1:]
 		return rows, db.queryErr
+	}
+	if db.rows == nil {
+		return &battleRows{iterationErr: db.queryErr}, db.queryErr
 	}
 	return db.rows, db.queryErr
 }

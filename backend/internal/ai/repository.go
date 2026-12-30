@@ -1,22 +1,20 @@
-// Defines durable decision records, repository operations, and errors shared by the
-// engine, agents, and AI gateway.
+// Defines what the engine asks for when it opens a decision, and the errors and outcomes
+// that the engine and the AI gateway share.
 
 package ai
 
 import (
-	"context"
 	"errors"
 	"time"
 
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/game/controller"
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents"
 )
 
-var (
-	ErrDecisionNotFound = errors.New("decision not found")
-	ErrDecisionConflict = errors.New("decision conflict")
-	ErrNoDecision       = errors.New("no model decision available")
-)
+var ErrDecisionNotFound = errors.New("decision not found")
+
+// CategoryBattleStopped is the error category of a decision whose battle ended, or restarted,
+// before there was a plan for it.
+const CategoryBattleStopped = "battle_stopped"
 
 type CreateDecisionParams struct {
 	ReasoningEffort   string `json:"reasoningEffort,omitempty" yaml:"reasoningEffort,omitempty"`
@@ -36,21 +34,8 @@ type CreateDecisionParams struct {
 	ObservationHash   string
 	Traceparent       string
 	Tracestate        string
-}
-
-type DecisionRepository interface {
-	CreateOrReuseDecision(context.Context, CreateDecisionParams) (DecisionRecord, error)
-	ListFactionMemory(context.Context, string, int, string, uint64) ([]FactionMemoryEntry, error)
-	GetDecision(context.Context, string) (DecisionRecord, error)
-	ListWindowDecisions(context.Context, string, int, uint64) ([]DecisionRecord, error)
-	SubmitDecisionPlan(context.Context, PlanSubmission) (SubmissionResult, error)
-	ResolveDecisionFallback(context.Context, string, int64, controller.PlanProposal, string, string) (bool, error)
-	// ClaimModelDecision leases a decision for one of the profile IDs. Without includeAPI
-	// it skips API-runtime decisions, for workers that cannot run their model options.
-	ClaimModelDecision(ctx context.Context, owner string, profileIDs []string, includeAPI bool, lease time.Duration) (DecisionRecord, error)
-	FinishDecisionFailure(context.Context, string, string, agents.Usage, map[string]any) error
-	// RecordDecisionValidation counts an invalid submission on an open decision and
-	// returns the updated count; a closed decision returns 0.
-	RecordDecisionValidation(context.Context, string) (int, error)
-	RecordDecisionUsage(context.Context, string, agents.Usage, map[string]any) error
+	// Plan is what a scripted controller decided. Without one a model is asked.
+	Plan *controller.PlanProposal
+	// Timeout is how long the model may take, and how long the engine waits for it.
+	Timeout time.Duration
 }

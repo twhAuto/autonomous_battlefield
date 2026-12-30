@@ -1,4 +1,4 @@
-// Defines the task queues behind the dispatch API, its routes, and how workers authenticate.
+// Defines the task queue behind the dispatch API, its routes, and how workers authenticate.
 
 // Package dispatch is the API that hands tasks to agent workers. It authenticates workers
 // with their shared secret, claims tasks for them, mints each task's capability token, and
@@ -37,11 +37,7 @@ type Config struct {
 	// Enabled is the operator's switch, which workers read before they claim work.
 	Enabled func(context.Context) (bool, error)
 	Tasks   Queue
-	// Decisions holds the tasks of DecisionType, which have a queue of their own. Workers
-	// that run the type get them first.
-	Decisions    Queue
-	DecisionType string
-	Logger       *slog.Logger
+	Logger  *slog.Logger
 }
 
 type Server struct {
@@ -50,8 +46,8 @@ type Server struct {
 }
 
 func New(config Config) (*Server, error) {
-	if config.Enabled == nil || config.Tasks == nil || config.Decisions == nil || config.DecisionType == "" {
-		return nil, errors.New("dispatch needs the operator's switch and both task queues")
+	if config.Enabled == nil || config.Tasks == nil {
+		return nil, errors.New("dispatch needs the operator's switch and a task queue")
 	}
 	if config.Logger == nil {
 		config.Logger = slog.Default()

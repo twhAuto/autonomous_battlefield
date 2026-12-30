@@ -18,68 +18,29 @@ import (
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai/jobs"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/game"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/game/controller"
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents/capability"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents/toolserver"
 )
 
 type fakeRepository struct {
-	record          ai.DecisionRecord
-	submitted       ai.PlanSubmission
-	failures        []string
-	usage           int
-	validations     int
-	claimErr        error
-	claimedProfiles []string
-	claimedLease    time.Duration
-	err             error
-	// acceptedMeanwhile lets a plan be stored just before a failure is.
-	acceptedMeanwhile bool
+	record    ai.DecisionRecord
+	submitted ai.PlanSubmission
+	err       error
 }
 
 func decisionGrant(requestID string) capability.Grant {
 	return capability.Grant{TaskType: jobs.DecisionType, RequestID: requestID}
 }
 
-func (r *fakeRepository) AgentEnabled(context.Context) (bool, error) {
-	return true, nil
-}
-
-func (r *fakeRepository) CreateOrReuseDecision(context.Context, ai.CreateDecisionParams) (ai.DecisionRecord, error) {
-	return r.record, nil
-}
 func (r *fakeRepository) GetDecision(context.Context, string) (ai.DecisionRecord, error) {
 	return r.record, r.err
-}
-func (r *fakeRepository) ListWindowDecisions(context.Context, string, int, uint64) ([]ai.DecisionRecord, error) {
-	return []ai.DecisionRecord{r.record}, nil
 }
 func (r *fakeRepository) SubmitDecisionPlan(_ context.Context, value ai.PlanSubmission) (ai.SubmissionResult, error) {
 	r.submitted = value
 	return ai.SubmissionResult{Accepted: true, Status: "accepted"}, r.err
 }
-func (r *fakeRepository) ResolveDecisionFallback(context.Context, string, int64, controller.PlanProposal, string, string) (bool, error) {
-	return true, nil
-}
-func (r *fakeRepository) ClaimModelDecision(_ context.Context, _ string, profiles []string, _ bool, lease time.Duration) (ai.DecisionRecord, error) {
-	r.claimedProfiles, r.claimedLease = append([]string(nil), profiles...), lease
-	return r.record, r.claimErr
-}
-func (r *fakeRepository) FinishDecisionFailure(_ context.Context, _, category string, _ agents.Usage, _ map[string]any) error {
-	r.failures = append(r.failures, category)
-	if r.acceptedMeanwhile {
-		r.record.Status = "accepted"
-	}
-	return nil
-}
-func (r *fakeRepository) RecordDecisionValidation(context.Context, string) (int, error) {
-	r.validations++
-	return r.validations, nil
-}
-func (r *fakeRepository) RecordDecisionUsage(context.Context, string, agents.Usage, map[string]any) error {
-	r.usage++
-	return nil
-}
+func (r *fakeRepository) RejectDecisionPlan(context.Context, string) (bool, error)  { return false, nil }
+func (r *fakeRepository) RecordDecisionContextServed(context.Context, string) error { return nil }
 
 func TestStreamableMCPToolsAreAuthenticatedAndScoped(t *testing.T) {
 	repository := &fakeRepository{
@@ -271,8 +232,4 @@ func FuzzMCPRequestBody(f *testing.F) {
 			t.Fatalf("response body exceeded safety bound: %d bytes", response.Body.Len())
 		}
 	})
-}
-
-func (r *fakeRepository) ListFactionMemory(context.Context, string, int, string, uint64) ([]ai.FactionMemoryEntry, error) {
-	return nil, nil
 }

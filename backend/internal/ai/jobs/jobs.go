@@ -20,6 +20,10 @@ const (
 	BackgroundType = generation.TaskType
 )
 
+// DecisionPriority puts decisions before backgrounds, which have the lowest priority, 0. A
+// battle stands still until its decision is made.
+const DecisionPriority = 10
+
 // DecisionInput is what the worker is told about a battle decision besides its request ID.
 // The model reads the battlefield itself with a tool.
 type DecisionInput struct {

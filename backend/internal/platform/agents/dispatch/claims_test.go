@@ -36,7 +36,7 @@ func TestClaimReturnsTheTaskWithATokenForIt(t *testing.T) {
 	stored.ExpiresAt, stored.CreatedAt, stored.ClaimedAt = claimed.Add(time.Minute), claimed.Add(-time.Second), &claimed
 	stored.ModelIdentifier, stored.ReasoningEffort, stored.Input = "deep", "high", json.RawMessage(`{"topic":"weather"}`)
 	stored.Traceparent, stored.Tracestate = "parent", "state"
-	config := testConfig(&fakeQueue{}, &fakeQueue{claim: always(stored, nil)})
+	config := testConfig(&fakeQueue{claim: always(stored, nil)})
 	config.Logger = slog.New(slog.NewJSONHandler(&logs, nil))
 	response := serve(testServer(t, config), claimRequest(claimBody))
 	var claim agents.Claim
@@ -72,10 +72,10 @@ func TestClaimPassesTheWorkerToTheQueue(t *testing.T) {
 		`"profileIds":["profile","profile"," second ","  ","` + strings.Repeat("p", 129) + `"]`: {ID: "worker", Types: []string{"answer", "write"}, ProfileIDs: []string{"profile", "second"}},
 		`"taskTypes":[" write ","write","unheard-of"]`:                                          {ID: "worker", Types: []string{"write", "unheard-of"}, ProfileIDs: []string{"profile"}},
 	} {
-		others := &fakeQueue{}
-		response := serve(testServer(t, testConfig(&fakeQueue{}, others)), claimRequest(claimWith(fields)))
-		if response.Code != http.StatusNoContent || len(others.workers) != 1 || !reflect.DeepEqual(others.workers[0], want) {
-			t.Errorf("%.60s: status %d, workers %+v, want %+v", fields, response.Code, others.workers, want)
+		queue := &fakeQueue{}
+		response := serve(testServer(t, testConfig(queue)), claimRequest(claimWith(fields)))
+		if response.Code != http.StatusNoContent || len(queue.workers) != 1 || !reflect.DeepEqual(queue.workers[0], want) {
+			t.Errorf("%.60s: status %d, workers %+v, want %+v", fields, response.Code, queue.workers, want)
 		}
 	}
 }
@@ -98,10 +98,10 @@ func TestClaimRefusesInvalidRequests(t *testing.T) {
 		claimWith(`"profileIds":[` + strings.Join(names, ",") + `]`): http.StatusBadRequest,
 		claimWith(`"workerId":"` + strings.Repeat("w", 5000) + `"`):  http.StatusBadRequest,
 	} {
-		decisions, others := &fakeQueue{}, &fakeQueue{}
-		response := serve(testServer(t, testConfig(decisions, others)), claimRequest(body))
-		if response.Code != status || len(decisions.workers)+len(others.workers) != 0 {
-			t.Errorf("%.120s: status %d, want %d, with %d claims", body, response.Code, status, len(decisions.workers)+len(others.workers))
+		queue := &fakeQueue{}
+		response := serve(testServer(t, testConfig(queue)), claimRequest(body))
+		if response.Code != status || len(queue.workers) != 0 {
+			t.Errorf("%.120s: status %d, want %d, with %d claims", body, response.Code, status, len(queue.workers))
 		}
 	}
 }
@@ -113,36 +113,29 @@ func TestClaimRefusesWorkersOfTheEarlierProtocol(t *testing.T) {
 		`{"selectionVersion":1,"workerId":"old","leaseSeconds":185,"profileIds":["profile"],"jobTypes":["battle_decision","faction_background"],"waitSeconds":5}`,
 		`{"workerId":"older","leaseSeconds":120,"profileIds":["profile"]}`,
 	} {
-		others := &fakeQueue{claim: always(task("request", "write"), nil)}
-		response := serve(testServer(t, testConfig(&fakeQueue{}, others)), claimRequest(body))
-		if response.Code != http.StatusConflict || !strings.Contains(response.Body.String(), "worker upgrade required: task protocol 2") || len(others.workers) != 0 {
+		queue := &fakeQueue{claim: always(task("request", "write"), nil)}
+		response := serve(testServer(t, testConfig(queue)), claimRequest(body))
+		if response.Code != http.StatusConflict || !strings.Contains(response.Body.String(), "worker upgrade required: task protocol 2") || len(queue.workers) != 0 {
 			t.Errorf("%s: status %d %s", body, response.Code, response.Body.String())
 		}
 	}
 }
 
-func TestClaimChoosesTheQueue(t *testing.T) {
-	decision, other, none := always(task("decision", "answer"), nil), always(task("other", "write"), nil), always(tasks.Record{}, tasks.ErrNone)
+func TestClaimAnswersWithTheTaskOrWhyThereIsNone(t *testing.T) {
 	for name, tc := range map[string]struct {
-		types           string
-		decision, other claimFunc
-		status          int
-		requestID       string
-		otherClaims     int
+		claim  claimFunc
+		status int
+		answer string
 	}{
-		"decisions come first":          {`["write","answer"]`, decision, other, http.StatusOK, "decision", 0},
-		"other when no decision waits":  {`["answer","write"]`, none, other, http.StatusOK, "other", 1},
-		"worker runs no decisions":      {`["write"]`, decision, other, http.StatusOK, "other", 1},
-		"both empty":                    {`["answer","write"]`, none, none, http.StatusNoContent, "", 1},
-		"decision queue fails":          {`["answer","write"]`, always(tasks.Record{}, errDatabase), other, http.StatusInternalServerError, "", 0},
-		"other queue fails":             {`["answer","write"]`, none, always(tasks.Record{}, errDatabase), http.StatusInternalServerError, "", 1},
-		"task without a deadline":       {`["write"]`, none, always(tasks.Record{ID: "other", Type: "write"}, nil), http.StatusServiceUnavailable, "", 1},
-		"task without an ID or a token": {`["write"]`, none, always(task("", "write"), nil), http.StatusServiceUnavailable, "", 1},
+		"task":                          {always(task("request", "write"), nil), http.StatusOK, `"requestId":"request"`},
+		"nothing waits":                 {always(tasks.Record{}, tasks.ErrNone), http.StatusNoContent, ""},
+		"queue fails":                   {always(tasks.Record{}, errDatabase), http.StatusInternalServerError, "claim failed"},
+		"task without a deadline":       {always(tasks.Record{ID: "request", Type: "write"}, nil), http.StatusServiceUnavailable, "missing execution deadline"},
+		"task without an ID or a token": {always(task("", "write"), nil), http.StatusServiceUnavailable, "capability unavailable"},
 	} {
-		others := &fakeQueue{claim: tc.other}
-		response := serve(testServer(t, testConfig(&fakeQueue{claim: tc.decision}, others)), claimRequest(claimWith(`"taskTypes":`+tc.types)))
-		if response.Code != tc.status || len(others.workers) != tc.otherClaims || (tc.requestID != "" && !strings.Contains(response.Body.String(), `"requestId":"`+tc.requestID+`"`)) {
-			t.Errorf("%s: status %d, %d other claims, %s", name, response.Code, len(others.workers), response.Body.String())
+		response := serve(testServer(t, testConfig(&fakeQueue{claim: tc.claim})), claimRequest(claimBody))
+		if response.Code != tc.status || !strings.Contains(response.Body.String(), tc.answer) {
+			t.Errorf("%s: status %d %s", name, response.Code, response.Body.String())
 		}
 		if strings.Contains(response.Body.String(), errDatabase.Error()) {
 			t.Errorf("%s: leaked %q", name, response.Body.String())
@@ -150,14 +143,13 @@ func TestClaimChoosesTheQueue(t *testing.T) {
 	}
 }
 
-// A long poll must wake for a task of either queue.
 func TestLongPollWakesWhenATaskArrives(t *testing.T) {
 	polls, answers := make(chan struct{}), make(chan error)
-	others := &fakeQueue{claim: func(context.Context, tasks.Worker) (tasks.Record, error) {
+	queue := &fakeQueue{claim: func(context.Context, tasks.Worker) (tasks.Record, error) {
 		polls <- struct{}{}
 		return task("request", "write"), <-answers
 	}}
-	server := testServer(t, testConfig(&fakeQueue{}, others))
+	server := testServer(t, testConfig(queue))
 	response, done := httptest.NewRecorder(), make(chan struct{})
 	go func() {
 		server.Handler().ServeHTTP(response, claimRequest(claimWith(`"waitSeconds":20`)))
@@ -191,7 +183,7 @@ func TestLongPollWakesWhenATaskArrives(t *testing.T) {
 }
 
 func TestLongPollEnds(t *testing.T) {
-	server := testServer(t, testConfig(&fakeQueue{}, &fakeQueue{}))
+	server := testServer(t, testConfig(&fakeQueue{}))
 	started := time.Now()
 	if response := serve(server, claimRequest(claimWith(`"waitSeconds":1`))); response.Code != http.StatusNoContent || time.Since(started) < 900*time.Millisecond {
 		t.Fatalf("timeout: status %d after %s", response.Code, time.Since(started))

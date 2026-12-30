@@ -1,4 +1,4 @@
-// Hands tasks to workers: request checks, the order of the queues, and long polling.
+// Hands tasks to workers: request checks and long polling.
 
 package dispatch
 
@@ -82,7 +82,7 @@ func (s *Server) claim(ctx context.Context, worker tasks.Worker, wait time.Durat
 	for {
 		// Subscribe before querying so a racing notification cannot be missed.
 		wakeup := s.wakeups.wait()
-		record, err := s.next(ctx, worker)
+		record, err := s.config.Tasks.Claim(ctx, worker)
 		if !errors.Is(err, tasks.ErrNone) || wait == 0 {
 			return record, err
 		}
@@ -94,15 +94,6 @@ func (s *Server) claim(ctx context.Context, worker tasks.Worker, wait time.Durat
 		case <-wakeup:
 		}
 	}
-}
-
-func (s *Server) next(ctx context.Context, worker tasks.Worker) (tasks.Record, error) {
-	if slices.Contains(worker.Types, s.config.DecisionType) {
-		if record, err := s.config.Decisions.Claim(ctx, worker); !errors.Is(err, tasks.ErrNone) {
-			return record, err
-		}
-	}
-	return s.config.Tasks.Claim(ctx, worker)
 }
 
 func (s *Server) writeClaim(w http.ResponseWriter, record tasks.Record) {

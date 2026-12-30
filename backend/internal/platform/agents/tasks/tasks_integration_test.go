@@ -105,6 +105,11 @@ func (s *testStore) create(change func(*New)) Record {
 	if err != nil {
 		s.t.Fatal(err)
 	}
+	// The oldest task is claimed first. Keep the order of creation when the clock is set back in between.
+	if err := s.pool.QueryRow(context.Background(), `UPDATE agent_tasks SET created_at = GREATEST(created_at,
+		(SELECT max(created_at) + interval '1 microsecond' FROM agent_tasks WHERE id <> $1)) WHERE id = $1 RETURNING created_at`, task.ID).Scan(&record.CreatedAt); err != nil {
+		s.t.Fatal(err)
+	}
 	return record
 }
 
@@ -348,11 +353,77 @@ func TestInvalidAnswersCloseATaskAtTheLimit(t *testing.T) {
 	s, ctx := newTestStore(t), context.Background()
 	task := s.create(nil)
 	s.claim(summaries, task.ID)
-	for _, want := range []struct{ status, category string }{{StatusRunning, ""}, {StatusFailed, "invalid_output"}, {StatusFailed, "invalid_output"}} {
-		if err := s.Reject(ctx, task.ID, 2, "invalid_output"); err != nil {
-			t.Fatal(err)
+	for _, want := range []struct {
+		closed           bool
+		status, category string
+	}{{false, StatusRunning, ""}, {true, StatusFailed, "invalid_output"}, {false, StatusFailed, "invalid_output"}} {
+		if closed, err := s.Reject(ctx, task.ID, 2, "invalid_output"); err != nil || closed != want.closed {
+			t.Fatalf("closed %t, want %t: %v", closed, want.closed, err)
 		}
 		s.require(task.ID, want.status, want.category)
+	}
+}
+
+func TestACreatorClosesTheTasksItNoLongerNeeds(t *testing.T) {
+	s, ctx := newTestStore(t), context.Background()
+	running, answered, queued, other := s.create(nil), s.create(nil), s.create(nil), s.create(nil)
+	s.claim(summaries, running.ID)
+	s.claim(summaries, answered.ID)
+	s.answer(answered.ID, "good", true)
+	if err := s.Close(ctx, "not_needed", running.ID, answered.ID, queued.ID); err != nil {
+		t.Fatal(err)
+	}
+	s.require(running.ID, StatusFailed, "not_needed")
+	s.require(answered.ID, StatusSucceeded, "")
+	s.require(queued.ID, StatusFailed, "not_needed")
+	s.answer(running.ID, "late", false)
+	s.claim(summaries, other.ID)
+	s.claim(summaries, "")
+	if err := s.Close(ctx, "not_needed"); err != nil {
+		t.Errorf("closing nothing: %v", err)
+	}
+	s.require(other.ID, StatusRunning, "")
+}
+
+func TestARunRecordsItsFirstContextReadAndItsReport(t *testing.T) {
+	s, ctx := newTestStore(t), context.Background()
+	times := func(id string) (served, finished, reported *time.Time) {
+		t.Helper()
+		if err := s.pool.QueryRow(ctx, `SELECT context_served_at, finished_at, reported_at FROM agent_tasks WHERE id = $1`, id).Scan(&served, &finished, &reported); err != nil {
+			t.Fatal(err)
+		}
+		return served, finished, reported
+	}
+	serve := func(id string) {
+		t.Helper()
+		if err := s.ContextServed(ctx, id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	task := s.create(nil)
+	serve("not an ID")
+	serve(task.ID)
+	if served, _, _ := times(task.ID); served != nil {
+		t.Error("a task that no worker has claimed was read")
+	}
+	s.claim(summaries, task.ID)
+	serve(task.ID)
+	first, _, _ := times(task.ID)
+	serve(task.ID)
+	s.answer(task.ID, "good", true)
+	if served, finished, reported := times(task.ID); first == nil || !served.Equal(*first) || finished == nil || reported != nil {
+		t.Errorf("answered: read %v then %v, finished %v, reported %v", first, served, finished, reported)
+	}
+	var before *time.Time
+	for range 2 {
+		if _, err := s.Finish(ctx, task.ID, Report{}); err != nil {
+			t.Fatal(err)
+		}
+		_, finished, reported := times(task.ID)
+		if reported == nil || reported.Equal(*finished) || (before != nil && !reported.Equal(*before)) {
+			t.Errorf("finished %v, reported %v then %v", finished, before, reported)
+		}
+		before = reported
 	}
 }
 
@@ -484,7 +555,7 @@ func TestUnknownTasks(t *testing.T) {
 		if ok, err := s.Answer(ctx, id, "answer"); ok || err != nil {
 			t.Errorf("Answer(%q): %t, %v", id, ok, err)
 		}
-		if err := s.Reject(ctx, id, 1, "invalid"); err != nil {
+		if _, err := s.Reject(ctx, id, 1, "invalid"); err != nil {
 			t.Errorf("Reject(%q): %v", id, err)
 		}
 	}

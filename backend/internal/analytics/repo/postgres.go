@@ -29,8 +29,9 @@ const completedFilter = ` WHERE r.status = 'completed' AND r.result IS NOT NULL
 		  AND ($2::timestamptz IS NULL OR r.completed_at >= $2)
 		  AND ($3 = '' OR EXISTS (SELECT 1 FROM league_fixtures f WHERE f.battle_id = r.id AND f.league_id::text = $3)) `
 
-// Reused plans retain the source of the original fallback on the final attempt.
-const fallbackDecision = `(d.status IN ('fallback', 'failed') OR d.fallback_source IN ('scripted_fallback', 'previous_plan'))`
+// fallbackDecision holds for a decision d whose model task t gave no plan. Reused plans have no
+// task, but retain the source of the original fallback on the final attempt.
+const fallbackDecision = `(COALESCE(t.status, '') = 'failed' OR d.fallback_source IN ('scripted_fallback', 'previous_plan'))`
 
 func (r *Postgres) CompletedBattles(ctx context.Context, filter analyticsservice.Filter, limit int) ([]analytics.Battle, error) {
 	rows, err := r.db.Query(ctx, `
@@ -100,14 +101,15 @@ func (r *Postgres) addDecisions(ctx context.Context, battles []analytics.Battle)
 		SELECT d.battle_id::text, d.faction_id::text,
 		       count(*),
 		       count(*) FILTER (WHERE `+fallbackDecision+`),
-		       count(*) FILTER (WHERE COALESCE((d.provider_metadata->>'validationFailures')::integer, 0) > 0),
+		       count(*) FILTER (WHERE t.invalid_answers > 0),
 		       count(*) FILTER (WHERE d.resolved_at IS NOT NULL),
 		       COALESCE(sum(EXTRACT(epoch FROM d.resolved_at - d.created_at) * 1000) FILTER (WHERE d.resolved_at IS NOT NULL), 0)::float8,
-		       COALESCE(sum((d.usage->>'inputTokens')::bigint), 0)::bigint,
-		       COALESCE(sum((d.usage->>'cachedInputTokens')::bigint), 0)::bigint,
-		       COALESCE(sum((d.usage->>'outputTokens')::bigint), 0)::bigint
+		       COALESCE(sum((t.usage->>'inputTokens')::bigint), 0)::bigint,
+		       COALESCE(sum((t.usage->>'cachedInputTokens')::bigint), 0)::bigint,
+		       COALESCE(sum((t.usage->>'outputTokens')::bigint), 0)::bigint
 		FROM battle_decisions d
 		JOIN battle_runs r ON r.id = d.battle_id AND d.attempt = r.attempt
+		LEFT JOIN agent_tasks t ON t.id = d.id
 		WHERE d.battle_id = ANY($1::uuid[]) AND d.controller_type = 'model'
 		GROUP BY d.battle_id, d.faction_id`, ids)
 	if err != nil {
@@ -153,7 +155,7 @@ func (r *Postgres) WalkElo(ctx context.Context, filter analyticsservice.Filter, 
 		         WHEN r.result->>'winnerFactionId' = r.scenario_snapshot #>> '{factions,0,id}' THEN 1.0
 		         WHEN r.result->>'winnerFactionId' = r.scenario_snapshot #>> '{factions,1,id}' THEN 0.0
 		       END::float8,
-		       EXISTS (SELECT 1 FROM battle_decisions d
+		       EXISTS (SELECT 1 FROM battle_decisions d LEFT JOIN agent_tasks t ON t.id = d.id
 		               WHERE d.battle_id = r.id AND d.attempt = r.attempt AND d.controller_type = 'model'
 		                 AND `+fallbackDecision+`)
 		FROM battle_runs r `+scope+` ORDER BY r.completed_at, r.id`, args...)

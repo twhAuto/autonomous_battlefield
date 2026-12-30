@@ -9,6 +9,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai/jobs"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai/prompts"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/battle/queue"
 	factions "github.com/twhAuto/autonomous_battlefield/backend/internal/faction"
@@ -16,6 +17,7 @@ import (
 	factionservice "github.com/twhAuto/autonomous_battlefield/backend/internal/faction/service"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/game"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/game/controller"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents/tasks"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/identity/authn"
 )
 
@@ -100,7 +102,10 @@ func checkOpeningDecisionIsAcceptedOnce(t *testing.T, ctx context.Context, repo 
 		Attempt:           job.Lease.Attempt,
 		FactionID:         factionID,
 		TargetTick:        0,
-		ControllerType:    ai.ControllerScripted,
+		ControllerType:    ai.ControllerModel,
+		ProfileID:         "opening-" + battleID,
+		Runtime:           "api",
+		Timeout:           time.Minute,
 		Observation:       ai.DecisionContext{Opening: true, Doctrine: "Scout"},
 		ObservationHash:   "opening",
 		PromptVersion:     prompts.Version,
@@ -108,6 +113,10 @@ func checkOpeningDecisionIsAcceptedOnce(t *testing.T, ctx context.Context, repo 
 	}
 	record, err := repo.CreateOrReuseDecision(ctx, params)
 	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _, _ = repo.db.Exec(context.Background(), `DELETE FROM agent_tasks WHERE id=$1`, record.ID) })
+	if _, err := tasks.NewStore(repo.db).Claim(ctx, tasks.Worker{ID: "worker", Types: []string{jobs.DecisionType}, ProfileIDs: []string{params.ProfileID}}); err != nil {
 		t.Fatal(err)
 	}
 	requirePendingDecisions(t, ctx, repo, job.Lease, 1)

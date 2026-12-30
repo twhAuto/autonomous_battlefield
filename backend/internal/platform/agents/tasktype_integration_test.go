@@ -88,7 +88,8 @@ func riddleTools(store *tasks.Store) func() *mcp.Server {
 				return nil, riddleVerdict{}, err
 			}
 			if input.Answer != "echo" {
-				return nil, riddleVerdict{}, store.Reject(ctx, input.RequestID, 2, "wrong_answer")
+				_, err := store.Reject(ctx, input.RequestID, 2, "wrong_answer")
+				return nil, riddleVerdict{}, err
 			}
 			accepted, err := store.Answer(ctx, input.RequestID, input.Answer)
 			return nil, riddleVerdict{Accepted: accepted}, err
@@ -154,22 +155,11 @@ func riddleDatabase(t *testing.T) *pgxpool.Pool {
 	return pool
 }
 
-// noDecisions stands for the battle decisions, which have a queue of their own.
-type noDecisions struct{}
-
-func (noDecisions) Claim(context.Context, tasks.Worker) (tasks.Record, error) {
-	return tasks.Record{}, tasks.ErrNone
-}
-
-func (noDecisions) Finish(context.Context, string, tasks.Report) (tasks.Record, error) {
-	return tasks.Record{}, tasks.ErrNotFound
-}
-
 func TestANewTaskTypeNeedsNoPlatformCode(t *testing.T) {
 	store := tasks.NewStore(riddleDatabase(t))
 	dispatcher, err := dispatch.New(dispatch.Config{
 		CapabilitySecret: "signing-secret", WorkerSecret: "worker-secret", Enabled: func(context.Context) (bool, error) { return true, nil },
-		Tasks: store, Decisions: noDecisions{}, DecisionType: "decision", Logger: slog.New(slog.DiscardHandler),
+		Tasks: store, Logger: slog.New(slog.DiscardHandler),
 	})
 	if err != nil {
 		t.Fatal(err)

@@ -18,12 +18,8 @@ func (s *Server) handleFinish(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, invalidRequestMessage, http.StatusBadRequest)
 		return
 	}
-	queue := s.config.Tasks
-	if request.TaskType == s.config.DecisionType {
-		queue = s.config.Decisions
-	}
 	logger := s.config.Logger.With("request_id", request.RequestID, "task_type", request.TaskType)
-	record, err := queue.Finish(r.Context(), request.RequestID, tasks.Report{Category: request.Category, Model: request.Model, Usage: request.Usage, Metadata: request.Metadata})
+	record, err := s.config.Tasks.Finish(r.Context(), request.RequestID, tasks.Report{Category: request.Category, Model: request.Model, Usage: request.Usage, Metadata: request.Metadata})
 	if errors.Is(err, tasks.ErrNotFound) {
 		http.Error(w, "no such running task", http.StatusNotFound)
 		return

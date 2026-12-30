@@ -1,5 +1,5 @@
 // Serves frozen decision contexts and accepts plan submissions after validation, closing
-// a model decision after repeated invalid plans.
+// a decision after repeated invalid plans.
 
 package decision
 
@@ -11,22 +11,23 @@ import (
 	"log/slog"
 
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai"
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents"
 )
 
-// SubmissionRepository is intentionally unable to mutate battle state. The AI
-// gateway and the engine's scripted controllers receive only this narrow
-// decision-table capability.
-type SubmissionRepository interface {
+// Repository is what the AI gateway may do with the decisions that models work on. It is
+// intentionally unable to mutate battle state, or a decision itself.
+type Repository interface {
 	GetDecision(context.Context, string) (ai.DecisionRecord, error)
+	// SubmitDecisionPlan stores a valid plan as the model's answer, unless the decision is closed.
 	SubmitDecisionPlan(context.Context, ai.PlanSubmission) (ai.SubmissionResult, error)
-	RecordDecisionValidation(context.Context, string) (int, error)
-	FinishDecisionFailure(context.Context, string, string, agents.Usage, map[string]any) error
+	// RejectDecisionPlan counts an invalid plan and returns true when that closed the decision.
+	RejectDecisionPlan(ctx context.Context, requestID string) (bool, error)
+	// RecordDecisionContextServed notes when the model first read its context.
+	RecordDecisionContextServed(ctx context.Context, requestID string) error
 }
 
-type Service struct{ repository SubmissionRepository }
+type Service struct{ repository Repository }
 
-func NewService(repository SubmissionRepository) *Service {
+func NewService(repository Repository) *Service {
 	return &Service{repository: repository}
 }
 
@@ -35,12 +36,8 @@ func (s *Service) GetContext(ctx context.Context, requestID string) (ai.Decision
 	if err != nil {
 		return ai.DecisionContext{}, err
 	}
-	if recorder, ok := s.repository.(interface {
-		RecordDecisionContextServed(context.Context, string) error
-	}); ok {
-		if err := recorder.RecordDecisionContextServed(ctx, requestID); err != nil {
-			slog.WarnContext(ctx, "decision_context_timing_failed", "request_id", requestID, "error", err)
-		}
+	if err := s.repository.RecordDecisionContextServed(ctx, requestID); err != nil {
+		slog.WarnContext(ctx, "decision_context_timing_failed", "request_id", requestID, "error", err)
 	}
 	return record.Observation, nil
 }
@@ -56,24 +53,15 @@ func (s *Service) SubmitPlan(ctx context.Context, submission ai.PlanSubmission) 
 		return ai.SubmissionResult{Status: "failed", Errors: []ai.ValidationIssue{{Field: "requestId", Code: "terminal", Message: "Decision is closed. Stop submitting."}}}, nil
 	}
 	issues := ValidateSubmission(record, submission)
-	if len(issues) > 0 {
-		return s.rejectInvalidPlan(ctx, record, submission.RequestID, issues)
+	if len(issues) == 0 {
+		return s.repository.SubmitDecisionPlan(ctx, submission)
 	}
-	return s.repository.SubmitDecisionPlan(ctx, submission)
-}
-
-// The repository returns the count after its atomic increment, so concurrent invalid
-// submissions cannot both observe a count below the limit.
-func (s *Service) rejectInvalidPlan(ctx context.Context, record ai.DecisionRecord, requestID string, issues []ai.ValidationIssue) (ai.SubmissionResult, error) {
-	failures, err := s.repository.RecordDecisionValidation(ctx, requestID)
+	closed, err := s.repository.RejectDecisionPlan(ctx, submission.RequestID)
 	if err != nil {
 		return ai.SubmissionResult{}, err
 	}
-	if !isModelRuntime(record.Runtime) || failures < ai.InvalidSubmissionLimit {
+	if !closed {
 		return ai.SubmissionResult{Status: "rejected", Errors: issues}, nil
-	}
-	if err := s.repository.FinishDecisionFailure(ctx, requestID, "validation_limit", agents.Usage{}, map[string]any{"runnerOutcome": "validation_limit"}); err != nil {
-		return ai.SubmissionResult{}, err
 	}
 	return ai.SubmissionResult{Status: "failed", Errors: []ai.ValidationIssue{{Field: "plan", Code: "validation_limit", Message: "Three invalid submissions. Decision closed; stop submitting."}}}, nil
 }

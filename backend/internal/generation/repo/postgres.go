@@ -244,7 +244,7 @@ func (p *Postgres) Draft(ctx context.Context, id string) (generation.Input, erro
 func (p *Postgres) Submit(ctx context.Context, id, background string) (bool, error) {
 	background = strings.TrimSpace(background)
 	if background == "" || utf8.RuneCountInString(background) > faction.MaxBackgroundLength {
-		if err := tasks.NewStore(p.db).Reject(ctx, id, generation.InvalidSubmissionLimit, "invalid_output"); err != nil {
+		if _, err := tasks.NewStore(p.db).Reject(ctx, id, generation.InvalidSubmissionLimit, "invalid_output"); err != nil {
 			return false, err
 		}
 		return false, generation.ErrInvalid

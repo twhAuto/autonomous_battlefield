@@ -32,6 +32,8 @@ const (
 	CategoryTimeout = "timeout"
 	// CategoryNoSubmission means that the run ended well but gave no accepted answer.
 	CategoryNoSubmission = "no_submission"
+	// CategoryRunLimit means that the task's group had used up its runs when a worker came.
+	CategoryRunLimit = "run_limit"
 )
 
 // ReadyChannel announces each queued task, with its type as the payload.
@@ -221,16 +223,46 @@ func (s *Store) Answer(ctx context.Context, id string, answer any) (bool, error)
 	return tag.RowsAffected() == 1, err
 }
 
-// Reject counts an invalid answer. At the limit it closes the task with the category.
-func (s *Store) Reject(ctx context.Context, id string, limit int, category string) error {
+// Reject counts an invalid answer. At the limit it closes the task with the category and
+// returns true.
+func (s *Store) Reject(ctx context.Context, id string, limit int, category string) (closed bool, err error) {
 	if !idPattern.MatchString(id) {
-		return nil
+		return false, nil
 	}
-	_, err := s.db.Exec(ctx, `UPDATE agent_tasks SET invalid_answers = invalid_answers + 1,
+	err = s.db.QueryRow(ctx, `UPDATE agent_tasks SET invalid_answers = invalid_answers + 1,
 		status = CASE WHEN invalid_answers + 1 >= $2 THEN 'failed' ELSE status END,
 		error_category = CASE WHEN invalid_answers + 1 >= $2 THEN $3 ELSE error_category END,
 		finished_at = CASE WHEN invalid_answers + 1 >= $2 THEN now() ELSE finished_at END
-		WHERE id = $1 AND status = 'running' AND expires_at > now()`, id, limit, category)
+		WHERE id = $1 AND status = 'running' AND expires_at > now()
+		RETURNING status = 'failed'`, id, limit, category).Scan(&closed)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
+	}
+	return closed, err
+}
+
+// Close ends the tasks that are still open, for a creator that no longer waits for their
+// answers. When an answer arrives at the same moment only one of the two counts, and Close
+// returns after that is settled: a task then has its answer or never gets one.
+func (s *Store) Close(ctx context.Context, category string, ids ...string) error {
+	_, err := s.db.Exec(ctx, `UPDATE agent_tasks SET status = 'failed', error_category = $1, finished_at = now()
+		WHERE id = ANY($2::uuid[]) AND status IN ('queued', 'running')`, category, ids)
+	return err
+}
+
+// Expire closes those of the tasks whose time has passed. It first waits for a claim that is
+// just starting one of them, which then keeps running.
+func (s *Store) Expire(ctx context.Context, ids ...string) error {
+	_, err := s.db.Exec(ctx, overdue+` AND id = ANY($1::uuid[])`, ids)
+	return err
+}
+
+// ContextServed records when a running task's model first read what it has to work with.
+func (s *Store) ContextServed(ctx context.Context, id string) error {
+	if !idPattern.MatchString(id) {
+		return nil
+	}
+	_, err := s.db.Exec(ctx, `UPDATE agent_tasks SET context_served_at = now() WHERE id = $1 AND status = 'running' AND context_served_at IS NULL`, id)
 	return err
 }
 
@@ -259,7 +291,7 @@ func (s *Store) Finish(ctx context.Context, id string, report Report) (Record, e
 		model_label = COALESCE(NULLIF($4, ''), model_label),
 		error_category = CASE WHEN status <> 'running' THEN error_category WHEN expires_at <= now() THEN '`+CategoryTimeout+`' ELSE $5 END,
 		status = CASE status WHEN 'running' THEN 'failed' ELSE status END,
-		finished_at = COALESCE(finished_at, now())
+		finished_at = COALESCE(finished_at, now()), reported_at = COALESCE(reported_at, now())
 		WHERE id = $1 AND claimed_at IS NOT NULL
 		RETURNING `+columns, id, usage, metadata, report.Model, report.Category))
 	if errors.Is(err, pgx.ErrNoRows) {
