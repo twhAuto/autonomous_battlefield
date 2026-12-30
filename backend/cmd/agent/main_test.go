@@ -23,7 +23,7 @@ import (
 
 func TestRunRejectsInvalidListenOrMCPAddress(t *testing.T) {
 	configuration := config.AgentConfig{
-		Models: config.Models{Environment: "cluster", DecisionTimeout: time.Millisecond},
+		Models: config.Models{Environment: "cluster"},
 		Agent:  config.Agent{Concurrency: 1, HealthAddress: "bad address", MCPURL: "://bad"},
 	}
 	if err := run(context.Background(), configuration); err == nil {

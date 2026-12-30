@@ -13,9 +13,8 @@ import (
 // Models is the model-profile catalog the API server lists and the agent runs.
 type Models struct {
 	// Environment is local or cluster.
-	Environment     string
-	DecisionTimeout time.Duration
-	Profiles        []agents.ModelProfile
+	Environment string
+	Profiles    []agents.ModelProfile
 }
 
 type Agent struct {
@@ -30,14 +29,12 @@ type Gateway struct {
 	AllowedOrigins   []string
 	CapabilitySecret string
 	AgentSecret      string
+	// DecisionTimeout is how long a model may take for a battle decision.
+	DecisionTimeout time.Duration
 }
 
 func parseModels(raw fileConfig, production bool) (Models, error) {
 	environment, err := parseAIEnvironment(raw.AI.Environment)
-	if err != nil {
-		return Models{}, err
-	}
-	timeout, err := parseDecisionTimeout(raw)
 	if err != nil {
 		return Models{}, err
 	}
@@ -48,7 +45,7 @@ func parseModels(raw fileConfig, production bool) (Models, error) {
 	if err := validateAIProfiles(profiles, production); err != nil {
 		return Models{}, err
 	}
-	return Models{Environment: environment, DecisionTimeout: timeout, Profiles: profiles}, nil
+	return Models{Environment: environment, Profiles: profiles}, nil
 }
 
 func parseDecisionTimeout(raw fileConfig) (time.Duration, error) {
@@ -91,11 +88,16 @@ func parseGateway(raw fileConfig) (Gateway, error) {
 	if agentSecret == capabilitySecret {
 		return Gateway{}, fmt.Errorf("environment variables %q and %q must hold different secrets", envAgentSecret, envCapabilitySecret)
 	}
+	timeout, err := parseDecisionTimeout(raw)
+	if err != nil {
+		return Gateway{}, err
+	}
 	return Gateway{
 		Address:          address,
 		AllowedOrigins:   append([]string(nil), raw.AI.AllowedOrigins...),
 		CapabilitySecret: capabilitySecret,
 		AgentSecret:      agentSecret,
+		DecisionTimeout:  timeout,
 	}, nil
 }
 

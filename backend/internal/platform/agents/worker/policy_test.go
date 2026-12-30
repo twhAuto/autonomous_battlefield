@@ -26,24 +26,6 @@ func TestPolicyDisablesRunningExecution(t *testing.T) {
 	}
 }
 
-func TestDelayedClaimCannotExtendExecutionLease(t *testing.T) {
-	w := &Executor{PolicyPolling: true}
-	for _, deadline := range []time.Time{time.Time{}, time.Now().Add(-time.Second)} {
-		ctx, cancel := w.executionContext(context.Background(), job{ExecutionDeadline: deadline}, 2*time.Minute)
-		if ctx.Err() == nil {
-			t.Fatal("missing or expired lease allowed execution")
-		}
-		cancel()
-	}
-	expiry := time.Now().Add(time.Second)
-	ctx, cancel := w.executionContext(context.Background(), job{ExecutionDeadline: expiry}, time.Minute)
-	defer cancel()
-	got, _ := ctx.Deadline()
-	if !got.Equal(expiry) {
-		t.Fatal("claim arrival extended reservation")
-	}
-}
-
 func TestPolicyCheckFailsClosed(t *testing.T) {
 	enabled := agentRoundTrip(func(*http.Request) (*http.Response, error) {
 		return &http.Response{StatusCode: http.StatusNoContent, Body: io.NopCloser(strings.NewReader(""))}, nil

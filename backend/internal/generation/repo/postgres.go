@@ -1,5 +1,5 @@
-// Stores background-generation jobs and enforces per-account quotas, idempotency, claims,
-// expiry, and completion accounting.
+// Stores background requests, enforces per-account quotas and idempotency, and hands the
+// writing to an agent task with the same ID.
 
 package repo
 
@@ -16,12 +16,11 @@ import (
 	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai/prompts"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/faction"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/generation"
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents/tasks"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/postgres"
 )
 
@@ -34,36 +33,51 @@ func NewPostgres(db postgres.Pool) *Postgres { return &Postgres{db: db} }
 // malformed ID reads as "not found" rather than a database cast error.
 var uuidPattern = regexp.MustCompile(`^[[:xdigit:]]{8}-[[:xdigit:]]{4}-[[:xdigit:]]{4}-[[:xdigit:]]{4}-[[:xdigit:]]{12}$`)
 
-const columns = `id,actor_id,input,profile_id,model_label,prompt_version,status,background,error_category,created_at,started_at,finished_at,expires_at,execution_seconds`
-
-func scan(row interface{ Scan(...any) error }) (generation.Job, error) {
+// record reads a request's own row, without its task.
+func record(ctx context.Context, db postgres.DBTX, condition string, args ...any) (generation.Job, error) {
 	var j generation.Job
-	var raw []byte
-	err := row.Scan(
-		&j.ID,
-		&j.ActorID,
-		&raw,
-		&j.ProfileID,
-		&j.ModelLabel,
-		&j.PromptVersion,
-		&j.Status,
-		&j.Background,
-		&j.ErrorCategory,
-		&j.CreatedAt,
-		&j.StartedAt,
-		&j.FinishedAt,
-		&j.ExpiresAt,
-		&j.ExecutionSeconds,
-	)
+	var input []byte
+	err := db.QueryRow(ctx, `SELECT id,actor_id,input,created_at FROM faction_background_generations WHERE `+condition, args...).Scan(&j.ID, &j.ActorID, &input, &j.CreatedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return j, generation.ErrNotFound
 	}
 	if err != nil {
 		return j, err
 	}
-	err = json.Unmarshal(raw, &j.Input)
+	return j, json.Unmarshal(input, &j.Input)
+}
+
+// withTask completes a request with the state of its task.
+func withTask(ctx context.Context, db postgres.DBTX, j generation.Job) (generation.Job, error) {
+	task, err := tasks.NewStore(db).Get(ctx, j.ID)
+	if err != nil {
+		return j, fmt.Errorf("read the task of background request %s: %w", j.ID, err)
+	}
+	return describe(j, task)
+}
+
+func describe(j generation.Job, task tasks.Record) (generation.Job, error) {
+	j.ProfileID, j.ModelLabel, j.PromptVersion = task.ProfileID, task.ModelLabel, task.PromptVersion
+	j.Status, j.ErrorCategory = task.Status, task.ErrorCategory
+	// A request that no worker took is expired rather than failed: no model has run.
+	if task.ErrorCategory == tasks.CategoryQueueTimeout {
+		j.Status = "expired"
+	}
+	j.StartedAt, j.FinishedAt, j.ExpiresAt, j.ExecutionSeconds = task.ClaimedAt, task.FinishedAt, task.ExpiresAt, int(task.RunWithin.Seconds())
+	if len(task.Answer) == 0 {
+		return j, nil
+	}
+	var written answer
+	err := json.Unmarshal(task.Answer, &written)
+	j.Background = written.Background
 	return j, err
 }
+
+// answer is what the task stores once the model has submitted a valid background.
+type answer struct {
+	Background string `json:"background"`
+}
+
 func (p *Postgres) begin(ctx context.Context, actor string) (pgx.Tx, error) {
 	tx, err := p.db.Begin(ctx)
 	if err != nil {
@@ -77,16 +91,6 @@ func (p *Postgres) begin(ctx context.Context, actor string) (pgx.Tx, error) {
 		return nil, err
 	}
 	return tx, nil
-}
-func expire(ctx context.Context, db postgres.DBTX, actor string) error {
-	_, err := db.Exec(
-		ctx,
-		`UPDATE faction_background_generations SET status=CASE WHEN status='queued' THEN 'expired' ELSE 'failed' END,
-			error_category=CASE WHEN status='queued' THEN 'queue_timeout' ELSE 'timeout' END,finished_at=now()
-			WHERE ($1='' OR actor_id=$1) AND status IN ('queued','running') AND expires_at<=now()`,
-		actor,
-	)
-	return err
 }
 func quota(ctx context.Context, tx postgres.DBTX, actor string, c generation.Config) (generation.Options, error) {
 	var o generation.Options
@@ -112,12 +116,13 @@ func quota(ctx context.Context, tx postgres.DBTX, actor string, c generation.Con
 	if o.Remaining == 0 && o.ResetAt.After(o.RetryAt) {
 		o.RetryAt = o.ResetAt
 	}
-	var expiry time.Time
-	err = tx.QueryRow(ctx, `SELECT id,expires_at FROM faction_background_generations WHERE actor_id=$1 AND status IN ('queued','running')`, actor).Scan(&o.ActiveJobID, &expiry)
-	if errors.Is(err, pgx.ErrNoRows) {
-		err = nil
-	} else if err == nil && expiry.After(o.RetryAt) {
-		o.RetryAt = expiry
+	active, err := tasks.NewStore(tx).Open(ctx, generation.TaskType, actor)
+	if errors.Is(err, tasks.ErrNotFound) {
+		return o, nil
+	}
+	o.ActiveJobID = active.ID
+	if err == nil && active.ExpiresAt.After(o.RetryAt) {
+		o.RetryAt = active.ExpiresAt
 	}
 	return o, err
 }
@@ -127,9 +132,6 @@ func (p *Postgres) Options(ctx context.Context, actor string, c generation.Confi
 		return generation.Options{}, err
 	}
 	defer tx.Rollback(ctx)
-	if err = expire(ctx, tx, actor); err != nil {
-		return generation.Options{}, err
-	}
 	o, err := quota(ctx, tx, actor, c)
 	if err != nil {
 		return o, err
@@ -148,9 +150,6 @@ func (p *Postgres) Admit(ctx context.Context, actor, key string, input generatio
 		return generation.Job{}, generation.Options{}, err
 	}
 	defer tx.Rollback(ctx)
-	if err = expire(ctx, tx, actor); err != nil {
-		return generation.Job{}, generation.Options{}, err
-	}
 	var storedHash string
 	var id string
 	err = tx.QueryRow(ctx, `SELECT id,input_hash FROM faction_background_generations WHERE actor_id=$1 AND idempotency_key=$2`, actor, key).Scan(&id, &storedHash)
@@ -168,27 +167,23 @@ func (p *Postgres) Admit(ctx context.Context, actor, key string, input generatio
 	if err != nil {
 		return generation.Job{}, o, err
 	}
-	j, err := scan(
-		tx.QueryRow(
-			ctx,
-			`INSERT INTO faction_background_generations(id,actor_id,idempotency_key,input_hash,input,profile_id,model_label,prompt_version,
-				status,expires_at,execution_seconds,runtime)
-				VALUES($1,$2,$3,$4,$5,$6,$7,$8,'queued',now()+$9::interval,$10,$11) RETURNING `+columns,
-			id,
-			actor,
-			key,
-			hash,
-			raw,
-			model.ProfileID,
-			model.ModelLabel,
-			prompts.GenerationVersion,
-			c.QueueTimeout.String(),
-			max(1, int(c.ExecutionTimeout.Seconds())),
-			model.Runtime,
-		),
-	)
+	if _, err = tx.Exec(ctx, `INSERT INTO faction_background_generations(id,actor_id,idempotency_key,input_hash,input) VALUES($1,$2,$3,$4,$5)`, id, actor, key, hash, raw); err != nil {
+		return generation.Job{}, o, err
+	}
+	task, err := tasks.NewStore(tx).Create(ctx, tasks.New{
+		ID: id, Type: generation.TaskType, OwnerID: actor, ProfileID: model.ProfileID, Runtime: model.Runtime, ModelLabel: model.ModelLabel,
+		PromptVersion: prompts.GenerationVersion, StartWithin: c.QueueTimeout, RunWithin: c.ExecutionTimeout,
+	})
 	if err != nil {
-		return j, o, admissionError(err)
+		return generation.Job{}, o, err
+	}
+	// The task is closed at once while AI is stopped. The request is then not kept either.
+	if task.Status == tasks.StatusFailed {
+		return generation.Job{}, o, generation.ErrLimited
+	}
+	j, err := describe(generation.Job{ID: id, ActorID: actor, Input: input, CreatedAt: task.CreatedAt}, task)
+	if err != nil {
+		return j, o, err
 	}
 	if _, err = tx.Exec(ctx, `UPDATE faction_generation_accounts SET last_admitted_at=now() WHERE actor_id=$1`, actor); err != nil {
 		return j, o, err
@@ -213,14 +208,6 @@ func admissionQuota(ctx context.Context, tx pgx.Tx, actor string, c generation.C
 	return o, nil
 }
 
-func admissionError(err error) error {
-	var pgerr *pgconn.PgError
-	if errors.As(err, &pgerr) && pgerr.Code == "P0429" {
-		return generation.ErrLimited
-	}
-	return err
-}
-
 func newGenerationID() (string, error) {
 	bytes := make([]byte, 16)
 	if _, err := rand.Read(bytes); err != nil {
@@ -235,93 +222,46 @@ func (p *Postgres) Get(ctx context.Context, actor, id string) (generation.Job, e
 	if !uuidPattern.MatchString(id) {
 		return generation.Job{}, generation.ErrNotFound
 	}
-	if err := expire(ctx, p.db, actor); err != nil {
-		return generation.Job{}, err
+	j, err := record(ctx, p.db, `id=$1 AND actor_id=$2`, id, actor)
+	if err != nil {
+		return j, err
 	}
-	return scan(p.db.QueryRow(ctx, `SELECT `+columns+` FROM faction_background_generations WHERE id=$1 AND actor_id=$2`, id, actor))
+	return withTask(ctx, p.db, j)
 }
-func (p *Postgres) Context(ctx context.Context, id string) (generation.Job, error) {
-	if !uuidPattern.MatchString(id) {
-		return generation.Job{}, generation.ErrNotFound
+
+func (p *Postgres) Draft(ctx context.Context, id string) (generation.Input, error) {
+	task, err := tasks.NewStore(p.db).Get(ctx, id)
+	if errors.Is(err, tasks.ErrNotFound) || (err == nil && task.Status != tasks.StatusRunning) {
+		return generation.Input{}, generation.ErrNotFound
 	}
-	return scan(p.db.QueryRow(ctx, `SELECT `+columns+` FROM faction_background_generations WHERE id=$1 AND status='running' AND expires_at>now()`, id))
-}
-func (p *Postgres) Claim(ctx context.Context, worker string, profiles []string) (generation.Job, error) {
-	if err := expire(ctx, p.db, ""); err != nil {
-		return generation.Job{}, err
+	if err != nil {
+		return generation.Input{}, err
 	}
-	return scan(
-		p.db.QueryRow(
-			ctx,
-			`UPDATE faction_background_generations SET status='running',started_at=now(),expires_at=now()+execution_seconds*interval '1 second',worker_id=$1
-				WHERE id=(SELECT id FROM faction_background_generations WHERE status='queued' AND expires_at>now() AND profile_id=ANY($2)
-				ORDER BY created_at FOR UPDATE SKIP LOCKED LIMIT 1) RETURNING `+columns,
-			worker,
-			profiles,
-		),
-	)
+	j, err := record(ctx, p.db, `id=$1`, id)
+	return j.Input, err
 }
+
 func (p *Postgres) Submit(ctx context.Context, id, background string) (bool, error) {
-	if !uuidPattern.MatchString(id) {
-		return false, nil
-	}
 	background = strings.TrimSpace(background)
 	if background == "" || utf8.RuneCountInString(background) > faction.MaxBackgroundLength {
-		_, err := p.db.Exec(
-			ctx,
-			`UPDATE faction_background_generations SET submissions=submissions+1,
-				status=CASE WHEN submissions>=2 THEN 'failed' ELSE status END,
-				error_category=CASE WHEN submissions>=2 THEN 'invalid_output' ELSE error_category END,
-				finished_at=CASE WHEN submissions>=2 THEN now() ELSE finished_at END
-				WHERE id=$1 AND status='running' AND expires_at>now()`,
-			id,
-		)
-		if err != nil {
+		if err := tasks.NewStore(p.db).Reject(ctx, id, generation.InvalidSubmissionLimit, "invalid_output"); err != nil {
 			return false, err
 		}
 		return false, generation.ErrInvalid
 	}
-	tag, err := p.db.Exec(
-		ctx,
-		`UPDATE faction_background_generations SET status='succeeded',background=$2,finished_at=COALESCE(finished_at,now())
-			WHERE id=$1 AND ((status='running' AND expires_at>now()) OR (status='succeeded' AND background=$2))`,
-		id,
-		background,
-	)
-	return tag.RowsAffected() == 1, err
-}
-func (p *Postgres) Finish(ctx context.Context, id, category string, usage agents.Usage, metadata map[string]any) (bool, error) {
-	if !uuidPattern.MatchString(id) {
-		return false, nil
-	}
-	raw, _ := json.Marshal(usage)
-	meta, _ := json.Marshal(metadata)
-	if category == "" {
-		category = "no_submission"
-	}
-	tag, err := p.db.Exec(
-		ctx,
-		`UPDATE faction_background_generations SET usage=$2,metadata=$3,
-			model_label=COALESCE(NULLIF($3::jsonb->>'modelIdentifier',''),model_label),
-			status=CASE WHEN status='running' THEN 'failed' ELSE status END,
-			error_category=CASE WHEN status='running' THEN $4 ELSE error_category END,
-			finished_at=COALESCE(finished_at,now())
-			WHERE id=$1 AND status IN ('running','succeeded','failed')`,
-		id,
-		raw,
-		meta,
-		category,
-	)
-	return tag.RowsAffected() == 1, err
+	return tasks.NewStore(p.db).Answer(ctx, id, answer{Background: background})
 }
 
 func existingAdmission(ctx context.Context, tx pgx.Tx, id, hash, storedHash string) (generation.Job, generation.Options, error) {
 	if hash != storedHash {
 		return generation.Job{}, generation.Options{}, generation.ErrConflict
 	}
-	j, e := scan(tx.QueryRow(ctx, `SELECT `+columns+` FROM faction_background_generations WHERE id=$1`, id))
-	if e != nil {
-		return j, generation.Options{}, e
+	j, err := record(ctx, tx, `id=$1`, id)
+	if err == nil {
+		j, err = withTask(ctx, tx, j)
+	}
+	if err != nil {
+		return j, generation.Options{}, err
 	}
 	return j, generation.Options{}, tx.Commit(ctx)
 }

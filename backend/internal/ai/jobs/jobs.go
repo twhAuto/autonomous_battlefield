@@ -1,5 +1,5 @@
-// Package jobs tells the model agent what this game's two kinds of job ask of a model:
-// deciding a battle turn and writing a faction background.
+// Package jobs describes this game's two agent task types: deciding a battle turn and
+// writing a faction background. It says what each asks of a model.
 package jobs
 
 import (
@@ -17,29 +17,34 @@ import (
 
 const (
 	DecisionType   = "battle_decision"
-	BackgroundType = generation.JobType
+	BackgroundType = generation.TaskType
 )
 
+// DecisionInput is what the worker is told about a battle decision besides its request ID.
+// The model reads the battlefield itself with a tool.
+type DecisionInput struct {
+	BattleID    string `json:"battleId"`
+	Attempt     int    `json:"attempt"`
+	FactionID   string `json:"factionId"`
+	TargetTick  uint64 `json:"targetTick"`
+	FactionName string `json:"factionName"`
+	Background  string `json:"background"`
+	Doctrine    string `json:"doctrine"`
+}
+
 // Decision builds the task of a claimed battle decision.
-func Decision(claim json.RawMessage) (agents.Task, error) {
-	var value struct {
-		RequestID   string `json:"requestId"`
-		BattleID    string `json:"battleId"`
-		FactionID   string `json:"factionId"`
-		TargetTick  uint64 `json:"targetTick"`
-		FactionName string `json:"factionName"`
-		Background  string `json:"background"`
-		Doctrine    string `json:"doctrine"`
-	}
-	if err := json.Unmarshal(claim, &value); err != nil {
+func Decision(claim agents.Claim) (agents.Task, error) {
+	var input DecisionInput
+	if err := json.Unmarshal(claim.Input, &input); err != nil {
 		return agents.Task{}, err
 	}
-	task := DecisionTask(ai.DecisionRequest{RequestID: value.RequestID, FactionName: value.FactionName, Background: value.Background, Doctrine: value.Doctrine})
+	task := DecisionTask(ai.DecisionRequest{RequestID: claim.RequestID, FactionName: input.FactionName, Background: input.Background, Doctrine: input.Doctrine})
 	task.TraceAttributes = []attribute.KeyValue{
-		attribute.String("langfuse.session.id", value.BattleID),
-		attribute.String("langfuse.trace.metadata.battle_id", value.BattleID),
-		attribute.String("langfuse.trace.metadata.faction_id", value.FactionID),
-		attribute.Int64("langfuse.trace.metadata.target_tick", int64(value.TargetTick)),
+		attribute.String("langfuse.session.id", input.BattleID),
+		attribute.String("langfuse.trace.metadata.battle_id", input.BattleID),
+		attribute.String("langfuse.trace.metadata.faction_id", input.FactionID),
+		attribute.Int64("langfuse.trace.metadata.target_tick", int64(input.TargetTick)),
+		attribute.Int("langfuse.trace.metadata.attempt", input.Attempt),
 	}
 	return task, nil
 }
@@ -76,29 +81,25 @@ func checkDecisionContext(payload json.RawMessage) error {
 	return nil
 }
 
-// Background builds the task of a claimed background-generation job.
-func Background(claim json.RawMessage) (agents.Task, error) {
-	var value struct {
-		RequestID string `json:"requestId"`
-	}
-	if err := json.Unmarshal(claim, &value); err != nil {
-		return agents.Task{}, err
-	}
-	return BackgroundTask(value.RequestID), nil
+// Background builds the task of a claimed background request.
+func Background(claim agents.Claim) (agents.Task, error) {
+	return BackgroundTask(claim.RequestID), nil
 }
 
-// BackgroundTask asks the model for one faction background. The model always reads the
-// draft with a tool call, unless its runtime cannot.
+// BackgroundTask asks the model for one faction background, a short text that needs few
+// turns. The model always reads the draft with a tool call, unless its runtime cannot.
 func BackgroundTask(requestID string) agents.Task {
 	return agents.Task{
 		SystemPrompt: prompts.GenerationSystem,
 		FirstMessage: func(inline json.RawMessage) agents.Message {
 			return agents.Message{Role: "user", Content: prompts.Generation(requestID, inline)}
 		},
-		Tools:         []string{"get_background_context", "submit_faction_background"},
-		ContextTool:   "get_background_context",
-		SubmitTool:    "submit_faction_background",
-		PromptVersion: prompts.GenerationVersion,
-		ToolSchema:    ai.ToolSchema,
+		Tools:           []string{"get_background_context", "submit_faction_background"},
+		ContextTool:     "get_background_context",
+		SubmitTool:      "submit_faction_background",
+		PromptVersion:   prompts.GenerationVersion,
+		ToolSchema:      ai.ToolSchema,
+		MaxSteps:        3,
+		MaxOutputTokens: 1200,
 	}
 }

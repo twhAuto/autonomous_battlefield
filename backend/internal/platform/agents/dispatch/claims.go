@@ -1,4 +1,4 @@
-// Leases jobs to workers: request checks, the order of the queues, and long polling.
+// Hands tasks to workers: request checks, the order of the queues, and long polling.
 
 package dispatch
 
@@ -6,74 +6,64 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"maps"
+	"fmt"
 	"net/http"
 	"slices"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents/capability"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents/tasks"
 )
 
-type claimRequest struct {
-	SelectionVersion int `json:"selectionVersion"`
-	// APIModelSelection marks a worker that runs frozen API model options. Older
-	// workers omit it and lease only CLI decisions, which they already run correctly.
-	APIModelSelection bool     `json:"apiModelSelection"`
-	JobTypes          []string `json:"jobTypes"`
-	WorkerID          string   `json:"workerId"`
-	LeaseSeconds      int      `json:"leaseSeconds"`
-	WaitSeconds       int      `json:"waitSeconds"`
-	ProfileIDs        []string `json:"profileIds"`
-}
+// maxNames bounds the task types and the profiles that one claim may name.
+const maxNames = 32
 
 func (s *Server) handleClaim(w http.ResponseWriter, r *http.Request) {
-	request, ok := s.decodeClaimRequest(w, r)
+	worker, wait, ok := decodeClaimRequest(w, r)
 	if !ok {
 		return
 	}
-	job, tokenPrefix, err := s.claim(r.Context(), request)
-	if errors.Is(err, ErrNoJob) {
+	record, err := s.claim(r.Context(), worker, wait)
+	if errors.Is(err, tasks.ErrNone) {
 		w.WriteHeader(http.StatusNoContent)
 		return
 	}
 	if err != nil {
-		s.config.Logger.ErrorContext(r.Context(), "decision_claim_failed", "worker_id", request.WorkerID, "error", err)
+		s.config.Logger.ErrorContext(r.Context(), "agent_task_claim_failed", "worker_id", worker.ID, "error", err)
 		http.Error(w, "claim failed", http.StatusInternalServerError)
 		return
 	}
-	s.writeClaim(w, job, tokenPrefix)
+	s.config.Logger.InfoContext(r.Context(), "agent_task_claimed", "worker_id", worker.ID, "request_id", record.ID, "task_type", record.Type,
+		"profile_id", record.ProfileID, "runtime", record.Runtime)
+	s.writeClaim(w, record)
 }
 
-func (s *Server) decodeClaimRequest(w http.ResponseWriter, r *http.Request) (claimRequest, bool) {
-	var request claimRequest
-	if json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&request) != nil ||
-		request.WorkerID == "" || len(request.ProfileIDs) == 0 || len(request.ProfileIDs) > 32 ||
-		request.WaitSeconds < 0 || request.WaitSeconds > 20 || len(request.JobTypes) > 2 {
+func decodeClaimRequest(w http.ResponseWriter, r *http.Request) (tasks.Worker, time.Duration, bool) {
+	var request agents.ClaimRequest
+	if json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&request) != nil {
 		http.Error(w, invalidRequestMessage, http.StatusBadRequest)
-		return request, false
+		return tasks.Worker{}, 0, false
 	}
-	for _, jobType := range request.JobTypes {
-		if jobType != s.config.Decisions.Name && jobType != s.config.Generations.Name {
-			http.Error(w, invalidRequestMessage, http.StatusBadRequest)
-			return request, false
-		}
+	if request.ProtocolVersion != agents.ProtocolVersion {
+		http.Error(w, fmt.Sprintf("worker upgrade required: task protocol %d", agents.ProtocolVersion), http.StatusConflict)
+		return tasks.Worker{}, 0, false
 	}
-	if request.SelectionVersion != 1 {
-		http.Error(w, "worker upgrade required: model selection protocol 1", http.StatusConflict)
-		return request, false
-	}
-	request.LeaseSeconds = max(1, min(300, request.LeaseSeconds))
-	request.ProfileIDs = normalizedProfileIDs(request.ProfileIDs)
-	if len(request.ProfileIDs) == 0 {
+	worker := tasks.Worker{ID: request.WorkerID, Types: normalizedNames(request.TaskTypes), ProfileIDs: normalizedNames(request.ProfileIDs)}
+	if worker.ID == "" || len(worker.Types) == 0 || len(worker.ProfileIDs) == 0 || request.WaitSeconds < 0 || request.WaitSeconds > 20 {
 		http.Error(w, invalidRequestMessage, http.StatusBadRequest)
-		return request, false
+		return tasks.Worker{}, 0, false
 	}
-	return request, true
+	return worker, time.Duration(request.WaitSeconds) * time.Second, true
 }
 
-func normalizedProfileIDs(values []string) []string {
+// normalizedNames drops blank, overlong and repeated names. Too many names give none.
+func normalizedNames(values []string) []string {
+	if len(values) > maxNames {
+		return nil
+	}
 	result := make([]string, 0, len(values))
 	for _, value := range values {
 		value = strings.TrimSpace(value)
@@ -85,77 +75,56 @@ func normalizedProfileIDs(values []string) []string {
 	return result
 }
 
-// claim leases a job of a type the request names, and returns the prefix of its token.
-// Decisions come first.
-func (s *Server) claim(ctx context.Context, request claimRequest) (Job, string, error) {
-	worker := Worker{ID: request.WorkerID, ProfileIDs: request.ProfileIDs, APIModelSelection: request.APIModelSelection, Lease: time.Duration(request.LeaseSeconds) * time.Second}
-	wait := time.Duration(request.WaitSeconds) * time.Second
-	if !slices.Contains(request.JobTypes, s.config.Generations.Name) {
-		job, err := s.claimDecision(ctx, worker, wait)
-		return job, "", err
-	}
-	decisions := slices.Contains(request.JobTypes, s.config.Decisions.Name)
-	if decisions {
-		if job, err := s.claimDecision(ctx, worker, 0); !errors.Is(err, ErrNoJob) {
-			return job, "", err
-		}
-	}
-	// Look for a generation job before the long poll. Claiming one after a full long poll
-	// risks leasing it after the HTTP response deadline has elapsed.
-	if job, err := s.config.Generations.Queue.Claim(ctx, worker); !errors.Is(err, ErrNoJob) {
-		return job, s.config.Generations.TokenPrefix, err
-	}
-	if !decisions || wait == 0 {
-		return Job{}, "", ErrNoJob
-	}
-	job, err := s.claimDecision(ctx, worker, wait)
-	return job, "", err
-}
-
-// claimDecision leases a decision, waiting up to the given time for one to arrive.
-func (s *Server) claimDecision(ctx context.Context, worker Worker, wait time.Duration) (Job, error) {
+// claim starts a task, waiting up to the given time for one to arrive.
+func (s *Server) claim(ctx context.Context, worker tasks.Worker, wait time.Duration) (tasks.Record, error) {
 	deadline := time.NewTimer(wait)
 	defer deadline.Stop()
 	for {
 		// Subscribe before querying so a racing notification cannot be missed.
 		wakeup := s.wakeups.wait()
-		job, err := s.config.Decisions.Queue.Claim(ctx, worker)
-		if err == nil {
-			s.config.Logger.InfoContext(ctx, "decision_claimed", append([]any{"worker_id", worker.ID, "request_id", job.RequestID}, job.LogAttributes...)...)
-			return job, nil
-		}
-		if !errors.Is(err, ErrNoJob) || wait == 0 {
-			return Job{}, err
+		record, err := s.next(ctx, worker)
+		if !errors.Is(err, tasks.ErrNone) || wait == 0 {
+			return record, err
 		}
 		select {
 		case <-ctx.Done():
-			return Job{}, ErrNoJob
+			return tasks.Record{}, tasks.ErrNone
 		case <-deadline.C:
-			return Job{}, ErrNoJob
+			return tasks.Record{}, tasks.ErrNone
 		case <-wakeup:
 		}
 	}
 }
 
-func (s *Server) writeClaim(w http.ResponseWriter, job Job, tokenPrefix string) {
-	if job.ExpiresAt.IsZero() {
+func (s *Server) next(ctx context.Context, worker tasks.Worker) (tasks.Record, error) {
+	if slices.Contains(worker.Types, s.config.DecisionType) {
+		if record, err := s.config.Decisions.Claim(ctx, worker); !errors.Is(err, tasks.ErrNone) {
+			return record, err
+		}
+	}
+	return s.config.Tasks.Claim(ctx, worker)
+}
+
+func (s *Server) writeClaim(w http.ResponseWriter, record tasks.Record) {
+	if record.ExpiresAt.IsZero() {
 		http.Error(w, "missing execution deadline", http.StatusServiceUnavailable)
 		return
 	}
-	token, err := capability.Mint(s.config.CapabilitySecret, tokenPrefix+job.RequestID, job.ExpiresAt)
+	token, err := capability.Mint(s.config.CapabilitySecret, capability.Grant{TaskType: record.Type, RequestID: record.ID}, record.ExpiresAt)
 	if err != nil {
 		http.Error(w, "capability unavailable", http.StatusServiceUnavailable)
 		return
 	}
-	claim := map[string]any{}
-	maps.Copy(claim, job.Claim)
-	claim["requestId"], claim["executionDeadline"], claim["capabilityToken"] = job.RequestID, job.ExpiresAt, token
-	_ = json.NewEncoder(w).Encode(claim)
+	_ = json.NewEncoder(w).Encode(agents.Claim{
+		RequestID: record.ID, TaskType: record.Type, CapabilityToken: token, ExecutionDeadline: record.ExpiresAt,
+		ProfileID: record.ProfileID, ModelIdentifier: record.ModelIdentifier, ReasoningEffort: record.ReasoningEffort, Input: record.Input,
+		Traceparent: record.Traceparent, Tracestate: record.Tracestate, CreatedAt: record.CreatedAt, ClaimedAt: record.ClaimedAt,
+	})
 }
 
-// NotifyDecisionAvailable wakes long-polling claim requests. The notification
-// is advisory: every awakened worker still atomically claims the durable row.
-func (s *Server) NotifyDecisionAvailable() { s.wakeups.notify() }
+// NotifyTaskReady wakes the claims that wait for a task. The notification is advisory:
+// every awakened worker still claims the stored task atomically.
+func (s *Server) NotifyTaskReady() { s.wakeups.notify() }
 
 type wakeups struct {
 	mu      sync.Mutex

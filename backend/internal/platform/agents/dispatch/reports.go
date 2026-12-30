@@ -1,95 +1,47 @@
-// Records what became of a job: a runner's failure, a decision's usage, or the end of a
-// generation job.
+// Records how a worker's run ended.
 
 package dispatch
 
 import (
 	"encoding/json"
+	"errors"
+	"log/slog"
 	"net/http"
 
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents/tasks"
 )
 
-type report struct {
-	RequestID string         `json:"requestId"`
-	Category  string         `json:"category"`
-	Usage     agents.Usage   `json:"usage"`
-	Metadata  map[string]any `json:"metadata"`
-}
-
-func decodeReport(w http.ResponseWriter, r *http.Request, maxBytes int64) (report, bool) {
-	var value report
-	if json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBytes)).Decode(&value) != nil {
+func (s *Server) handleFinish(w http.ResponseWriter, r *http.Request) {
+	var request agents.FinishRequest
+	if json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(&request) != nil || request.RequestID == "" || request.TaskType == "" {
 		http.Error(w, invalidRequestMessage, http.StatusBadRequest)
-		return value, false
-	}
-	return value, true
-}
-
-func decodeDecisionReport(w http.ResponseWriter, r *http.Request) (report, bool) {
-	value, ok := decodeReport(w, r, 16<<10)
-	if ok && value.RequestID == "" {
-		http.Error(w, invalidRequestMessage, http.StatusBadRequest)
-		return value, false
-	}
-	return value, ok
-}
-
-func (s *Server) handleFailure(w http.ResponseWriter, r *http.Request) {
-	value, ok := decodeDecisionReport(w, r)
-	if !ok {
 		return
 	}
-	if err := s.config.Decisions.Queue.Fail(r.Context(), value.RequestID, value.Category, value.Usage, value.Metadata); err != nil {
-		s.config.Logger.ErrorContext(r.Context(), "decision_failure_update_failed", "request_id", value.RequestID, "error_category", value.Category, "error", err)
-		http.Error(w, "failure update failed", http.StatusInternalServerError)
+	queue := s.config.Tasks
+	if request.TaskType == s.config.DecisionType {
+		queue = s.config.Decisions
+	}
+	logger := s.config.Logger.With("request_id", request.RequestID, "task_type", request.TaskType)
+	record, err := queue.Finish(r.Context(), request.RequestID, tasks.Report{Category: request.Category, Model: request.Model, Usage: request.Usage, Metadata: request.Metadata})
+	if errors.Is(err, tasks.ErrNotFound) {
+		http.Error(w, "no such running task", http.StatusNotFound)
 		return
 	}
-	s.config.Logger.WarnContext(r.Context(), "decision_runner_failed", "request_id", value.RequestID, "error_category", value.Category,
-		"runner_outcome", safeMetadataString(value.Metadata, "runnerOutcome"), "input_tokens", value.Usage.InputTokens,
-		"output_tokens", value.Usage.OutputTokens, "provider_requests", value.Usage.Requests)
-	w.WriteHeader(http.StatusNoContent)
-}
-
-func (s *Server) handleUsage(w http.ResponseWriter, r *http.Request) {
-	value, ok := decodeDecisionReport(w, r)
-	if !ok {
-		return
-	}
-	accepted, err := s.config.Decisions.Queue.Accepted(r.Context(), value.RequestID)
 	if err != nil {
-		http.Error(w, "decision lookup failed", http.StatusInternalServerError)
+		logger.ErrorContext(r.Context(), "agent_task_finish_failed", "error_category", request.Category, "error", err)
+		http.Error(w, "finish failed", http.StatusInternalServerError)
 		return
 	}
-	if !accepted {
-		http.Error(w, "decision has no accepted plan", http.StatusConflict)
-		return
+	response := agents.FinishResponse{Accepted: record.Status == tasks.StatusSucceeded, ErrorCategory: record.ErrorCategory}
+	level := slog.LevelInfo
+	if !response.Accepted {
+		level = slog.LevelWarn
 	}
-	if err := s.config.Decisions.Queue.RecordUsage(r.Context(), value.RequestID, value.Usage, value.Metadata); err != nil {
-		s.config.Logger.ErrorContext(r.Context(), "decision_usage_update_failed", "request_id", value.RequestID, "error", err)
-		http.Error(w, "usage update failed", http.StatusInternalServerError)
-		return
-	}
-	s.config.Logger.InfoContext(r.Context(), "decision_usage_recorded", "request_id", value.RequestID,
-		"input_tokens", value.Usage.InputTokens, "output_tokens", value.Usage.OutputTokens, "provider_requests", value.Usage.Requests)
-	w.WriteHeader(http.StatusNoContent)
-}
-
-func (s *Server) handleGenerationFinish(w http.ResponseWriter, r *http.Request) {
-	value, ok := decodeReport(w, r, 64<<10)
-	if !ok {
-		return
-	}
-	finished, err := s.config.Generations.Queue.Finish(r.Context(), value.RequestID, value.Category, value.Usage, value.Metadata)
-	if err != nil {
-		http.Error(w, "generation report failed", http.StatusInternalServerError)
-		return
-	}
-	if !finished {
-		http.Error(w, "generation closed", http.StatusConflict)
-		return
-	}
-	w.WriteHeader(http.StatusNoContent)
+	logger.Log(r.Context(), level, "agent_task_finished", "accepted", response.Accepted, "error_category", response.ErrorCategory,
+		"runner_outcome", safeMetadataString(request.Metadata, "runnerOutcome"), "input_tokens", request.Usage.InputTokens,
+		"output_tokens", request.Usage.OutputTokens, "provider_requests", request.Usage.Requests)
+	_ = json.NewEncoder(w).Encode(response)
 }
 
 func safeMetadataString(metadata map[string]any, key string) string {

@@ -9,6 +9,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai/agentview"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents/toolserver"
 )
 
 type unitDetailsInput struct {
@@ -18,7 +19,7 @@ type unitDetailsInput struct {
 }
 
 func (s *Server) getUnitDetails(ctx context.Context, _ *mcp.CallToolRequest, input unitDetailsInput) (*mcp.CallToolResult, any, error) {
-	if err := authorizedRequestID(ctx, input.RequestID); err != nil {
+	if err := toolserver.Authorize(ctx, input.RequestID); err != nil {
 		return nil, agentview.UnitDetailsResponse{}, err
 	}
 	s.logger.InfoContext(ctx, "unit_details_requested", "request_id", input.RequestID)

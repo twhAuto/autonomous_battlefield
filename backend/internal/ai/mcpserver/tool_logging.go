@@ -12,6 +12,7 @@ import (
 
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/game/controller"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents/toolserver"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/observability/tracing"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/trace"
@@ -30,7 +31,7 @@ func (s *Server) logToolInputFailures(next mcp.MethodHandler) mcp.MethodHandler 
 		if !ok {
 			return next(ctx, method, request)
 		}
-		requestID, _ := ctx.Value(requestIDKey{}).(string)
+		requestID := toolserver.RequestID(ctx)
 		if requestID != "" {
 			return s.traceToolCall(ctx, method, request, params, requestID, next)
 		}
@@ -52,7 +53,8 @@ func (s *Server) traceToolCall(ctx context.Context, method string, request mcp.R
 	defer span.End()
 	result, err := next(ctx, method, request)
 	failed := err != nil
-	if value, ok := result.(*mcp.CallToolResult); ok {
+	// A tool that the session does not have gives a nil result.
+	if value, ok := result.(*mcp.CallToolResult); ok && value != nil {
 		attributes, rejected := toolResultMetrics(value)
 		span.SetAttributes(attributes...)
 		failed = failed || rejected
@@ -97,7 +99,7 @@ func (s *Server) logSubmissionFailure(ctx context.Context, params *mcp.CallToolP
 	if err == nil && (toolResult == nil || !toolResult.IsError) {
 		return
 	}
-	requestID, _ := ctx.Value(requestIDKey{}).(string)
+	requestID := toolserver.RequestID(ctx)
 	missing, wrapped := submissionInputShape(params.Arguments)
 	s.logger.WarnContext(ctx, "decision_tool_input_rejected", "request_id", requestID, "missing_fields", missing, "nested_plan", wrapped)
 }

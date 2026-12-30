@@ -15,23 +15,30 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai/jobs"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/game"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/game/controller"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents/capability"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents/toolserver"
 )
 
 type fakeRepository struct {
 	record          ai.DecisionRecord
 	submitted       ai.PlanSubmission
-	failures        int
+	failures        []string
 	usage           int
 	validations     int
 	claimErr        error
 	claimedProfiles []string
-	claimedAPI      bool
+	claimedLease    time.Duration
 	err             error
-	noDeadline      bool
+	// acceptedMeanwhile lets a plan be stored just before a failure is.
+	acceptedMeanwhile bool
+}
+
+func decisionGrant(requestID string) capability.Grant {
+	return capability.Grant{TaskType: jobs.DecisionType, RequestID: requestID}
 }
 
 func (r *fakeRepository) AgentEnabled(context.Context) (bool, error) {
@@ -54,18 +61,15 @@ func (r *fakeRepository) SubmitDecisionPlan(_ context.Context, value ai.PlanSubm
 func (r *fakeRepository) ResolveDecisionFallback(context.Context, string, int64, controller.PlanProposal, string, string) (bool, error) {
 	return true, nil
 }
-func (r *fakeRepository) ClaimModelDecision(_ context.Context, _ string, profiles []string, includeAPI bool, _ time.Duration) (ai.DecisionRecord, error) {
-	r.claimedProfiles = append([]string(nil), profiles...)
-	r.claimedAPI = includeAPI
-	record, err := r.record, r.claimErr
-	if !r.noDeadline {
-		expiry := time.Now().Add(time.Minute)
-		record.LeaseExpiresAt = &expiry
-	}
-	return record, err
+func (r *fakeRepository) ClaimModelDecision(_ context.Context, _ string, profiles []string, _ bool, lease time.Duration) (ai.DecisionRecord, error) {
+	r.claimedProfiles, r.claimedLease = append([]string(nil), profiles...), lease
+	return r.record, r.claimErr
 }
-func (r *fakeRepository) FinishDecisionFailure(context.Context, string, string, agents.Usage, map[string]any) error {
-	r.failures++
+func (r *fakeRepository) FinishDecisionFailure(_ context.Context, _, category string, _ agents.Usage, _ map[string]any) error {
+	r.failures = append(r.failures, category)
+	if r.acceptedMeanwhile {
+		r.record.Status = "accepted"
+	}
 	return nil
 }
 func (r *fakeRepository) RecordDecisionValidation(context.Context, string) (int, error) {
@@ -94,8 +98,8 @@ func TestStreamableMCPToolsAreAuthenticatedAndScoped(t *testing.T) {
 	var logs bytes.Buffer
 	service := NewWithLogger(repository, "secret", []string{"https://agent.example"}, slog.New(slog.NewJSONHandler(&logs, nil)))
 	clientTransport, serverTransport := mcp.NewInMemoryTransports()
-	serverContext := context.WithValue(context.Background(), requestIDKey{}, "request-1")
-	serverSession, err := service.mcpServer().Connect(serverContext, serverTransport, nil)
+	serverContext := toolserver.ContextWithRequest(context.Background(), "request-1")
+	serverSession, err := service.decisionTools().Connect(serverContext, serverTransport, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -226,7 +230,7 @@ func TestMCPRejectsMissingCapabilityAndForeignOrigin(t *testing.T) {
 	if missing.Code != http.StatusUnauthorized {
 		t.Fatal(missing.Code)
 	}
-	token, _ := capability.Mint("secret", "request", time.Now().Add(time.Minute))
+	token, _ := capability.Mint("secret", decisionGrant("request"), time.Now().Add(time.Minute))
 	foreignRequest := httptest.NewRequest(http.MethodPost, "http://server", nil)
 	foreignRequest.Header.Set("Authorization", "Bearer "+token)
 	foreignRequest.Header.Set("Origin", "https://evil.example")
@@ -253,7 +257,7 @@ func FuzzMCPRequestBody(f *testing.F) {
 		if len(body) > 64<<10 {
 			t.Skip()
 		}
-		token, err := capability.Mint("secret", "request", time.Now().Add(time.Minute))
+		token, err := capability.Mint("secret", decisionGrant("request"), time.Now().Add(time.Minute))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -271,65 +275,4 @@ func FuzzMCPRequestBody(f *testing.F) {
 
 func (r *fakeRepository) ListFactionMemory(context.Context, string, int, string, uint64) ([]ai.FactionMemoryEntry, error) {
 	return nil, nil
-}
-
-func TestCapabilityHandlerScopesEachEndpointToItsOwnTokens(t *testing.T) {
-	server := New(&fakeRepository{}, "secret", []string{"https://allowed.example"})
-	mint := func(id string, ttl time.Duration) string {
-		token, _ := capability.Mint("secret", id, time.Now().Add(ttl))
-		return token
-	}
-	battle, generationToken := mint("battle-request", time.Minute), mint(generationLeasePrefix+"draft", time.Minute)
-	for name, tc := range map[string]struct {
-		generationScope bool
-		authorization   string
-		origin          string
-		code            int
-		requestID       string
-	}{
-		"battle token on battle endpoint":         {false, "Bearer " + battle, "", http.StatusOK, "battle-request"},
-		"generation token on generation endpoint": {true, "Bearer " + generationToken, "https://allowed.example", http.StatusOK, "draft"},
-		"generation token on battle endpoint":     {false, "Bearer " + generationToken, "", http.StatusUnauthorized, ""},
-		"battle token on generation endpoint":     {true, "Bearer " + battle, "", http.StatusUnauthorized, ""},
-		"missing authorization":                   {false, "", "", http.StatusUnauthorized, ""},
-		"token without bearer scheme":             {true, generationToken, "", http.StatusUnauthorized, ""},
-		"token signed with another secret": {false, "Bearer " + func() string {
-			token, _ := capability.Mint("other", "battle-request", time.Now().Add(time.Minute))
-			return token
-		}(), "", http.StatusUnauthorized, ""},
-		"expired token": {false, "Bearer " + mint("battle-request", -time.Second), "", http.StatusUnauthorized, ""},
-		"foreign origin with a valid battle token":  {false, "Bearer " + battle, "https://evil.example", http.StatusForbidden, ""},
-		"foreign origin with a valid generation id": {true, "Bearer " + generationToken, "https://evil.example", http.StatusForbidden, ""},
-	} {
-		t.Run(name, func(t *testing.T) {
-			var reached string
-			transport := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				reached, _ = r.Context().Value(requestIDKey{}).(string)
-			})
-			request := httptest.NewRequest(http.MethodPost, "http://server", nil)
-			if tc.authorization != "" {
-				request.Header.Set("Authorization", tc.authorization)
-			}
-			if tc.origin != "" {
-				request.Header.Set("Origin", tc.origin)
-			}
-			response := httptest.NewRecorder()
-			server.capabilityHandler(tc.generationScope, transport).ServeHTTP(response, request)
-			if response.Code != tc.code || reached != tc.requestID {
-				t.Fatalf("code=%d reached=%q, want %d %q", response.Code, reached, tc.code, tc.requestID)
-			}
-		})
-	}
-}
-
-func TestMCPRejectsGenerationCapability(t *testing.T) {
-	generationID := generationLeasePrefix + "draft"
-	token, _ := capability.Mint("secret", generationID, time.Now().Add(time.Minute))
-	request := httptest.NewRequest(http.MethodPost, "http://server", nil)
-	request.Header.Set("Authorization", "Bearer "+token)
-	response := httptest.NewRecorder()
-	New(&fakeRepository{}, "secret", nil).Handler().ServeHTTP(response, request)
-	if response.Code != http.StatusUnauthorized {
-		t.Fatal(response.Code)
-	}
 }

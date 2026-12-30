@@ -90,12 +90,24 @@ func requireGatewayRoleGrants(ctx context.Context, t *testing.T, admin *sql.DB, 
 	for _, grant := range []struct{ table, privilege string }{
 		{"battle_decisions", "SELECT"}, {"battle_decisions", "INSERT"}, {"battle_decisions", "UPDATE"},
 		{"battle_controller_evaluation", "SELECT"},
-		{"faction_background_generations", "SELECT"}, {"faction_background_generations", "UPDATE"},
+		{"faction_background_generations", "SELECT"}, {"agent_tasks", "SELECT"},
 		{"agent_execution_leases", "DELETE"},
 	} {
 		var granted bool
 		if err := admin.QueryRowContext(ctx, `SELECT has_table_privilege('battlefield_ai_gateway', $1, $2)`, schema+"."+grant.table, grant.privilege).Scan(&granted); err != nil || !granted {
 			t.Fatalf("gateway role lacks %s on %s: err=%v", grant.privilege, grant.table, err)
+		}
+	}
+	// The gateway records runs. It can neither create tasks nor change what one asks for.
+	for _, denied := range []struct{ check, object, privilege string }{
+		{"has_table_privilege", "agent_tasks", "INSERT"}, {"has_table_privilege", "agent_tasks", "DELETE"},
+		{"has_column_privilege", "agent_tasks', 'profile_id", "UPDATE"}, {"has_column_privilege", "agent_tasks', 'run_limit", "UPDATE"},
+		{"has_any_column_privilege", "faction_background_generations", "UPDATE"},
+	} {
+		var granted bool
+		query := `SELECT ` + denied.check + `('battlefield_ai_gateway', '` + schema + `.` + denied.object + `', $1)`
+		if err := admin.QueryRowContext(ctx, query, denied.privilege).Scan(&granted); err != nil || granted {
+			t.Fatalf("gateway role has %s on %s: err=%v", denied.privilege, denied.object, err)
 		}
 	}
 	var columnGrant, broadGrant bool

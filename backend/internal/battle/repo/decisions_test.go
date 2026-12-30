@@ -18,6 +18,7 @@ import (
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai/briefing"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/game/controller"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents/tasks"
 )
 
 func decisionTestRow(status string, plan *controller.PlanProposal) battleRow {
@@ -186,7 +187,7 @@ func TestCreateDecisionAndRetryReuse(t *testing.T) {
 	if err != nil || record.Status != "pending" {
 		t.Fatalf("record=%#v err=%v", record, err)
 	}
-	if !strings.Contains(db.queryRowSQL, "pg_notify('"+ai.DecisionReadyChannel+"'") || !strings.Contains(db.queryRowSQL, "controller_type='model' AND status='pending'") {
+	if !strings.Contains(db.queryRowSQL, "pg_notify('"+tasks.ReadyChannel+"'") || !strings.Contains(db.queryRowSQL, "controller_type='model' AND status='pending'") {
 		t.Fatalf("decision insert does not emit a durable wake-up notification: %s", db.queryRowSQL)
 	}
 	plan, _ := json.Marshal(controller.PlanProposal{Name: "reuse"})

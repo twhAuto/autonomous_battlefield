@@ -19,7 +19,7 @@ places its volume on the retained `battlefield-retained` storage class.
 | API (`cmd/server`) | `DATABASE_URL` (application login) | Factions, battle creation, generation jobs, model access, Player membership, people's roles and display names; reads battles, events and decisions for inspection, and replay frames for replays |
 | Engine (`cmd/engine`) | `DATABASE_URL` (application login) | Battle claims, ticks and state, events, replay frames, decision windows and fallbacks, expiry sweeps |
 | Migration job (`cmd/server -migrate`) | `DATABASE_URL` (application login) | Schema changes; needs `CREATEROLE` the first time `00004` runs |
-| AI gateway (`cmd/aigateway`) | `AI_GATEWAY_DATABASE_URL`, a login that inherits only `battlefield_ai_gateway` | Decision and generation claims, context reads, plan submission, usage and failures |
+| AI gateway (`cmd/aigateway`) | `AI_GATEWAY_DATABASE_URL`, a login that inherits only `battlefield_ai_gateway` | Task and decision claims, context reads, submissions, usage and failures |
 | Agent (`cmd/agent`) | None | Reaches data only through the AI gateway |
 
 ### The `battlefield_ai_gateway` role
@@ -34,7 +34,8 @@ schema lifecycle. Grants (restated in full by `00017`):
 | --- | --- | --- |
 | `battle_decisions` | `SELECT`, `INSERT`, `UPDATE` | `00004` |
 | `battle_controller_evaluation` | `SELECT` | `00004` |
-| `faction_background_generations` | `SELECT`, `UPDATE` | `00009` |
+| `faction_background_generations` | `SELECT` | `00009` |
+| `agent_tasks` | `SELECT`, and `UPDATE` of the columns that a run changes | `00032` |
 | `runtime_policy` | `SELECT`, `UPDATE(id)` (row lock only) | `00011` |
 | `battle_runs` | `SELECT(id, ai_executions)`, `UPDATE(ai_executions)` | `00011` |
 | `battle_runs` | `SELECT(decision_budget_exempt)`, read by claim admission | `00022` |
@@ -59,19 +60,20 @@ must supply the restricted login
 | `leagues` | One AI league: owner, name, status, request digest, secret battle-ID salt, maps, battle timing, group count, champion | Status `running`, `completed` or `cancelled`; `completed_at` is set exactly when it is not running, and a champion only when completed |
 | `league_entrants` | One competitor per league: entry index, group, faction ID, faction name copied at creation, requested controller, and once disqualified the time, Admin and reason | Primary key `(league_id, entrant_index)`; one entrant per faction per league. No foreign key to `factions`, so deleting a faction never breaks a league. `disqualified_at` and `disqualified_by` are set together; a reason of up to 200 characters only with them |
 | `league_fixtures` | One match, played as one battle: play sequence, stage, group, round, tie, home and away entrants, map, status, attempts, current battle | IDs are derived from the league and the match's stage, group, round and tie, so repeated writes are no-ops. Group fixtures are rounds 1–3 with ties 1–2; knockout fixtures are round 1. Status `pending`, `running`, `completed`, `void`, `cancelled` or `forfeited`; a running fixture has a battle, and exactly the forfeited ones name the disqualified side in `forfeit` (`home`, `away` or `both`). `battle_id` is unique and set to null if that battle is deleted. Results are read from the battle, not copied |
-| `faction_generation_accounts` | Per-actor row used as a generation lock | Locked `FOR UPDATE` while creating a job |
-| `faction_background_generations` | Durable background-draft jobs | Unique `(actor_id, idempotency_key)`; a partial unique index allows one queued or running job per actor. Status `queued`, `running`, `succeeded`, `failed` or `expired` |
+| `faction_generation_accounts` | Per-actor row used as a generation lock | Locked `FOR UPDATE` while creating a request |
+| `faction_background_generations` | Requests for a faction background, with the draft they started from | Unique `(actor_id, idempotency_key)`. The run and its result are on the `agent_tasks` row with the same ID, written in the same transaction |
+| `agent_tasks` | Work for a model, of any type except battle decisions: type, priority, owner, profile and frozen model, input, run limit, deadlines, worker, answer, error category, usage, metadata, trace context | Shares its ID with its creator's own row, without a foreign key. Status `queued`, `running`, `succeeded` or `failed`; exactly the succeeded tasks have an `answer`. `run_limit` caps how many tasks of one `run_group` may run, and both are set or neither |
 | `runtime_policy` | Singleton: AI stop switch, battle allowances, per-battle model budget, CLI concurrency | Row lock serializes every admission decision |
-| `agent_execution_leases` | Active CLI execution slots, keyed by decision or generation ID | Rows expire with their lease and are pruned on admission |
+| `agent_execution_leases` | Active CLI execution slots, keyed by decision or task ID | Rows expire with their lease and are pruned on admission |
 | `model_access_policy` | Singleton administrator model-access policy | `version` rejects conflicting saves |
 | `player_members` / `player_membership_sync` / `player_membership_audit` | Managed Player and Tester grants with each member's role, Cloudflare Access group synchronization state, and audit history | Unique email; versioned desired and synced state. `role` is `player` or `tester`; a role change keeps the version. Audit actions are `grant`, `remove`, `retry`, `import` and `role`, with the role set by a grant, import or role change. Removed members [expire](#expiry); deleting one sets its audit rows' `member_id` to null and keeps them |
 | `people` | One row per Admin, Tester or Player who has read their session or set a name: role as last recorded, optional display name | Written by the API; Guests and service identities are never stored. `role` is `admin`, `tester` or `player`. `display_name` is null or 3–24 letters, digits, spaces, hyphens or underscores with no leading or trailing space (check constraint), unique ignoring case. Owner IDs in other tables are not foreign keys to it: an owner without a row is labelled as unnamed |
 | `battle_controller_evaluation` (view) | Per-controller decision count, fallback and invalid-plan rates, latency, tokens, plan diversity and win rate | Readable by the AI gateway role. `GET /v1/analytics` reports these figures by model and reasoning effort as well, from `battle_runs` and `battle_decisions` |
-| `friend_ai_usage` (view) | Model usage per identity across decisions and generation jobs | Private reporting view |
+| `friend_ai_usage` (view) | Model usage per identity across decisions and tasks | Private reporting view |
 | `goose_db_version` | Goose's applied-migration ledger | Production recovery records compare it before approving an image rollback |
 
 These diagrams show every column of every table, generated from the schema after
-migration `00031` with keys marked `PK` and `FK`. Update them with any schema
+migration `00032` with keys marked `PK` and `FK`. Update them with any schema
 change. Battles snapshot faction data instead of referencing `factions`, so
 deleting a faction never changes a battle. Gameplay content lives in the frozen
 scenario and state JSON of `battle_runs`, not in relational columns: each battle
@@ -253,22 +255,37 @@ erDiagram
         text idempotency_key
         text input_hash
         jsonb input
+        timestamptz created_at
+    }
+    AGENT_TASKS {
+        uuid id PK
+        text type
+        int priority
+        text owner_id
+        text status
         text profile_id
+        text runtime
+        text model_identifier
+        text reasoning_effort
         text model_label
         text prompt_version
-        text status
-        text background
-        text error_category
-        timestamptz created_at
-        timestamptz started_at
-        timestamptz finished_at
+        jsonb input
+        text run_group
+        int run_limit
+        int run_seconds
+        timestamptz finish_by
         timestamptz expires_at
-        int execution_seconds
         text worker_id
+        jsonb answer
+        int invalid_answers
+        text error_category
         jsonb usage
         jsonb metadata
-        int submissions
-        text runtime
+        text traceparent
+        text tracestate
+        timestamptz created_at
+        timestamptz claimed_at
+        timestamptz finished_at
     }
     RUNTIME_POLICY {
         bool id PK
@@ -335,8 +352,7 @@ erDiagram
 
 `runtime_policy`, `model_access_policy` and `player_membership_sync` are
 single-row tables (`id boolean PRIMARY KEY CHECK (id)`). `agent_execution_leases.id`
-holds a decision or generation ID without a foreign key, because one table serves
-both job types.
+holds a decision or task ID without a foreign key, because one table serves both.
 
 ### Indexes
 
@@ -355,10 +371,11 @@ same migrated schema, are:
 | `battle_decisions` | `battle_decisions_battle_id_attempt_faction_id_target_tick_key` | Unique `(battle_id, attempt, faction_id, target_tick)` | One decision per faction per window |
 | `battle_decisions` | `battle_decisions_window_idx` | `(battle_id, attempt, target_tick, faction_id)` | Decision-window lookups |
 | `battle_decisions` | `battle_decisions_agent_claim_idx` | `(status, lease_expires_at, created_at, id)` where `controller_type = 'model'` and `status` is `pending` or `running` | Worker decision claims |
-| `faction_background_generations` | `faction_background_generations_actor_id_idempotency_key_key` | Unique `(actor_id, idempotency_key)` | Idempotent job creation |
-| `faction_background_generations` | `faction_generation_one_active` | Unique `(actor_id)` where `status` is `queued` or `running` | One active job per actor |
-| `faction_background_generations` | `faction_generation_queue` | `(created_at)` where `status = 'queued'` | Oldest-first generation claims |
+| `faction_background_generations` | `faction_background_generations_actor_id_idempotency_key_key` | Unique `(actor_id, idempotency_key)` | Idempotent request creation |
 | `faction_background_generations` | `faction_generation_quota` | `(actor_id, created_at)` | Daily allowance counts |
+| `agent_tasks` | `agent_tasks_queue_idx` | `(priority DESC, created_at, id)` where `status = 'queued'` | Task claims |
+| `agent_tasks` | `agent_tasks_open_idx` | `(expires_at)` where `status` is `queued` or `running` | Closing overdue tasks, and finding an owner's open task |
+| `agent_tasks` | `agent_tasks_run_group_idx` | `(run_group)` where it is set and `claimed_at` is not null | Counting a group's runs |
 | `agent_execution_leases` | `agent_execution_expiry` | `(expires_at)` | Pruning and counting active CLI leases |
 | `player_members` | `player_members_email_key` | Unique `(email)` | One membership per email |
 | `people` | `people_display_name_key` | Unique `(lower(display_name))`; nulls never conflict | Display names unique ignoring case |
@@ -382,13 +399,16 @@ block on or double-claim the same row.
   cannot write, requeue or fail the battle after a reclaim.
 - **Decisions:** the AI gateway claims `model` decisions that are `pending`, or `running` with
   an expired lease, for the worker's profile IDs, and sets `status='running'` with a
-  lease. The capability token issued with the claim expires at that lease deadline.
+  lease. [Model execution](ai-decisions.md#model-execution) gives when the run and its
+  capability token end.
   The `battle_decision_claim_time` trigger (`record_decision_claim_time`) sets
   `claimed_at` and clears
   `context_served_at` and `runner_completed_at` whenever a decision becomes
   `running` or its lease expiry changes, so timing describes the latest execution.
-- **Generation jobs:** the AI gateway claims queued jobs by setting `status='running'`, the
-  worker ID and an expiry.
+- **Agent tasks:** the AI gateway claims the queued task with the highest priority, then
+  the oldest, among the worker's types and profile IDs. It sets `status='running'`, the
+  worker ID and an expiry `run_seconds` later, or at `finish_by` if that is sooner. A task
+  runs once: a run that ends without a report leaves its task to [expire](#expiry).
 - **League scheduling:** each pass takes transaction advisory lock `741928320` with
   `pg_try_advisory_xact_lock` and skips when another API replica holds it.
   Cancellation takes the blocking form, so it cannot race a battle start.
@@ -401,13 +421,15 @@ API replica, engine and AI gateway instance sees one serialized policy:
 | Trigger (function) | Fires | Effect |
 | --- | --- | --- |
 | `friend_battle_admission` (`admit_friend_battle`) | Before inserting a battle | Locks `runtime_policy` and rejects with SQLSTATE `P0429` when the owner reached the daily or unfinished allowance, or the global unfinished cap. The `tester_*` allowances apply when the battle sets `tester_allowance`, which the API does only for a Tester; other battles use the `player_*` ones. Skips `legacy-admin` and `admission_exempt` (Admin) battles; retried IDs reach the unique constraint without spending an allowance |
-| `gate_decision` / `gate_generation` (`gate_new_ai_job`) | Before inserting a decision or generation job | A new model decision becomes `failed` with `ai_disabled_or_budget` when AI is stopped or the battle's budget is spent (never for a `decision_budget_exempt` battle), so the engine falls back at once. A new generation job raises `P0429` while AI is stopped |
-| `agent_decision_admission` / `agent_generation_admission` (`admit_agent_execution`) | Before a claim sets `lease_owner` or `worker_id` | Locks `runtime_policy`. Cancels the claim (returns `NULL`) when AI is stopped or CLI slots are full, prunes expired leases, counts the battle's model execution (marking the decision `failed` with `decision_budget` past the limit unless the battle is `decision_budget_exempt`), and inserts a CLI lease |
-| `release_decision_execution` / `release_generation_execution` (`release_agent_execution`) | After a worker reports usage | Deletes the job's CLI lease |
+| `gate_decision` (`gate_new_ai_job`) | Before inserting a decision | A new model decision becomes `failed` with `ai_disabled_or_budget` when AI is stopped or the battle's budget is spent (never for a `decision_budget_exempt` battle), so the engine falls back at once |
+| `agent_decision_admission` (`admit_agent_execution`) | Before a claim sets `lease_owner` | Locks `runtime_policy`. Cancels the claim (returns `NULL`) when AI is stopped or CLI slots are full, prunes expired leases, counts the battle's model execution (marking the decision `failed` with `decision_budget` past the limit unless the battle is `decision_budget_exempt`), and inserts a CLI lease |
+| `agent_task_admission` (`admit_agent_task`) | Before inserting a task | A new task becomes `failed` with `ai_disabled_or_budget` when AI is stopped or its group has used up its runs, so its creator can react at once. A background request is then rolled back and refused |
+| `agent_task_start` (`start_agent_task`) | Before a claim sets `status` to `running` | Locks `runtime_policy`. Cancels the claim when AI is stopped or CLI slots are full, prunes expired leases, marks the task `failed` with `run_limit` when its group has used up its runs, and inserts a CLI lease |
+| `release_decision_execution` / `agent_task_end` (`release_agent_execution`) | After a worker reports usage | Deletes the CLI lease of the decision or task |
 
 Defaults (`runtime_policy`): the Player and Tester battle allowances and the global
 cap listed in [admission limits](api.md#admission-limits), 100 model executions per
-battle, 4 CLI slots (1–8). API jobs do not take CLI slots. Paused battles remain `queued` or `running`, so they
+battle, 4 CLI slots (1–8). API runs do not take CLI slots. Paused battles remain `queued` or `running`, so they
 still count as unfinished. Admin battles skip the allowances but count toward other
 identities' global cap. League battles are Admin battles that also skip the model
 budget: only the league scheduler sets `decision_budget_exempt`, and only for an
@@ -419,8 +441,8 @@ including the local Admin, cannot select that owner ID.
 
 Background generation is admitted in application code under the actor's
 `faction_generation_accounts` row lock: `ai.backgroundGeneration.dailyAllowance`
-(default 10) jobs per UTC day, counting queued jobs that later expire, with one
-active job per actor and same-key retries reusing the existing job.
+(default 10) requests per UTC day, counting queued ones that later expire, with one
+open task per actor and same-key retries returning the first request.
 
 A Player's faction create is also admitted in application code. One transaction
 takes advisory lock `pg_advisory_xact_lock(741928330, hashtext(owner_id))`, checks
@@ -432,7 +454,7 @@ limit.
 
 ### Wake-up notifications
 
-Inserting a model decision runs `pg_notify('battlefield_decision_ready', profile_id)`.
+Inserting a model decision or a task runs `pg_notify('battlefield_agent_task_ready', …)`.
 The AI gateway listens on that channel to wake long-polling claims. The notification carries no
 authoritative data and is safe to miss: every woken worker still claims through the
 locked query, and workers claim again after each long poll ends. The engine is not notified when a plan arrives;
@@ -448,7 +470,8 @@ accepted.
   `version` and `target_tick` match the submission, and the write increments
   `version`. Resubmitting with the same idempotency key after acceptance returns the
   same accepted result; any other later submission gets a version conflict.
-- Generation jobs are unique per `(actor_id, idempotency_key)`.
+- Background requests are unique per `(actor_id, idempotency_key)`. An agent task takes
+  one answer; submitting the same answer again is accepted, and a different one is not.
 - Battle creation retries with the same ID reach the primary-key constraint without
   counting against admission.
 - League fixture IDs derive from the league and the match's stage, group, round and
@@ -465,9 +488,8 @@ accepted.
 - **Battles:** the engine sweeps at startup and every minute. Battles older than one
   hour, including queued and paused time, become `failed` with `battle_timeout`,
   and their open decisions become `failed` with `battle_stopped`.
-- **Generation jobs:** expired lazily whenever a job is created, read or claimed. A
-  queued job past its expiry becomes `expired` (`queue_timeout`); a running one
-  becomes `failed` (`timeout`).
+- **Agent tasks:** closed lazily whenever a task is read or claimed. One past its expiry
+  becomes `failed`, with `queue_timeout` if it was queued and `timeout` if it was running.
 - **CLI leases:** pruned on every admission and deleted when usage is reported.
 - **Removed members:** each API replica's membership reconciler purges when it
   starts and then hourly. It deletes a member, and with it the email, once the member

@@ -76,8 +76,8 @@ func seedLegacyFaction(t *testing.T, db *sql.DB, id string) string {
 	}
 	if _, err := db.ExecContext(
 		ctx,
-		`INSERT INTO battle_runs(id,scenario_id,scenario_digest,scenario_snapshot,requested_ticks,initial_state,current_state)
-			VALUES($1,'old','digest','{"factions":[{"name":"Legacy","doctrine":"Scout"}],"ruleset":{"designBudget":120}}',10,'{}','{}')`,
+		`INSERT INTO battle_runs(id,scenario_id,scenario_digest,scenario_snapshot,requested_ticks,initial_state,current_state,status)
+			VALUES($1,'old','digest','{"factions":[{"name":"Legacy","doctrine":"Scout"}],"ruleset":{"designBudget":120}}',10,'{}','{}','failed')`,
 		id,
 	); err != nil {
 		t.Fatal(err)
