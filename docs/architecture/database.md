@@ -453,6 +453,8 @@ when a plan arrives: it counts the window's open tasks until none is left or its
   or the fallback win, so the plan that is played is always the stored one. Settling
   increments the decision's `version`, which a submission must name together with its
   `target_tick`.
+- A decision's task is created under a share lock on its battle, and only while the attempt
+  is running. Whatever ends the attempt therefore either closes the task or prevents it.
 - Background requests are unique per `(actor_id, idempotency_key)`.
 - Battle creation retries with the same ID reach the primary-key constraint without
   counting against admission.

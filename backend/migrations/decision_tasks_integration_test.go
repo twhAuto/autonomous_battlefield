@@ -97,6 +97,16 @@ func TestDecisionTasksMigrationClosesAbandonedWork(t *testing.T) {
 		[]string{stopped, stopped, `{"type": "summary", "status": "failed", "error_category": "queue_timeout"}`}; !slices.Equal(got, want) {
 		t.Errorf("tasks %v, want %v", got, want)
 	}
+
+	// The way back meets such work too, because only somebody who looks at a task closes it.
+	dbExec(t, db, `DELETE FROM agent_tasks WHERE type = 'summary'`)
+	dbExec(t, db, fmt.Sprintf(taskRow, `'running',now()-interval '1 second'`))
+	if _, err := provider.DownTo(context.Background(), decisionTasksVersion-1); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := rowsAsJSON(t, db, `SELECT type, status, error_category FROM agent_tasks`), []string{`{"type": "summary", "status": "failed", "error_category": "timeout"}`}; !slices.Equal(got, want) {
+		t.Errorf("tasks after the way back %v, want %v", got, want)
+	}
 }
 
 func TestDecisionTasksMigrationRefusesOpenWork(t *testing.T) {

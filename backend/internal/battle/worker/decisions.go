@@ -176,7 +176,7 @@ func (w *Worker) logPreparedDecision(ctx context.Context, lease queue.Lease, tar
 		"profile_id", setup.Controller.ProfileID, "provider", setup.Controller.Provider, "runtime", setup.Controller.Runtime, "decision_status", record.Status)
 }
 
-// scriptedPlan checks a scripted controller's plan by the rules that a model's plan must meet.
+// scriptedPlan checks a scripted controller's plan by the rules that every plan must meet.
 func scriptedPlan(params ai.CreateDecisionParams, plan controller.PlanProposal) (*controller.PlanProposal, error) {
 	version := params.Observation.ExpectedVersion
 	record := ai.DecisionRecord{ID: params.ID, FactionID: params.FactionID, TargetTick: params.TargetTick, Version: version, Observation: params.Observation}

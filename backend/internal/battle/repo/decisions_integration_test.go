@@ -16,7 +16,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai"
@@ -383,76 +382,128 @@ func TestOnlyOneOfAnAnswerAndTheFallbackWins(t *testing.T) {
 	t.Logf("the answer won %d times, the fallback %d times", won[true], won[false])
 }
 
-// These hold one side's transaction open, so that both orders happen for certain.
-func TestAnAnswerAndTheFallbackWaitForEachOther(t *testing.T) {
-	b := newDecisionBench(t)
-	hold := func(work func(tx pgx.Tx) error) pgx.Tx {
-		t.Helper()
-		tx, err := b.db.Begin(b.ctx)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if err := work(tx); err != nil {
-			t.Fatal(err)
-		}
-		return tx
+// whileHeld does the first piece of work in a transaction, starts the second on a connection of
+// its own, and commits the first only once the second waits for it.
+func (b *decisionBench) whileHeld(first func(*Postgres), second func()) {
+	b.Helper()
+	tx, err := b.db.Begin(b.ctx)
+	if err != nil {
+		b.Fatal(err)
 	}
-	release := func(tx pgx.Tx, waiting <-chan struct{}) {
-		t.Helper()
-		b.waitForLock()
-		if err := tx.Commit(b.ctx); err != nil {
-			t.Fatal(err)
-		}
-		<-waiting
-	}
-
-	answered := b.running().ID
-	tx := hold(func(tx pgx.Tx) error {
-		stored, err := tasks.NewStore(tx).Answer(b.ctx, answered, decisionAnswer{IdempotencyKey: "once", Plan: controller.PlanProposal{Name: "advance"}})
-		if !stored {
-			t.Error("the answer was refused")
-		}
-		return err
-	})
-	var played ai.DecisionRecord
+	defer tx.Rollback(b.ctx)
+	first(NewPostgres(tx))
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		played = b.settle(answered)
+		second()
 	}()
-	release(tx, done)
-	if played.Status != "accepted" || planName(played) != "advance" {
-		t.Errorf("the engine missed an answer that was being stored: %+v", played)
+	b.waitForWaiter(tx.Conn().PgConn().PID())
+	if err := tx.Commit(b.ctx); err != nil {
+		b.Fatal(err)
 	}
-
-	closed := b.running().ID
-	tx = hold(func(tx pgx.Tx) error { return tasks.NewStore(tx).Close(b.ctx, tasks.CategoryTimeout, closed) })
-	var submitted ai.SubmissionResult
-	done = make(chan struct{})
-	go func() {
-		defer close(done)
-		submitted = b.submit(closed, "once", "advance")
-	}()
-	release(tx, done)
-	if submitted.Accepted {
-		t.Error("a plan was accepted after the engine had closed the decision")
-	}
+	<-done
 }
 
-// waitForLock returns once a statement of this test's database waits for another's lock.
-func (b *decisionBench) waitForLock() {
+// waitForWaiter returns once a connection waits for a lock that the given one holds.
+func (b *decisionBench) waitForWaiter(holder uint32) {
 	b.Helper()
 	for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline); time.Sleep(5 * time.Millisecond) {
-		var waiting bool
-		if err := b.db.QueryRow(b.ctx, `SELECT EXISTS (SELECT 1 FROM pg_locks l JOIN pg_stat_activity a USING (pid)
-			WHERE NOT l.granted AND a.query LIKE '%agent_tasks%' AND a.datname = current_database())`).Scan(&waiting); err != nil {
+		var waits bool
+		if err := b.db.QueryRow(b.ctx, `SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid)))`, int32(holder)).Scan(&waits); err != nil {
 			b.Fatal(err)
 		}
-		if waiting {
+		if waits {
 			return
 		}
 	}
 	b.Error("nothing waited for the open transaction")
+}
+
+func TestAnAnswerAndTheFallbackWaitForEachOther(t *testing.T) {
+	b := newDecisionBench(t)
+	submission := func(id string) ai.PlanSubmission {
+		return ai.PlanSubmission{RequestID: id, IdempotencyKey: "once", ExpectedVersion: 1, TargetTick: 10, Plan: controller.PlanProposal{Name: "advance"}}
+	}
+	answered := b.running().ID
+	b.whileHeld(func(held *Postgres) {
+		if result, err := held.SubmitDecisionPlan(b.ctx, submission(answered)); err != nil || !result.Accepted {
+			t.Errorf("the plan was refused: %+v %v", result, err)
+		}
+	}, func() {
+		if played, err := b.repo.SettleDecision(b.ctx, answered, fallbackPlan, "previous_plan"); err != nil || planName(played) != "advance" {
+			t.Errorf("the engine missed an answer that was being stored: %+v %v", played, err)
+		}
+	})
+	b.requireDecision("answered", answered, "accepted", "", "advance")
+
+	settled := b.running().ID
+	b.whileHeld(func(held *Postgres) {
+		if _, err := held.SettleDecision(b.ctx, settled, fallbackPlan, "previous_plan"); err != nil {
+			t.Error(err)
+		}
+	}, func() {
+		if result, err := b.repo.SubmitDecisionPlan(b.ctx, submission(settled)); err != nil || result.Accepted {
+			t.Errorf("a plan was accepted after the engine had settled the decision: %+v %v", result, err)
+		}
+	})
+	b.requireDecision("settled", settled, "fallback", "timeout", "fallback")
+}
+
+// A stopped battle must not leave a task behind that a worker spends a model call on, whichever
+// of the two comes first.
+func TestStoppingABattleAndAskingAModelWaitForEachOther(t *testing.T) {
+	b := newDecisionBench(t)
+	stop := func(repo *Postgres) {
+		if err := repo.StopBattle(b.ctx, b.battleID); err != nil {
+			t.Error(err)
+		}
+	}
+	first := b.params()
+	b.whileHeld(func(held *Postgres) {
+		if _, err := held.CreateOrReuseDecision(b.ctx, first); err != nil {
+			t.Error(err)
+		}
+	}, func() { stop(b.repo) })
+	b.requireDecision("asked before the stop", first.ID, "failed", ai.CategoryBattleStopped, "")
+
+	b.battleID = b.battle(nil)
+	second := b.params()
+	b.whileHeld(stop, func() {
+		if _, err := b.repo.CreateOrReuseDecision(b.ctx, second); !errors.Is(err, queue.ErrLeaseLost) {
+			t.Errorf("asked a model for a stopped battle: %v", err)
+		}
+	})
+	if _, err := b.repo.GetDecision(b.ctx, second.ID); !errors.Is(err, ai.ErrDecisionNotFound) {
+		t.Errorf("a stopped battle has a new decision: %v", err)
+	}
+	if _, err := b.claim(); !errors.Is(err, tasks.ErrNone) {
+		t.Errorf("a worker found work: %v", err)
+	}
+	retried := b.params()
+	retried.BattleID, retried.Attempt = b.battle(nil), 2
+	if _, err := b.repo.CreateOrReuseDecision(b.ctx, retried); !errors.Is(err, queue.ErrLeaseLost) {
+		t.Errorf("asked a model for an attempt that does not run: %v", err)
+	}
+}
+
+// A worker can start a decision in the last moment that allows it. The engine then waits for the
+// run instead of taking the decision for one that nobody wants.
+func TestTheEngineWaitsForADecisionThatIsJustStarting(t *testing.T) {
+	b := newDecisionBench(t)
+	id := b.open(b.params()).ID
+	b.exec(`UPDATE agent_tasks SET expires_at = now() + interval '1 second' WHERE id = $1`, id)
+	b.whileHeld(func(held *Postgres) {
+		worker := tasks.Worker{ID: "worker", Types: []string{jobs.DecisionType}, ProfileIDs: []string{"profile"}}
+		if task, err := tasks.NewStore(held.db).Claim(b.ctx, worker); err != nil || task.ID != id {
+			t.Errorf("claimed %q: %v", task.ID, err)
+		}
+		time.Sleep(1200 * time.Millisecond)
+	}, func() { b.requirePending(1) })
+	b.requireDecision("starting", id, "running", "", "")
+
+	b.exec(`UPDATE agent_tasks SET expires_at = now() - interval '1 second' WHERE id = $1`, id)
+	b.requirePending(0)
+	b.requireDecision("overdue", id, "failed", "timeout", "")
 }
 
 func TestARetriedBattleReusesWhatWasDecided(t *testing.T) {
@@ -473,6 +524,7 @@ func TestARetriedBattleReusesWhatWasDecided(t *testing.T) {
 	scripted.ControllerType, scripted.Runtime, scripted.Plan = ai.ControllerScripted, "", &controller.PlanProposal{Name: "script"}
 	b.requireReuse("scripted at first", scripted, "script", "")
 
+	b.exec(`UPDATE battle_runs SET attempt = 2 WHERE id = $1`, b.battleID)
 	for name, tc := range map[string]struct {
 		params       ai.CreateDecisionParams
 		plan, source string
@@ -487,6 +539,7 @@ func TestARetriedBattleReusesWhatWasDecided(t *testing.T) {
 		b.requireReuse(name, tc.params, tc.plan, tc.source)
 	}
 	accepted.ID, accepted.Attempt, accepted.ReasoningEffort = randomUUID(t), 3, "high"
+	b.exec(`UPDATE battle_runs SET attempt = 3 WHERE id = $1`, b.battleID)
 	b.requireReuse("another selection", accepted, "", "")
 }
 

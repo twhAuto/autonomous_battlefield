@@ -50,7 +50,7 @@ once it has a plan to play. Until then the status and the error category are the
 | Transition | When |
 | --- | --- |
 | created → `pending` | The engine opens a decision window for a faction with a model. |
-| scripted → `accepted` | The engine stores a scripted controller's plan with the decision, after the same validation as a model's. |
+| scripted → `accepted` | The engine stores a scripted controller's plan with the decision, after the [checks that every plan must pass](#submitted-plans). |
 | blocked → `failed` | The decision is created while AI is stopped or the battle's model budget is spent (`ai_disabled_or_budget`). |
 | `pending` → `running` (claimed) | A worker claims the decision's task and receives its request capability. |
 | `running` → `accepted` (submitted) | The model submits a valid plan with that capability. A model cannot submit from `pending`, because the capability is issued only by the claim. |
@@ -585,8 +585,7 @@ creation, not provider readiness. With tool-fetched context, claim-to-context
 includes provider activity, MCP work and, for CLI profiles, CLI initialization; with
 [prefetched context](#context-prefetch) it ends before the model starts. Neither
 is pure inference or reasoning time.
-A timestamp a record lacks stays unknown. A lease reclaim resets claim/context
-and completion timestamps; total wait still starts at the original request.
+A timestamp a record lacks stays unknown.
 
 ## Context prefetch
 

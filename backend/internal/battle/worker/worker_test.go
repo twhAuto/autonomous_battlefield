@@ -795,7 +795,7 @@ func TestResolveDecisionRecordPlaysTheSettledPlan(t *testing.T) {
 	}
 }
 
-func TestScriptedPlansMeetTheRulesOfModelPlans(t *testing.T) {
+func TestScriptedPlansMeetTheRulesOfEveryPlan(t *testing.T) {
 	observation := ai.DecisionContext{ExpectedVersion: 1, TargetTick: 10, Legal: ai.LegalChoices{ActionKinds: []string{"attack"}}}
 	params := ai.CreateDecisionParams{ID: "request", FactionID: "a", TargetTick: 10, Observation: observation}
 	if plan, err := scriptedPlan(params, controller.PlanProposal{Name: "advance"}); err != nil || plan.Name != "advance" {

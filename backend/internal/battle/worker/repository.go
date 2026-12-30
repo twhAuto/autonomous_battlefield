@@ -29,7 +29,8 @@ type Repository interface {
 // DecisionRepository is the decision persistence the engine needs.
 type DecisionRepository interface {
 	// CreateOrReuseDecision opens a decision. Its plan is there at once when the parameters
-	// name one, or when an earlier attempt decided the same.
+	// name one, or when an earlier attempt decided the same. It returns queue.ErrLeaseLost when
+	// a model would be asked for an attempt that has ended.
 	CreateOrReuseDecision(context.Context, ai.CreateDecisionParams) (ai.DecisionRecord, error)
 	ListFactionMemory(ctx context.Context, battleID string, attempt int, factionID string, beforeTick uint64) ([]ai.FactionMemoryEntry, error)
 	ListWindowDecisions(ctx context.Context, battleID string, attempt int, targetTick uint64) ([]ai.DecisionRecord, error)

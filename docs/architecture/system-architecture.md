@@ -358,7 +358,7 @@ the fallback, and the task's row lock lets exactly one of them win (see
 The engine creates a decision row for every faction:
 
 - A `scripted` controller's deterministic baseline is stored with the decision, after the
-  same validation.
+  [checks that every plan must pass](ai-decisions.md#submitted-plans).
 - A `model` controller remains pending until an agent claims and resolves it.
 
 Using the same durable record shape supports consistent history and

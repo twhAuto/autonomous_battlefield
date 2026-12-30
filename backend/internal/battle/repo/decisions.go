@@ -16,6 +16,7 @@ import (
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai/briefing"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai/jobs"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/battle/queue"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/game/controller"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents/tasks"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/observability/tracing"
@@ -37,7 +38,7 @@ type decisionAnswer struct {
 	Plan           controller.PlanProposal `json:"plan"`
 }
 
-// CreateOrReuseDecision opens a decision and, unless its plan is already known, creates the
+// CreateOrReuseDecision opens a decision of a battle's current attempt and, unless its plan is already known, creates the
 // task that asks a model for one. A plan is known when a scripted controller made it, or when
 // an earlier attempt of the battle decided the same thing.
 func (r *Postgres) CreateOrReuseDecision(ctx context.Context, params ai.CreateDecisionParams) (ai.DecisionRecord, error) {
@@ -124,7 +125,9 @@ const (
 
 // askModel creates the task of a decision. Its time counts from here rather than from the
 // claim, because the engine waits from here; docs/architecture/ai-decisions.md says how the
-// two line up. The runs of a battle share one limit, unless the battle is exempt.
+// two line up. The runs of a battle share one limit, unless the battle is exempt. An attempt
+// that has ended gets no task: the row lock makes whatever ends it wait until the task can be
+// seen, and closed.
 func askModel(ctx context.Context, tx pgx.Tx, params ai.CreateDecisionParams) error {
 	task := tasks.New{
 		ID: params.ID, Type: jobs.DecisionType, Priority: jobs.DecisionPriority, ProfileID: params.ProfileID, Runtime: params.Runtime,
@@ -138,7 +141,11 @@ func askModel(ctx context.Context, tx pgx.Tx, params ai.CreateDecisionParams) er
 	task.RunWithin, task.FinishWithin = params.Timeout, params.Timeout+reportWindow
 	task.StartWithin = task.FinishWithin - min(minRunWindow, task.FinishWithin/2)
 	err := tx.QueryRow(ctx, `SELECT r.owner_id, CASE WHEN r.decision_budget_exempt THEN 0 ELSE p.decision_executions END
-		FROM battle_runs r CROSS JOIN runtime_policy p WHERE r.id = $1`, params.BattleID).Scan(&task.OwnerID, &task.RunLimit)
+		FROM battle_runs r CROSS JOIN runtime_policy p WHERE r.id = $1 AND r.status = 'running' AND r.attempt = $2 FOR SHARE OF r`,
+		params.BattleID, params.Attempt).Scan(&task.OwnerID, &task.RunLimit)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return queue.ErrLeaseLost
+	}
 	if err != nil {
 		return err
 	}
@@ -165,13 +172,23 @@ func getDecision(ctx context.Context, db postgres.DBTX, id string) (ai.DecisionR
 // without reading their frozen observations. The engine polls it while models work, then reads
 // the full window once. battle_decisions_window_idx serves the filter.
 func (r *Postgres) CountPendingWindowDecisions(ctx context.Context, battleID string, attempt int, targetTick uint64) (int, error) {
-	var count int
-	err := r.db.QueryRow(ctx, `SELECT count(*) FROM battle_decisions d JOIN agent_tasks t ON t.id = d.id
-		WHERE d.battle_id=$1 AND d.attempt=$2 AND d.target_tick=$3 AND t.status IN ('queued','running') AND t.expires_at > now()`, battleID, attempt, targetTick).Scan(&count)
-	if err != nil {
-		return 0, fmt.Errorf("count pending decisions: %w", err)
+	for {
+		var count int
+		var overdue []string
+		err := r.db.QueryRow(ctx, `SELECT count(*), COALESCE(array_agg(t.id::text) FILTER (WHERE t.expires_at <= now()), '{}')
+			FROM battle_decisions d JOIN agent_tasks t ON t.id = d.id
+			WHERE d.battle_id=$1 AND d.attempt=$2 AND d.target_tick=$3 AND t.status IN ('queued','running')`, battleID, attempt, targetTick).Scan(&count, &overdue)
+		if err != nil {
+			return 0, fmt.Errorf("count pending decisions: %w", err)
+		}
+		if len(overdue) == 0 {
+			return count, nil
+		}
+		// A worker may be starting an overdue one at this moment. Count again once that is settled.
+		if err := tasks.NewStore(r.db).Expire(ctx, overdue...); err != nil {
+			return 0, fmt.Errorf("close overdue decisions: %w", err)
+		}
 	}
-	return count, nil
 }
 
 func (r *Postgres) ListWindowDecisions(ctx context.Context, battleID string, attempt int, targetTick uint64) ([]ai.DecisionRecord, error) {

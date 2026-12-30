@@ -250,6 +250,13 @@ func (s *Store) Close(ctx context.Context, category string, ids ...string) error
 	return err
 }
 
+// Expire closes those of the tasks whose time has passed. It first waits for a claim that is
+// just starting one of them, which then keeps running.
+func (s *Store) Expire(ctx context.Context, ids ...string) error {
+	_, err := s.db.Exec(ctx, overdue+` AND id = ANY($1::uuid[])`, ids)
+	return err
+}
+
 // ContextServed records when a running task's model first read what it has to work with.
 func (s *Store) ContextServed(ctx context.Context, id string) error {
 	if !idPattern.MatchString(id) {

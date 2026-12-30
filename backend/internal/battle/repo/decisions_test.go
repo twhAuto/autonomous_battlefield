@@ -158,7 +158,10 @@ func assertMemoryQueriesScoped(t *testing.T, db *battleDB) {
 }
 
 func TestCountPendingWindowDecisions(t *testing.T) {
-	db := &battleDB{row: battleRow(func(destinations ...any) error { *(destinations[0].(*int)) = 2; return nil })}
+	db := &battleDB{row: battleRow(func(destinations ...any) error {
+		*(destinations[0].(*int)) = 2
+		return nil
+	})}
 	count, err := NewPostgres(db).CountPendingWindowDecisions(context.Background(), "battle", 1, 10)
 	if err != nil || count != 2 {
 		t.Fatalf("count=%d err=%v", count, err)

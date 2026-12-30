@@ -103,6 +103,9 @@ REVOKE ALL ON battle_runs FROM battlefield_ai_gateway;
 DO $$
 BEGIN
     LOCK TABLE battle_runs, battle_decisions, agent_tasks IN SHARE ROW EXCLUSIVE MODE;
+    UPDATE agent_tasks SET status = 'failed', finished_at = now(),
+        error_category = CASE status WHEN 'queued' THEN 'queue_timeout' ELSE 'timeout' END
+    WHERE status IN ('queued', 'running') AND expires_at <= now();
     IF EXISTS (SELECT 1 FROM battle_runs WHERE status IN ('queued', 'running'))
        OR EXISTS (SELECT 1 FROM agent_tasks WHERE status IN ('queued', 'running'))
        OR EXISTS (SELECT 1 FROM agent_execution_leases WHERE expires_at > now()) THEN
