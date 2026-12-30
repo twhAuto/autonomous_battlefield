@@ -28,7 +28,7 @@ limited to Tester and Admin ([roles](api.md#roles-and-ownership)).
 ```mermaid
 flowchart TD
     start((" ")) -->|created| pending([pending])
-    pending -->|scripted| accepted([accepted])
+    start -->|scripted| accepted([accepted])
     pending -->|claimed| running([running])
     running -->|submitted| accepted
     pending -->|stopped| failed([failed])
@@ -43,50 +43,64 @@ flowchart TD
     fallback --> done
 ```
 
+These are the statuses that battle history shows. The engine stores a model's decision
+together with a [task](#model-execution) that asks for the plan, and settles the decision
+once it has a plan to play. Until then the status and the error category are the task's.
+
 | Transition | When |
 | --- | --- |
-| created → `pending` | The engine opens a decision window for a faction. |
+| created → `pending` | The engine opens a decision window for a faction with a model. |
+| scripted → `accepted` | The engine stores a scripted controller's plan with the decision, after the [checks that every plan must pass](#submitted-plans). |
 | blocked → `failed` | The decision is created while AI is stopped or the battle's model budget is spent (`ai_disabled_or_budget`). |
-| `pending` → `accepted` (scripted) | A scripted controller's plan is submitted directly by the engine. |
-| `pending` → `running` (claimed) | A worker claims a model decision and receives its request capability. An expired lease is reclaimed and stays `running`. |
+| `pending` → `running` (claimed) | A worker claims the decision's task and receives its request capability. |
 | `running` → `accepted` (submitted) | The model submits a valid plan with that capability. A model cannot submit from `pending`, because the capability is issued only by the claim. |
-| `pending` → `failed` (stopped) | The budget runs out at claim time (`decision_budget`), or the battle is stopped, expires or is requeued by a stopping engine (`battle_stopped`). |
-| `running` → `failed` (error) | The runner fails, or the battle is stopped, expires or is requeued. |
+| `pending` → `failed` (stopped) | The budget runs out at claim time (`decision_budget`), no worker takes the task in time (`timeout`), or the battle is stopped, expires or is requeued by a stopping engine (`battle_stopped`). |
+| `running` → `failed` (error) | The runner fails, the model has submitted too many invalid plans, or the battle is stopped, expires or is requeued. |
 | deadline → `fallback` | The window closes without an accepted plan; the engine records its fallback plan. |
 | `failed` → `fallback` | While the battle continues, the engine resolves a failed decision with its fallback plan. A failed decision whose battle has ended stays `failed`. |
 
-An accepted submission is idempotent when it repeats the stored idempotency key.
-Optimistic version checks prevent late or duplicate workers from overwriting
-another resolution.
+An accepted submission is idempotent when it repeats the stored idempotency key. The
+[database guide](database.md#idempotency-and-versions) describes how one plan wins when an
+answer and the deadline meet.
 
 ## Model execution
 
-`internal/platform/agents/worker` (`worker.Executor`) owns decision claims, concurrency, timeouts
-and outcome reporting. A worker runs `ai.agentConcurrency` jobs at once (1–8, 1
-when omitted). CLI jobs also need one of the `runtime_policy.cli_concurrency`
-leases (1–8, default 4), which PostgreSQL shares across every worker, battle
-decision and generation job; API jobs take no CLI lease. A lease is held until the
-worker reports completion or its execution deadline passes, even after the plan is
-accepted. A job that agent shutdown cancels still reports its failure, or an accepted
-plan's usage, within five seconds, so its decision closes and the engine falls back
-without waiting out its timeout. A claim's lease counts from the decision row's creation, not from the
-claim: it ends the worker's `ai.decisionTimeout` plus five seconds after creation, so
-a decision that waited for a slot runs only for the window it has left. The engine
-starts its own `ai.decisionTimeout` wait once it has created the window's decisions,
-so with the same setting on both sides a run ends at most five seconds after the
-engine falls back. A decision with less than ten seconds of lease left (half the
-lease, for leases under twenty seconds) is not claimed and falls back at the
-deadline. Pausing a battle extends the engine's wait but not a claimed lease. Claims carry the database lease
-deadline, which also bounds the request capability, so network delay never extends
-a worker's time; keep the database, AI gateway and VM clocks synchronized.
+Work for a model is a task: an ID, a type, a model profile, an input and a deadline.
+There are two types, battle decisions and [faction backgrounds](#background-generation),
+and both go through the same calls. A worker claims a task from the AI gateway, naming
+the types and the profiles it can run. The answer is the task with a capability token,
+which opens only the tools of that type, for that task, until its deadline. After the
+run, one finish call reports the usage or the failure, and the gateway answers whether
+the task has an accepted answer. When both types wait, decisions go first.
+
+`internal/platform/agents/worker` (`worker.Executor`) owns claims, concurrency, deadlines
+and outcome reporting. A worker runs `ai.agentConcurrency` tasks at once (1–8, 1
+when omitted). CLI tasks also need one of the `runtime_policy.cli_concurrency`
+leases (1–8, default 4), which PostgreSQL shares across every worker and both task
+types; API tasks take no CLI lease. A lease is held until the worker reports or the
+task's time has passed, even after the answer is accepted. A task that agent shutdown
+cancels still reports within five seconds, so it closes and the engine falls back
+without waiting out its timeout.
+
+Deadlines come from the database, so network delay never extends a worker's time; keep
+the database, AI gateway and VM clocks synchronized. A decision's time counts from its
+creation, not from the claim: it ends the engine's `ai.decisionTimeout` plus five seconds
+after creation. The run ends then, or `ai.decisionTimeout` after the claim if that is
+sooner, so a decision that waited for a slot runs only for the window it has left. The
+engine starts its own `ai.decisionTimeout` wait once it has created the window's decisions,
+so a run ends at most five seconds after the engine falls back. A decision with less than
+ten seconds left (half its time, when that is under twenty seconds) is not started: it
+fails, and the engine falls back without waiting for the deadline. Pausing a battle extends
+the engine's wait but not a decision's time, so a decision whose time ends during a pause
+falls back when the battle resumes.
 [CLI worker operations](https://github.com/twhAuto/ordinalfrontier-infra/blob/main/docs/operations/cli-worker.md) give the production worker's
 current setting.
 
 The executor runs either an `APIRunner` or a `CLIRunner` from
 `internal/platform/agents/runner`; both implement the same provider-neutral runner
-contract. Worker and runners know nothing about battles: `internal/ai/jobs` describes
-each job type as a task, which holds its prompts, its tools and the check its context
-must pass.
+contract. Worker and runners know nothing about battles: `internal/ai/jobs` says what
+each task type asks of a model, which is its prompts, its tools, the check its context
+must pass and any limit below the profile's.
 
 ### API runtime
 
@@ -398,8 +412,8 @@ omitting it enables default construction. Older plans may use
 
 ## Submission failures and fallback attribution
 
-When a runner fails before the deadline, the engine keeps its error category in the
-fallback record instead of replacing it with `timeout`. Malformed tool calls are
+A fallback records why the engine fell back: the error category of a run that failed before
+the deadline, and otherwise `timeout`, whatever the run reports later. Malformed tool calls are
 logged as `decision_tool_input_rejected` with only the request ID and missing field
 names; see [Antigravity troubleshooting](../developer/antigravity-cli.md#missing-plans).
 Each rejected submission issue is logged as `decision_validation_rejected` with its
@@ -420,28 +434,27 @@ submitted value.
 | Error category | Raised by | Meaning |
 | --- | --- | --- |
 | `timeout`, `refusal`, `rate_limit`, `provider` | API runner | Provider deadline, safety refusal, HTTP 429, or other provider failure |
+| `timeout` | Engine / task expiry | The window closed on an open decision, or no worker took it in time |
 | `mcp_connect`, `mcp_discovery`, `mcp_tool`, `mcp_context` | API/CLI runner | MCP session, tool-list, tool-call, or context-prefetch failure |
 | `unauthorized_tool`, `no_progress`, `step_limit` | API runner | Model requested a tool outside the session set, returned no tool call, or exceeded the profile's step limit |
 | `cli`, `cli_permission`, `cli_isolation`, `cli_provider` | CLI runner | Non-success CLI result, denied tool action, sandbox setup failure, or unsupported CLI provider |
 | `provider_rate_limited` | CLI runner | The Codex or Claude CLI's terminal error reports HTTP 429, too many requests, or a rate or usage limit; the subscription allowance is exhausted, not the CLI |
 | `validation_limit` | Decision service | Third rejected API/CLI submission for the same request |
-| `plan_not_submitted` | Agent worker | Runner reported success but MCP holds no accepted plan |
-| `profile_unavailable`, `capability`, `provider_unavailable` | Agent worker | Claimed profile is not executable locally, the claim carried no capability, or no runner could be built for the profile |
+| `plan_not_submitted` | AI gateway | Runner reported success but the decision has no accepted plan |
+| `unsupported_task`, `profile_unavailable`, `capability`, `provider_unavailable` | Agent worker | The worker cannot read the claimed task, its profile is not executable locally, the claim carried no capability, or no runner could be built for the profile |
 | `runner` | Agent worker | Runner failed without a more specific category |
-| `decision_budget` | PostgreSQL admission trigger | The battle's model execution budget is exhausted at claim time; never for a league battle, which is budget-exempt |
-| `ai_disabled_or_budget` | PostgreSQL insert trigger | AI execution was stopped, or the battle's budget was already spent (not for a budget-exempt league battle), when the decision was created; the engine falls back at once |
+| `decision_budget` | PostgreSQL start trigger | The battle's model execution budget is exhausted at claim time; never for a league battle, which is budget-exempt |
+| `ai_disabled_or_budget` | PostgreSQL admission trigger | AI execution was stopped, or the battle's budget was already spent (not for a budget-exempt league battle), when the decision was created; the engine falls back at once |
 | `battle_stopped` | Battle stop route / expiry sweep / engine requeue | Battle stopped, expired or requeued by a stopping engine while the decision was open |
 
-Background-generation jobs share the worker and runner categories above except
-`validation_limit`, `plan_not_submitted`, `runner`, `decision_budget` and
-`battle_stopped`, and add their own:
+Faction backgrounds share the worker and runner categories and have these of their own:
 
 | Error category | Meaning |
 | --- | --- |
-| `execution_error` | Runner failed or did not submit, without a more specific category |
+| `no_submission` | Runner reported success but the request has no accepted background |
 | `invalid_output` | Third empty or over-length background submission |
-| `timeout` | Execution deadline passed while the job was running |
-| `queue_timeout` | Job expired before any worker claimed it (status `expired`) |
+| `timeout` | The deadline passed while the task was running |
+| `queue_timeout` | No worker claimed the task in time (request status `expired`) |
 
 ## Saved decision context
 
@@ -455,19 +468,16 @@ happened; a `running` decision does not prove MCP connectivity.
 
 ## Background generation
 
-`internal/generation` admits background-draft jobs durably. PostgreSQL serializes
-each actor's admissions and allows one active job per actor; the
-[database guide](database.md#admission-triggers) owns the allowance accounting, and
-the [HTTP API reference](api.md#faction-background-generation) the client-facing
-limits.
+`internal/generation` stores each request and, in the same transaction, creates a
+`faction_background` [task](#model-execution) with the same ID, which holds the run and
+the written background. PostgreSQL serializes each actor's admissions and allows one
+active request per actor; the [database guide](database.md#admission-triggers) owns the
+allowance accounting, and the
+[HTTP API reference](api.md#faction-background-generation) the client-facing limits.
 
-Workers reuse the decision infrastructure: they advertise the
-`faction_background` job type, battle claims take priority, and a generation job
-starts only in a free execution slot. Generation capabilities are a separate kind
-that authorizes only `get_background_context` and `submit_faction_background` on
-`/generation-mcp`; neither tool sees battle data, and each MCP endpoint rejects the
-other kind. The AI gateway's database role can read and update generation jobs but
-not factions or battle state.
+The model gets only `get_background_context` and `submit_faction_background`, and neither
+sees battle data. The AI gateway's database role can read the requests and update their
+tasks, but cannot reach factions or battle state.
 
 The writer is configured in `ai.backgroundGeneration` in `backend/config.yaml`; the
 defaults are:
@@ -486,9 +496,9 @@ ai:
 The profile, independent of battle models, uses its existing model, credentials,
 version check and availability, so the default writer needs its CLI profile enabled
 and a connected worker. An unavailable profile rejects admission before quota is
-reserved, and a job whose worker goes offline stays queued until it expires. API
-execution allows at most three provider turns; CLI execution is told to use three
-and capped at three invalid submissions, within the same deadline. Only a valid,
+reserved, and a request whose worker goes offline stays queued until it expires. API
+execution allows at most three provider turns; CLI execution is told to use three.
+The third invalid submission closes the task on either runtime. Only a valid,
 server-accepted tool submission succeeds, and there is no automatic model
 fallback. With generation disabled, players can still write backgrounds by hand.
 Provenance uses a `faction-background-v2` digest of the rendered instructions.
@@ -559,11 +569,9 @@ named catalog entry for each profile. The profile keeps its own endpoints,
 credentials and availability settings. Model access also depends on the
 provider account and the [installed CLI version](https://github.com/twhAuto/ordinalfrontier-infra/blob/main/docs/operations/cli-worker.md#cli-updates).
 
-The claim request carries `selectionVersion: 1`. An older worker receives HTTP 409
-before leasing a job, preventing it from silently ignoring frozen choices. Workers
-that run API model options also send `apiModelSelection: true`; claims without it
-lease only CLI decisions, because such a worker would run an API decision on its own
-model whatever the battle chose. See
+A claim names the version of the task protocol, and the gateway answers any version but
+its own with HTTP 409 before it hands out a task. An outdated worker therefore stops
+instead of misreading a task or ignoring a frozen choice. See
 [worker rollout ordering](https://github.com/twhAuto/ordinalfrontier-infra/blob/main/docs/operations/cli-worker.md#model-selection-rollout).
 
 Context timestamp recording is best-effort: a failed timing write is logged and
@@ -577,8 +585,7 @@ creation, not provider readiness. With tool-fetched context, claim-to-context
 includes provider activity, MCP work and, for CLI profiles, CLI initialization; with
 [prefetched context](#context-prefetch) it ends before the model starts. Neither
 is pure inference or reasoning time.
-A timestamp a record lacks stays unknown. A lease reclaim resets claim/context
-and completion timestamps; total wait still starts at the original request.
+A timestamp a record lacks stays unknown.
 
 ## Context prefetch
 

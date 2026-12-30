@@ -3,6 +3,7 @@
 A merge into `main` [builds a signed release](ci.md#main-build) and deploys nothing. To
 deploy one, or to go back to an earlier one, change the
 [release pin](https://github.com/twhAuto/ordinalfrontier-infra/blob/main/docs/operations/jenkins.md#release-pin) in `ordinalfrontier-infra`.
+The pin cannot go back [past a migration](#changes-to-the-database-schema).
 
 ## Versions and image names
 
@@ -116,3 +117,18 @@ Completed battle snapshots and event history stay readable. A
 stored checkpoints with the deployed engine, so after such a release those ticks of an
 earlier battle can differ from what was played, although every checkpoint tick stays
 exact. A battle whose final attempt stored no checkpoints has no replay.
+
+## Changes to the database schema
+
+A delivery migrates the database while the previous release still runs. A migration that
+drops or moves what that release uses, as `00032` and `00033` do, therefore needs the same
+maintenance window and empty queue as a [change to battle rules](#changes-to-battle-rules).
+The window must also cover running leagues, whose scheduler starts battles by itself. Until
+the new workloads are ready, the previous release answers some requests with errors, and a
+battle that starts in that time can fail. `00032` and `00033` refuse to run while a battle,
+a decision or a task is open.
+
+Changing the release pin does not undo a migration, and a delivery refuses a release that
+does not know the newest one in the database. Correct a faulty release with a newer one.
+Restoring the backup from before the migration also returns the previous schema, but loses
+everything written since.

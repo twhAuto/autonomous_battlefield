@@ -48,16 +48,3 @@ func (e *Executor) policyEnabled(ctx context.Context) bool {
 	defer response.Body.Close()
 	return response.StatusCode == http.StatusNoContent
 }
-
-// Use the database lease deadline, not response-arrival time: a delayed claim
-// response must never extend execution beyond the slot reservation.
-func (e *Executor) executionContext(parent context.Context, job job, timeout time.Duration) (context.Context, context.CancelFunc) {
-	deadline := time.Now().Add(timeout)
-	if !job.ExecutionDeadline.IsZero() && job.ExecutionDeadline.Before(deadline) {
-		deadline = job.ExecutionDeadline
-	}
-	if e.PolicyPolling && job.ExecutionDeadline.IsZero() {
-		deadline = time.Now()
-	}
-	return context.WithDeadline(parent, deadline)
-}

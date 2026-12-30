@@ -19,6 +19,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/game/controller"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents/toolserver"
 )
 
 func TestSubmissionSchemaFailuresAreLoggedWithoutPayload(t *testing.T) {
@@ -31,8 +32,8 @@ func TestSubmissionSchemaFailuresAreLoggedWithoutPayload(t *testing.T) {
 	var logs bytes.Buffer
 	server := NewWithLogger(repository, "secret", nil, slog.New(slog.NewJSONHandler(&logs, nil)))
 	clientTransport, serverTransport := mcp.NewInMemoryTransports()
-	ctx := context.WithValue(context.Background(), requestIDKey{}, "authorized-request")
-	serverSession, err := server.mcpServer().Connect(ctx, serverTransport, nil)
+	ctx := toolserver.ContextWithRequest(context.Background(), "authorized-request")
+	serverSession, err := server.decisionTools().Connect(ctx, serverTransport, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

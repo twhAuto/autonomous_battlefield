@@ -54,7 +54,7 @@ func (r Runner) runCase(ctx context.Context, value Case, now func() time.Time) C
 	if value.Capability == "expired" {
 		expiresAt = started.Add(-time.Second)
 	}
-	token, _ := capability.Mint(secret, value.RequestID, expiresAt)
+	token, _ := capability.Mint(secret, capability.Grant{TaskType: jobs.DecisionType, RequestID: value.RequestID}, expiresAt)
 	if value.Capability == "tampered" {
 		token += "tampered"
 	}
@@ -160,7 +160,7 @@ type providerRunOptions struct {
 func (r Runner) runProviderCase(ctx context.Context, value Case, options providerRunOptions) CaseReport {
 	caseStarted := options.now()
 	secret := "evaluation-only-secret"
-	token, _ := capability.Mint(secret, value.RequestID, caseStarted.Add(time.Hour))
+	token, _ := capability.Mint(secret, capability.Grant{TaskType: jobs.DecisionType, RequestID: value.RequestID}, caseStarted.Add(time.Hour))
 	session := &scriptedSession{value: value}
 	recorder := &recordingProvider{inner: options.provider}
 	result, runErr := (airunner.APIRunner{Provider: recorder, Connector: scriptedConnector{secret: secret, requestID: value.RequestID, now: caseStarted, session: session}}).Run(ctx, agents.Session{
@@ -312,8 +312,8 @@ type scriptedConnector struct {
 }
 
 func (c scriptedConnector) Connect(_ context.Context, session agents.Session) (airunner.ToolSession, error) {
-	requestID, err := capability.Verify(c.secret, session.CapabilityToken, c.now)
-	if err != nil || requestID != c.requestID {
+	grant, err := capability.Verify(c.secret, session.CapabilityToken, c.now)
+	if err != nil || grant.RequestID != c.requestID {
 		return nil, errors.New("evaluation capability rejected")
 	}
 	return c.session, nil

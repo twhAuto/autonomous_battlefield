@@ -107,5 +107,5 @@ registered disposable dev environment, and verify its replica count after the dr
 
 For an AI outage, set `runtime_policy.ai_enabled` to `false` in the dev
 database, run a battle with one model controller, and restore it to `true`.
-New model decisions are stored as `failed` with `ai_disabled_or_budget` and are
+New model decisions fail with `ai_disabled_or_budget` and are
 never claimed, so no provider is called even for an API profile.

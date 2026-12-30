@@ -11,6 +11,7 @@ resultCache: null
 ai:
   backgroundGeneration: null
   aiGatewayAddress: null
+  decisionTimeout: null
   allowedOrigins: null
   mcpUrl: http://192.168.234.1:18084/mcp
   profiles:

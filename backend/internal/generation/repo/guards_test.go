@@ -9,7 +9,6 @@ import (
 	"testing"
 
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/generation"
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents"
 )
 
 func TestMalformedIDsReadAsNotFound(t *testing.T) {
@@ -19,14 +18,11 @@ func TestMalformedIDsReadAsNotFound(t *testing.T) {
 		if _, err := p.Get(ctx, "actor", id); !errors.Is(err, generation.ErrNotFound) {
 			t.Fatalf("Get(%q) error = %v", id, err)
 		}
-		if _, err := p.Context(ctx, id); !errors.Is(err, generation.ErrNotFound) {
-			t.Fatalf("Context(%q) error = %v", id, err)
+		if _, err := p.Draft(ctx, id); !errors.Is(err, generation.ErrNotFound) {
+			t.Fatalf("Draft(%q) error = %v", id, err)
 		}
 		if ok, err := p.Submit(ctx, id, "A history"); ok || err != nil {
 			t.Fatalf("Submit(%q) = %t, %v", id, ok, err)
-		}
-		if ok, err := p.Finish(ctx, id, "", agents.Usage{}, nil); ok || err != nil {
-			t.Fatalf("Finish(%q) = %t, %v", id, ok, err)
 		}
 	}
 }

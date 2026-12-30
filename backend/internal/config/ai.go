@@ -13,9 +13,8 @@ import (
 // Models is the model-profile catalog the API server lists and the agent runs.
 type Models struct {
 	// Environment is local or cluster.
-	Environment     string
-	DecisionTimeout time.Duration
-	Profiles        []agents.ModelProfile
+	Environment string
+	Profiles    []agents.ModelProfile
 }
 
 type Agent struct {
@@ -37,10 +36,6 @@ func parseModels(raw fileConfig, production bool) (Models, error) {
 	if err != nil {
 		return Models{}, err
 	}
-	timeout, err := parseDecisionTimeout(raw)
-	if err != nil {
-		return Models{}, err
-	}
 	profiles, err := resolveCatalogProfiles(raw.AI.Profiles)
 	if err != nil {
 		return Models{}, err
@@ -48,7 +43,7 @@ func parseModels(raw fileConfig, production bool) (Models, error) {
 	if err := validateAIProfiles(profiles, production); err != nil {
 		return Models{}, err
 	}
-	return Models{Environment: environment, DecisionTimeout: timeout, Profiles: profiles}, nil
+	return Models{Environment: environment, Profiles: profiles}, nil
 }
 
 func parseDecisionTimeout(raw fileConfig) (time.Duration, error) {

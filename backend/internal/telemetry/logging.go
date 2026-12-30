@@ -10,6 +10,7 @@ import "github.com/twhAuto/autonomous_battlefield/backend/internal/platform/obse
 var LogMessages = logging.Messages{
 	Fields: []logging.Field{
 		{Key: "request_id", Label: "request"},
+		{Key: "task_type", Label: "task"},
 		{Key: "battle_id", Label: "battle"},
 		{Key: "faction_id", Label: "faction"},
 		{Key: "worker_id", Label: "worker"},
@@ -63,9 +64,9 @@ var LogMessages = logging.Messages{
 		"decision_window_started":      "Preparing faction decisions",
 		"decision_window_waiting":      "Waiting for faction decisions",
 		"decision_window_completed":    "Faction decisions resolved; resuming simulation",
-		"decision_runner_started":      "AI decision runner started",
-		"decision_runner_completed":    "AI decision runner completed",
-		"decision_runner_failed":       "AI decision runner failed",
+		"agent_task_started":           "AI task started",
+		"agent_task_completed":         "AI task completed",
+		"agent_task_failed":            "AI task failed",
 		"decision_resolved":            "Faction decision resolved",
 		"decision_plan_submitted":      "Faction plan submission processed",
 		"http_request_completed":       "HTTP request completed",

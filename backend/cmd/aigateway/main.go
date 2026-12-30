@@ -13,12 +13,12 @@ import (
 
 	"github.com/twhAuto/autonomous_battlefield/backend/cmd/internal/startup"
 	"github.com/twhAuto/autonomous_battlefield/backend/cmd/internal/startup/database"
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai/mcpserver"
 	battlerepo "github.com/twhAuto/autonomous_battlefield/backend/internal/battle/repo"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/config"
 	generationrepo "github.com/twhAuto/autonomous_battlefield/backend/internal/generation/repo"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents/dispatch"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents/tasks"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/observability/logging"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/observability/tracing"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/postgres"
@@ -43,27 +43,24 @@ func run(ctx context.Context, configuration config.AIGatewayConfig) error {
 	}
 	defer db.Close()
 	repository := battlerepo.NewPostgres(db)
-	generations := generationrepo.NewPostgres(db)
-	server := mcpserver.New(repository, configuration.Gateway.CapabilitySecret, configuration.Gateway.AllowedOrigins).WithGenerations(generations)
+	server := mcpserver.New(repository, configuration.Gateway.CapabilitySecret, configuration.Gateway.AllowedOrigins).WithDrafts(generationrepo.NewPostgres(db))
 	dispatcher, err := dispatch.New(dispatch.Config{
 		CapabilitySecret: configuration.Gateway.CapabilitySecret,
 		WorkerSecret:     configuration.Gateway.AgentSecret,
 		Enabled:          repository.AgentEnabled,
-		Decisions:        mcpserver.DecisionJobs(repository),
-		Generations:      mcpserver.BackgroundJobs(generations),
+		Tasks:            tasks.NewStore(db),
 	})
 	if err != nil {
 		return err
 	}
 	notificationErrors := make(chan error, 1)
 	go func() {
-		notificationErrors <- postgres.ListenForNotifications(ctx, db, ai.DecisionReadyChannel, func(string) {
-			dispatcher.NotifyDecisionAvailable()
+		notificationErrors <- postgres.ListenForNotifications(ctx, db, tasks.ReadyChannel, func(string) {
+			dispatcher.NotifyTaskReady()
 		})
 	}()
 	mux := http.NewServeMux()
 	mux.Handle("/mcp", server.Handler())
-	mux.Handle("/generation-mcp", server.GenerationHandler())
 	mux.Handle("/internal/agent/", http.StripPrefix("/internal/agent", dispatcher.Handler()))
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) })
 	mux.HandleFunc("GET /readyz", readinessHandler(db, 2*time.Second))

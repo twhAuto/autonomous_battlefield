@@ -1,16 +1,12 @@
-// Serves decision-context, unit-detail and plan-submission MCP tools behind request-scoped
-// capability tokens.
+// Serves the MCP tools of battle decisions: the context, unit details and plan submission.
 
 package mcpserver
 
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"log/slog"
 	"net/http"
-	"strings"
-	"time"
 
 	"go.opentelemetry.io/otel/trace"
 
@@ -19,72 +15,45 @@ import (
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai/agentview"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai/decision"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai/jobs"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/game/controller"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/generation"
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents/capability"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents/toolserver"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/observability/tracing"
 )
 
-type requestIDKey struct{}
-
-const (
-	bearerPrefix = "Bearer "
-)
-
 type Server struct {
-	generations    generation.WorkerRepository
 	decisions      *decision.Service
+	drafts         generation.DraftRepository
 	secret         string
-	allowedOrigins map[string]bool
+	allowedOrigins []string
 	logger         *slog.Logger
 }
 
-func New(repository ai.DecisionRepository, secret string, origins []string) *Server {
+func New(repository decision.Repository, secret string, origins []string) *Server {
 	return NewWithLogger(repository, secret, origins, slog.Default())
 }
 
-func NewWithLogger(repository ai.DecisionRepository, secret string, origins []string, logger *slog.Logger) *Server {
-	allowed := make(map[string]bool, len(origins))
-	for _, origin := range origins {
-		allowed[strings.TrimSpace(origin)] = true
-	}
+func NewWithLogger(repository decision.Repository, secret string, origins []string, logger *slog.Logger) *Server {
 	if logger == nil {
 		logger = slog.Default()
 	}
-	return &Server{decisions: decision.NewService(repository), secret: secret, allowedOrigins: allowed, logger: logger}
+	return &Server{decisions: decision.NewService(repository), secret: secret, allowedOrigins: origins, logger: logger}
 }
 
+// WithDrafts adds the tools of faction backgrounds.
+func (s *Server) WithDrafts(repository generation.DraftRepository) *Server {
+	s.drafts = repository
+	return s
+}
+
+// Handler serves each task type's tools to the tokens of that type.
 func (s *Server) Handler() http.Handler {
-	transport := mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return s.mcpServer() }, &mcp.StreamableHTTPOptions{
-		Stateless: true, JSONResponse: true, MaxRequestBodyBytes: 64 << 10, PropagateRequestCancellation: true,
-	})
-	return s.capabilityHandler(false, transport)
-}
-
-// capabilityHandler is the only authentication path for the model-facing MCP endpoints.
-// It checks the origin and the capability token, then scopes the request to the
-// token's request ID. Battle and generation tokens are signed with the same secret,
-// so each endpoint accepts only its own kind: generation IDs carry
-// generationLeasePrefix, which is stripped before the tools see the ID.
-func (s *Server) capabilityHandler(generationScope bool, transport http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if origin := strings.TrimSpace(r.Header.Get("Origin")); origin != "" && !s.allowedOrigins[origin] {
-			http.Error(w, "origin not allowed", http.StatusForbidden)
-			return
-		}
-		token, ok := strings.CutPrefix(strings.TrimSpace(r.Header.Get("Authorization")), bearerPrefix)
-		if !ok {
-			http.Error(w, "missing capability", http.StatusUnauthorized)
-			return
-		}
-		requestID, err := capability.Verify(s.secret, strings.TrimSpace(token), time.Now())
-		requestID, isGeneration := strings.CutPrefix(requestID, generationLeasePrefix)
-		if err != nil || isGeneration != generationScope {
-			http.Error(w, "invalid capability", http.StatusUnauthorized)
-			return
-		}
-		transport.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), requestIDKey{}, requestID)))
-	})
+	tools := map[string]func() *mcp.Server{jobs.DecisionType: s.decisionTools}
+	if s.drafts != nil {
+		tools[jobs.BackgroundType] = s.backgroundTools
+	}
+	return toolserver.Handler(toolserver.Config{Secret: s.secret, AllowedOrigins: s.allowedOrigins, Tools: tools})
 }
 
 type getContextInput struct {
@@ -113,7 +82,7 @@ type submitPlanInput struct {
 	RecruitmentPriorities  []string                        `json:"recruitmentPriorities"`
 }
 
-func (s *Server) mcpServer() *mcp.Server {
+func (s *Server) decisionTools() *mcp.Server {
 	server := mcp.NewServer(&mcp.Implementation{Name: "autonomous-battlefield-decisions", Version: ai.ToolSchema}, nil)
 	server.AddReceivingMiddleware(s.logToolInputFailures)
 	mcp.AddTool(
@@ -126,16 +95,8 @@ func (s *Server) mcpServer() *mcp.Server {
 	return server
 }
 
-func authorizedRequestID(ctx context.Context, supplied string) error {
-	authorized, _ := ctx.Value(requestIDKey{}).(string)
-	if authorized == "" || supplied != authorized {
-		return errors.New("request is outside this capability scope")
-	}
-	return nil
-}
-
 func (s *Server) getDecisionContext(ctx context.Context, _ *mcp.CallToolRequest, input getContextInput) (*mcp.CallToolResult, any, error) {
-	if err := authorizedRequestID(ctx, input.RequestID); err != nil {
+	if err := toolserver.Authorize(ctx, input.RequestID); err != nil {
 		s.logger.WarnContext(ctx, "decision_context_denied", "request_id", input.RequestID)
 		return nil, getContextOutput{}, err
 	}
@@ -174,7 +135,7 @@ func (s *Server) getDecisionContext(ctx context.Context, _ *mcp.CallToolRequest,
 }
 
 func (s *Server) submitStrategyPlan(ctx context.Context, _ *mcp.CallToolRequest, input submitPlanInput) (*mcp.CallToolResult, ai.SubmissionResult, error) {
-	if err := authorizedRequestID(ctx, input.RequestID); err != nil {
+	if err := toolserver.Authorize(ctx, input.RequestID); err != nil {
 		s.logger.WarnContext(ctx, "decision_submission_denied", "request_id", input.RequestID, "target_tick", input.TargetTick)
 		return nil, ai.SubmissionResult{}, err
 	}

@@ -5,6 +5,7 @@ package worker
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"errors"
 	"log/slog"
@@ -16,12 +17,10 @@ import (
 
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai/briefing"
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai/decision"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/battle/metrics"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/battle/queue"
 	battle "github.com/twhAuto/autonomous_battlefield/backend/internal/game"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/game/controller"
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents"
 )
 
 func TestWorkerCompletesClaimedBattle(t *testing.T) {
@@ -531,6 +530,7 @@ type decisionBattleRepository struct {
 	failModels         bool
 	modelErrorCategory string
 	memoryErr          error
+	settleErr          error
 	traceparents       []string
 	onModelDecision    func()
 }
@@ -551,6 +551,11 @@ func (r *decisionBattleRepository) CreateOrReuseDecision(_ context.Context, p ai
 		Runtime:        p.Runtime,
 		Observation:    p.Observation,
 		CreatedAt:      time.Now(),
+		ResolvedPlan:   p.Plan,
+	}
+	if p.Plan != nil {
+		resolved := time.Now()
+		record.Status, record.ResolvedAt = "accepted", &resolved
 	}
 	if p.ControllerType == ai.ControllerModel && r.failModels {
 		record.Status = "failed"
@@ -598,9 +603,6 @@ func TestDecisionWindowStopsWhenBattleWasStopped(t *testing.T) {
 		}
 	}
 }
-func (r *decisionBattleRepository) GetDecision(_ context.Context, id string) (ai.DecisionRecord, error) {
-	return r.records[id], nil
-}
 
 // CountPendingWindowDecisions counts the same window ListWindowDecisions returns, so
 // the fake's pending count can never disagree with its records.
@@ -624,38 +626,22 @@ func (r *decisionBattleRepository) ListWindowDecisions(_ context.Context, _ stri
 	}
 	return values, nil
 }
-func (r *decisionBattleRepository) SubmitDecisionPlan(_ context.Context, s ai.PlanSubmission) (ai.SubmissionResult, error) {
-	record := r.records[s.RequestID]
-	record.Status = "accepted"
-	record.Version++
-	record.ResolvedPlan = &s.Plan
-	resolved := time.Now()
-	record.ResolvedAt = &resolved
-	r.records[s.RequestID] = record
-	return ai.SubmissionResult{Accepted: true, Status: "accepted"}, nil
-}
-func (r *decisionBattleRepository) ResolveDecisionFallback(_ context.Context, id string, _ int64, plan controller.PlanProposal, source, category string) (bool, error) {
+
+// SettleDecision keeps a plan that is there and gives a stopped battle's decision none, as the
+// repository does.
+func (r *decisionBattleRepository) SettleDecision(_ context.Context, id string, fallback controller.PlanProposal, source string) (ai.DecisionRecord, error) {
+	if r.settleErr != nil {
+		return ai.DecisionRecord{}, r.settleErr
+	}
 	record := r.records[id]
-	record.Status = "fallback"
-	record.ResolvedPlan = &plan
-	record.FallbackSource = source
-	record.ErrorCategory = category
+	if record.ResolvedPlan != nil || record.ErrorCategory == ai.CategoryBattleStopped {
+		return record, nil
+	}
 	resolved := time.Now()
-	record.ResolvedAt = &resolved
+	record.Status, record.ResolvedPlan, record.FallbackSource, record.ResolvedAt = "fallback", &fallback, source, &resolved
+	record.ErrorCategory = cmp.Or(record.ErrorCategory, "timeout")
 	r.records[id] = record
-	return true, nil
-}
-func (r *decisionBattleRepository) ClaimModelDecision(context.Context, string, []string, bool, time.Duration) (ai.DecisionRecord, error) {
-	return ai.DecisionRecord{}, ai.ErrNoDecision
-}
-func (r *decisionBattleRepository) FinishDecisionFailure(context.Context, string, string, agents.Usage, map[string]any) error {
-	return nil
-}
-func (r *decisionBattleRepository) RecordDecisionUsage(context.Context, string, agents.Usage, map[string]any) error {
-	return nil
-}
-func (r *decisionBattleRepository) RecordDecisionValidation(context.Context, string) (int, error) {
-	return 1, nil
+	return record, nil
 }
 
 func TestDecisionWindowResolvesScriptedAndModelFallback(t *testing.T) {
@@ -741,7 +727,7 @@ func assertMemoryReadFailure(t *testing.T, worker *Worker, repository *decisionB
 	t.Helper()
 
 	repository.memoryErr = errors.New("memory unavailable")
-	if err := worker.prepareDecision(context.Background(), job.Lease, simulation, job.Scenario.Factions[0].ID, 30, simulation.ScriptedPlans(), decision.NewService(repository)); err != nil {
+	if err := worker.prepareDecision(context.Background(), job.Lease, simulation, job.Scenario.Factions[0].ID, 30, simulation.ScriptedPlans()); err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(logs.String(), "faction_memory_unavailable") {
@@ -773,33 +759,50 @@ func (r *decisionBattleRepository) ListFactionMemory(_ context.Context, battleID
 	return briefing.BuildFactionMemory(records, nil, battleID, attempt, factionID, beforeTick), nil
 }
 
-func TestFallbackPreservesRunnerFailureCategory(t *testing.T) {
-	for _, test := range []struct{ status, category, want string }{
-		{"failed", "plan_not_submitted", "plan_not_submitted"},
-		{"failed", "validation_limit", "validation_limit"},
-		{"failed", "", "timeout"},
-		{"running", "", "timeout"},
+func TestResolveDecisionRecordPlaysTheSettledPlan(t *testing.T) {
+	job := testJob(20)
+	simulation, err := battle.NewMatch(job.Lease.BattleID, job.Scenario, job.RequestedTicks)
+	if err != nil {
+		t.Fatal(err)
+	}
+	submitted := &controller.PlanProposal{Name: "model plan"}
+	for name, tc := range map[string]struct {
+		record     ai.DecisionRecord
+		settleErr  error
+		wantStatus string
+		wantErr    error
+	}{
+		"plan of the model":     {record: ai.DecisionRecord{ControllerType: ai.ControllerModel, Status: "accepted", ResolvedPlan: submitted}, wantStatus: "accepted"},
+		"no plan":               {record: ai.DecisionRecord{ControllerType: ai.ControllerModel, Status: "failed", ErrorCategory: "provider"}, wantStatus: "fallback"},
+		"battle stopped":        {record: ai.DecisionRecord{ControllerType: ai.ControllerModel, Status: "failed", ErrorCategory: ai.CategoryBattleStopped}, wantErr: queue.ErrLeaseLost},
+		"not stored":            {record: ai.DecisionRecord{ControllerType: ai.ControllerModel, Status: "running"}, settleErr: errWorkerRepository, wantErr: errWorkerRepository},
+		"scripted is not asked": {record: ai.DecisionRecord{ControllerType: ai.ControllerScripted, Status: "accepted", ResolvedPlan: submitted}, settleErr: errWorkerRepository, wantStatus: "accepted"},
 	} {
-		t.Run(test.status+test.category, func(t *testing.T) {
-			job := testJob(20)
-			simulation, err := battle.NewMatch(job.Lease.BattleID, job.Scenario, job.RequestedTicks)
-			if err != nil {
-				t.Fatal(err)
-			}
-			record := ai.DecisionRecord{ID: "request", Status: test.status, ErrorCategory: test.category, FactionID: job.Scenario.Factions[0].ID, TargetTick: 10, Version: 1}
-			repository := &decisionBattleRepository{fakeBattleRepository: &fakeBattleRepository{}, records: map[string]ai.DecisionRecord{record.ID: record}}
-			worker, err := New(repository, repository, testWorkerConfig())
-			if err != nil {
-				t.Fatal(err)
-			}
-			resolved, err := worker.resolveDecisionRecord(context.Background(), simulation, 10, simulation.ScriptedPlans(), record)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if resolved.ErrorCategory != test.want || repository.records[record.ID].ErrorCategory != test.want || resolved.Status != "fallback" {
-				t.Fatalf("incorrect fallback: %+v", resolved)
-			}
-		})
+		tc.record.ID, tc.record.FactionID = "request", job.Scenario.Factions[0].ID
+		repository := &decisionBattleRepository{fakeBattleRepository: &fakeBattleRepository{}, records: map[string]ai.DecisionRecord{"request": tc.record}, settleErr: tc.settleErr}
+		worker, err := New(repository, repository, testWorkerConfig())
+		if err != nil {
+			t.Fatal(err)
+		}
+		resolved, err := worker.resolveDecisionRecord(context.Background(), simulation, 10, simulation.ScriptedPlans(), tc.record)
+		if !errors.Is(err, tc.wantErr) || (tc.wantErr == nil && (resolved.Status != tc.wantStatus || resolved.ResolvedPlan == nil)) {
+			t.Errorf("%s: %+v %v", name, resolved, err)
+		}
+	}
+	worker, _ := New(&fakeBattleRepository{}, nil, testWorkerConfig())
+	if _, err := worker.resolveDecisionRecord(context.Background(), simulation, 10, nil, ai.DecisionRecord{ControllerType: ai.ControllerScripted}); err == nil {
+		t.Error("a decision without a plan was played")
+	}
+}
+
+func TestScriptedPlansMeetTheRulesOfEveryPlan(t *testing.T) {
+	observation := ai.DecisionContext{ExpectedVersion: 1, TargetTick: 10, Legal: ai.LegalChoices{ActionKinds: []string{"attack"}}}
+	params := ai.CreateDecisionParams{ID: "request", FactionID: "a", TargetTick: 10, Observation: observation}
+	if plan, err := scriptedPlan(params, controller.PlanProposal{Name: "advance"}); err != nil || plan.Name != "advance" {
+		t.Fatalf("plan %+v %v", plan, err)
+	}
+	if _, err := scriptedPlan(params, controller.PlanProposal{Name: "advance", ActionWeights: map[string]int64{"fly": 1000}}); err == nil {
+		t.Fatal("an unknown action was accepted")
 	}
 }
 

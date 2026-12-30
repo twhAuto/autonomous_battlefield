@@ -47,16 +47,32 @@ Agent and AI gateway commands expose a separate `/healthz` endpoint; they do not
 ### AI-oriented code
 
 [`backend/internal/platform/agents`](../../backend/internal/platform/agents) holds what any game could use to work with
-models: the dispatch API that hands out jobs, the worker that leases them, the shared API
-tool loop and isolated CLI runners, the MCP client, model profiles, provider HTTP adapters and
-capability tokens. It imports no game code, which `test/boundaries` enforces.
+models: the stored tasks, the dispatch API that hands them out, the server for the tools that
+models call, the worker, the shared API tool loop and isolated CLI runners, the MCP client,
+model profiles, provider HTTP adapters and capability tokens. It imports no game code, which
+`test/boundaries` enforces.
 
 [`backend/internal/ai`](../../backend/internal/ai) holds what is about this game: the decision
 contracts, what models see and are told, plan validation, and the MCP server. Two places join
-it to the general code. [`jobs`](../../backend/internal/ai/jobs/jobs.go) describes each kind of
-job as an `agents.Task`, with its prompts, tools and context check, and `cmd/agent` hands
-those to the worker. [`mcpserver/queues.go`](../../backend/internal/ai/mcpserver/queues.go)
-offers the stored jobs as queues, and `cmd/aigateway` hands those to the dispatch API.
+it to the general code. [`jobs`](../../backend/internal/ai/jobs/jobs.go) describes each task
+type as an `agents.Task`, with its prompts, tools and context check, and `cmd/agent` hands
+those to the worker. [`mcpserver`](../../backend/internal/ai/mcpserver/server.go) holds the
+tools of each type, and `cmd/aigateway` serves them beside the dispatch API.
+
+#### Add a task type
+
+A task type needs no change under `internal/platform`:
+
+1. In the service that wants the work, create the task with `tasks.Store.Create`, on the
+   transaction that stores the service's own row, and give both the same ID.
+2. Write its tools, one that returns the context and one that takes the answer. The answer tool
+   checks the answer and calls `Answer`, or `Reject` for an invalid one. Add the tools to
+   `mcpserver.Server.Handler` under the type's name.
+3. Describe the type in `ai/jobs`, and add it to the `worker.TaskTypes` in `cmd/agent`.
+4. Read the outcome with `tasks.Store.Get`, and decide what a failed task means for the service.
+
+[`tasktype_integration_test.go`](../../backend/internal/platform/agents/tasktype_integration_test.go)
+does all four in one file.
 
 Both package roots contain only shared types and interfaces, avoiding provider-specific types in the engine or battle service.
 
@@ -150,7 +166,7 @@ Keep domain validation in the service. The handler should concentrate on transpo
 
 | File | Responsibility |
 | --- | --- |
-| [`repository.go`](../../backend/internal/battle/worker/repository.go) | The worker's repository contract, including `BattlePaused`, and the engine's `DecisionRepository` (the shared decision contract plus the pending count). `worker.New(repository, decisions, config)` takes decisions explicitly; nil means scripted plans only. The job and lease types it uses (`queue.Job`, `queue.Lease`, `queue.ErrLeaseLost`) live in [`battle/queue`](../../backend/internal/battle/queue/queue.go), which `battle/repo` also imports, so the persistence adapter doesn't depend on the engine package |
+| [`repository.go`](../../backend/internal/battle/worker/repository.go) | The worker's repository contract, including `BattlePaused`, and the `DecisionRepository` through which the engine opens, awaits and settles decisions. `worker.New(repository, decisions, config)` takes decisions explicitly; nil means scripted plans only. The job and lease types it uses (`queue.Job`, `queue.Lease`, `queue.ErrLeaseLost`) live in [`battle/queue`](../../backend/internal/battle/queue/queue.go), which `battle/repo` also imports, so the persistence adapter doesn't depend on the engine package |
 | [`worker.go`](../../backend/internal/battle/worker/worker.go) | Construction, one claim loop per concurrency slot, battle/tick execution, persistence, and completion |
 | [`decisions.go`](../../backend/internal/battle/worker/decisions.go) | Decision-window preparation, waiting, validation, fallback, and logging. While models work, it polls `CountPendingWindowDecisions` (a `count(*)` that never reads frozen observations) and reads the full window once when it closes |
 | [`lifecycle.go`](../../backend/internal/battle/worker/lifecycle.go) | Worker readiness, pause/heartbeat waits, cancellation, and requeue |
@@ -181,13 +197,12 @@ The adapter stays in one package: [`postgres.go`](../../backend/internal/battle/
 
 [`decisions.go`](../../backend/internal/battle/repo/decisions.go) implements the AI decision repository:
 
-- create or reuse decisions;
-- notify waiting agents;
-- atomically claim compatible model work;
-- accept a versioned/idempotent plan;
-- resolve fallbacks;
-- record provider failures, validation failures, usage, and metadata;
-- list per-window and per-battle decision history.
+- create a decision with the [task](#internalplatformagents-general-agent-code) that asks a
+  model for its plan, or reuse the plan of an earlier attempt;
+- store a model's plan as the task's answer, and count invalid ones;
+- settle a decision with the model's plan or the engine's fallback;
+- close the open tasks of a battle that ends;
+- list per-window and per-battle decision history, joined with the tasks.
 
 SQL concurrency behavior is part of the application's correctness. Changes to status predicates, `FOR UPDATE SKIP LOCKED`, versions, owners, attempts, or leases require focused concurrency and race tests.
 
@@ -195,53 +210,51 @@ SQL concurrency behavior is part of the application's correctness. Changes to st
 
 Packages under `internal/platform` serve any game. They may import only each other, so
 none depends on the game, its content or its migrations; `layers` in `test/boundaries`
-holds that rule. It does not cover tests: the database tests of `agents/access`,
-`identity/members` and `identity/people` run the game's migrations, which create their
-tables.
+holds that rule. It does not cover tests: the database tests of `agents`, `agents/access`,
+`agents/tasks`, `identity/members` and `identity/people` run the game's migrations, which
+create their tables.
 
 | Package | Responsibility |
 | --- | --- |
-| [`agents`](../../backend/internal/platform/agents) | `session.go`: `Runner`, the execution boundary the worker uses, and the `Session`, `Task` and `Result` it exchanges. `turn.go`: model turns, messages, tools, usage and the `TurnProvider` interface. `profile.go`: model profiles and their options. `selection.go`: which model and effort a profile allows |
+| [`agents`](../../backend/internal/platform/agents) | `session.go`: `Runner`, the execution boundary the worker uses, and the `Session`, `Task` and `Result` it exchanges. `turn.go`: model turns, messages, tools, usage and the `TurnProvider` interface. `profile.go`: model profiles and their options. `selection.go`: which model and effort a profile allows. `contract.go`: what a worker and the AI gateway say to each other, with the protocol version |
 | [`agents/access`](#internalplatformagentsaccess-model-access-policy) | The model-access settings an administrator reads and saves |
-| [`agents/capability`](../../backend/internal/platform/agents/capability/capability.go) | `Mint` and `Verify` for request-scoped HMAC capability tokens |
+| [`agents/capability`](../../backend/internal/platform/agents/capability/capability.go) | `Mint` and `Verify` for HMAC capability tokens, each for one task and the tools of its type |
 | [`agents/cliisolation`](../../backend/internal/platform/agents/cliisolation/) | Subscription CLI provider identifiers and binaries, environment allowlists, Antigravity's private home, and saved-login checks (`CheckAuth`) for the Codex, Claude and Antigravity CLIs |
-| [`agents/dispatch`](#internalplatformagentsdispatch-handing-out-jobs) | The API of the AI gateway that hands jobs to workers and takes their reports |
+| [`agents/dispatch`](#internalplatformagentsdispatch-handing-out-tasks) | The API of the AI gateway that hands tasks to workers and takes their reports |
 | [`agents/profile`](../../backend/internal/platform/agents/profile/profiles.go) | API/CLI profile validation and availability (`Registry`, `NewCatalog`, `NewRegistry`) and the administrator access policy |
 | [`agents/providers`](#internalplatformagentsproviders-external-api-adapters) | Adapters for the OpenAI, Gemini and Claude APIs |
 | [`agents/runner`](#internalplatformagentsrunner-model-execution-mechanisms) | The API tool loop, the CLI runners and their MCP client |
-| [`agents/worker`](#internalplatformagentsworker-the-agents-job-executor) | The job executor of `cmd/agent` |
+| [`agents/tasks`](../../backend/internal/platform/agents/tasks/tasks.go) | `Store`: creating, claiming, answering and finishing the tasks in PostgreSQL. The limits that all tasks share are [database triggers](../architecture/database.md#admission-triggers) |
+| [`agents/toolserver`](../../backend/internal/platform/agents/toolserver/toolserver.go) | The `/mcp` handler: origin allowlist, token check, and the tools of the token's task type. `Authorize` keeps a tool call to its own task |
+| [`agents/worker`](#internalplatformagentsworker-the-agents-task-executor) | The task executor of `cmd/agent` |
 
-### `internal/platform/agents/dispatch`: handing out jobs
+### `internal/platform/agents/dispatch`: handing out tasks
 
 `cmd/aigateway` serves `dispatch.Server` under `/internal/agent/`. It is plain JSON over HTTP,
-not MCP, and authenticates workers with their shared secret. The `DecisionQueue` and
-`GenerationQueue` it is given lease the jobs and store the outcomes, so the package knows
-neither the database nor what a job is about.
+not MCP, and authenticates workers with their shared secret. It knows nothing about what a
+task is for.
 
 | File | Responsibility |
 | --- | --- |
-| [`dispatch.go`](../../backend/internal/platform/agents/dispatch/dispatch.go) | The queue interfaces, routes, worker authentication and the operator's switch |
-| [`claims.go`](../../backend/internal/platform/agents/dispatch/claims.go) | Claim checks, the order of the queues, long polling and capability minting |
-| [`reports.go`](../../backend/internal/platform/agents/dispatch/reports.go) | Failures, usage and the end of generation jobs |
+| [`dispatch.go`](../../backend/internal/platform/agents/dispatch/dispatch.go) | The interface of the task store, routes, worker authentication and the operator's switch |
+| [`claims.go`](../../backend/internal/platform/agents/dispatch/claims.go) | Claim checks, long polling and capability minting |
+| [`reports.go`](../../backend/internal/platform/agents/dispatch/reports.go) | The end of a run: usage or failure, and what became of the task |
 
-A claim that finds no decision holds the request open. A PostgreSQL notification closes an
-in-memory wake-up channel, and every waiting claim then reads its queue again.
+A claim that finds no task holds the request open. A PostgreSQL notification closes an
+in-memory wake-up channel, and every waiting claim then reads the queue again.
 
-### `internal/platform/agents/worker`: the agent's job executor
+### `internal/platform/agents/worker`: the agent's task executor
 
 `cmd/agent` runs one `worker.Executor`, in the cluster for API profiles and on the CLI host
-for subscription CLI profiles. The AI gateway's dispatch API hands out jobs; the executor
+for subscription CLI profiles. The AI gateway's dispatch API hands out tasks; the executor
 pulls the ones its available profiles can run and hands each to the matching runner. The
-`worker.Jobs` it is given names the job types it claims and builds each claimed job's task.
-[`executor.go`](../../backend/internal/platform/agents/worker/executor.go) starts one claim loop per concurrency slot. Each loop:
+`worker.TaskTypes` it is given names the types it claims and builds what each asks of a model.
 
-1. long-polls the AI gateway's agent dispatch endpoint with executable profile IDs;
-2. immediately runs the claimed job in its owned slot;
-3. requires the claimed profile from the local registry;
-4. requires the server-minted request-scoped capability;
-5. creates an API or CLI runner;
-6. applies a decision timeout;
-7. reports usage or failure metadata to the AI gateway.
+[`executor.go`](../../backend/internal/platform/agents/worker/executor.go) starts one claim
+loop per concurrency slot, which long-polls the dispatch API and runs a claimed task at once
+in its own slot. [`run.go`](../../backend/internal/platform/agents/worker/run.go) prepares the
+run, starts its runner and reports the end.
+[Model execution](../architecture/ai-decisions.md#model-execution) describes the rules it keeps.
 
 The default runner factory is the only place that chooses concrete provider implementations from a model profile.
 
@@ -312,7 +325,7 @@ in subpackages that import those contracts; the root imports none of them, which
 | --- | --- |
 | [`ai`](../../backend/internal/ai/types.go) | `types.go`: decision requests, frozen contexts (including their knowledge, memory and unit-reference types), submissions and records. `repository.go`: the durable decision repository contract and errors |
 | [`ai/decision`](../../backend/internal/ai/decision/service.go) | Context reads, the three-strike validation limit, observation hashes; `validate.go` holds every plan rule checked against the frozen observation |
-| [`ai/jobs`](../../backend/internal/ai/jobs/jobs.go) | What a battle decision and a background-generation job ask of a model: prompts, tools, context check and trace details, built from the claimed job |
+| [`ai/jobs`](../../backend/internal/ai/jobs/jobs.go) | What a battle decision and a faction background ask of a model: prompts, tools, context check, limits and trace details, built from the claimed task |
 | [`ai/prompts`](../../backend/internal/ai/prompts/prompts.go) | Embedded instruction templates, context delivery, and the battle and background-generation prompt digests |
 | [`ai/agentview`](../../backend/internal/ai/agentview/agent_context.go) | The bounded projection models see (`Compact`, `Observation`), compaction, frozen unit references and paged unit details |
 | [`ai/briefing`](../../backend/internal/ai/briefing/knowledge.go) | What a model receives alongside the battlefield view: bounded rules knowledge and scoped faction memory, built when the engine freezes a decision context |
@@ -348,31 +361,17 @@ components and the rendered character limit. Faction limits are declared in
 update both when changing this API contract. Existing Unicode boundary tests cover
 editor, service, and generation validation.
 
-`decision.Service` deliberately receives only a `decision.SubmissionRepository`, which cannot modify battles or simulation state.
+`decision.Service` deliberately receives only a `decision.Repository`, which cannot modify battles or simulation state.
 
-### `internal/ai/mcpserver`: model tools and job queues
+### `internal/ai/mcpserver`: model tools
 
-The package serves two sets of MCP tools:
+The package holds the tools of both task types, which the platform's `toolserver` serves on
+`/mcp`:
 
-- `/mcp` ([`server.go`](../../backend/internal/ai/mcpserver/server.go)) is the
-  request-capability-protected battle model tool surface;
-- `/generation-mcp` ([`generation.go`](../../backend/internal/ai/mcpserver/generation.go))
-  exposes only background context and submission tools.
-
-[`queues.go`](../../backend/internal/ai/mcpserver/queues.go) offers battle decisions and
-background drafts to the
-[dispatch API](#internalplatformagentsdispatch-handing-out-jobs) and decides which fields a
-claim carries.
-
-Both MCP surfaces authenticate through one `capabilityHandler` in `server.go`: origin
-allowlist, `Bearer` capability verification, and a check that the token's kind
-(battle or `generation:`-prefixed) matches the endpoint.
-
-The MCP tools are:
-
-- `get_decision_context`;
-- `get_unit_details` (1–4 exact unit IDs);
-- `submit_strategy_plan`.
+- battle decisions ([`server.go`](../../backend/internal/ai/mcpserver/server.go)):
+  `get_decision_context`, `get_unit_details` (1–4 exact unit IDs) and `submit_strategy_plan`;
+- faction backgrounds ([`generation.go`](../../backend/internal/ai/mcpserver/generation.go)):
+  `get_background_context` and `submit_faction_background`.
 
 [`agentview/agent_context.go`](../../backend/internal/ai/agentview/agent_context.go) owns the explicit
 agent projection, frozen unit reference snapshot, and exact lookup. The full
@@ -383,7 +382,7 @@ capability-scoped lookup. The saved-context service and frontend inspector show
 reconstructed context separately from optional reference details. All evaluation
 variants use the current projection, with lookup and total input-token metrics.
 
-The tool server validates request scope before calling `decision.Service`.
+Each tool checks its request scope before calling `decision.Service`.
 
 ### `internal/game/controller`: strategy-plan contract
 
@@ -410,21 +409,14 @@ Deleting a faction removes it from the active registry but does not affect the c
 
 | File | Responsibility |
 | --- | --- |
-| [`types.go`](../../backend/internal/generation/types.go) | Configuration, normalized draft input, job state, quota options, the `Admission` (profile, label and runtime a job runs with), and the repository contracts. The root package links no HTTP or database code, which `test/boundaries` enforces, so the AI gateway and AI eval can import it |
+| [`types.go`](../../backend/internal/generation/types.go) | Configuration, normalized draft input, request state, quota options, the `Admission` (profile, label and runtime a request runs with), and the repository contracts. The root package links no HTTP or database code, which `test/boundaries` enforces, so the AI gateway and AI eval can import it |
 | [`api/handler.go`](../../backend/internal/generation/api/handler.go) | Authenticated options, admission, and status routes under `/v1/faction-background-generations`; server failures are logged |
-| [`repo/postgres.go`](../../backend/internal/generation/repo/postgres.go) | PostgreSQL adapter built by `NewPostgres(postgres.Pool)`, since admission needs transactions: account quotas, idempotency, durable claims, expiry, and result recording. Job lookups validate the UUID and compare the primary key directly |
+| [`repo/postgres.go`](../../backend/internal/generation/repo/postgres.go) | PostgreSQL adapter built by `NewPostgres(postgres.Pool)`, since admission needs transactions: account quotas, idempotency, and the request with its task. Lookups validate the UUID and compare the primary key directly |
 
-This package runs background writing as durable asynchronous jobs rather than
-inline requests. `Admit` opens a transaction per actor, expires stale jobs,
-evaluates the account quota, and reuses an existing job when the idempotency key
-and input hash match. `Claim` hands a job to an agent worker by executable
-profile. `Submit` and `Finish` record the draft, category, usage, and metadata.
-
-The generation path never touches battle or simulation state. Its worker side
-lives in [`worker/generation.go`](../../backend/internal/platform/agents/worker/generation.go)
-and its tool surface in [`ai/mcpserver/generation.go`](../../backend/internal/ai/mcpserver/generation.go),
-which exposes draft-only tools and namespaced capabilities. Migration
-`00009_faction_background.sql` owns the jobs, account locks, and quota indexes.
+This package runs background writing as an [agent task](#add-a-task-type) rather than
+inline, and touches no battle or simulation state.
+[Background generation](../architecture/ai-decisions.md#background-generation) describes
+its quotas and lifecycle.
 
 ### Shared service packages
 
@@ -582,7 +574,7 @@ Where to start for each cross-cutting feature. The linked page owns its behavior
 | Display names and owner labels | `internal/platform/identity/people` (store, `PUT /v1/profile`); `authn.Config.People` session hook; `WithOwnerNames` on the `battle/api` and `faction/api` handlers, wired in `internal/app`; migration `00029` | `features/profile`; `BattleHistoryPage`, `BattlePresentation`, `FactionsPage` | `internal/platform/identity/people` integration tests, `owner_names_test.go` in both handler packages, `test/integration`, `e2e/display-names.spec.ts` | [HTTP API](../architecture/api.md#display-names) |
 | Content catalog | `battle/catalog/library.go`, `shared_content.go`; `ai/decision/validate.go` | `ExpansionMap.test.tsx` | `game/expansion_test.go`; catalog `expansion_test.go`, `balance_test.go`, `maps_test.go` | [Content libraries](content-library.md), [Frontier Siege](../game/frontier-siege.md) |
 | Doctrine and opening purchases | `faction/service/update.go`; `game/opening.go`, `upgrades.go` | `/factions/new`, `/factions/:id/edit` editor | `game` opening and upgrade tests | [Game rules](../game/game-rules.md) |
-| Background generation | [`internal/generation`](#internalgeneration-faction-background-generation); `platform/agents/worker/generation.go`; `ai/mcpserver/generation.go` | `features/factions/components/BackgroundGenerator.tsx`, `api/backgrounds.ts` | generation repository and MCP transport tests | [HTTP API](../architecture/api.md#faction-background-generation) |
+| Background generation | [`internal/generation`](#internalgeneration-faction-background-generation); `platform/agents/tasks`; `ai/mcpserver/generation.go` | `features/factions/components/BackgroundGenerator.tsx`, `api/backgrounds.ts` | generation repository and MCP transport tests | [HTTP API](../architecture/api.md#faction-background-generation) |
 | Battle history | `history.go` in `battle/api`, `battle/service`, `battle/repo` | `features/battles/pages/BattleHistoryPage.tsx` | `battle/repo/history_integration_test.go` | [HTTP API](../architecture/api.md#browse-battle-history) |
 | Battle replay | `game/checkpoint.go`; `replay.go` in `battle/service` and `battle/repo`; `repo/ticks.go`; migration `00020` | `features/battles/hooks/useBattleReplay.ts`, `components/BattleReplay.tsx` | `game/checkpoint_test.go`, catalog `checkpoint_test.go`, `battle/repo/replay_integration_test.go`, `test/integration`, `e2e/usability.spec.ts` | [HTTP API](../architecture/api.md#battle-replay), [architecture](../architecture/system-architecture.md#56-replay-a-finished-battle) |
 | Battle setup and timing | `battle/service/timing.go` | `features/battles/pages/CreateBattlePage.tsx`, `components/MapPreview.tsx` | `timing_test.go`; component and staging browser tests | [HTTP API](../architecture/api.md#queue-a-battle) |
@@ -591,7 +583,7 @@ Where to start for each cross-cutting feature. The linked page owns its behavior
 | Upgrades, specialists and unit unlocks | `game/upgrade_levels.go`, `upgrade_effects.go`, `upgrades.go`, `specialists.go`, `unit_unlocks.go` (`ValidateUnitUnlocks`, shared with `ai/decision/validate.go`) | `features/battles/presentation/upgrades.ts`, `components/UpgradeIcon.tsx` | catalog `late_game_test.go` | [Game rules](../game/game-rules.md#resources-and-upgrades), [Frontier Siege](../game/frontier-siege.md#three-level-upgrades) |
 | AI leagues | `internal/league` (pure schedule, standings and knockout rules), `league/service` (`scheduler.go`), `league/repo`, `league/api`; `cmd/server` starts the scheduler; `GetBattle` in `battle/repo/battles.go` returns a battle's league | `features/leagues`: `LeaguesPage`, `CreateLeaguePage` (estimates in `presentation/leagues.ts`), `LeaguePage` with `components/LeagueStandings.tsx` | `league_test.go`, `league/repo/postgres_integration_test.go`, `migrations/leagues_integration_test.go`; league page tests | [HTTP API](../architecture/api.md#leagues), [architecture](../architecture/system-architecture.md#57-play-a-league) |
 | Analytics | `internal/analytics` (outcome and unit tallies, `elo.go` rating replay), `analytics/service` (report selection), `analytics/repo` (frozen results and final-attempt decisions), `analytics/api` | `features/analytics/pages/AnalyticsPage.tsx`, `components/EloLeaderboard.tsx`, `components/WinRateChart.tsx` | `analytics_test.go`, `elo_test.go`, `analytics/repo/postgres_integration_test.go`, `AnalyticsPage.test.tsx` | [HTTP API](../architecture/api.md#analytics) |
-| Model and effort selection, decision timing | `platform/agents/selection.go`, `ai/timing.go`; `platform/agents/worker/executor.go` checks the claimed selection; battle decision repository | `features/battles/components/ControllerSelect.tsx` (battle and league setup), `DecisionTiming.tsx` | selection and decision lifecycle tests; `scripts/test/test-deployed-settings.py` | [AI decisions](../architecture/ai-decisions.md#model-selection-and-latency) |
+| Model and effort selection, decision timing | `platform/agents/selection.go`, `ai/timing.go`; `platform/agents/worker/run.go` checks the claimed selection; battle decision repository | `features/battles/components/ControllerSelect.tsx` (battle and league setup), `DecisionTiming.tsx` | selection and decision lifecycle tests; `scripts/test/test-deployed-settings.py` | [AI decisions](../architecture/ai-decisions.md#model-selection-and-latency) |
 | Context prefetch and CLI runner | `platform/agents/runner/prefetch.go`, `cli.go`, `cli_failure.go` (rate-limit classification); `cmd/aieval/comparison.go` | — | `platform/agents/runner/prefetch_test.go`, `ai/jobs/jobs_test.go`; `scripts/test/test-cli-agent.py` | [Context prefetch](../architecture/ai-decisions.md#context-prefetch) |
 | Faction emblems | `faction/service` allowlist, `faction/repo/postgres.go` | `shared/domain/emblems.ts`, `shared/components/Emblem.tsx` | `faction_emblem_integration_test.go`; component and browser tests | [HTTP API](../architecture/api.md#factions) |
 

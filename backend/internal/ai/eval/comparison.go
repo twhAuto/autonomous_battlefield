@@ -237,7 +237,7 @@ func (r Runner) compareSample(ctx context.Context, c Case, observation ai.Decisi
 	server := &http.Server{Handler: handler, ReadHeaderTimeout: 5 * time.Second}
 	go func() { _ = server.Serve(listener) }()
 	defer server.Close()
-	token, _ := capability.Mint(secret, c.RequestID, time.Now().Add(options.Timeout+time.Second))
+	token, _ := capability.Mint(secret, capability.Grant{TaskType: jobs.DecisionType, RequestID: c.RequestID}, time.Now().Add(options.Timeout+time.Second))
 	started := time.Now()
 	result, runErr := variant.NewRunner().Run(ctx, agents.Session{
 		Task: jobs.DecisionTask(ai.DecisionRequest{
@@ -302,7 +302,6 @@ func (r Runner) compareSample(ctx context.Context, c Case, observation ai.Decisi
 
 // Only MCP's decision methods are exposed by this server, never AgentHandler.
 type comparisonRepository struct {
-	ai.DecisionRepository
 	mu                 sync.Mutex
 	record             ai.DecisionRecord
 	calls              []string
@@ -315,9 +314,7 @@ func (r *comparisonRepository) GetDecision(_ context.Context, id string) (ai.Dec
 	if id != r.record.ID {
 		return ai.DecisionRecord{}, ai.ErrDecisionNotFound
 	}
-	copy := r.record
-	copy.ProviderMetadata = map[string]any{"validationFailures": r.validationFailures}
-	return copy, nil
+	return r.record, nil
 }
 func (r *comparisonRepository) SubmitDecisionPlan(_ context.Context, s ai.PlanSubmission) (ai.SubmissionResult, error) {
 	r.mu.Lock()
@@ -331,20 +328,19 @@ func (r *comparisonRepository) SubmitDecisionPlan(_ context.Context, s ai.PlanSu
 	r.record.Version++
 	return ai.SubmissionResult{Accepted: true, Status: "accepted"}, nil
 }
-func (r *comparisonRepository) RecordDecisionValidation(context.Context, string) (int, error) {
+func (r *comparisonRepository) RejectDecisionPlan(context.Context, string) (bool, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.validationFailures++
 	r.calls = append(r.calls, "submit_strategy_plan")
-	return r.validationFailures, nil
+	if r.validationFailures < ai.InvalidSubmissionLimit {
+		return false, nil
+	}
+	r.record.Status, r.record.ErrorCategory = "failed", "validation_limit"
+	return true, nil
 }
-func (r *comparisonRepository) FinishDecisionFailure(_ context.Context, _ string, category string, _ agents.Usage, _ map[string]any) error {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	r.record.Status = "failed"
-	r.record.ErrorCategory = category
-	return nil
-}
+
+func (r *comparisonRepository) RecordDecisionContextServed(context.Context, string) error { return nil }
 
 func comparisonObservation(observation ai.DecisionContext, variant ComparisonVariant) ai.DecisionContext {
 	observation.SchemaVersion = ai.ContextSchema

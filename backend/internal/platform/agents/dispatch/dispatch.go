@@ -1,9 +1,9 @@
-// Defines the job queues behind the dispatch API, its routes, and how workers authenticate.
+// Defines the task queue behind the dispatch API, its routes, and how workers authenticate.
 
-// Package dispatch is the API that hands jobs to agent workers. It authenticates workers
-// with their shared secret, leases them jobs, mints each job's capability token, and
-// records failures and usage. It is plain JSON over HTTP, not MCP. What a job is about
-// stays with the queue that supplies it.
+// Package dispatch is the API that hands tasks to agent workers. It authenticates workers
+// with their shared secret, claims tasks for them, mints each task's capability token, and
+// records how each run ended. It is plain JSON over HTTP, not MCP. It treats every task type
+// alike and holds no list of them.
 package dispatch
 
 import (
@@ -13,9 +13,8 @@ import (
 	"log/slog"
 	"net/http"
 	"strings"
-	"time"
 
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents/tasks"
 )
 
 const (
@@ -23,60 +22,12 @@ const (
 	invalidRequestMessage = "invalid request"
 )
 
-// ErrNoJob means that a queue holds no job the worker can run.
-var ErrNoJob = errors.New("no job available")
-
-// Worker is who claims a job and what it can run.
-type Worker struct {
-	ID         string
-	ProfileIDs []string
-	// APIModelSelection marks a worker that runs the model options an API job froze. A
-	// worker without it may lease only CLI jobs.
-	APIModelSelection bool
-	Lease             time.Duration
-}
-
-// Job is one leased job.
-type Job struct {
-	RequestID string
-	// ExpiresAt ends the lease and the job's capability token.
-	ExpiresAt time.Time
-	// Claim is what the worker receives besides the request ID, the deadline and the token.
-	Claim map[string]any
-	// LogAttributes describe the job in the log entry of its claim.
-	LogAttributes []any
-}
-
-// DecisionQueue holds jobs that workers wait for and report on with their usage or a failure.
-type DecisionQueue interface {
-	// Claim leases the next job the worker can run, or returns ErrNoJob.
-	Claim(context.Context, Worker) (Job, error)
-	Fail(ctx context.Context, requestID, category string, usage agents.Usage, metadata map[string]any) error
-	// Accepted tells whether the job has an accepted answer. Without one its usage is refused.
-	Accepted(ctx context.Context, requestID string) (bool, error)
-	RecordUsage(ctx context.Context, requestID string, usage agents.Usage, metadata map[string]any) error
-}
-
-// GenerationQueue holds jobs that workers take when no decision is ready and report on once.
-type GenerationQueue interface {
-	// Claim leases the next job the worker can run, or returns ErrNoJob.
-	Claim(context.Context, Worker) (Job, error)
-	// Finish records a job's outcome. It returns false for a job that is already closed.
-	Finish(ctx context.Context, requestID, category string, usage agents.Usage, metadata map[string]any) (bool, error)
-}
-
-// DecisionJobs is the job type a worker gets when it names none.
-type DecisionJobs struct {
-	Name  string
-	Queue DecisionQueue
-}
-
-type GenerationJobs struct {
-	Name string
-	// TokenPrefix precedes the request ID in the capability token, so that the tools of one
-	// job type refuse the tokens of the other.
-	TokenPrefix string
-	Queue       GenerationQueue
+// Queue holds tasks that workers claim and report on once.
+type Queue interface {
+	// Claim starts the next task the worker can run, or returns tasks.ErrNone.
+	Claim(context.Context, tasks.Worker) (tasks.Record, error)
+	// Finish records the end of a run and returns the task as it is afterwards.
+	Finish(ctx context.Context, requestID string, report tasks.Report) (tasks.Record, error)
 }
 
 type Config struct {
@@ -84,10 +35,9 @@ type Config struct {
 	// and must differ from it.
 	CapabilitySecret, WorkerSecret string
 	// Enabled is the operator's switch, which workers read before they claim work.
-	Enabled     func(context.Context) (bool, error)
-	Decisions   DecisionJobs
-	Generations GenerationJobs
-	Logger      *slog.Logger
+	Enabled func(context.Context) (bool, error)
+	Tasks   Queue
+	Logger  *slog.Logger
 }
 
 type Server struct {
@@ -96,9 +46,8 @@ type Server struct {
 }
 
 func New(config Config) (*Server, error) {
-	if config.Enabled == nil || config.Decisions.Name == "" || config.Decisions.Queue == nil ||
-		config.Generations.Name == "" || config.Generations.TokenPrefix == "" || config.Generations.Queue == nil {
-		return nil, errors.New("dispatch needs the operator's switch and both job types")
+	if config.Enabled == nil || config.Tasks == nil {
+		return nil, errors.New("dispatch needs the operator's switch and a task queue")
 	}
 	if config.Logger == nil {
 		config.Logger = slog.Default()
@@ -106,15 +55,13 @@ func New(config Config) (*Server, error) {
 	return &Server{config: config, wakeups: newWakeups()}, nil
 }
 
-// Handler serves the routes that workers call. None of them shows a job's context.
+// Handler serves the routes that workers call. None of them shows what a model is given.
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	for pattern, handler := range map[string]http.HandlerFunc{
-		"GET /enabled":            s.handleEnabled,
-		"POST /claim":             s.handleClaim,
-		"POST /fail":              s.handleFailure,
-		"POST /usage":             s.handleUsage,
-		"POST /generation-finish": s.handleGenerationFinish,
+		"GET /enabled": s.handleEnabled,
+		"POST /claim":  s.handleClaim,
+		"POST /finish": s.handleFinish,
 	} {
 		mux.HandleFunc(pattern, s.authenticated(handler))
 	}

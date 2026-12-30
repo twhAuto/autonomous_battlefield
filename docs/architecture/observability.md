@@ -69,7 +69,7 @@ in `battlefield` only.
 ## Distributed traces
 
 The API, engine, AI gateway, and agent use OpenTelemetry. W3C trace context is stored on
-battle and decision rows so workers can connect their spans after queue claims. The
+battle, decision and task rows so workers can connect their spans after queue claims. The
 collector accepts OTLP and exports traces to Tempo. Host agents need an
 OTLP endpoint reachable from the host to export their own spans.
 

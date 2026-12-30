@@ -81,7 +81,7 @@ flowchart TB
     API -->|factions, battle runs, cache misses| DB
     Engine -->|claim battles, persist ticks, create and resolve decisions| DB
     DB -.->|LISTEN/NOTIFY wake-up| Gateway
-    Gateway -->|restricted role: decisions, generation jobs, admission| DB
+    Gateway -->|restricted role: tasks, decision and draft reads| DB
     Gateway ~~~ Agent
     Agent -->|claim work, MCP tools, result metadata| Gateway
     Agent <-->|model turns or isolated CLI process| Provider
@@ -101,8 +101,8 @@ battle whose engine stops is reclaimed and rerun from tick 0 (see
 | API | Access identity verification, role/ownership authorization, managed Player membership, HTTP validation, scenario resolution, faction and battle persistence, selectable model-profile catalog, the league scheduler that queues league battles, and analytics over completed battles | PostgreSQL, embedded scenario/ruleset/content YAML, optional Redis, optional Cloudflare Access group API |
 | Engine | Battle queue claims, deterministic ticks, strategy windows, state/event persistence | PostgreSQL |
 | AI gateway | MCP tool server with request-scoped battle tools (`get_decision_context`, `get_unit_details`, `submit_strategy_plan`) and background-generation tools, plus the agent dispatch API (claims, capability minting, result reports) | PostgreSQL |
-| Decision agent | Model-decision claims and API or CLI model execution | AI gateway, model provider |
-| PostgreSQL | Factions, battle queue, event history, snapshots, replay checkpoints, leases, model decisions, leagues with their fixtures, membership and model-access policy | Persistent storage |
+| Decision agent | Task claims and API or CLI model execution | AI gateway, model provider |
+| PostgreSQL | Factions, battle queue, event history, snapshots, replay checkpoints, leases, decisions, agent tasks, leagues with their fixtures, membership and model-access policy | Persistent storage |
 | Redis (optional) | Disposable read cache of completed battles; no engine or readiness dependency | None; only the API connects to it |
 | Scenario catalog | Map-only layouts resolved with one shared timing/controller configuration and full ruleset from versioned [content libraries](../developer/content-library.md) | Embedded in the server binary (`backend/gamedata`), validated at API startup and frozen into battle rows |
 
@@ -295,12 +295,12 @@ sequenceDiagram
 
     Note over Engine,DB: 1. Engine opens the window
     Engine->>Engine: Project each faction's view, economy and legal choices (DecisionSnapshot)
-    Engine->>DB: INSERT pending row with the frozen observation + pg_notify, in one statement
+    Engine->>DB: INSERT decision with the frozen observation and its task + pg_notify, in one transaction
     DB-->>Gateway: Notification after commit (no data, only "look now")
 
-    Note over DB,Agent: 2. Gateway claims the row for the waiting agent
-    Gateway->>DB: FOR UPDATE SKIP LOCKED: pending to running + lease
-    Gateway-->>Agent: Answer the held claim: job + request capability token
+    Note over DB,Agent: 2. Gateway claims the task for the waiting agent
+    Gateway->>DB: FOR UPDATE SKIP LOCKED: queued to running + expiry
+    Gateway-->>Agent: Answer the held claim: task + capability token
 
     Note over Gateway,Model: 3. Model works only through the gateway's MCP tools
     Agent->>Gateway: get_decision_context with capability token (prefetch)
@@ -316,15 +316,15 @@ sequenceDiagram
     Model->>Agent: submit_strategy_plan
     Agent->>Gateway: MCP call with capability token
     Gateway->>Gateway: Validate request, version, tick, plan, units and sites
-    Gateway->>DB: UPDATE to accepted if the version still matches
+    Gateway->>DB: Store the plan as the task's answer if it is still running
     Gateway-->>Agent: Structured result
     Agent->>Gateway: Report usage or failure
 
     Note over Engine,DB: 4. Engine collects plans (nobody notifies it)
-    loop Every 100 ms until no row is pending or running, or the deadline passes
-        Engine->>DB: Count unresolved rows in the window + heartbeat lease
+    loop Every 100 ms until no task is open, or the deadline passes
+        Engine->>DB: Count the window's open tasks + heartbeat lease
     end
-    Engine->>DB: Read the window, write a fallback for unresolved rows
+    Engine->>DB: Settle each decision: close its task, store the plan or a fallback
     Engine->>Engine: Apply the resolved plans to the match (AdvanceWithPlans)
 ```
 
@@ -333,32 +333,32 @@ How the plan travels:
 1. **Agents wait first.** Each agent concurrency slot keeps one claim request open
    at the gateway. The gateway holds it for up to the agent's wait (5 seconds by
    default, 20 at most) and then answers `204`; the agent reissues it at once.
-2. **The engine writes the row.** The same statement that inserts a pending model
-   decision calls `pg_notify('battlefield_decision_ready', ...)`, so PostgreSQL
-   delivers the notification only after the row is committed.
+2. **The engine writes the rows.** One transaction inserts the decision and its task, and
+   the task's insert calls `pg_notify('battlefield_agent_task_ready', ...)`, so PostgreSQL
+   delivers the notification only after both rows are committed.
 3. **The gateway claims it.** Its `LISTEN` connection wakes every held claim
-   request. Each runs the locked claim query; `SKIP LOCKED` gives each row to one
-   request, and the rest keep waiting. The winner's response is the job itself, with
-   a capability token valid only for that decision until its lease ends.
+   request. Each runs the locked claim query; `SKIP LOCKED` gives each task to one
+   request, and the rest keep waiting. The winner's response is the task itself, with
+   a capability token valid only for that decision until its run must end.
 4. **The model submits through the gateway.** The runner (an API tool loop or a CLI
    configured with the gateway's MCP URL) calls the tools with the token. The
-   gateway validates the plan and sets the row to `accepted`.
-5. **The engine reads the row.** The engine is never called. It counts the
-   window's unresolved rows every 100 ms (`battle_decisions_window_idx`, one query
+   gateway validates the plan and stores it as the task's answer.
+5. **The engine settles the decision.** The engine is never called. It counts the
+   window's open tasks every 100 ms (`battle_decisions_window_idx`, one query
    for all factions) until none remain or `ai.decisionTimeout` (3 minutes by
-   default) passes, then reads the window once and falls back for anything
-   unresolved.
+   default) passes. It then stores the plan that each decision plays: the task's answer, or
+   a fallback without one.
 
 The engine, gateway and agent never call each other about a decision; they share
-only its row. The notification only saves latency: if it is lost, the next claim
-request finds the row within one long poll. A plan arriving at the deadline races
-the fallback, and the `version` check lets exactly one write win (see
+only its rows. The notification only saves latency: if it is lost, the next claim
+request finds the task within one long poll. A plan arriving at the deadline races
+the fallback, and the task's row lock lets exactly one of them win (see
 [timeout and fallback](#53-timeout-and-fallback)).
 
 The engine creates a decision row for every faction:
 
-- A `scripted` controller submits its deterministic baseline immediately through the
-  same validation service.
+- A `scripted` controller's deterministic baseline is stored with the decision, after the
+  [checks that every plan must pass](ai-decisions.md#submitted-plans).
 - A `model` controller remains pending until an agent claims and resolves it.
 
 Using the same durable record shape supports consistent history and
@@ -380,8 +380,7 @@ At the decision deadline:
 - later windows reuse the faction's previously active plan;
 - the fallback is stored with status `fallback`, keeping the error category of a
   runner that already failed, or `timeout` when the request was still unresolved;
-- a racing model submission and fallback are resolved by version and status
-  predicates, so only one wins;
+- when a model's submission races the fallback, only [one wins](database.md#idempotency-and-versions);
 - the stored plan is applied exactly like an accepted model plan.
 
 ### 5.4 Pause, resume, and stop
@@ -390,7 +389,7 @@ At the decision deadline:
 - Pausing a running battle retains and heartbeats its lease.
 - Paused time extends the current decision and tick deadlines.
 - Resuming continues the same in-memory attempt.
-- Stopping releases the battle lease and fails outstanding decisions with `battle_stopped`.
+- Stopping releases the battle lease and closes outstanding decision tasks with `battle_stopped`.
 - A stopped or reclaimed battle prevents the previous engine owner from making
   further guarded writes.
 
@@ -399,8 +398,8 @@ At the decision deadline:
 Unfinished battles expire one hour after creation, including queued and paused
 time. The engine sweeps at startup and every minute independently of active
 battle processing. It atomically marks expired battles failed with
-`battle_timeout`, clears their leases, and cancels pending/running decisions
-using the `battle_stopped` cancellation category. History and tick
+`battle_timeout`, clears their leases, and closes their open decision tasks
+with the `battle_stopped` category. History and tick
 state remain available; active admission slots are released but daily usage is
 not refunded. While the engine is offline, expiry waits for restart.
 
@@ -497,7 +496,7 @@ battle service, rather than in the engine.
 ## 6. AI decisions
 
 Each faction's controller is either scripted or a model profile. For a model, the
-decision agent claims the durable decision, runs an API tool loop or an isolated
+decision agent claims the decision's durable task, runs an API tool loop or an isolated
 subscription CLI against the AI gateway's MCP tools, and the gateway validates and
 records one submitted plan. The engine applies whatever the decision resolved to,
 accepted or fallback, exactly like a scripted plan. Background drafting for
@@ -505,7 +504,7 @@ faction profiles reuses the same agents, runners and capability model with a
 separate tool set.
 
 Battle creation freezes each model faction's model and reasoning effort, and
-decision rows record lifecycle timestamps that the inspector and traces expose.
+decisions and their tasks record lifecycle timestamps that the inspector and traces expose.
 
 [AI decisions](ai-decisions.md) owns this contract: runners and CLI isolation,
 model and effort selection, decision timing, context prefetch, prompt provenance
@@ -879,19 +878,19 @@ navigation.
 
 ### Model-facing capability
 
-The AI gateway mints each model session an HMAC-signed token containing one request
-ID and expiry. Agents cannot mint capabilities and never receive the signing
-secret. The gateway's MCP endpoints verify the signature, expiry, and equality
-between the authorized and supplied request IDs.
+The AI gateway mints each model session an HMAC-signed token containing the type and ID
+of one task and an expiry. Agents cannot mint capabilities and never receive the signing
+secret. The gateway's MCP endpoint verifies the signature and expiry, offers only the
+tools of the token's task type, and requires every call to name the token's task.
 
 Tool bodies are bounded, plan fields are validated, and model-provided state is never authoritative.
 
 ### Agent control plane
 
-`/internal/agent/claim`, `/fail`, `/usage`, `/generation-finish` and `/enabled`
-require a distinct worker bearer secret of at least 32 bytes, compared in constant
-time. The AI gateway refuses to start, and denies agent authentication, when it is
-missing, shorter or equal to the signing secret. Both agent placements, the API
+`/internal/agent/claim`, `/finish` and `/enabled` require a distinct worker bearer
+secret of at least 32 bytes, compared in constant time. The AI gateway refuses to
+start, and denies agent authentication, when it is missing, shorter or equal to the
+signing secret. Both agent placements, the API
 agent in K3s and the CLI agent in its VM, share this one secret (see
 [limitations](#12-current-limitations)). Claims return server-minted,
 request-scoped capabilities; agents never receive the signing key.
@@ -970,7 +969,7 @@ it:
 | `engine.concurrency` | 4 | Battles one engine runs at once (1–8), one claim loop per slot |
 | `engine.maxAttempts` | 3 | Crashed or lease-expired attempts per battle before `attempts_exhausted`; graceful requeues are refunded |
 | `engine.shutdownTimeout` | 10s | Bound for final writes and requeue during shutdown |
-| `ai.decisionTimeout` | 3m | Engine decision deadline and agent execution timeout; a battle whose windows all run to it must still end within the one-hour battle limit |
+| `ai.decisionTimeout` | 3m | How long the engine waits for a decision, and the longest a model may run for one; a battle whose windows all run to it must still end within the one-hour battle limit |
 | `ai.agentConcurrency` | 1 when omitted; the checked-in configurations set 4 | Execution slots per agent process (1–8) |
 | `resultCache.ttl` / `resultCache.timeout` | 1h / 100ms | Completed-battle cache entry lifetime and per-operation deadline |
 

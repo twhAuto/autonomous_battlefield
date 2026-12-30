@@ -33,7 +33,7 @@ autonomous_battlefield/
 │   │   ├── game/               # Deterministic state transitions
 │   │   │   └── controller/     # Infrastructure-free controller contracts
 │   │   ├── platform/           # Code any game could use
-│   │   │   ├── agents/         # Job dispatch, the worker, runners, providers and tokens;
+│   │   │   ├── agents/         # Tasks, their dispatch, the worker, runners, providers and tokens;
 │   │   │   │                   # model profiles and who may use them
 │   │   │   ├── identity/{authn,members,people}/ # Sign-in and permissions, invitations, display names
 │   │   │   ├── observability/  # logging, metrics, tracing, requestid, redact (leaf packages)
@@ -44,7 +44,7 @@ autonomous_battlefield/
 │   │   │   └── signedtoken/    # HMAC signing for capability tokens and local session cookies
 │   │   ├── ai/                 # Shared decision contracts; subpackages for validation, model
 │   │   │                       # views, prompts, jobs, the AI gateway's tools and evaluations
-│   │   ├── generation/         # Faction background generation jobs and quotas
+│   │   ├── generation/         # Faction background requests and quotas
 │   │   ├── telemetry/          # The game's log messages and the traces it always keeps
 │   │   └── ...                 # app, config
 │   ├── test/                   # Cross-package tests and fixtures; no runtime code
@@ -191,7 +191,7 @@ each internal package, and the rules that keep them apart.
 1. [`backend/internal/ai/types.go`](../../backend/internal/ai/types.go)
 2. [`backend/internal/battle/worker/decisions.go`](../../backend/internal/battle/worker/decisions.go), starting at `resolveDecisionWindow`
 3. [`backend/internal/battle/repo/decisions.go`](../../backend/internal/battle/repo/decisions.go)
-4. [`backend/internal/platform/agents/dispatch/claims.go`](../../backend/internal/platform/agents/dispatch/claims.go) (claims), then [`queues.go`](../../backend/internal/ai/mcpserver/queues.go) (what a claim holds) and [`server.go`](../../backend/internal/ai/mcpserver/server.go) (tools)
+4. [`backend/internal/platform/agents/dispatch/claims.go`](../../backend/internal/platform/agents/dispatch/claims.go) (claims), then [`server.go`](../../backend/internal/ai/mcpserver/server.go) (tools)
 5. [`backend/internal/platform/agents/worker/executor.go`](../../backend/internal/platform/agents/worker/executor.go)
 6. [`backend/internal/ai/jobs/jobs.go`](../../backend/internal/ai/jobs/jobs.go)
 7. [`backend/internal/platform/agents/runner/api.go`](../../backend/internal/platform/agents/runner/api.go)
