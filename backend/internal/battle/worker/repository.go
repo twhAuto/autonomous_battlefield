@@ -10,6 +10,7 @@ import (
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/battle/queue"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/game"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/game/controller"
 )
 
 // Repository describes the durable queue operations required by the worker.
@@ -25,9 +26,17 @@ type Repository interface {
 	RequeueBattle(context.Context, queue.Lease) error
 }
 
-// DecisionRepository is the decision persistence the engine needs: the shared contract
-// plus a cheap count of a window's unresolved decisions for polling while models work.
+// DecisionRepository is the decision persistence the engine needs.
 type DecisionRepository interface {
-	ai.DecisionRepository
-	CountPendingWindowDecisions(context.Context, string, int, uint64) (int, error)
+	// CreateOrReuseDecision opens a decision. Its plan is there at once when the parameters
+	// name one, or when an earlier attempt decided the same.
+	CreateOrReuseDecision(context.Context, ai.CreateDecisionParams) (ai.DecisionRecord, error)
+	ListFactionMemory(ctx context.Context, battleID string, attempt int, factionID string, beforeTick uint64) ([]ai.FactionMemoryEntry, error)
+	ListWindowDecisions(ctx context.Context, battleID string, attempt int, targetTick uint64) ([]ai.DecisionRecord, error)
+	// CountPendingWindowDecisions counts the decisions a model can still answer. It is cheap
+	// enough to poll while models work.
+	CountPendingWindowDecisions(ctx context.Context, battleID string, attempt int, targetTick uint64) (int, error)
+	// SettleDecision stores the plan that the battle plays: the model's, or the fallback when
+	// there is none. The returned decision has no plan when its battle was stopped.
+	SettleDecision(ctx context.Context, id string, fallback controller.PlanProposal, source string) (ai.DecisionRecord, error)
 }

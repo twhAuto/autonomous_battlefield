@@ -136,9 +136,13 @@ func (c battleLeagueColumns) value() *battleservice.BattleLeague {
 }
 
 func (r *Postgres) StopBattle(ctx context.Context, id string) error {
+	tx, err := r.db.Begin(ctx)
+	if err != nil {
+		return fmt.Errorf("begin stopping battle %q: %w", id, err)
+	}
+	defer tx.Rollback(ctx)
 	var stoppedStatus, previousStatus string
-	var stoppedDecisions int
-	err := r.db.QueryRow(ctx, `
+	err = tx.QueryRow(ctx, `
 		WITH target AS MATERIALIZED (
 			SELECT status FROM battle_runs WHERE id = $1
 		), stopped AS (
@@ -146,19 +150,11 @@ func (r *Postgres) StopBattle(ctx context.Context, id string) error {
 			SET status = 'stopped', paused = false, lease_owner = NULL, lease_expires_at = NULL,
 			    completed_at = now(), updated_at = now()
 			WHERE id = $1 AND status IN ('queued', 'running')
-			RETURNING id, status
-		), stopped_decisions AS (
-			UPDATE battle_decisions AS decision
-			SET status = 'failed', error_category = 'battle_stopped',
-			    lease_owner = NULL, lease_expires_at = NULL, resolved_at = now()
-			FROM stopped
-			WHERE decision.battle_id = stopped.id AND decision.status IN ('pending', 'running')
-			RETURNING decision.id
+			RETURNING status
 		)
 		SELECT COALESCE((SELECT status FROM stopped), ''),
-		       COALESCE((SELECT status FROM target), ''),
-		       (SELECT count(*) FROM stopped_decisions)
-	`, id).Scan(&stoppedStatus, &previousStatus, &stoppedDecisions)
+		       COALESCE((SELECT status FROM target), '')
+	`, id).Scan(&stoppedStatus, &previousStatus)
 	if err != nil {
 		return fmt.Errorf("stop battle %q: %w", id, err)
 	}
@@ -170,7 +166,10 @@ func (r *Postgres) StopBattle(ctx context.Context, id string) error {
 		// succeeds; stopping a battle that completed or failed stays a conflict.
 		return fmt.Errorf("%w: battle %q is %s", battleservice.ErrBattleNotActive, id, previousStatus)
 	}
-	return nil
+	if err := closeDecisions(ctx, tx, id); err != nil {
+		return fmt.Errorf("close the decisions of battle %q: %w", id, err)
+	}
+	return tx.Commit(ctx)
 }
 
 func (r *Postgres) SetBattlePaused(ctx context.Context, id string, paused bool) error {

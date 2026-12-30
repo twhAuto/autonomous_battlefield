@@ -28,7 +28,7 @@ limited to Tester and Admin ([roles](api.md#roles-and-ownership)).
 ```mermaid
 flowchart TD
     start((" ")) -->|created| pending([pending])
-    pending -->|scripted| accepted([accepted])
+    start -->|scripted| accepted([accepted])
     pending -->|claimed| running([running])
     running -->|submitted| accepted
     pending -->|stopped| failed([failed])
@@ -43,21 +43,25 @@ flowchart TD
     fallback --> done
 ```
 
+These are the statuses that battle history shows. The engine stores a model's decision
+together with a [task](#model-execution) that asks for the plan, and settles the decision
+once it has a plan to play. Until then the status and the error category are the task's.
+
 | Transition | When |
 | --- | --- |
-| created → `pending` | The engine opens a decision window for a faction. |
+| created → `pending` | The engine opens a decision window for a faction with a model. |
+| scripted → `accepted` | The engine stores a scripted controller's plan with the decision, after the same validation as a model's. |
 | blocked → `failed` | The decision is created while AI is stopped or the battle's model budget is spent (`ai_disabled_or_budget`). |
-| `pending` → `accepted` (scripted) | A scripted controller's plan is submitted directly by the engine. |
-| `pending` → `running` (claimed) | A worker claims a model decision and receives its request capability. An expired lease is reclaimed and stays `running`. |
+| `pending` → `running` (claimed) | A worker claims the decision's task and receives its request capability. |
 | `running` → `accepted` (submitted) | The model submits a valid plan with that capability. A model cannot submit from `pending`, because the capability is issued only by the claim. |
-| `pending` → `failed` (stopped) | The budget runs out at claim time (`decision_budget`), or the battle is stopped, expires or is requeued by a stopping engine (`battle_stopped`). |
-| `running` → `failed` (error) | The runner fails, or the battle is stopped, expires or is requeued. |
+| `pending` → `failed` (stopped) | The budget runs out at claim time (`decision_budget`), no worker takes the task in time (`timeout`), or the battle is stopped, expires or is requeued by a stopping engine (`battle_stopped`). |
+| `running` → `failed` (error) | The runner fails, the model has submitted too many invalid plans, or the battle is stopped, expires or is requeued. |
 | deadline → `fallback` | The window closes without an accepted plan; the engine records its fallback plan. |
 | `failed` → `fallback` | While the battle continues, the engine resolves a failed decision with its fallback plan. A failed decision whose battle has ended stays `failed`. |
 
-An accepted submission is idempotent when it repeats the stored idempotency key.
-Optimistic version checks prevent late or duplicate workers from overwriting
-another resolution.
+An accepted submission is idempotent when it repeats the stored idempotency key. The
+[database guide](database.md#idempotency-and-versions) describes how one plan wins when an
+answer and the deadline meet.
 
 ## Model execution
 
@@ -79,15 +83,16 @@ cancels still reports within five seconds, so it closes and the engine falls bac
 without waiting out its timeout.
 
 Deadlines come from the database, so network delay never extends a worker's time; keep
-the database, AI gateway and VM clocks synchronized. A decision's lease counts from the
-row's creation, not from the claim: it ends the gateway's `ai.decisionTimeout` plus five
-seconds after creation. The run ends with the lease, or `ai.decisionTimeout` after the
-claim if that is sooner, so a decision that waited for a slot runs only for the window it
-has left. The engine starts its own `ai.decisionTimeout` wait once it has created the
-window's decisions, so with the same setting on both sides a run ends at most five
-seconds after the engine falls back. A decision with less than ten seconds of lease left
-(half the lease, for leases under twenty seconds) is not claimed and falls back at the
-deadline. Pausing a battle extends the engine's wait but not a claimed lease.
+the database, AI gateway and VM clocks synchronized. A decision's time counts from its
+creation, not from the claim: it ends the engine's `ai.decisionTimeout` plus five seconds
+after creation. The run ends then, or `ai.decisionTimeout` after the claim if that is
+sooner, so a decision that waited for a slot runs only for the window it has left. The
+engine starts its own `ai.decisionTimeout` wait once it has created the window's decisions,
+so a run ends at most five seconds after the engine falls back. A decision with less than
+ten seconds left (half its time, when that is under twenty seconds) is not started: it
+fails, and the engine falls back without waiting for the deadline. Pausing a battle extends
+the engine's wait but not a decision's time, so a decision whose time ends during a pause
+falls back when the battle resumes.
 [CLI worker operations](https://github.com/twhAuto/ordinalfrontier-infra/blob/main/docs/operations/cli-worker.md) give the production worker's
 current setting.
 
@@ -407,8 +412,8 @@ omitting it enables default construction. Older plans may use
 
 ## Submission failures and fallback attribution
 
-When a runner fails before the deadline, the engine keeps its error category in the
-fallback record instead of replacing it with `timeout`. Malformed tool calls are
+A fallback records why the engine fell back: the error category of a run that failed before
+the deadline, and otherwise `timeout`, whatever the run reports later. Malformed tool calls are
 logged as `decision_tool_input_rejected` with only the request ID and missing field
 names; see [Antigravity troubleshooting](../developer/antigravity-cli.md#missing-plans).
 Each rejected submission issue is logged as `decision_validation_rejected` with its
@@ -429,6 +434,7 @@ submitted value.
 | Error category | Raised by | Meaning |
 | --- | --- | --- |
 | `timeout`, `refusal`, `rate_limit`, `provider` | API runner | Provider deadline, safety refusal, HTTP 429, or other provider failure |
+| `timeout` | Engine / task expiry | The window closed on an open decision, or no worker took it in time |
 | `mcp_connect`, `mcp_discovery`, `mcp_tool`, `mcp_context` | API/CLI runner | MCP session, tool-list, tool-call, or context-prefetch failure |
 | `unauthorized_tool`, `no_progress`, `step_limit` | API runner | Model requested a tool outside the session set, returned no tool call, or exceeded the profile's step limit |
 | `cli`, `cli_permission`, `cli_isolation`, `cli_provider` | CLI runner | Non-success CLI result, denied tool action, sandbox setup failure, or unsupported CLI provider |
@@ -437,8 +443,8 @@ submitted value.
 | `plan_not_submitted` | AI gateway | Runner reported success but the decision has no accepted plan |
 | `unsupported_task`, `profile_unavailable`, `capability`, `provider_unavailable` | Agent worker | The worker cannot read the claimed task, its profile is not executable locally, the claim carried no capability, or no runner could be built for the profile |
 | `runner` | Agent worker | Runner failed without a more specific category |
-| `decision_budget` | PostgreSQL admission trigger | The battle's model execution budget is exhausted at claim time; never for a league battle, which is budget-exempt |
-| `ai_disabled_or_budget` | PostgreSQL insert trigger | AI execution was stopped, or the battle's budget was already spent (not for a budget-exempt league battle), when the decision was created; the engine falls back at once |
+| `decision_budget` | PostgreSQL start trigger | The battle's model execution budget is exhausted at claim time; never for a league battle, which is budget-exempt |
+| `ai_disabled_or_budget` | PostgreSQL admission trigger | AI execution was stopped, or the battle's budget was already spent (not for a budget-exempt league battle), when the decision was created; the engine falls back at once |
 | `battle_stopped` | Battle stop route / expiry sweep / engine requeue | Battle stopped, expired or requeued by a stopping engine while the decision was open |
 
 Faction backgrounds share the worker and runner categories and have these of their own:

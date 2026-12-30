@@ -29,8 +29,6 @@ type Gateway struct {
 	AllowedOrigins   []string
 	CapabilitySecret string
 	AgentSecret      string
-	// DecisionTimeout is how long a model may take for a battle decision.
-	DecisionTimeout time.Duration
 }
 
 func parseModels(raw fileConfig, production bool) (Models, error) {
@@ -88,16 +86,11 @@ func parseGateway(raw fileConfig) (Gateway, error) {
 	if agentSecret == capabilitySecret {
 		return Gateway{}, fmt.Errorf("environment variables %q and %q must hold different secrets", envAgentSecret, envCapabilitySecret)
 	}
-	timeout, err := parseDecisionTimeout(raw)
-	if err != nil {
-		return Gateway{}, err
-	}
 	return Gateway{
 		Address:          address,
 		AllowedOrigins:   append([]string(nil), raw.AI.AllowedOrigins...),
 		CapabilitySecret: capabilitySecret,
 		AgentSecret:      agentSecret,
-		DecisionTimeout:  timeout,
 	}, nil
 }
 

@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/game/controller"
 )
 
 func TestFactionMemoryOutcomesReadRecordedEvents(t *testing.T) {
@@ -24,11 +25,9 @@ func TestFactionMemoryOutcomesReadRecordedEvents(t *testing.T) {
 		ToolSchemaVersion: ai.ToolSchema,
 		ObservationHash:   "outcome",
 		Observation:       ai.DecisionContext{SchemaVersion: ai.ContextSchema},
+		Plan:              &controller.PlanProposal{Name: "hold"},
 	}
 	if _, err := repo.CreateOrReuseDecision(ctx, p); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := db.Exec(ctx, `UPDATE battle_decisions SET status='accepted', resolved_plan='{"name":"hold"}' WHERE id=$1`, p.ID); err != nil {
 		t.Fatal(err)
 	}
 	events := []struct {

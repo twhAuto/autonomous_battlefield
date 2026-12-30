@@ -166,7 +166,7 @@ Keep domain validation in the service. The handler should concentrate on transpo
 
 | File | Responsibility |
 | --- | --- |
-| [`repository.go`](../../backend/internal/battle/worker/repository.go) | The worker's repository contract, including `BattlePaused`, and the engine's `DecisionRepository` (the shared decision contract plus the pending count). `worker.New(repository, decisions, config)` takes decisions explicitly; nil means scripted plans only. The job and lease types it uses (`queue.Job`, `queue.Lease`, `queue.ErrLeaseLost`) live in [`battle/queue`](../../backend/internal/battle/queue/queue.go), which `battle/repo` also imports, so the persistence adapter doesn't depend on the engine package |
+| [`repository.go`](../../backend/internal/battle/worker/repository.go) | The worker's repository contract, including `BattlePaused`, and the `DecisionRepository` through which the engine opens, awaits and settles decisions. `worker.New(repository, decisions, config)` takes decisions explicitly; nil means scripted plans only. The job and lease types it uses (`queue.Job`, `queue.Lease`, `queue.ErrLeaseLost`) live in [`battle/queue`](../../backend/internal/battle/queue/queue.go), which `battle/repo` also imports, so the persistence adapter doesn't depend on the engine package |
 | [`worker.go`](../../backend/internal/battle/worker/worker.go) | Construction, one claim loop per concurrency slot, battle/tick execution, persistence, and completion |
 | [`decisions.go`](../../backend/internal/battle/worker/decisions.go) | Decision-window preparation, waiting, validation, fallback, and logging. While models work, it polls `CountPendingWindowDecisions` (a `count(*)` that never reads frozen observations) and reads the full window once when it closes |
 | [`lifecycle.go`](../../backend/internal/battle/worker/lifecycle.go) | Worker readiness, pause/heartbeat waits, cancellation, and requeue |
@@ -197,13 +197,12 @@ The adapter stays in one package: [`postgres.go`](../../backend/internal/battle/
 
 [`decisions.go`](../../backend/internal/battle/repo/decisions.go) implements the AI decision repository:
 
-- create or reuse decisions;
-- notify waiting agents;
-- atomically claim compatible model work;
-- accept a versioned/idempotent plan;
-- resolve fallbacks;
-- record provider failures, validation failures, usage, and metadata;
-- list per-window and per-battle decision history.
+- create a decision with the [task](#internalplatformagents-general-agent-code) that asks a
+  model for its plan, or reuse the plan of an earlier attempt;
+- store a model's plan as the task's answer, and count invalid ones;
+- settle a decision with the model's plan or the engine's fallback;
+- close the open tasks of a battle that ends;
+- list per-window and per-battle decision history, joined with the tasks.
 
 SQL concurrency behavior is part of the application's correctness. Changes to status predicates, `FOR UPDATE SKIP LOCKED`, versions, owners, attempts, or leases require focused concurrency and race tests.
 
@@ -232,18 +231,17 @@ create their tables.
 ### `internal/platform/agents/dispatch`: handing out tasks
 
 `cmd/aigateway` serves `dispatch.Server` under `/internal/agent/`. It is plain JSON over HTTP,
-not MCP, and authenticates workers with their shared secret. It reads two `Queue`s: the task
-store, and an adapter for battle decisions, whose rows are in a table of their own. It knows
-nothing about what a task is for.
+not MCP, and authenticates workers with their shared secret. It knows nothing about what a
+task is for.
 
 | File | Responsibility |
 | --- | --- |
-| [`dispatch.go`](../../backend/internal/platform/agents/dispatch/dispatch.go) | The queue interface, routes, worker authentication and the operator's switch |
-| [`claims.go`](../../backend/internal/platform/agents/dispatch/claims.go) | Claim checks, the order of the queues, long polling and capability minting |
+| [`dispatch.go`](../../backend/internal/platform/agents/dispatch/dispatch.go) | The interface of the task store, routes, worker authentication and the operator's switch |
+| [`claims.go`](../../backend/internal/platform/agents/dispatch/claims.go) | Claim checks, long polling and capability minting |
 | [`reports.go`](../../backend/internal/platform/agents/dispatch/reports.go) | The end of a run: usage or failure, and what became of the task |
 
 A claim that finds no task holds the request open. A PostgreSQL notification closes an
-in-memory wake-up channel, and every waiting claim then reads its queue again.
+in-memory wake-up channel, and every waiting claim then reads the queue again.
 
 ### `internal/platform/agents/worker`: the agent's task executor
 
@@ -363,9 +361,9 @@ components and the rendered character limit. Faction limits are declared in
 update both when changing this API contract. Existing Unicode boundary tests cover
 editor, service, and generation validation.
 
-`decision.Service` deliberately receives only a `decision.SubmissionRepository`, which cannot modify battles or simulation state.
+`decision.Service` deliberately receives only a `decision.Repository`, which cannot modify battles or simulation state.
 
-### `internal/ai/mcpserver`: model tools and the decision queue
+### `internal/ai/mcpserver`: model tools
 
 The package holds the tools of both task types, which the platform's `toolserver` serves on
 `/mcp`:
@@ -374,9 +372,6 @@ The package holds the tools of both task types, which the platform's `toolserver
   `get_decision_context`, `get_unit_details` (1–4 exact unit IDs) and `submit_strategy_plan`;
 - faction backgrounds ([`generation.go`](../../backend/internal/ai/mcpserver/generation.go)):
   `get_background_context` and `submit_faction_background`.
-
-[`queues.go`](../../backend/internal/ai/mcpserver/queues.go) offers stored battle decisions
-to the [dispatch API](#internalplatformagentsdispatch-handing-out-tasks) as tasks.
 
 [`agentview/agent_context.go`](../../backend/internal/ai/agentview/agent_context.go) owns the explicit
 agent projection, frozen unit reference snapshot, and exact lookup. The full

@@ -13,7 +13,6 @@ import (
 
 	"github.com/twhAuto/autonomous_battlefield/backend/cmd/internal/startup"
 	"github.com/twhAuto/autonomous_battlefield/backend/cmd/internal/startup/database"
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai/jobs"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai/mcpserver"
 	battlerepo "github.com/twhAuto/autonomous_battlefield/backend/internal/battle/repo"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/config"
@@ -50,8 +49,6 @@ func run(ctx context.Context, configuration config.AIGatewayConfig) error {
 		WorkerSecret:     configuration.Gateway.AgentSecret,
 		Enabled:          repository.AgentEnabled,
 		Tasks:            tasks.NewStore(db),
-		Decisions:        mcpserver.DecisionQueue(repository, configuration.Gateway.DecisionTimeout),
-		DecisionType:     jobs.DecisionType,
 	})
 	if err != nil {
 		return err

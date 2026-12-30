@@ -361,14 +361,8 @@ func TestLoadAgentAndAIGatewayRequireSecrets(t *testing.T) {
 	}
 	t.Setenv(envCapabilitySecret, strings.Repeat("m", 32))
 	gateway, err := LoadAIGateway(path)
-	if err != nil || gateway.Gateway.CapabilitySecret != strings.Repeat("m", 32) || gateway.Gateway.Address != ":8084" || gateway.Gateway.DecisionTimeout != 3*time.Minute {
+	if err != nil || gateway.Gateway.CapabilitySecret != strings.Repeat("m", 32) || gateway.Gateway.Address != ":8084" {
 		t.Fatalf("gateway=%#v err=%v", gateway.Gateway, err)
-	}
-	for timeout, want := range map[string]time.Duration{"2s": 2 * time.Second, "bad": 0} {
-		gateway, err := LoadAIGateway(writeEngineConfigFile(t, "ai:\n  decisionTimeout: "+timeout+"\n"))
-		if gateway.Gateway.DecisionTimeout != want || (err == nil) != (want > 0) {
-			t.Fatalf("decision timeout %q: %s, %v", timeout, gateway.Gateway.DecisionTimeout, err)
-		}
 	}
 }
 

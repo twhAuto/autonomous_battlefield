@@ -45,9 +45,7 @@ func savedRecord() ai.DecisionRecord {
 			View:               game.View{State: game.State{BattleID: contextBattleID, Tick: 8}},
 		},
 		ProviderMetadata: map[string]any{"secret": "private-marker"},
-		CapabilityHash:   "private-marker",
-		Traceparent:      "private-marker",
-		IdempotencyKey:   "private-marker",
+		ObservationHash:  "private-marker",
 	}
 }
 

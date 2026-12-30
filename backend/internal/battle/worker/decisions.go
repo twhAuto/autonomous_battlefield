@@ -32,7 +32,6 @@ func (w *Worker) resolveDecisionWindow(ctx context.Context, lease queue.Lease, s
 	)
 	defer func() { tracing.EndSpan(span, err) }()
 	baselines := simulation.ScriptedPlans()
-	service := decision.NewService(w.decisions)
 	w.logger.InfoContext(ctx, "decision_window_started",
 		"battle_id", lease.BattleID,
 		"attempt", lease.Attempt,
@@ -40,7 +39,7 @@ func (w *Worker) resolveDecisionWindow(ctx context.Context, lease queue.Lease, s
 		"participant_count", len(simulation.FactionIDs()),
 		"decision_timeout_ms", w.config.DecisionTimeout.Milliseconds(),
 	)
-	if err := w.prepareDecisionWindow(ctx, lease, simulation, targetTick, baselines, service); err != nil {
+	if err := w.prepareDecisionWindow(ctx, lease, simulation, targetTick, baselines); err != nil {
 		return nil, err
 	}
 
@@ -72,10 +71,9 @@ func (w *Worker) prepareDecisionWindow(
 	simulation *game.Match,
 	targetTick uint64,
 	baselines map[string]controller.PlanProposal,
-	service *decision.Service,
 ) error {
 	for _, factionID := range simulation.FactionIDs() {
-		if err := w.prepareDecision(ctx, lease, simulation, factionID, targetTick, baselines, service); err != nil {
+		if err := w.prepareDecision(ctx, lease, simulation, factionID, targetTick, baselines); err != nil {
 			return err
 		}
 	}
@@ -89,7 +87,6 @@ func (w *Worker) prepareDecision(
 	factionID string,
 	targetTick uint64,
 	baselines map[string]controller.PlanProposal,
-	service *decision.Service,
 ) error {
 	snapshot, err := simulation.DecisionSnapshot(factionID)
 	if err != nil {
@@ -114,18 +111,21 @@ func (w *Worker) prepareDecision(
 	}
 	decisionContext.ObservationHash = hash
 	traceparent, tracestate := tracing.TraceContext(ctx)
-	record, err := w.decisions.CreateOrReuseDecision(ctx, ai.CreateDecisionParams{ID: decisionContext.RequestID, BattleID: lease.BattleID, Attempt: lease.Attempt,
+	params := ai.CreateDecisionParams{ID: decisionContext.RequestID, BattleID: lease.BattleID, Attempt: lease.Attempt,
 		FactionID: factionID, TargetTick: targetTick, ControllerType: setup.Controller.Type, ProfileID: setup.Controller.ProfileID,
 		Provider: setup.Controller.Provider, Runtime: setup.Controller.Runtime, ModelIdentifier: setup.Controller.ModelIdentifier, ReasoningEffort: setup.Controller.ReasoningEffort,
 		PromptVersion: prompts.Version, ToolSchemaVersion: ai.ToolSchema, Observation: decisionContext, ObservationHash: hash,
-		Traceparent: traceparent, Tracestate: tracestate})
+		Traceparent: traceparent, Tracestate: tracestate, Timeout: w.config.DecisionTimeout}
+	if setup.Controller.Type == ai.ControllerScripted {
+		if params.Plan, err = scriptedPlan(params, baselines[factionID]); err != nil {
+			return err
+		}
+	}
+	record, err := w.decisions.CreateOrReuseDecision(ctx, params)
 	if err != nil {
 		return err
 	}
 	w.logPreparedDecision(ctx, lease, targetTick, factionID, setup, record)
-	if setup.Controller.Type == ai.ControllerScripted && record.ResolvedPlan == nil {
-		return submitScriptedPlan(ctx, service, record, targetTick, baselines[factionID])
-	}
 	return nil
 }
 
@@ -176,15 +176,15 @@ func (w *Worker) logPreparedDecision(ctx context.Context, lease queue.Lease, tar
 		"profile_id", setup.Controller.ProfileID, "provider", setup.Controller.Provider, "runtime", setup.Controller.Runtime, "decision_status", record.Status)
 }
 
-func submitScriptedPlan(ctx context.Context, service *decision.Service, record ai.DecisionRecord, targetTick uint64, plan controller.PlanProposal) error {
-	result, err := service.SubmitPlan(ctx, ai.PlanSubmission{RequestID: record.ID, IdempotencyKey: record.ID + ":scripted", ExpectedVersion: record.Version, TargetTick: targetTick, Plan: plan})
-	if err != nil {
-		return err
+// scriptedPlan checks a scripted controller's plan by the rules that a model's plan must meet.
+func scriptedPlan(params ai.CreateDecisionParams, plan controller.PlanProposal) (*controller.PlanProposal, error) {
+	version := params.Observation.ExpectedVersion
+	record := ai.DecisionRecord{ID: params.ID, FactionID: params.FactionID, TargetTick: params.TargetTick, Version: version, Observation: params.Observation}
+	submission := ai.PlanSubmission{RequestID: params.ID, IdempotencyKey: params.ID, ExpectedVersion: version, TargetTick: params.TargetTick, Plan: plan}
+	if issues := decision.ValidateSubmission(record, submission); len(issues) > 0 {
+		return nil, fmt.Errorf("scripted plan rejected: %v", issues)
 	}
-	if !result.Accepted {
-		return fmt.Errorf("scripted plan rejected: %v", result.Errors)
-	}
-	return nil
+	return &plan, nil
 }
 
 func (w *Worker) waitForWindowDecisions(ctx context.Context, lease queue.Lease, targetTick uint64) error {
@@ -245,6 +245,8 @@ func (w *Worker) resolveDecisionPlans(
 	return plans, acceptedCount, fallbackCount, nil
 }
 
+// resolveDecisionRecord returns a decision with the plan to play. The plans of scripted
+// controllers and of earlier attempts are there already; a model's is settled here.
 func (w *Worker) resolveDecisionRecord(
 	ctx context.Context,
 	simulation *game.Match,
@@ -252,26 +254,15 @@ func (w *Worker) resolveDecisionRecord(
 	baselines map[string]controller.PlanProposal,
 	record ai.DecisionRecord,
 ) (ai.DecisionRecord, error) {
-	if record.Status == "failed" && record.ErrorCategory == "battle_stopped" {
-		return record, queue.ErrLeaseLost
-	}
-	if record.ResolvedPlan == nil {
+	if record.ControllerType == ai.ControllerModel {
 		fallback, source := fallbackPlan(simulation, targetTick, baselines, record)
-		category := fallbackCategory(record)
-		accepted, err := w.decisions.ResolveDecisionFallback(ctx, record.ID, record.Version, fallback, source, category)
-		if err != nil {
+		var err error
+		if record, err = w.decisions.SettleDecision(ctx, record.ID, fallback, source); err != nil {
 			return record, err
 		}
-		if accepted {
-			resolvedAt := time.Now()
-			record.Status, record.ResolvedPlan, record.FallbackSource = "fallback", &fallback, source
-			record.ErrorCategory, record.ResolvedAt = category, &resolvedAt
-		} else {
-			record, err = w.decisions.GetDecision(ctx, record.ID)
-			if err != nil {
-				return record, err
-			}
-		}
+	}
+	if record.ResolvedPlan == nil && record.ErrorCategory == ai.CategoryBattleStopped {
+		return record, queue.ErrLeaseLost
 	}
 	if record.ResolvedPlan == nil {
 		return record, fmt.Errorf("decision %s has no resolved plan", record.ID)
@@ -360,13 +351,6 @@ func decisionID(battleID string, attempt int, factionID string, targetTick uint6
 	bytes[6] = (bytes[6] & 0x0f) | 0x50
 	bytes[8] = (bytes[8] & 0x3f) | 0x80
 	return fmt.Sprintf("%x-%x-%x-%x-%x", bytes[0:4], bytes[4:6], bytes[6:8], bytes[8:10], bytes[10:16])
-}
-
-func fallbackCategory(record ai.DecisionRecord) string {
-	if record.Status == "failed" && record.ErrorCategory != "" {
-		return record.ErrorCategory
-	}
-	return "timeout"
 }
 
 func (w *Worker) heartbeatWindow(ctx context.Context, lease queue.Lease, nextHeartbeat time.Time) (time.Time, error) {

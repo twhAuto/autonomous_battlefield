@@ -101,39 +101,33 @@ type SubmissionResult struct {
 }
 
 type DecisionRecord struct {
-	ClaimedAt           *time.Time
-	ContextServedAt     *time.Time
-	RunnerCompletedAt   *time.Time
-	ReasoningEffort     string `json:"reasoningEffort,omitempty" yaml:"reasoningEffort,omitempty"`
-	LeaseExpiresAt      *time.Time
-	ID                  string
-	BattleID            string
-	Attempt             int
-	FactionID           string
-	TargetTick          uint64
-	Version             int64
-	Status              string
-	ControllerType      string
-	ProfileID           string
-	Provider            string
-	Runtime             string
-	ModelIdentifier     string
-	PromptVersion       string
-	ToolSchemaVersion   string
-	Observation         DecisionContext
-	ObservationHash     string
-	ResolvedPlan        *controller.PlanProposal
-	FallbackSource      string
-	ErrorCategory       string
-	Usage               agents.Usage
-	ProviderMetadata    map[string]any
-	IdempotencyKey      string
-	CapabilityHash      string
-	CapabilityExpiresAt time.Time
-	Traceparent         string
-	Tracestate          string
-	CreatedAt           time.Time
-	ResolvedAt          *time.Time
+	ClaimedAt         *time.Time
+	ContextServedAt   *time.Time
+	RunnerCompletedAt *time.Time
+	ReasoningEffort   string `json:"reasoningEffort,omitempty" yaml:"reasoningEffort,omitempty"`
+	ID                string
+	BattleID          string
+	Attempt           int
+	FactionID         string
+	TargetTick        uint64
+	Version           int64
+	Status            string
+	ControllerType    string
+	ProfileID         string
+	Provider          string
+	Runtime           string
+	ModelIdentifier   string
+	PromptVersion     string
+	ToolSchemaVersion string
+	Observation       DecisionContext
+	ObservationHash   string
+	ResolvedPlan      *controller.PlanProposal
+	FallbackSource    string
+	ErrorCategory     string
+	Usage             agents.Usage
+	ProviderMetadata  map[string]any
+	CreatedAt         time.Time
+	ResolvedAt        *time.Time
 }
 
 type ReferenceIdentity struct {

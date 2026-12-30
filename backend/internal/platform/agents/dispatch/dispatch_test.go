@@ -51,14 +51,12 @@ func always(record tasks.Record, err error) claimFunc {
 	return func(context.Context, tasks.Worker) (tasks.Record, error) { return record, err }
 }
 
-func testConfig(decisions, others *fakeQueue) Config {
+func testConfig(queue *fakeQueue) Config {
 	return Config{
 		CapabilitySecret: "signing-secret",
 		WorkerSecret:     "worker-secret",
 		Enabled:          func(context.Context) (bool, error) { return true, nil },
-		Tasks:            others,
-		Decisions:        decisions,
-		DecisionType:     "answer",
+		Tasks:            queue,
 		Logger:           slog.New(slog.DiscardHandler),
 	}
 }
@@ -84,20 +82,18 @@ func serve(server *Server, request *http.Request) *httptest.ResponseRecorder {
 	return response
 }
 
-func TestNewRequiresTheSwitchAndBothQueues(t *testing.T) {
+func TestNewRequiresTheSwitchAndAQueue(t *testing.T) {
 	for name, change := range map[string]func(*Config){
-		"switch":         func(c *Config) { c.Enabled = nil },
-		"task queue":     func(c *Config) { c.Tasks = nil },
-		"decision queue": func(c *Config) { c.Decisions = nil },
-		"decision type":  func(c *Config) { c.DecisionType = "" },
+		"switch": func(c *Config) { c.Enabled = nil },
+		"queue":  func(c *Config) { c.Tasks = nil },
 	} {
-		config := testConfig(&fakeQueue{}, &fakeQueue{})
+		config := testConfig(&fakeQueue{})
 		change(&config)
 		if _, err := New(config); err == nil {
 			t.Errorf("started without the %s", name)
 		}
 	}
-	config := testConfig(&fakeQueue{}, &fakeQueue{})
+	config := testConfig(&fakeQueue{})
 	config.Logger = nil
 	if testServer(t, config).config.Logger == nil {
 		t.Error("no default logger")
@@ -106,7 +102,7 @@ func TestNewRequiresTheSwitchAndBothQueues(t *testing.T) {
 
 func TestWorkerAuthenticationNeverFallsBackToTheCapabilitySecret(t *testing.T) {
 	for _, workerSecret := range []string{"", "signing-secret", "worker-secret"} {
-		config := testConfig(&fakeQueue{}, &fakeQueue{})
+		config := testConfig(&fakeQueue{})
 		config.WorkerSecret = workerSecret
 		server := testServer(t, config)
 		for _, provided := range []string{"", "Bearer ", "Bearer signing-secret", "worker-secret", "Bearer worker-secret"} {
@@ -124,16 +120,16 @@ func TestWorkerAuthenticationNeverFallsBackToTheCapabilitySecret(t *testing.T) {
 }
 
 func TestEveryRouteRequiresTheWorkerSecret(t *testing.T) {
-	decisions, others := &fakeQueue{}, &fakeQueue{}
-	server := testServer(t, testConfig(decisions, others))
+	queue := &fakeQueue{}
+	server := testServer(t, testConfig(queue))
 	for route, body := range map[string]string{"GET /enabled": "", "POST /claim": claimBody, "POST /finish": `{"requestId":"request","taskType":"write"}`} {
 		method, path, _ := strings.Cut(route, " ")
 		if response := serve(server, httptest.NewRequest(method, path, strings.NewReader(body))); response.Code != http.StatusUnauthorized {
 			t.Errorf("%s without a secret: status %d", route, response.Code)
 		}
 	}
-	if len(decisions.workers)+len(others.workers)+len(decisions.reports)+len(others.reports) != 0 {
-		t.Fatal("an unauthenticated request reached a queue")
+	if len(queue.workers)+len(queue.reports) != 0 {
+		t.Fatal("an unauthenticated request reached the queue")
 	}
 }
 
@@ -147,7 +143,7 @@ func TestEnabledFollowsTheOperatorsSwitch(t *testing.T) {
 		"off":        {false, nil, http.StatusServiceUnavailable},
 		"on":         {true, nil, http.StatusNoContent},
 	} {
-		config := testConfig(&fakeQueue{}, &fakeQueue{})
+		config := testConfig(&fakeQueue{})
 		config.Enabled = func(context.Context) (bool, error) { return tc.enabled, tc.err }
 		if response := serve(testServer(t, config), workerRequest(http.MethodGet, "/enabled", "")); response.Code != tc.status {
 			t.Errorf("%s: status %d, want %d", name, response.Code, tc.status)
@@ -155,30 +151,30 @@ func TestEnabledFollowsTheOperatorsSwitch(t *testing.T) {
 	}
 }
 
-func TestFinishReportsToTheTasksQueue(t *testing.T) {
+func TestFinishAnswersWithTheTaskAsItIsAfterwards(t *testing.T) {
 	succeeded := tasks.Record{Status: tasks.StatusSucceeded}
 	failed := tasks.Record{Status: tasks.StatusFailed, ErrorCategory: tasks.CategoryNoSubmission}
+	const report = `{"requestId":"request","taskType":"write"}`
 	for name, tc := range map[string]struct {
-		body               string
-		finished           tasks.Record
-		err                error
-		status             int
-		response           string
-		decisions, reports int
+		body     string
+		finished tasks.Record
+		err      error
+		status   int
+		response string
+		reports  int
 	}{
-		"accepted":             {`{"requestId":"request","taskType":"write"}`, succeeded, nil, http.StatusOK, `{"accepted":true}`, 0, 1},
-		"no accepted answer":   {`{"requestId":"request","taskType":"write"}`, failed, nil, http.StatusOK, `{"accepted":false,"errorCategory":"no_submission"}`, 0, 1},
-		"decision":             {`{"requestId":"request","taskType":"answer"}`, succeeded, nil, http.StatusOK, `{"accepted":true}`, 1, 0},
-		"no such task":         {`{"requestId":"request","taskType":"write"}`, tasks.Record{}, tasks.ErrNotFound, http.StatusNotFound, "no such running task", 0, 1},
-		"not stored":           {`{"requestId":"request","taskType":"write"}`, tasks.Record{}, errDatabase, http.StatusInternalServerError, "finish failed", 0, 1},
-		"without a request ID": {`{"taskType":"write"}`, succeeded, nil, http.StatusBadRequest, "invalid request", 0, 0},
-		"without a task type":  {`{"requestId":"request"}`, succeeded, nil, http.StatusBadRequest, "invalid request", 0, 0},
-		"unreadable":           {`{`, succeeded, nil, http.StatusBadRequest, "invalid request", 0, 0},
+		"accepted":             {report, succeeded, nil, http.StatusOK, `{"accepted":true}`, 1},
+		"no accepted answer":   {report, failed, nil, http.StatusOK, `{"accepted":false,"errorCategory":"no_submission"}`, 1},
+		"no such task":         {report, tasks.Record{}, tasks.ErrNotFound, http.StatusNotFound, "no such running task", 1},
+		"not stored":           {report, tasks.Record{}, errDatabase, http.StatusInternalServerError, "finish failed", 1},
+		"without a request ID": {`{"taskType":"write"}`, succeeded, nil, http.StatusBadRequest, "invalid request", 0},
+		"without a task type":  {`{"requestId":"request"}`, succeeded, nil, http.StatusBadRequest, "invalid request", 0},
+		"unreadable":           {`{`, succeeded, nil, http.StatusBadRequest, "invalid request", 0},
 	} {
-		decisions, others := &fakeQueue{finished: tc.finished, finishErr: tc.err}, &fakeQueue{finished: tc.finished, finishErr: tc.err}
-		response := serve(testServer(t, testConfig(decisions, others)), workerRequest(http.MethodPost, "/finish", tc.body))
-		if response.Code != tc.status || strings.TrimSpace(response.Body.String()) != tc.response || len(decisions.reports) != tc.decisions || len(others.reports) != tc.reports {
-			t.Errorf("%s: status %d %s with %d decision and %d other reports", name, response.Code, response.Body.String(), len(decisions.reports), len(others.reports))
+		queue := &fakeQueue{finished: tc.finished, finishErr: tc.err}
+		response := serve(testServer(t, testConfig(queue)), workerRequest(http.MethodPost, "/finish", tc.body))
+		if response.Code != tc.status || strings.TrimSpace(response.Body.String()) != tc.response || len(queue.reports) != tc.reports {
+			t.Errorf("%s: status %d %s with %d reports", name, response.Code, response.Body.String(), len(queue.reports))
 		}
 	}
 }
@@ -186,7 +182,7 @@ func TestFinishReportsToTheTasksQueue(t *testing.T) {
 func TestFinishStoresAndLogsTheReport(t *testing.T) {
 	var logs bytes.Buffer
 	queue := &fakeQueue{finished: tasks.Record{Status: tasks.StatusFailed, ErrorCategory: "provider"}}
-	config := testConfig(&fakeQueue{}, queue)
+	config := testConfig(queue)
 	config.Logger = slog.New(slog.NewJSONHandler(&logs, nil))
 	outcome := strings.Repeat("x", 200)
 	serve(testServer(t, config), workerRequest(http.MethodPost, "/finish",

@@ -92,27 +92,21 @@ func seed(t *testing.T, db *pgxpool.Pool) {
 	exec(t, db, insert, recentBattle, snapshot("9"), "completed", 2, result, now)
 	exec(t, db, insert, olderBattle, snapshot("8"), "completed", 1, result, now.Add(-240*time.Hour))
 	exec(t, db, insert, runningOne, snapshot("9"), "running", 1, nil, nil)
-	decision := `INSERT INTO battle_decisions(id,battle_id,attempt,faction_id,target_tick,status,controller_type,prompt_version,tool_schema_version,
-			observation,observation_hash,usage,provider_metadata,created_at,resolved_at)
-		VALUES($1,$2,$3,$4,$5,$6,'model','v','v','{}','h',$7,$8,$9,$10)`
 	created := now.Add(-time.Hour)
-	exec(
-		t,
-		db,
-		decision,
-		"00000000-0000-4000-8000-00000000d001",
-		recentBattle,
-		2,
-		factionA,
-		10,
-		"accepted",
-		`{"inputTokens":100,"cachedInputTokens":40,"outputTokens":10}`,
-		`{"validationFailures":1}`,
-		created,
-		created.Add(2*time.Second),
-	)
-	exec(t, db, decision, "00000000-0000-4000-8000-00000000d002", recentBattle, 2, factionA, 20, "fallback", `{}`, `{}`, created, created.Add(4*time.Second))
-	exec(t, db, decision, "00000000-0000-4000-8000-00000000d003", recentBattle, 1, factionA, 10, "fallback", `{"inputTokens":999}`, `{}`, created, created)
+	asked := func(id string, attempt, tick int, status string, invalid int, usage string, latency time.Duration) {
+		task, answer := "succeeded", new("{}")
+		if status == "fallback" {
+			task, answer = "failed", nil
+		}
+		exec(t, db, `INSERT INTO agent_tasks(id,type,owner_id,status,profile_id,runtime,run_seconds,expires_at,answer,invalid_answers,usage)
+			VALUES($1,'battle_decision','admin',$2,'claude','cli',60,now(),$3,$4,$5)`, id, task, answer, invalid, usage)
+		exec(t, db, `INSERT INTO battle_decisions(id,battle_id,attempt,faction_id,target_tick,status,controller_type,prompt_version,tool_schema_version,
+				observation,observation_hash,resolved_plan,created_at,resolved_at)
+			VALUES($1,$2,$3,$4,$5,$6,'model','v','v','{}','h','{}',$7,$8)`, id, recentBattle, attempt, factionA, tick, status, created, created.Add(latency))
+	}
+	asked("00000000-0000-4000-8000-00000000d001", 2, 10, "accepted", 1, `{"inputTokens":100,"cachedInputTokens":40,"outputTokens":10}`, 2*time.Second)
+	asked("00000000-0000-4000-8000-00000000d002", 2, 20, "fallback", 0, `{}`, 4*time.Second)
+	asked("00000000-0000-4000-8000-00000000d003", 1, 10, "fallback", 0, `{"inputTokens":999}`, 0)
 	// A retry reuses earlier plans as accepted: a reused fallback keeps its source and
 	// still counts as a fallback; a reused model plan is marked retry_reuse and does not.
 	reused := `INSERT INTO battle_decisions(id,battle_id,attempt,faction_id,target_tick,status,controller_type,prompt_version,tool_schema_version,
@@ -222,7 +216,9 @@ func TestEloResultsAgainstPostgres(t *testing.T) {
 	if got := read(all, olderBattle); len(got) != 1 || got[0].ID != olderBattle {
 		t.Fatalf("cutoff %+v", got)
 	}
-	exec(t, db, `UPDATE battle_decisions SET status='accepted', resolved_plan='{}' WHERE status='fallback' AND attempt=2`)
+	// A retried battle asks no model again for what it reuses, so only the source tells.
+	exec(t, db, `DELETE FROM agent_tasks USING battle_decisions d WHERE d.id=agent_tasks.id AND d.status='fallback' AND d.attempt=2`)
+	exec(t, db, `UPDATE battle_decisions SET status='accepted' WHERE status='fallback' AND attempt=2`)
 	if got := read(analyticsservice.Filter{LeagueID: leagueID}, ""); len(got) != 1 || !got[0].Fallback {
 		t.Fatalf("reused fallback %+v", got)
 	}
