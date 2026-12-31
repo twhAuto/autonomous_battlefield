@@ -27,7 +27,10 @@ GRANT INSERT ON player_membership_audit TO battlefield_api;
 
 -- The API creates a battle, and pauses or stops it. The engine plays it, and alone writes
 -- its course and result.
-GRANT SELECT, INSERT, UPDATE (status, paused, lease_owner, lease_expires_at, completed_at, updated_at)
+GRANT SELECT,
+    INSERT (id, scenario_id, scenario_digest, scenario_snapshot, requested_ticks, initial_state, current_state,
+        traceparent, tracestate, owner_id, admission_exempt, tester_allowance, decision_budget_exempt),
+    UPDATE (status, paused, lease_owner, lease_expires_at, completed_at, updated_at)
     ON battle_runs TO battlefield_api;
 GRANT SELECT, UPDATE (status, attempt, current_tick, current_state, lease_owner, lease_expires_at, started_at, completed_at,
         result, error_code, error_message, graceful_requeues, paused, updated_at)

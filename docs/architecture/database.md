@@ -42,9 +42,11 @@ are shared, because they are where work passes from one component to another.
 | `runtime_policy` | No component; an operator sets it with the application login | API, engine, AI gateway |
 
 Three `NOLOGIN` roles, `battlefield_api`, `battlefield_engine` and
-`battlefield_ai_gateway`, hold exactly these rights. On the shared tables they are
-limited to the columns that each component writes. A few rights are narrower or wider
-than the table says:
+`battlefield_ai_gateway`, hold the rights for this. A role reads whole tables, and on the
+shared tables it writes only the columns that its component writes: the API cannot
+store a battle's result, and only the AI gateway can store an answer. Rights do not limit
+the values in those columns: when a component may change the status of a battle or a task
+is a rule of its code. A few rights are narrower or wider than the table says:
 
 - The API can add to `player_membership_audit` but neither read nor change it.
 - The API and the AI gateway may update `runtime_policy.id`, which PostgreSQL requires
@@ -524,8 +526,10 @@ interleave DDL.
   cluster-wide role, so the earlier migrations are taken down only from 00016.
 - Grant a new table to its [component's role](#component-roles) in the migration that adds
   it, and add it to `componentRights` in `migrations/component_roles_integration_test.go`,
-  which fails for a table it does not know. Nothing is granted by default. On `battle_runs`
-  and `agent_tasks`, a new column needs a grant too.
+  which fails for a table it does not know. Nothing is granted by default.
+- Grant a new column of `battle_runs` or `agent_tasks` to the component that writes it.
+  Every role that reads a table can read its new columns without a grant, so data that
+  another component must not see belongs in a table of its own.
 - Update repository scanning, serialization and tests in the same change, and update
   this page when tables, roles, triggers or coordination rules change.
 

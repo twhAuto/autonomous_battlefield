@@ -42,7 +42,9 @@ var componentRights = map[string]map[string]string{
 	"faction_generation_accounts":    {api: "SELECT, INSERT, UPDATE"},
 	"faction_background_generations": {api: "SELECT, INSERT", gateway: "SELECT"},
 	"battle_runs": {
-		api: "SELECT, INSERT, UPDATE(completed_at lease_expires_at lease_owner paused status updated_at)",
+		api: "SELECT, INSERT(admission_exempt current_state decision_budget_exempt id initial_state owner_id requested_ticks scenario_digest " +
+			"scenario_id scenario_snapshot tester_allowance traceparent tracestate), " +
+			"UPDATE(completed_at lease_expires_at lease_owner paused status updated_at)",
 		engine: "SELECT, UPDATE(attempt completed_at current_state current_tick error_code error_message graceful_requeues " +
 			"lease_expires_at lease_owner paused result started_at status updated_at)",
 	},
@@ -110,7 +112,8 @@ func heldRights(t *testing.T, db *sql.DB) map[string]map[string]string {
 					FROM pg_attribute WHERE attrelid = object.oid AND attnum > 0 AND NOT attisdropped AND has_column_privilege(role.oid, object.oid, attnum, privilege))
 			END, ', ' ORDER BY position), '')
 		FROM pg_class object CROSS JOIN pg_roles role
-		CROSS JOIN unnest(ARRAY['SELECT', 'INSERT', 'UPDATE', 'REFERENCES', 'DELETE', 'TRUNCATE', 'TRIGGER']) WITH ORDINALITY AS known(privilege, position)
+		CROSS JOIN unnest(ARRAY['SELECT', 'INSERT', 'UPDATE', 'REFERENCES', 'DELETE', 'TRUNCATE', 'TRIGGER'] ||
+			CASE WHEN current_setting('server_version_num')::integer >= 170000 THEN ARRAY['MAINTAIN'] ELSE '{}' END) WITH ORDINALITY AS known(privilege, position)
 		WHERE object.relnamespace = current_schema()::regnamespace AND object.relkind IN ('r', 'p', 'v', 'm', 'f') AND role.rolname IN ($1, $2, $3)
 		GROUP BY object.relname, role.rolname`, api, engine, gateway)
 	if err != nil {
@@ -139,6 +142,7 @@ func TestComponentsAreRefusedTheWorkOfOthers(t *testing.T) {
 	for role, statements := range map[string][]string{
 		api: {
 			`INSERT INTO battle_events (battle_id, attempt, sequence, tick, type, payload) VALUES (gen_random_uuid(), 1, 1, 1, 'unit_destroyed', '{}')`,
+			`INSERT INTO battle_runs (id, status, result) VALUES (gen_random_uuid(), 'completed', '{}')`,
 			`UPDATE battle_runs SET result = '{}'`,
 			`UPDATE battle_decisions SET resolved_plan = '{}'`,
 			`UPDATE agent_tasks SET answer = '{}'`,
