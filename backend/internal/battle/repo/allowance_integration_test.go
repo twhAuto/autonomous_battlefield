@@ -9,6 +9,7 @@ import (
 	"time"
 
 	battleservice "github.com/twhAuto/autonomous_battlefield/backend/internal/battle/service"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/postgres/postgrestest"
 )
 
 func TestBattleAllowanceAgainstPostgres(t *testing.T) {
@@ -44,7 +45,7 @@ func TestBattleAllowanceAgainstPostgres(t *testing.T) {
 		{false, battleservice.Allowance{DailyLimit: playerDaily, UnfinishedLimit: playerUnfinished, ServiceUnfinishedLimit: global}},
 		{true, battleservice.Allowance{DailyLimit: testerDaily, UnfinishedLimit: testerUnfinished, ServiceUnfinishedLimit: global}},
 	} {
-		got, err := NewPostgres(db).BattleAllowance(ctx, owner, tc.tester)
+		got, err := NewPostgres(postgrestest.As(t, db, "battlefield_api")).BattleAllowance(ctx, owner, tc.tester)
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -15,20 +15,21 @@ import (
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai/jobs"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/generation"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents/tasks"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/postgres/postgrestest"
 )
 
 // decide creates the task of a battle decision, with its engine still waiting for the plan.
-func decide(t *testing.T, p *Postgres, id string) {
+func decide(t *testing.T, p services, id string) {
 	t.Helper()
 	task := tasks.New{ID: id, Type: jobs.DecisionType, Priority: jobs.DecisionPriority, ProfileID: "decisions", Runtime: "cli", StartWithin: time.Minute, RunWithin: time.Minute}
-	if _, err := tasks.NewStore(p.db).Create(context.Background(), task); err != nil {
+	if _, err := tasks.NewStore(postgrestest.As(t, p.owner, "battlefield_engine")).Create(context.Background(), task); err != nil {
 		t.Fatal(err)
 	}
 }
 
-func claimDecision(t *testing.T, p *Postgres, id string) {
+func claimDecision(t *testing.T, p services, id string) {
 	t.Helper()
-	task, err := tasks.NewStore(p.db).Claim(context.Background(), tasks.Worker{ID: "vm", Types: []string{jobs.DecisionType}, ProfileIDs: []string{"decisions"}})
+	task, err := tasks.NewStore(p.gateway.db).Claim(context.Background(), tasks.Worker{ID: "vm", Types: []string{jobs.DecisionType}, ProfileIDs: []string{"decisions"}})
 	if err != nil || task.ID != id {
 		t.Fatalf("claimed decision %q, want %q: %v", task.ID, id, err)
 	}
@@ -47,7 +48,7 @@ func TestGlobalCLISlotHeldUntilWorkerCompletion(t *testing.T) {
 	if _, e := claim(p, c.ProfileID); !errors.Is(e, tasks.ErrNone) {
 		t.Fatalf("second CLI started: %v", e)
 	}
-	if ok, e := p.Submit(ctx, first.ID, "A valid background"); e != nil || !ok {
+	if ok, e := p.gateway.Submit(ctx, first.ID, "A valid background"); e != nil || !ok {
 		t.Fatal(ok, e)
 	}
 	if _, e := claim(p, c.ProfileID); !errors.Is(e, tasks.ErrNone) {
@@ -70,7 +71,7 @@ func TestDecisionsGoBeforeWaitingGenerations(t *testing.T) {
 	decide(t, p, decisionID)
 	worker := tasks.Worker{ID: "vm", Types: []string{generation.TaskType, jobs.DecisionType}, ProfileIDs: []string{c.ProfileID, "decisions"}}
 	for _, want := range []string{decisionID, background.ID} {
-		if task, err := tasks.NewStore(p.db).Claim(context.Background(), worker); err != nil || task.ID != want {
+		if task, err := tasks.NewStore(p.gateway.db).Claim(context.Background(), worker); err != nil || task.ID != want {
 			t.Fatalf("claimed %q, want %q: %v", task.ID, want, err)
 		}
 	}
@@ -105,7 +106,7 @@ func TestFourSharedCLISlotsAcrossConcurrentClaims(t *testing.T) {
 	if claimed != 3 {
 		t.Fatalf("generation claimed %d slots alongside one battle; want 3", claimed)
 	}
-	if ok, err := tasks.NewStore(p.db).Answer(context.Background(), decisionID, "plan"); err != nil || !ok {
+	if ok, err := tasks.NewStore(p.gateway.db).Answer(context.Background(), decisionID, "plan"); err != nil || !ok {
 		t.Fatal(ok, err)
 	}
 	if _, err := claim(p, c.ProfileID); !errors.Is(err, tasks.ErrNone) {

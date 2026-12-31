@@ -28,7 +28,7 @@ func TestDoctrinePersistenceAndTickZeroAgainstPostgres(t *testing.T) {
 	t.Cleanup(func() { _, _ = db.Exec(context.Background(), `DELETE FROM factions WHERE id=$1`, id) })
 	checkDoctrineProfileRoundTrip(t, ctx, db, id)
 	checkLegacyFactionGetsDefaultDoctrine(t, ctx, db)
-	checkOpeningDecisionIsAcceptedOnce(t, ctx, NewPostgres(db), id)
+	checkOpeningDecisionIsAcceptedOnce(t, ctx, db, id)
 }
 
 // checkDoctrineProfileRoundTrip creates and updates a faction through the service and
@@ -89,10 +89,11 @@ func checkLegacyFactionGetsDefaultDoctrine(t *testing.T, ctx context.Context, db
 
 // checkOpeningDecisionIsAcceptedOnce submits a tick-zero decision twice and saves the
 // opening tick twice: the decision stops being pending and only one event is stored.
-func checkOpeningDecisionIsAcceptedOnce(t *testing.T, ctx context.Context, repo *Postgres, factionID string) {
+func checkOpeningDecisionIsAcceptedOnce(t *testing.T, ctx context.Context, db *pgxpool.Pool, factionID string) {
 	t.Helper()
+	repo := componentsOn(t, db)
 	battleID := randomUUID(t)
-	t.Cleanup(func() { _, _ = repo.db.Exec(context.Background(), `DELETE FROM battle_runs WHERE id=$1`, battleID) })
+	t.Cleanup(func() { _, _ = db.Exec(context.Background(), `DELETE FROM battle_runs WHERE id=$1`, battleID) })
 	job := createAndClaimBattle(t, ctx, repo, battleID)
 	orders := []controller.RecruitmentOrder{}
 	plan := controller.PlanProposal{Name: "save", RecruitmentOrders: &orders}
@@ -111,18 +112,18 @@ func checkOpeningDecisionIsAcceptedOnce(t *testing.T, ctx context.Context, repo 
 		PromptVersion:     prompts.Version,
 		ToolSchemaVersion: ai.ToolSchema,
 	}
-	record, err := repo.CreateOrReuseDecision(ctx, params)
+	record, err := repo.engine.CreateOrReuseDecision(ctx, params)
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _, _ = repo.db.Exec(context.Background(), `DELETE FROM agent_tasks WHERE id=$1`, record.ID) })
-	if _, err := tasks.NewStore(repo.db).Claim(ctx, tasks.Worker{ID: "worker", Types: []string{jobs.DecisionType}, ProfileIDs: []string{params.ProfileID}}); err != nil {
+	t.Cleanup(func() { _, _ = db.Exec(context.Background(), `DELETE FROM agent_tasks WHERE id=$1`, record.ID) })
+	if _, err := tasks.NewStore(repo.gateway.db).Claim(ctx, tasks.Worker{ID: "worker", Types: []string{jobs.DecisionType}, ProfileIDs: []string{params.ProfileID}}); err != nil {
 		t.Fatal(err)
 	}
 	requirePendingDecisions(t, ctx, repo, job.Lease, 1)
 	submission := ai.PlanSubmission{RequestID: record.ID, ExpectedVersion: record.Version, TargetTick: 0, IdempotencyKey: "opening", Plan: plan}
 	for range 2 {
-		result, err := repo.SubmitDecisionPlan(ctx, submission)
+		result, err := repo.gateway.SubmitDecisionPlan(ctx, submission)
 		if err != nil || !result.Accepted {
 			t.Fatalf("submit %+v %v", result, err)
 		}
@@ -130,19 +131,19 @@ func checkOpeningDecisionIsAcceptedOnce(t *testing.T, ctx context.Context, repo 
 	requirePendingDecisions(t, ctx, repo, job.Lease, 0)
 	transition := game.Transition{Tick: 0, State: game.State{BattleID: battleID, OpeningComplete: true}, Events: []game.Event{{Sequence: 1, Tick: 0, Type: "opening_completed", Data: map[string]any{}}}}
 	for range 2 {
-		if err := repo.SaveTick(ctx, job.Lease, transition, time.Minute); err != nil {
+		if err := repo.engine.SaveTick(ctx, job.Lease, transition, time.Minute); err != nil {
 			t.Fatal(err)
 		}
 	}
-	events, err := repo.ListBattleEvents(ctx, battleID, job.Lease.Attempt, 0, 100, true)
+	events, err := repo.api.ListBattleEvents(ctx, battleID, job.Lease.Attempt, 0, 100, true)
 	if err != nil || len(events) != 1 {
 		t.Fatalf("duplicate opening events: %d %v", len(events), err)
 	}
 }
 
-func requirePendingDecisions(t *testing.T, ctx context.Context, repo *Postgres, lease queue.Lease, want int) {
+func requirePendingDecisions(t *testing.T, ctx context.Context, repo components, lease queue.Lease, want int) {
 	t.Helper()
-	pending, err := repo.CountPendingWindowDecisions(ctx, lease.BattleID, lease.Attempt, 0)
+	pending, err := repo.engine.CountPendingWindowDecisions(ctx, lease.BattleID, lease.Attempt, 0)
 	if err != nil || pending != want {
 		t.Fatalf("pending decisions = %d, %v; want %d", pending, err, want)
 	}

@@ -30,9 +30,11 @@ identity with the registered one. Every script that works on the cluster sources
 including `run-k6.sh` and `zap-baseline.sh`.
 [`local-settings.cjs`](../../scripts/dev/local-settings.cjs) checks `.env` against the
 [settings list](../architecture/configuration.md#change-a-setting) and prints it as
-Kubernetes Secrets. `test-dev-environment.py` and `local-settings.test.cjs` run both
-with stand-ins for Docker and Kubernetes. See [local setup](local-setup.md) for the
-commands and the [configuration model](../architecture/configuration.md) for the files.
+Kubernetes Secrets, and [`add-database-logins.cjs`](../../scripts/dev/add-database-logins.cjs)
+gives each component a login in an `.env` that lacks one. `test-dev-environment.py` and
+`local-settings.test.cjs` run them with stand-ins for Docker and Kubernetes. See
+[local setup](local-setup.md) for the commands and the
+[configuration model](../architecture/configuration.md) for the files.
 
 ## Deployment code
 

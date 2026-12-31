@@ -8,7 +8,7 @@
 //                                     and random values for what they do not hold
 const crypto = require('node:crypto');
 const fs = require('node:fs');
-const {validateRules} = require('../lib/application-rules.cjs');
+const {validateRules, withoutOwnLogin} = require('../lib/application-rules.cjs');
 const {settings, ignored} = require('../../backend/settings/environment.json');
 
 const known = new Set([...settings.map(setting => setting.name), ...ignored]);
@@ -54,9 +54,8 @@ function secrets(values) {
     groups[group] ??= {};
     if (values.has(name) || value !== undefined) groups[group][name] = values.get(name) ?? value;
   }
-  // Production gives the AI gateway a login of its own. Here it may share the application's.
-  const {database} = groups;
-  database.AI_GATEWAY_DATABASE_URL ||= database.MCP_DATABASE_URL || database.DATABASE_URL;
+  // The manifests know the AI gateway's address only by its current name.
+  groups.database.AI_GATEWAY_DATABASE_URL ||= groups.database.MCP_DATABASE_URL;
   const encode = data => Object.fromEntries(Object.entries(data).map(([name, value]) => [name, Buffer.from(value).toString('base64')]));
   const items = Object.entries(groups).map(([group, data]) => ({
     apiVersion: 'v1', kind: 'Secret', type: 'Opaque',
@@ -82,6 +81,18 @@ function newDatabase() {
     ['DATABASE_URL', `postgres://battlefield:${password}@battlefield-postgres:5432/battlefield?sslmode=disable`]];
 }
 
+// Addresses with a new login and password for the components that have none of their own. The
+// migration job creates the logins, so a new password needs no change in the database.
+function newComponentLogins(values) {
+  for (const setting of settings) if (setting.group === 'database') checkSetting(setting, values);
+  return new Map(withoutOwnLogin(values).map(key => {
+    const address = new URL(values.get('DATABASE_URL'));
+    address.username = `battlefield_${key.replace('_DATABASE_URL', '').toLowerCase()}_login`;
+    address.password = random(24);
+    return [key, address.href];
+  }));
+}
+
 function newLogin() {
   return [['BATTLEFIELD_AUTH_MODE', 'local-password'], ['BATTLEFIELD_AUTH_ENABLED', 'true'], ['BATTLEFIELD_ADMIN_USERNAME', 'admin'],
     ['BATTLEFIELD_ADMIN_PASSWORD', random()], ['BATTLEFIELD_SESSION_SECRET', random()], ['BATTLEFIELD_AUTH_COOKIE_SECURE', 'false']];
@@ -98,7 +109,10 @@ function create(found, databaseVolume) {
     ...settings.filter(({group}) => group === 'ai').map(({name, secret, required, default: value = ''}) => [name, secret && required ? random() : value]),
     ...(found.get('battlefield-ai') || []),
   ]);
-  return check(values);
+  const added = newComponentLogins(values);
+  // The earlier name of the AI gateway's address may still hold the login of the application.
+  if (added.has('AI_GATEWAY_DATABASE_URL')) values.delete('MCP_DATABASE_URL');
+  return check(new Map([...values, ...added]));
 }
 
 function main([command, file, databaseVolume]) {
@@ -113,4 +127,4 @@ function main([command, file, databaseVolume]) {
 if (require.main === module) {
   try { main(process.argv.slice(2)); } catch (error) { console.error(error.message); process.exitCode = 1; }
 }
-module.exports = {read, check, secrets, live, create};
+module.exports = {read, check, secrets, live, create, newComponentLogins};

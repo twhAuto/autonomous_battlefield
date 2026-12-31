@@ -34,9 +34,10 @@ var fallbackPlan = controller.PlanProposal{Name: "fallback"}
 // decisionBench is a running battle in a private schema, whose limits a test may change.
 type decisionBench struct {
 	*testing.T
-	ctx      context.Context
+	components
+	ctx context.Context
+	// db is the schema's owner, for fixtures.
 	db       *pgxpool.Pool
-	repo     *Postgres
 	battleID string
 }
 
@@ -72,7 +73,7 @@ func newDecisionBench(t *testing.T) *decisionBench {
 		t.Fatal(err)
 	}
 	t.Cleanup(db.Close)
-	b := &decisionBench{T: t, ctx: ctx, db: db, repo: NewPostgres(db)}
+	b := &decisionBench{T: t, components: componentsOn(t, db), ctx: ctx, db: db}
 	b.battleID = b.battle(nil)
 	return b
 }
@@ -85,10 +86,10 @@ func (b *decisionBench) battle(change func(*battleservice.CreateBattleParams)) s
 	if change != nil {
 		change(&params)
 	}
-	if err := b.repo.CreateBattle(b.ctx, params); err != nil {
+	if err := b.api.CreateBattle(b.ctx, params); err != nil {
 		b.Fatal(err)
 	}
-	if _, err := b.repo.ClaimBattle(b.ctx, "engine", time.Minute, 3); err != nil {
+	if _, err := b.engine.ClaimBattle(b.ctx, "engine", time.Minute, 3); err != nil {
 		b.Fatal(err)
 	}
 	return params.ID
@@ -113,7 +114,7 @@ func (b *decisionBench) params() ai.CreateDecisionParams {
 
 func (b *decisionBench) open(params ai.CreateDecisionParams) ai.DecisionRecord {
 	b.Helper()
-	record, err := b.repo.CreateOrReuseDecision(b.ctx, params)
+	record, err := b.engine.CreateOrReuseDecision(b.ctx, params)
 	if err != nil {
 		b.Fatal(err)
 	}
@@ -121,7 +122,7 @@ func (b *decisionBench) open(params ai.CreateDecisionParams) ai.DecisionRecord {
 }
 
 func (b *decisionBench) claim() (tasks.Record, error) {
-	return tasks.NewStore(b.db).Claim(b.ctx, tasks.Worker{ID: "worker", Types: []string{jobs.DecisionType}, ProfileIDs: []string{"profile"}})
+	return tasks.NewStore(b.gateway.db).Claim(b.ctx, tasks.Worker{ID: "worker", Types: []string{jobs.DecisionType}, ProfileIDs: []string{"profile"}})
 }
 
 // running opens a decision that a worker has claimed.
@@ -136,7 +137,7 @@ func (b *decisionBench) running() ai.DecisionRecord {
 
 func (b *decisionBench) submit(id, key, name string) ai.SubmissionResult {
 	b.Helper()
-	result, err := b.repo.SubmitDecisionPlan(b.ctx, ai.PlanSubmission{RequestID: id, IdempotencyKey: key, ExpectedVersion: 1, TargetTick: 10, Plan: controller.PlanProposal{Name: name}})
+	result, err := b.gateway.SubmitDecisionPlan(b.ctx, ai.PlanSubmission{RequestID: id, IdempotencyKey: key, ExpectedVersion: 1, TargetTick: 10, Plan: controller.PlanProposal{Name: name}})
 	if err != nil {
 		b.Fatal(err)
 	}
@@ -145,14 +146,14 @@ func (b *decisionBench) submit(id, key, name string) ai.SubmissionResult {
 
 func (b *decisionBench) finish(id string, report tasks.Report) {
 	b.Helper()
-	if _, err := tasks.NewStore(b.db).Finish(b.ctx, id, report); err != nil {
+	if _, err := tasks.NewStore(b.gateway.db).Finish(b.ctx, id, report); err != nil {
 		b.Fatal(err)
 	}
 }
 
 func (b *decisionBench) get(id string) ai.DecisionRecord {
 	b.Helper()
-	record, err := b.repo.GetDecision(b.ctx, id)
+	record, err := b.gateway.GetDecision(b.ctx, id)
 	if err != nil {
 		b.Fatal(err)
 	}
@@ -161,7 +162,7 @@ func (b *decisionBench) get(id string) ai.DecisionRecord {
 
 func (b *decisionBench) settle(id string) ai.DecisionRecord {
 	b.Helper()
-	record, err := b.repo.SettleDecision(b.ctx, id, fallbackPlan, "previous_plan")
+	record, err := b.engine.SettleDecision(b.ctx, id, fallbackPlan, "previous_plan")
 	if err != nil {
 		b.Fatal(err)
 	}
@@ -170,7 +171,7 @@ func (b *decisionBench) settle(id string) ai.DecisionRecord {
 
 func (b *decisionBench) requirePending(want int) {
 	b.Helper()
-	if got, err := b.repo.CountPendingWindowDecisions(b.ctx, b.battleID, 1, 10); err != nil || got != want {
+	if got, err := b.engine.CountPendingWindowDecisions(b.ctx, b.battleID, 1, 10); err != nil || got != want {
 		b.Fatalf("%d decisions pending, want %d: %v", got, want, err)
 	}
 }
@@ -250,7 +251,7 @@ func (b *decisionBench) requireFirstContextRead(id string) {
 	b.Helper()
 	var served *time.Time
 	for range 2 {
-		if err := b.repo.RecordDecisionContextServed(b.ctx, id); err != nil {
+		if err := b.gateway.RecordDecisionContextServed(b.ctx, id); err != nil {
 			b.Fatal(err)
 		}
 		record := b.get(id)
@@ -304,7 +305,7 @@ func (b *decisionBench) requireDecision(name, id, status, category, plan string)
 
 func (b *decisionBench) close(id, category string) {
 	b.Helper()
-	if err := tasks.NewStore(b.db).Close(b.ctx, category, id); err != nil {
+	if err := tasks.NewStore(b.gateway.db).Close(b.ctx, category, id); err != nil {
 		b.Fatal(err)
 	}
 }
@@ -312,7 +313,7 @@ func (b *decisionBench) close(id, category string) {
 func (b *decisionBench) rejectToTheLimit(id string) {
 	b.Helper()
 	for n := range ai.InvalidSubmissionLimit {
-		if closed, err := b.repo.RejectDecisionPlan(b.ctx, id); err != nil || closed != (n == ai.InvalidSubmissionLimit-1) {
+		if closed, err := b.gateway.RejectDecisionPlan(b.ctx, id); err != nil || closed != (n == ai.InvalidSubmissionLimit-1) {
 			b.Errorf("invalid plan %d: closed %t, %v", n+1, closed, err)
 		}
 	}
@@ -333,10 +334,10 @@ func TestASubmissionCountsOnce(t *testing.T) {
 	if record := b.settle(id); planName(record) != "advance" {
 		t.Errorf("plan %q", planName(record))
 	}
-	if _, err := b.repo.SubmitDecisionPlan(b.ctx, ai.PlanSubmission{RequestID: randomUUID(t)}); !errors.Is(err, ai.ErrDecisionNotFound) {
+	if _, err := b.gateway.SubmitDecisionPlan(b.ctx, ai.PlanSubmission{RequestID: randomUUID(t)}); !errors.Is(err, ai.ErrDecisionNotFound) {
 		t.Errorf("unknown decision: %v", err)
 	}
-	if _, err := b.repo.SettleDecision(b.ctx, randomUUID(t), fallbackPlan, "previous_plan"); !errors.Is(err, ai.ErrDecisionNotFound) {
+	if _, err := b.engine.SettleDecision(b.ctx, randomUUID(t), fallbackPlan, "previous_plan"); !errors.Is(err, ai.ErrDecisionNotFound) {
 		t.Errorf("settled an unknown decision: %v", err)
 	}
 }
@@ -357,12 +358,13 @@ func TestOnlyOneOfAnAnswerAndTheFallbackWins(t *testing.T) {
 		both.Go(func() {
 			<-start
 			time.Sleep(rand.N(1500 * time.Microsecond)) // settling needs one round trip more
-			submitted, submitErr = b.repo.SubmitDecisionPlan(b.ctx, ai.PlanSubmission{RequestID: id, IdempotencyKey: "once", ExpectedVersion: 1, TargetTick: 10, Plan: controller.PlanProposal{Name: "advance"}})
+			plan := controller.PlanProposal{Name: "advance"}
+			submitted, submitErr = b.gateway.SubmitDecisionPlan(b.ctx, ai.PlanSubmission{RequestID: id, IdempotencyKey: "once", ExpectedVersion: 1, TargetTick: 10, Plan: plan})
 		})
 		both.Go(func() {
 			<-start
 			time.Sleep(rand.N(300 * time.Microsecond))
-			played, settleErr = b.repo.SettleDecision(b.ctx, id, fallbackPlan, "previous_plan")
+			played, settleErr = b.engine.SettleDecision(b.ctx, id, fallbackPlan, "previous_plan")
 		})
 		close(start)
 		both.Wait()
@@ -382,11 +384,11 @@ func TestOnlyOneOfAnAnswerAndTheFallbackWins(t *testing.T) {
 	t.Logf("the answer won %d times, the fallback %d times", won[true], won[false])
 }
 
-// whileHeld does the first piece of work in a transaction, starts the second on a connection of
+// whileHeld does the first piece of work in a transaction of its component, starts the second on a connection of
 // its own, and commits the first only once the second waits for it.
-func (b *decisionBench) whileHeld(first func(*Postgres), second func()) {
+func (b *decisionBench) whileHeld(component *Postgres, first func(*Postgres), second func()) {
 	b.Helper()
-	tx, err := b.db.Begin(b.ctx)
+	tx, err := component.db.Begin(b.ctx)
 	if err != nil {
 		b.Fatal(err)
 	}
@@ -425,24 +427,24 @@ func TestAnAnswerAndTheFallbackWaitForEachOther(t *testing.T) {
 		return ai.PlanSubmission{RequestID: id, IdempotencyKey: "once", ExpectedVersion: 1, TargetTick: 10, Plan: controller.PlanProposal{Name: "advance"}}
 	}
 	answered := b.running().ID
-	b.whileHeld(func(held *Postgres) {
+	b.whileHeld(b.gateway, func(held *Postgres) {
 		if result, err := held.SubmitDecisionPlan(b.ctx, submission(answered)); err != nil || !result.Accepted {
 			t.Errorf("the plan was refused: %+v %v", result, err)
 		}
 	}, func() {
-		if played, err := b.repo.SettleDecision(b.ctx, answered, fallbackPlan, "previous_plan"); err != nil || planName(played) != "advance" {
+		if played, err := b.engine.SettleDecision(b.ctx, answered, fallbackPlan, "previous_plan"); err != nil || planName(played) != "advance" {
 			t.Errorf("the engine missed an answer that was being stored: %+v %v", played, err)
 		}
 	})
 	b.requireDecision("answered", answered, "accepted", "", "advance")
 
 	settled := b.running().ID
-	b.whileHeld(func(held *Postgres) {
+	b.whileHeld(b.engine, func(held *Postgres) {
 		if _, err := held.SettleDecision(b.ctx, settled, fallbackPlan, "previous_plan"); err != nil {
 			t.Error(err)
 		}
 	}, func() {
-		if result, err := b.repo.SubmitDecisionPlan(b.ctx, submission(settled)); err != nil || result.Accepted {
+		if result, err := b.gateway.SubmitDecisionPlan(b.ctx, submission(settled)); err != nil || result.Accepted {
 			t.Errorf("a plan was accepted after the engine had settled the decision: %+v %v", result, err)
 		}
 	})
@@ -459,21 +461,21 @@ func TestStoppingABattleAndAskingAModelWaitForEachOther(t *testing.T) {
 		}
 	}
 	first := b.params()
-	b.whileHeld(func(held *Postgres) {
+	b.whileHeld(b.engine, func(held *Postgres) {
 		if _, err := held.CreateOrReuseDecision(b.ctx, first); err != nil {
 			t.Error(err)
 		}
-	}, func() { stop(b.repo) })
+	}, func() { stop(b.api) })
 	b.requireDecision("asked before the stop", first.ID, "failed", ai.CategoryBattleStopped, "")
 
 	b.battleID = b.battle(nil)
 	second := b.params()
-	b.whileHeld(stop, func() {
-		if _, err := b.repo.CreateOrReuseDecision(b.ctx, second); !errors.Is(err, queue.ErrLeaseLost) {
+	b.whileHeld(b.api, stop, func() {
+		if _, err := b.engine.CreateOrReuseDecision(b.ctx, second); !errors.Is(err, queue.ErrLeaseLost) {
 			t.Errorf("asked a model for a stopped battle: %v", err)
 		}
 	})
-	if _, err := b.repo.GetDecision(b.ctx, second.ID); !errors.Is(err, ai.ErrDecisionNotFound) {
+	if _, err := b.gateway.GetDecision(b.ctx, second.ID); !errors.Is(err, ai.ErrDecisionNotFound) {
 		t.Errorf("a stopped battle has a new decision: %v", err)
 	}
 	if _, err := b.claim(); !errors.Is(err, tasks.ErrNone) {
@@ -481,7 +483,7 @@ func TestStoppingABattleAndAskingAModelWaitForEachOther(t *testing.T) {
 	}
 	retried := b.params()
 	retried.BattleID, retried.Attempt = b.battle(nil), 2
-	if _, err := b.repo.CreateOrReuseDecision(b.ctx, retried); !errors.Is(err, queue.ErrLeaseLost) {
+	if _, err := b.engine.CreateOrReuseDecision(b.ctx, retried); !errors.Is(err, queue.ErrLeaseLost) {
 		t.Errorf("asked a model for an attempt that does not run: %v", err)
 	}
 }
@@ -492,7 +494,7 @@ func TestTheEngineWaitsForADecisionThatIsJustStarting(t *testing.T) {
 	b := newDecisionBench(t)
 	id := b.open(b.params()).ID
 	b.exec(`UPDATE agent_tasks SET expires_at = now() + interval '1 second' WHERE id = $1`, id)
-	b.whileHeld(func(held *Postgres) {
+	b.whileHeld(b.gateway, func(held *Postgres) {
 		worker := tasks.Worker{ID: "worker", Types: []string{jobs.DecisionType}, ProfileIDs: []string{"profile"}}
 		if task, err := tasks.NewStore(held.db).Claim(b.ctx, worker); err != nil || task.ID != id {
 			t.Errorf("claimed %q: %v", task.ID, err)
@@ -635,17 +637,17 @@ func TestARunEndsWithTheDecisionWindow(t *testing.T) {
 // Whatever ends a battle, or its attempt, no worker may start one of its decisions afterwards.
 func TestDecisionsCloseWithTheirBattle(t *testing.T) {
 	for name, end := range map[string]func(*decisionBench) error{
-		"stopped": func(b *decisionBench) error { return b.repo.StopBattle(b.ctx, b.battleID) },
+		"stopped": func(b *decisionBench) error { return b.api.StopBattle(b.ctx, b.battleID) },
 		"expired": func(b *decisionBench) error {
 			b.exec(`UPDATE battle_runs SET created_at = now() - interval '61 minutes' WHERE id = $1`, b.battleID)
-			return b.repo.ExpireBattles(b.ctx)
+			return b.engine.ExpireBattles(b.ctx)
 		},
 		"requeued": func(b *decisionBench) error {
 			lease := queue.Lease{BattleID: b.battleID, Attempt: 1, Owner: "engine"}
-			if err := b.repo.RequeueBattle(b.ctx, lease); err != nil {
+			if err := b.engine.RequeueBattle(b.ctx, lease); err != nil {
 				return err
 			}
-			if err := b.repo.RequeueBattle(b.ctx, lease); !errors.Is(err, queue.ErrLeaseLost) {
+			if err := b.engine.RequeueBattle(b.ctx, lease); !errors.Is(err, queue.ErrLeaseLost) {
 				b.Errorf("requeued twice: %v", err)
 			}
 			return nil

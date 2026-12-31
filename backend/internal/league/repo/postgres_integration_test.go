@@ -24,6 +24,7 @@ import (
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/league"
 	leagueservice "github.com/twhAuto/autonomous_battlefield/backend/internal/league/service"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/postgres"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/postgres/postgrestest"
 	"github.com/twhAuto/autonomous_battlefield/backend/migrations"
 )
 
@@ -60,6 +61,12 @@ func privateDatabase(t *testing.T) *pgxpool.Pool {
 	}
 	t.Cleanup(db.Close)
 	return db
+}
+
+// asAPI returns connections with the rights of the API, which runs leagues.
+func asAPI(t *testing.T, db *pgxpool.Pool) *pgxpool.Pool {
+	t.Helper()
+	return postgrestest.As(t, db, "battlefield_api")
 }
 
 func uuid(t *testing.T) string {
@@ -113,7 +120,7 @@ func schedule(t *testing.T, repo *Postgres, fn func(context.Context, leagueservi
 
 func TestLeagueRoundTripAgainstPostgres(t *testing.T) {
 	db := privateDatabase(t)
-	repo, ctx, l := NewPostgres(db), context.Background(), sampleLeague(t)
+	repo, ctx, l := NewPostgres(asAPI(t, db)), context.Background(), sampleLeague(t)
 	if err := repo.CreateLeague(ctx, l); err != nil {
 		t.Fatal(err)
 	}
@@ -142,7 +149,7 @@ func TestLeagueRoundTripAgainstPostgres(t *testing.T) {
 
 func TestSchedulerStoreAgainstPostgres(t *testing.T) {
 	db := privateDatabase(t)
-	repo, ctx, l := NewPostgres(db), context.Background(), sampleLeague(t)
+	repo, ctx, l := NewPostgres(asAPI(t, db)), context.Background(), sampleLeague(t)
 	if err := repo.CreateLeague(ctx, l); err != nil {
 		t.Fatal(err)
 	}
@@ -227,7 +234,7 @@ func requireEngine(t *testing.T, ctx context.Context, store leagueservice.Schedu
 
 func TestCapacityCountsUnfinishedBattlesAndTheirCLISides(t *testing.T) {
 	db := privateDatabase(t)
-	repo := NewPostgres(db)
+	repo := NewPostgres(asAPI(t, db))
 	ctx := context.Background()
 	battle := func(status string, controllers ...map[string]string) {
 		factions := []map[string]any{}
@@ -264,7 +271,7 @@ func TestCapacityCountsUnfinishedBattlesAndTheirCLISides(t *testing.T) {
 
 func TestScheduleLockAdmitsOnePassAtATime(t *testing.T) {
 	db := privateDatabase(t)
-	repo := NewPostgres(db)
+	repo := NewPostgres(asAPI(t, db))
 	holding, release, finished := make(chan struct{}), make(chan struct{}), make(chan error, 1)
 	go func() {
 		_, err := repo.Schedule(context.Background(), func(context.Context, leagueservice.SchedulerStore) error {
@@ -294,7 +301,7 @@ func TestScheduleLockAdmitsOnePassAtATime(t *testing.T) {
 
 func TestCancelLeagueAgainstPostgres(t *testing.T) {
 	db := privateDatabase(t)
-	repo, ctx, l := NewPostgres(db), context.Background(), sampleLeague(t)
+	repo, ctx, l := NewPostgres(asAPI(t, db)), context.Background(), sampleLeague(t)
 	battleID := uuid(t)
 	insertBattle(t, db, battleID)
 	l.Fixtures[0].Status, l.Fixtures[0].Attempts, l.Fixtures[0].BattleID = league.FixtureRunning, 1, &battleID
@@ -338,7 +345,7 @@ func requireStranded(t *testing.T, repo *Postgres, want ...leagueservice.Strande
 
 func TestDisqualificationAgainstPostgres(t *testing.T) {
 	db := privateDatabase(t)
-	repo, ctx, l := NewPostgres(db), context.Background(), sampleLeague(t)
+	repo, ctx, l := NewPostgres(asAPI(t, db)), context.Background(), sampleLeague(t)
 	battleID := uuid(t)
 	insertBattle(t, db, battleID)
 	l.Fixtures[0].Status, l.Fixtures[0].Attempts, l.Fixtures[0].BattleID = league.FixtureRunning, 1, &battleID
@@ -422,7 +429,7 @@ func requireLocked(t *testing.T, ctx context.Context, repo *Postgres) {
 
 func TestCancelLeagueRejectsMissingAndCompletedLeagues(t *testing.T) {
 	db := privateDatabase(t)
-	repo, ctx := NewPostgres(db), context.Background()
+	repo, ctx := NewPostgres(asAPI(t, db)), context.Background()
 	if _, _, err := repo.CancelLeague(ctx, uuid(t)); !errors.Is(err, leagueservice.ErrLeagueNotFound) {
 		t.Fatalf("missing err = %v", err)
 	}
@@ -445,10 +452,10 @@ func TestBattleReadShowsItsLeague(t *testing.T) {
 	insertBattle(t, db, battleID)
 	insertBattle(t, db, outside)
 	l.Fixtures[3].Status, l.Fixtures[3].Attempts, l.Fixtures[3].BattleID = league.FixtureRunning, 1, &battleID
-	if err := NewPostgres(db).CreateLeague(ctx, l); err != nil {
+	if err := NewPostgres(asAPI(t, db)).CreateLeague(ctx, l); err != nil {
 		t.Fatal(err)
 	}
-	battles := battlerepo.NewPostgres(db)
+	battles := battlerepo.NewPostgres(asAPI(t, db))
 	run, err := battles.GetBattle(ctx, battleID)
 	if err != nil || run.League == nil {
 		t.Fatalf("league battle = %+v, %v", run, err)

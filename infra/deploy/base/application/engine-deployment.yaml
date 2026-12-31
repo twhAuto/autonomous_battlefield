@@ -51,7 +51,7 @@ spec:
               valueFrom:
                 secretKeyRef:
                   name: battlefield-database
-                  key: DATABASE_URL
+                  key: ENGINE_DATABASE_URL
             - name: ENGINE_WORKER_ID
               valueFrom:
                 fieldRef:

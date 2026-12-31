@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/identity/authn"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/postgres"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/postgres/postgrestest"
 	"github.com/twhAuto/autonomous_battlefield/backend/migrations"
 )
 
@@ -47,16 +48,12 @@ func isolatedAdminDatabase(t *testing.T) string {
 func TestDurableModelAccessAcrossAPIInstances(t *testing.T) {
 	connection := isolatedAdminDatabase(t)
 	ctx := context.Background()
-	first, err := pgxpool.New(ctx, connection)
+	db, err := pgxpool.New(ctx, connection)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer first.Close()
-	second, err := pgxpool.New(ctx, connection)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer second.Close()
+	defer db.Close()
+	first, second := postgrestest.As(t, db, "battlefield_api"), postgrestest.As(t, db, "battlefield_api")
 	h := &Handler{Service: &Service{Repository: &Postgres{DB: first}, Profiles: registry()}}
 	other := &Handler{Service: &Service{Repository: &Postgres{DB: second}, Profiles: registry()}}
 	w := request(h, "GET", nil, authn.Admin)

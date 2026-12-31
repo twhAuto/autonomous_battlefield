@@ -65,6 +65,22 @@ class DeployedSettings(unittest.TestCase):
         self.assertTrue(used)
         self.assertEqual({(workload, name) for workload, name in used if name not in names}, set())
 
+    def test_each_component_gets_only_its_own_database_login(self):
+        """A pod knows its address as DATABASE_URL; only the migration job, which creates the logins, gets all."""
+        expected = {'battlefield-api': {'DATABASE_URL': 'API_DATABASE_URL'},
+                    'battlefield-engine': {'DATABASE_URL': 'ENGINE_DATABASE_URL'},
+                    'battlefield-ai-gateway': {'DATABASE_URL': 'AI_GATEWAY_DATABASE_URL'},
+                    'battlefield-migrate': {name: name for name in ('DATABASE_URL', 'API_DATABASE_URL', 'ENGINE_DATABASE_URL', 'AI_GATEWAY_DATABASE_URL')}}
+        found = {}
+        for directory in ('application', 'migration'):
+            for workload, container in containers(DEPLOY / 'base' / directory):
+                self.assertNotIn('battlefield-database', json.dumps(container.get('envFrom', [])), workload)
+                for entry in container.get('env', []):
+                    secret = entry.get('valueFrom', {}).get('secretKeyRef', {})
+                    if secret.get('name') == 'battlefield-database':
+                        found.setdefault(workload, {})[entry['name']] = secret['key']
+        self.assertEqual(found, expected)
+
     def test_gateway_probe_outlasts_its_database_ping(self):
         manifest = (DEPLOY / 'base/application/ai-gateway-deployment.yaml').read_text()
         source = (ROOT / 'backend/cmd/aigateway/main.go').read_text()

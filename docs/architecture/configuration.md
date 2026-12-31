@@ -111,7 +111,9 @@ the [delivery job](https://github.com/twhAuto/ordinalfrontier-infra/blob/main/do
 infrastructure and application configuration and restart application pods even
 when images are unchanged. Backend YAML and environment settings are
 loaded at startup; standalone processes must also be restarted after changes.
-Editing a password file does not rotate the PostgreSQL role.
+A deployment sets the passwords of the components'
+[database logins](database.md#deployment-and-access), but not the owner's: PostgreSQL
+reads `POSTGRES_PASSWORD` only when it creates an empty database.
 
 ## Credential ownership
 

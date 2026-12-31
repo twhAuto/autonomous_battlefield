@@ -4,7 +4,9 @@ const assert = require('node:assert/strict');
 const {validateRules} = require('../lib/application-rules.cjs');
 const {settings} = require('../../backend/settings/environment.json');
 
+const address = login => `postgres://${login}@database:5432/battlefield`;
 const production = {
+  DATABASE_URL:address('owner:password'), API_DATABASE_URL:address('api:password'), ENGINE_DATABASE_URL:address('engine:password'), AI_GATEWAY_DATABASE_URL:address('gateway:password'),
   BATTLEFIELD_AGENT_SECRET:'w'.repeat(32), BATTLEFIELD_MCP_CAPABILITY_SECRET:'m'.repeat(32),
   BATTLEFIELD_AUTH_MODE:'cloudflare', BATTLEFIELD_ACCESS_ISSUER:'https://team.cloudflareaccess.com',
   BATTLEFIELD_ACCESS_AUDIENCE:'a'.repeat(64), BATTLEFIELD_PUBLIC_ORIGIN:'https://play.example.com',
@@ -17,13 +19,37 @@ const refuses = (changes, error, environment) => assert.throws(() => check(chang
 test('each setting reaches the Secret of the workloads that need it', () => {
   const group = name => settings.find(setting => setting.name === name)?.group;
   for (const [name, expected] of Object.entries({
-    AI_GATEWAY_DATABASE_URL:'database', ANTHROPIC_PROFILE_AVAILABLE:'ai', BATTLEFIELD_REDIS_URL:'cache',
+    API_DATABASE_URL:'database', ENGINE_DATABASE_URL:'database', AI_GATEWAY_DATABASE_URL:'database', ANTHROPIC_PROFILE_AVAILABLE:'ai', BATTLEFIELD_REDIS_URL:'cache',
     BATTLEFIELD_ACCESS_CI_CLIENT_ID:'auth', BATTLEFIELD_ACCESS_GUEST_AUDIENCE:'auth', BATTLEFIELD_GUEST_ORIGIN:'auth',
     BATTLEFIELD_MEMBERS_API_TOKEN:'members',
   })) assert.equal(group(name), expected, name);
 });
 
-test('worker and gateway secrets are private, distinct and agree across names', () => {
+test('each component has a database login of its own', () => {
+  check({ENGINE_DATABASE_URL:address('engine-user:a%20b%7E')});
+  for (const key of ['API_DATABASE_URL','ENGINE_DATABASE_URL','AI_GATEWAY_DATABASE_URL']) {
+    const refusesIn = (value, error) => {
+      for (const environment of ['production','dev']) {
+        refuses({[key]:value, BATTLEFIELD_AUTH_MODE:environment === 'dev' ? 'disabled-development' : 'cloudflare'}, new RegExp(`^Error: ${key}: ${error}`), environment);
+      }
+    };
+    for (const missing of ['', address('owner:password'), address('owner:another'), address('own:replace-with-generated-password')]) refusesIn(missing, 'each component');
+    for (const unsupported of [address('own'), 'postgres://database/battlefield', address('Own:password'), address(`${'a'.repeat(64)}:password`),
+      address('own:caf%C3%A9'), address('own:line%0A'), address('own:50%')]) refusesIn(unsupported, 'a database login needs');
+  }
+  refuses({DATABASE_URL:'postgres://database/battlefield?user=owner&password=password'}, /DATABASE_URL must name its login/);
+  refuses({ENGINE_DATABASE_URL:address('api:another-password')}, /ENGINE_DATABASE_URL: each component/);
+  refuses({API_DATABASE_URL:'', ENGINE_DATABASE_URL:''}, /API_DATABASE_URL, ENGINE_DATABASE_URL: each component/);
+});
+
+test('the AI gateway address may keep its earlier name', () => {
+  const legacy = address('legacy:password');
+  check({MCP_DATABASE_URL:legacy, AI_GATEWAY_DATABASE_URL:''});
+  check({MCP_DATABASE_URL:legacy, AI_GATEWAY_DATABASE_URL:legacy});
+  refuses({MCP_DATABASE_URL:legacy}, /disagree/);
+});
+
+test('worker and gateway secrets are private and distinct', () => {
   check({});
   for (const key of ['BATTLEFIELD_AGENT_SECRET','BATTLEFIELD_MCP_CAPABILITY_SECRET']) {
     for (const published of ['replace-with-at-least-32-random-characters','local-development-capability-secret-change-me']) {
@@ -31,11 +57,6 @@ test('worker and gateway secrets are private, distinct and agree across names', 
     }
   }
   refuses({BATTLEFIELD_AGENT_SECRET:'m'.repeat(32)}, /must be distinct/);
-  const legacy = 'postgres://legacy-gateway';
-  check({MCP_DATABASE_URL:legacy});
-  check({MCP_DATABASE_URL:legacy, AI_GATEWAY_DATABASE_URL:legacy});
-  check({AI_GATEWAY_DATABASE_URL:'postgres://gateway'});
-  refuses({MCP_DATABASE_URL:legacy, AI_GATEWAY_DATABASE_URL:'postgres://gateway'}, /disagree/);
 });
 
 test('production requires Cloudflare sign-in and development configures its own explicitly', () => {
