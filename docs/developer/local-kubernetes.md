@@ -62,7 +62,7 @@ New provider profiles start unavailable, so scripted battles need no provider
 credentials. The deployment reuses `DATABASE_URL` for the AI gateway when `.env`
 has neither `AI_GATEWAY_DATABASE_URL` nor its pre-rename name `MCP_DATABASE_URL`;
 production must use the restricted login described in
-[database access](../architecture/database.md#the-battlefield_ai_gateway-role).
+[database access](../architecture/database.md#deployment-and-access).
 To enable an API provider, edit `.env` using [`.env.example`](../../.env.example):
 add the provider key, and set that provider's `*_PROFILE_AVAILABLE` to
 `true`.

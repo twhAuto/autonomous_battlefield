@@ -12,7 +12,7 @@ func TestFactionMemoryOutcomesReadRecordedEvents(t *testing.T) {
 	ctx, db := integrationDatabase(t)
 	battleID, factionID := randomUUID(t), randomUUID(t)
 	t.Cleanup(func() { _, _ = db.Exec(context.Background(), `DELETE FROM battle_runs WHERE id=$1`, battleID) })
-	repo := NewPostgres(db)
+	repo := componentsOn(t, db)
 	createAndClaimBattle(t, ctx, repo, battleID)
 	p := ai.CreateDecisionParams{
 		ID:                randomUUID(t),
@@ -27,7 +27,7 @@ func TestFactionMemoryOutcomesReadRecordedEvents(t *testing.T) {
 		Observation:       ai.DecisionContext{SchemaVersion: ai.ContextSchema},
 		Plan:              &controller.PlanProposal{Name: "hold"},
 	}
-	if _, err := repo.CreateOrReuseDecision(ctx, p); err != nil {
+	if _, err := repo.engine.CreateOrReuseDecision(ctx, p); err != nil {
 		t.Fatal(err)
 	}
 	events := []struct {
@@ -54,7 +54,7 @@ func TestFactionMemoryOutcomesReadRecordedEvents(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	memory, err := repo.ListFactionMemory(ctx, battleID, 1, factionID, 20)
+	memory, err := repo.engine.ListFactionMemory(ctx, battleID, 1, factionID, 20)
 	if err != nil || len(memory) != 1 || memory[0].Outcome == nil {
 		t.Fatalf("memory=%+v err=%v", memory, err)
 	}

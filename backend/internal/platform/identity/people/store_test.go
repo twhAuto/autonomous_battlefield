@@ -14,12 +14,13 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/identity/authn"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/postgres"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/postgres/postgrestest"
 	"github.com/twhAuto/autonomous_battlefield/backend/migrations"
 )
 
 const unnamed = "Someone without a name"
 
-// testStore migrates a private schema and returns a store on it.
+// testStore migrates a private schema and returns a store on it with the rights of the API.
 func testStore(t *testing.T) *Store {
 	t.Helper()
 	raw := os.Getenv("TEST_DATABASE_URL")
@@ -52,7 +53,7 @@ func testStore(t *testing.T) *Store {
 		t.Fatal(err)
 	}
 	t.Cleanup(db.Close)
-	return NewStore(db, unnamed)
+	return NewStore(postgrestest.As(t, db, "battlefield_api"), unnamed)
 }
 
 // succeeds returns a function that fails the test on an error and passes the value on.

@@ -62,7 +62,7 @@ func TestRemovedMembersExpireAfterConfirmedRetention(t *testing.T) {
 		t.Fatal("purge deleted the wrong members")
 	}
 	var linked, unlinked int
-	must(t, s.DB.QueryRow(ctx, `SELECT count(*) FILTER (WHERE member_id=$1),
+	must(t, asOwner(t, s).QueryRow(ctx, `SELECT count(*) FILTER (WHERE member_id=$1),
  count(*) FILTER (WHERE member_id IS NULL AND action IN ('grant','remove'))
  FROM player_membership_audit`, m.ID).Scan(&linked, &unlinked))
 	if linked != 0 || unlinked != 2 {

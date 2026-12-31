@@ -14,37 +14,54 @@ gates.
 One PostgreSQL 17 instance runs as the `battlefield-postgres` StatefulSet. K3s
 places its volume on the retained `battlefield-retained` storage class.
 
-| Process | Login | Reads and writes |
-| --- | --- | --- |
-| API (`cmd/server`) | `DATABASE_URL` (application login) | Factions, battle creation, generation jobs, model access, Player membership, people's roles and display names; reads battles, events and decisions for inspection, and replay frames for replays |
-| Engine (`cmd/engine`) | `DATABASE_URL` (application login) | Battle claims, ticks and state, events, replay frames, decision windows with the tasks that ask models for plans, expiry sweeps |
-| Migration job (`cmd/server -migrate`) | `DATABASE_URL` (application login) | Schema changes; needs `CREATEROLE` the first time `00004` runs |
-| AI gateway (`cmd/aigateway`) | `AI_GATEWAY_DATABASE_URL`, a login that inherits only `battlefield_ai_gateway` | Task claims, context reads, answers, usage and failures |
-| Agent (`cmd/agent`) | None | Reaches data only through the AI gateway |
+| Process | Login |
+| --- | --- |
+| API (`cmd/server`) | `DATABASE_URL` (application login) |
+| Engine (`cmd/engine`) | `DATABASE_URL` (application login) |
+| Migration job (`cmd/server -migrate`) | `DATABASE_URL` (application login); needs `CREATEROLE` whenever a migration creates a role |
+| AI gateway (`cmd/aigateway`) | `AI_GATEWAY_DATABASE_URL`, a login that inherits only `battlefield_ai_gateway` |
+| Agent (`cmd/agent`) | None: it reaches data only through the AI gateway |
 
-### The `battlefield_ai_gateway` role
-
-Migration `00004` created this `NOLOGIN` group role as `battlefield_mcp`; `00017`
-renamed it to `battlefield_ai_gateway`. A rename keeps the role's identity, so
-logins already granted the old name keep their membership. Operators create a
-separate login and grant it this role, which keeps credential lifecycle apart from
-schema lifecycle. Grants (restated in full by `00017`):
-
-| Object | Privilege | Migration |
-| --- | --- | --- |
-| `battle_decisions` | `SELECT` | `00033` |
-| `battle_controller_evaluation` | `SELECT` | `00033` |
-| `faction_background_generations` | `SELECT` | `00009` |
-| `agent_tasks` | `SELECT`, and `UPDATE` of the columns that a run changes | `00032`, `00033` |
-| `runtime_policy` | `SELECT`, `UPDATE(id)` (row lock only) | `00011` |
-| `agent_execution_leases` | `SELECT`, `INSERT`, `UPDATE`, `DELETE` | `00011` |
-
-The role changes no game table, and has no access to battles, battle events, replay frames,
-factions, membership, people or policy tables beyond these columns. When `AI_GATEWAY_DATABASE_URL` is absent, the
-deployment scripts use the pre-rename `MCP_DATABASE_URL` if present, and otherwise
-reuse `DATABASE_URL`, which is acceptable only for local development. Production
-must supply the restricted login
+When `AI_GATEWAY_DATABASE_URL` is absent, the deployment scripts use the pre-rename
+`MCP_DATABASE_URL` if present, and otherwise reuse `DATABASE_URL`, which is acceptable
+only for local development. Production must supply the restricted login
 ([deployment configuration](https://github.com/twhAuto/ordinalfrontier-infra/blob/main/docs/operations/deployment.md)).
+
+### Component roles
+
+Each table belongs to one component, and only that component changes it. Two tables
+are shared, because they are where work passes from one component to another.
+
+| Table | Changed by | Also read by |
+| --- | --- | --- |
+| `factions`, `leagues`, `league_entrants`, `league_fixtures`, `people`, `player_members`, `player_membership_sync`, `player_membership_audit`, `model_access_policy`, `faction_generation_accounts`, `faction_background_generations` | API | AI gateway, `faction_background_generations` only |
+| `battle_events`, `battle_replay_frames`, `battle_decisions` | Engine | API; AI gateway, `battle_decisions` only |
+| `battle_runs` | API and engine. The API creates a battle, pauses it and stops it; the engine claims it and writes its course and result | |
+| `agent_tasks` | API, engine and AI gateway. The API and the engine create a task and can close it early; the AI gateway starts it and records its answer, usage and failure | |
+| `agent_execution_leases` | AI gateway | |
+| `runtime_policy` | No component; an operator sets it with the application login | API, engine, AI gateway |
+
+Three `NOLOGIN` roles, `battlefield_api`, `battlefield_engine` and
+`battlefield_ai_gateway`, hold exactly these rights. On the shared tables they are
+limited to the columns that each component writes. A few rights are narrower or wider
+than the table says:
+
+- The API can add to `player_membership_audit` but neither read nor change it.
+- The API and the AI gateway may update `runtime_policy.id`, which PostgreSQL requires
+  before they can lock the row. They cannot change a limit or the stop switch.
+- `battle_controller_evaluation` is readable by the AI gateway. No component reads
+  `friend_ai_usage`.
+
+No role can change the schema, delete a battle or act as another role. A login is
+created apart from the migrations and granted one role, which keeps credentials out of
+the schema's lifecycle.
+
+The application login owns the schema, so these limits do not hold back a process that
+signs in with it. Tests hold them instead:
+`migrations/component_roles_integration_test.go` compares the rights of every role on
+every table with a list, and the repository and API integration tests run a component's
+code on connections that hold only its role's rights (`postgrestest.As`), so a query
+that needs another right fails there.
 
 ## Schema
 
@@ -505,8 +522,10 @@ interleave DDL.
   indexes, views, constraints, functions and triggers), then runs each Down and
   requires exactly the previous version's schema. 00017's Down renames the
   cluster-wide role, so the earlier migrations are taken down only from 00016.
-- Grant `battlefield_ai_gateway` only the columns the AI gateway needs, in the same
-  migration that adds them.
+- Grant a new table to its [component's role](#component-roles) in the migration that adds
+  it, and add it to `componentRights` in `migrations/component_roles_integration_test.go`,
+  which fails for a table it does not know. Nothing is granted by default. On `battle_runs`
+  and `agent_tasks`, a new column needs a grant too.
 - Update repository scanning, serialization and tests in the same change, and update
   this page when tables, roles, triggers or coordination rules change.
 

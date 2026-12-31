@@ -15,6 +15,7 @@ import (
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/analytics"
 	analyticsservice "github.com/twhAuto/autonomous_battlefield/backend/internal/analytics/service"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/postgres"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/postgres/postgrestest"
 	"github.com/twhAuto/autonomous_battlefield/backend/migrations"
 )
 
@@ -144,7 +145,7 @@ func battleIDs(t *testing.T, repo *Postgres, filter analyticsservice.Filter, lim
 func TestCompletedBattleFiltersAgainstPostgres(t *testing.T) {
 	db := privateDatabase(t)
 	seed(t, db)
-	repo := NewPostgres(db)
+	repo := NewPostgres(postgrestest.As(t, db, "battlefield_api"))
 	since := time.Now().Add(-120 * time.Hour)
 	for name, test := range map[string]struct {
 		filter analyticsservice.Filter
@@ -168,7 +169,7 @@ func TestCompletedBattleFiltersAgainstPostgres(t *testing.T) {
 func TestCompletedBattleDecodingAgainstPostgres(t *testing.T) {
 	db := privateDatabase(t)
 	seed(t, db)
-	battles, err := NewPostgres(db).CompletedBattles(context.Background(), analyticsservice.Filter{RulesVersion: "9"}, 10)
+	battles, err := NewPostgres(postgrestest.As(t, db, "battlefield_api")).CompletedBattles(context.Background(), analyticsservice.Filter{RulesVersion: "9"}, 10)
 	if err != nil || len(battles) != 1 {
 		t.Fatalf("battles = %+v, %v", battles, err)
 	}
@@ -195,7 +196,7 @@ func TestCompletedBattleDecodingAgainstPostgres(t *testing.T) {
 func TestEloResultsAgainstPostgres(t *testing.T) {
 	db := privateDatabase(t)
 	seed(t, db)
-	repo := NewPostgres(db)
+	repo := NewPostgres(postgrestest.As(t, db, "battlefield_api"))
 	read := func(f analyticsservice.Filter, id string) []analytics.EloResult {
 		var rows []analytics.EloResult
 		err := repo.WalkElo(context.Background(), f, id, func(result analytics.EloResult) { rows = append(rows, result) })

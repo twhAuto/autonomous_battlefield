@@ -36,6 +36,7 @@ import (
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/httpapi"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/identity/authn"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/postgres"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/postgres/postgrestest"
 	"github.com/twhAuto/autonomous_battlefield/backend/migrations"
 )
 
@@ -55,8 +56,8 @@ var integrationRoles = map[string]authn.Role{
 func TestAPIIntegrationAgainstPostgres(t *testing.T) {
 	db := isolatedAPIDatabase(t)
 	issuer := newAccessIssuer(t)
-	api := startIntegrationAPI(t, db, issuer)
-	startIntegrationEngine(t, db)
+	api := startIntegrationAPI(t, postgrestest.As(t, db, "battlefield_api"), issuer)
+	startIntegrationEngine(t, postgrestest.As(t, db, "battlefield_engine"))
 
 	alice, bob := api.as(issuer.user("alice")), api.as(issuer.user("bob"))
 	t.Run("probes", func(t *testing.T) { api.expect(t, api.anonymous().get("/readyz"), http.StatusOK) })

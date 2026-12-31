@@ -15,12 +15,15 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/identity/authn"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/postgres"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/postgres/postgrestest"
 	"github.com/twhAuto/autonomous_battlefield/backend/migrations"
 )
 
 type groupFunc func(context.Context, []string) error
 
 func (f groupFunc) Replace(ctx context.Context, emails []string) error { return f(ctx, emails) }
+
+// testStore returns a store with the rights of the API on a private schema.
 func testStore(t *testing.T) *Store {
 	t.Helper()
 	raw := os.Getenv("TEST_DATABASE_URL")
@@ -54,7 +57,7 @@ func testStore(t *testing.T) *Store {
 	}
 	t.Cleanup(db.Close)
 	s := &Store{
-		DB:     db,
+		DB:     postgrestest.As(t, db, "battlefield_api"),
 		Roles:  map[string]authn.Role{"owner@example.com": authn.Admin, "tester@example.com": authn.Tester, "seed@example.com": authn.Player},
 		Writer: groupFunc(func(context.Context, []string) error { return nil }),
 	}
@@ -62,6 +65,12 @@ func testStore(t *testing.T) *Store {
 		t.Fatal(err)
 	}
 	return s
+}
+
+// asOwner reads the audit, which the API can only add to.
+func asOwner(t *testing.T, s *Store) *pgxpool.Pool {
+	t.Helper()
+	return postgrestest.As(t, s.DB, "none")
 }
 func must(t *testing.T, err error) {
 	t.Helper()
@@ -122,7 +131,8 @@ func TestMembershipGrantRemoveAndReinvite(t *testing.T) {
 		t.Fatal("reinvite failed")
 	}
 	var grants, removes int
-	must(t, s.DB.QueryRow(ctx, "SELECT count(*) FILTER (WHERE action='grant'),count(*) FILTER (WHERE action='remove') FROM player_membership_audit WHERE member_id=$1", m.ID).Scan(&grants, &removes))
+	must(t, asOwner(t, s).QueryRow(ctx, `SELECT count(*) FILTER (WHERE action='grant'),count(*) FILTER (WHERE action='remove')
+ FROM player_membership_audit WHERE member_id=$1`, m.ID).Scan(&grants, &removes))
 	if grants != 2 || removes != 1 {
 		t.Fatal("audit not idempotent", grants, removes)
 	}
@@ -321,7 +331,7 @@ func TestPrivilegePromotionCannotRestoreOldInvitation(t *testing.T) {
 	var desired bool
 	var audits int
 	must(t, s.DB.QueryRow(ctx, "SELECT desired_access FROM player_members WHERE id=$1", seed.ID).Scan(&desired))
-	must(t, s.DB.QueryRow(ctx, "SELECT count(*) FROM player_membership_audit WHERE member_id=$1 AND action='remove' AND actor_id='configuration'", seed.ID).Scan(&audits))
+	must(t, asOwner(t, s).QueryRow(ctx, "SELECT count(*) FROM player_membership_audit WHERE member_id=$1 AND action='remove' AND actor_id='configuration'", seed.ID).Scan(&audits))
 	if desired || audits != 1 {
 		t.Fatal("promotion did not durably retire Player invitation", desired, audits)
 	}
@@ -415,7 +425,7 @@ func syncVersion(t *testing.T, s *Store) int64 {
 // roleAudits lists a member's audited actions with their roles, oldest first.
 func roleAudits(t *testing.T, s *Store, id string) []string {
 	t.Helper()
-	rows, err := s.DB.Query(context.Background(), "SELECT action||':'||coalesce(role,'') FROM player_membership_audit WHERE member_id=$1 ORDER BY id", id)
+	rows, err := asOwner(t, s).Query(context.Background(), "SELECT action||':'||coalesce(role,'') FROM player_membership_audit WHERE member_id=$1 ORDER BY id", id)
 	must(t, err)
 	defer rows.Close()
 	audits := []string{}
