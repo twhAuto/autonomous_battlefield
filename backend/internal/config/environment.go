@@ -14,6 +14,9 @@ import (
 const (
 	envRuntime               = "BATTLEFIELD_ENV"
 	envDatabaseURL           = "DATABASE_URL"
+	envAPIDatabaseURL        = "API_DATABASE_URL"
+	envEngineDatabaseURL     = "ENGINE_DATABASE_URL"
+	envAIGatewayDatabaseURL  = "AI_GATEWAY_DATABASE_URL"
 	envResultCacheURL        = "BATTLEFIELD_REDIS_URL"
 	envAuthMode              = "BATTLEFIELD_AUTH_MODE"
 	envAuthEnabled           = "BATTLEFIELD_AUTH_ENABLED"

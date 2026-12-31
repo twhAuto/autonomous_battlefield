@@ -75,7 +75,7 @@ spec:
               valueFrom:
                 secretKeyRef:
                   name: battlefield-database
-                  key: DATABASE_URL
+                  key: API_DATABASE_URL
             - name: OPENAI_PROFILE_AVAILABLE
               valueFrom:
                 secretKeyRef:

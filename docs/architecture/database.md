@@ -14,18 +14,33 @@ gates.
 One PostgreSQL 17 instance runs as the `battlefield-postgres` StatefulSet. K3s
 places its volume on the retained `battlefield-retained` storage class.
 
-| Process | Login |
-| --- | --- |
-| API (`cmd/server`) | `DATABASE_URL` (application login) |
-| Engine (`cmd/engine`) | `DATABASE_URL` (application login) |
-| Migration job (`cmd/server -migrate`) | `DATABASE_URL` (application login); needs `CREATEROLE` whenever a migration creates a role |
-| AI gateway (`cmd/aigateway`) | `AI_GATEWAY_DATABASE_URL`, a login that inherits only `battlefield_ai_gateway` |
-| Agent (`cmd/agent`) | None: it reaches data only through the AI gateway |
+Each process signs in with a login of its own. An application `.env` holds one address
+for each, and a pod receives only its own, as `DATABASE_URL`:
 
-When `AI_GATEWAY_DATABASE_URL` is absent, the deployment scripts use the pre-rename
-`MCP_DATABASE_URL` if present, and otherwise reuse `DATABASE_URL`, which is acceptable
-only for local development. Production must supply the restricted login
-([deployment configuration](https://github.com/twhAuto/ordinalfrontier-infra/blob/main/docs/operations/deployment.md)).
+| Process | Address in `.env` | Rights |
+| --- | --- | --- |
+| Migration job (`cmd/server -migrate`) | `DATABASE_URL` | Owns the schema; needs `CREATEROLE` for the roles and logins it creates |
+| API (`cmd/server`) | `API_DATABASE_URL` | `battlefield_api` |
+| Engine (`cmd/engine`) | `ENGINE_DATABASE_URL` | `battlefield_engine` |
+| AI gateway (`cmd/aigateway`) | `AI_GATEWAY_DATABASE_URL`, or its earlier name `MCP_DATABASE_URL` | `battlefield_ai_gateway` |
+| Agent (`cmd/agent`) | None | None: it reaches data only through the AI gateway |
+
+The migration job also receives the three component addresses. After the migrations, it
+creates each login or sets its password, and grants it its component's role. To change a
+password, change the address and deploy; the running pods cannot open new connections
+until the deployment restarts them. The job sends PostgreSQL a SCRAM-SHA-256 hash and
+never the password. It refuses a name that belongs to anything else, such as the owner,
+an operator or another component, and leaves that login as it is. A login whose name is
+not in use any more stays until an operator drops it.
+
+Deployment stops before it changes anything when a component has no login of its own.
+[`add-database-logins.cjs`](../../scripts/dev/add-database-logins.cjs) adds the missing
+addresses to an `.env` file, with random passwords, and prints only their names. It keeps
+every address that already has a login of its own:
+
+```bash
+./scripts/dev/add-database-logins.cjs path/to/.env
+```
 
 ### Component roles
 
@@ -39,7 +54,7 @@ are shared, because they are where work passes from one component to another.
 | `battle_runs` | API and engine. The API creates a battle, pauses it and stops it; the engine claims it and writes its course and result | |
 | `agent_tasks` | API, engine and AI gateway. The API and the engine create a task and can close it early; the AI gateway starts it and records its answer, usage and failure | |
 | `agent_execution_leases` | AI gateway | |
-| `runtime_policy` | No component; an operator sets it with the application login | API, engine, AI gateway |
+| `runtime_policy` | No component; an operator sets it with the owner's login | API, engine, AI gateway |
 
 Three `NOLOGIN` roles, `battlefield_api`, `battlefield_engine` and
 `battlefield_ai_gateway`, hold the rights for this. A role reads whole tables, and on the
@@ -54,16 +69,13 @@ is a rule of its code. A few rights are narrower or wider than the table says:
 - `battle_controller_evaluation` is readable by the AI gateway. No component reads
   `friend_ai_usage`.
 
-No role can change the schema, delete a battle or act as another role. A login is
-created apart from the migrations and granted one role, which keeps credentials out of
-the schema's lifecycle.
+No role can change the schema, delete a battle or act as another role. The migrations
+name only roles, never a login or a password.
 
-The application login owns the schema, so these limits do not hold back a process that
-signs in with it. Tests hold them instead:
 `migrations/component_roles_integration_test.go` compares the rights of every role on
-every table with a list, and the repository and API integration tests run a component's
+every table with a list. The repository and API integration tests run a component's
 code on connections that hold only its role's rights (`postgrestest.As`), so a query
-that needs another right fails there.
+that needs another right fails there and not in a running process.
 
 ## Schema
 

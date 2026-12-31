@@ -48,3 +48,33 @@ func parseDatabaseConfig(raw fileConfig) (Database, error) {
 		MaxConnectionLifetime: maxConnectionLifetime,
 	}, nil
 }
+
+// ComponentDatabase is the address that one component signs in to the database with, the
+// variable that holds it, and the role whose rights the component has.
+type ComponentDatabase struct {
+	Variable string
+	Role     string
+	URL      string
+}
+
+// ComponentDatabases returns the addresses that are set, for the migration, which creates
+// their logins. A component finds its own address in DATABASE_URL.
+func ComponentDatabases() ([]ComponentDatabase, error) {
+	var found []ComponentDatabase
+	for _, component := range []ComponentDatabase{
+		{Variable: envAPIDatabaseURL, Role: "battlefield_api"},
+		{Variable: envEngineDatabaseURL, Role: "battlefield_engine"},
+		{Variable: envAIGatewayDatabaseURL, Role: "battlefield_ai_gateway"},
+	} {
+		component.URL = strings.TrimSpace(os.Getenv(component.Variable))
+		if component.URL == "" {
+			continue
+		}
+		// The migration would create a login with a password that is published in .env.example.
+		if strings.Contains(component.URL, ":"+exampleSecretPlaceholder) {
+			return nil, fmt.Errorf("environment variable %q must not use the password of .env.example", component.Variable)
+		}
+		found = append(found, component)
+	}
+	return found, nil
+}

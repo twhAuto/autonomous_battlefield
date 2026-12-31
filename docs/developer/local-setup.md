@@ -60,7 +60,8 @@ unknown fields and invalid values fail startup. Scenarios, rulesets and content
 are embedded from `backend/gamedata`, so editing them requires rebuilding the
 server. From `backend/`, `go run ./cmd/server -config /path/to/config.yaml`
 selects another configuration. `go run ./cmd/server -migrate` applies embedded
-migrations and exits; normal server startup does not apply them.
+migrations, creates the [database logins](../architecture/database.md#deployment-and-access)
+whose addresses are in its environment, and exits; normal server startup does neither.
 
 ### Optional model controllers
 
