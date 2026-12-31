@@ -132,28 +132,42 @@ func TestEnsureLoginsSetsAChangedPassword(t *testing.T) {
 	}
 }
 
-func TestEnsureLoginsRefusesARoleWithOtherRights(t *testing.T) {
+func TestEnsureLoginsRefusesALoginThatIsNotTheComponents(t *testing.T) {
 	databaseURL := testDatabaseURL(t)
-	_, _, admin := privateSchemaURL(t)
+	_, schema, admin := privateSchemaURL(t)
 	api, engine := testRoles(t, admin)
 	own, err := pgx.ParseConfig(databaseURL)
 	if err != nil {
 		t.Fatal("invalid test database configuration")
 	}
-	operator, first := api+"_operator", api+"_login"
-	execute(t, admin, "CREATE ROLE "+operator+" LOGIN CREATEDB PASSWORD 'operator-password'")
-	dropRole(t, admin, operator)
+	first := api + "_login"
 	dropRole(t, admin, first)
+	// Each operator's login has one thing that a component's login does not.
+	powerful, plain, reader, owner := api+"_powerful", api+"_plain", api+"_reader", api+"_owner"
+	operators := []string{powerful, plain, reader, owner}
+	for _, operator := range operators {
+		execute(t, admin, "CREATE ROLE "+operator+" LOGIN PASSWORD 'operator-password'")
+		dropRole(t, admin, operator)
+	}
+	execute(t, admin, "ALTER ROLE "+powerful+" CREATEDB")
+	execute(t, admin, "GRANT "+engine+" TO "+powerful+", "+reader+", "+owner)
+	execute(t, admin, "CREATE TABLE "+schema+".notes (id int)")
+	execute(t, admin, "GRANT SELECT ON "+schema+".notes TO "+reader)
+	execute(t, admin, "CREATE TABLE "+schema+".reports (id int)")
+	execute(t, admin, "ALTER TABLE "+schema+".reports OWNER TO "+owner)
 
 	for name, taken := range map[string]string{
-		"the migration's own login": own.User,
-		"an operator":               operator,
-		"a component's role":        engine,
-		"another component's login": first,
+		"the migration's own login":   own.User,
+		"a login that may do more":    powerful,
+		"a login without the role":    plain,
+		"a login with a direct grant": reader,
+		"a login that owns a table":   owner,
+		"a component's role":          engine,
+		"another component's login":   first,
 	} {
 		t.Run(name, func(t *testing.T) {
 			err := ensureLogins(t, Login{Role: api, Name: first, Password: "password"}, Login{Role: engine, Name: taken, Password: "taken-over"})
-			if err == nil || !strings.Contains(err.Error(), "has other rights") {
+			if err == nil || !strings.Contains(err.Error(), "not only this component's login") {
 				t.Fatalf("error = %v, want a refusal", err)
 			}
 			var created bool
@@ -162,8 +176,10 @@ func TestEnsureLoginsRefusesARoleWithOtherRights(t *testing.T) {
 			}
 		})
 	}
-	if _, err := signIn(t, Login{Name: operator, Password: "operator-password"}); err != nil {
-		t.Fatalf("the operator's password changed: %v", err)
+	for _, operator := range operators {
+		if _, err := signIn(t, Login{Name: operator, Password: "operator-password"}); err != nil {
+			t.Fatalf("the password of %s changed: %v", operator, err)
+		}
 	}
 }
 
@@ -174,5 +190,31 @@ func TestEnsureLoginsReportsARoleThatDoesNotExist(t *testing.T) {
 	dropRole(t, admin, login.Name)
 	if err := ensureLogins(t, login); err == nil || !strings.Contains(err.Error(), "grant role") {
 		t.Fatalf("error = %v, want a missing role", err)
+	}
+}
+
+func TestEnsureLoginsNeedsNoSuperuser(t *testing.T) {
+	_, _, admin := privateSchemaURL(t)
+	prefix := fmt.Sprintf("logins_test_%d", time.Now().UnixNano())
+	owner := Login{Name: prefix + "_owner", Password: "owner-password"}
+	execute(t, admin, "CREATE ROLE "+owner.Name+" LOGIN CREATEROLE PASSWORD '"+owner.Password+"'")
+	dropRole(t, admin, owner.Name)
+	connection, err := signIn(t, owner)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The owner creates the role too, as a migration does.
+	login := Login{Role: prefix + "_api", Name: prefix + "_login", Password: "first-password"}
+	dropRole(t, admin, login.Role)
+	dropRole(t, admin, login.Name)
+	if _, err := connection.Exec(t.Context(), "CREATE ROLE "+login.Role+" NOLOGIN"); err != nil {
+		t.Fatal(err)
+	}
+	for _, password := range []string{"first-password", "second-password"} {
+		login.Password = password
+		if err := EnsureLogins(t.Context(), connection.Config().ConnString(), []Login{login}, 5*time.Second); err != nil {
+			t.Fatal(err)
+		}
+		signInWithOnlyItsRole(t, login)
 	}
 }

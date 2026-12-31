@@ -29,12 +29,14 @@ The migration job also receives the three component addresses. After the migrati
 creates each login or sets its password, and grants it its component's role. To change a
 password, change the address and deploy; the running pods cannot open new connections
 until the deployment restarts them. The job sends PostgreSQL a SCRAM-SHA-256 hash and
-never the password. It refuses a name that already has other rights, such as the owner's.
-A login whose name is no longer in use stays until an operator drops it.
+never the password. It refuses a name that belongs to anything else, such as the owner,
+an operator or another component, and leaves that login as it is. A login whose name is
+not in use any more stays until an operator drops it.
 
 Deployment stops before it changes anything when a component has no login of its own.
 [`add-database-logins.cjs`](../../scripts/dev/add-database-logins.cjs) adds the missing
-addresses to an `.env` file, with random passwords, and prints only their names:
+addresses to an `.env` file, with random passwords, and prints only their names. It keeps
+every address that already has a login of its own:
 
 ```bash
 ./scripts/dev/add-database-logins.cjs path/to/.env

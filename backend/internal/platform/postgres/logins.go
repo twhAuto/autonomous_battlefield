@@ -25,8 +25,8 @@ type Login struct {
 	Password string
 }
 
-// PostgreSQL shortens a longer name, and needs quotes around other characters.
-var loginName = regexp.MustCompile(`^[a-z_][a-z0-9_]{0,62}$`)
+// PostgreSQL shortens a longer name.
+var loginName = regexp.MustCompile(`^[a-z_][a-z0-9_-]{0,62}$`)
 
 // Other characters have several encodings, which PostgreSQL makes equal before it hashes.
 var loginPassword = regexp.MustCompile(`^[\x20-\x7e]+$`)
@@ -41,7 +41,7 @@ func ParseLogin(role, address string) (Login, error) {
 	password, _ := parsed.User.Password()
 	login := Login{Role: role, Name: parsed.User.Username(), Password: password}
 	if !loginName.MatchString(login.Name) {
-		return Login{}, errors.New("the login must have a name of lowercase letters, digits and underscores")
+		return Login{}, errors.New("the login must have a name of lowercase letters, digits, hyphens and underscores")
 	}
 	if !loginPassword.MatchString(login.Password) {
 		return Login{}, errors.New("the login must have a password of printable ASCII characters")
@@ -72,15 +72,17 @@ func EnsureLogins(ctx context.Context, url string, logins []Login, connectTimeou
 }
 
 func ensureLogin(ctx context.Context, tx pgx.Tx, login Login) error {
-	// A role with other rights belongs to someone else: an operator, the application's own
-	// login or another component.
+	// An existing login is this component's if the component's role is all it has. Any other
+	// belongs to someone else: an operator, the application's own login or another component.
+	// pg_shdepend lists what a role owns and what was granted to it directly.
 	var reusable bool
 	err := tx.QueryRow(ctx, `
 		SELECT r.rolcanlogin AND r.rolname <> session_user
 			AND NOT (r.rolsuper OR r.rolcreaterole OR r.rolcreatedb OR r.rolreplication OR r.rolbypassrls)
-			AND NOT EXISTS (
-				SELECT 1 FROM pg_auth_members m JOIN pg_roles granted ON granted.oid = m.roleid
-				WHERE m.member = r.oid AND granted.rolname <> $2)
+			AND ARRAY(
+				SELECT granted.rolname::text FROM pg_auth_members m JOIN pg_roles granted ON granted.oid = m.roleid
+				WHERE m.member = r.oid) = ARRAY[$2::text]
+			AND NOT EXISTS (SELECT 1 FROM pg_shdepend WHERE refclassid = 'pg_authid'::regclass AND refobjid = r.oid)
 		FROM pg_roles r WHERE r.rolname = $1`, login.Name, login.Role).Scan(&reusable)
 	command := "ALTER"
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -90,7 +92,7 @@ func ensureLogin(ctx context.Context, tx pgx.Tx, login Login) error {
 		return fmt.Errorf("read role: %w", err)
 	}
 	if !reusable {
-		return fmt.Errorf("role %q has other rights; choose a name that only this component uses", login.Name)
+		return fmt.Errorf("role %q exists and is not only this component's login; choose another name", login.Name)
 	}
 
 	hash, err := scramHash(login.Password)

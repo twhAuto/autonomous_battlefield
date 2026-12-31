@@ -92,6 +92,36 @@ test('components without a database login of their own get one, and nothing else
   assert.equal(fs.readFileSync(file, 'utf8'), text);
 }));
 
+test('a login that a deployment cannot create is refused and never replaced', () => inDirectory(directory => {
+  const file = path.join(directory, '.env');
+  const write = changes => {
+    fs.writeFileSync(file, Object.entries({...valid, API_DATABASE_URL: '', ...changes}).map(([name, value]) => `${name}=${value}\n`).join(''));
+    return fs.readFileSync(file, 'utf8');
+  };
+  // The first of two missing logins must not be written either.
+  for (const login of ['Gateway:password', 'gateway']) {
+    const before = write({AI_GATEWAY_DATABASE_URL: address(login)});
+    assert.throws(() => add(file), /^Error: AI_GATEWAY_DATABASE_URL: a database login needs/);
+    assert.equal(fs.readFileSync(file, 'utf8'), before);
+  }
+  write({AI_GATEWAY_DATABASE_URL: address('ai-gateway-user:password')});
+  assert.deepEqual(add(file), ['API_DATABASE_URL']);
+  assert.equal(read(file).get('AI_GATEWAY_DATABASE_URL'), address('ai-gateway-user:password'));
+}));
+
+test('the copy of an env file is private to Git and does not outlive a failure or a second run', () => inDirectory(directory => {
+  const file = path.join(directory, '.env'), copy = `${file}.backup-new`;
+  const {API_DATABASE_URL, ...others} = valid;
+  fs.writeFileSync(file, Object.entries(others).map(([name, value]) => `${name}=${value}\n`).join(''));
+  fs.writeFileSync(copy, 'left by an interruption');
+  const {renameSync} = fs;
+  fs.renameSync = () => { throw new Error('disk full'); };
+  try { assert.throws(() => add(file), /disk full/); } finally { fs.renameSync = renameSync; }
+  assert.deepEqual(fs.readdirSync(directory), ['.env']);
+  assert.deepEqual(add(file), ['API_DATABASE_URL']);
+  execFileSync('git', ['check-ignore', '--quiet', '--no-index', '.env.backup-new'], {cwd: path.join(__dirname, '../..')});
+}));
+
 test('the command that adds database logins shows names and no values', () => inDirectory(directory => {
   const file = path.join(directory, '.env'), command = () => spawnSync('node', [path.join(__dirname, '../dev/add-database-logins.cjs'), file], {encoding: 'utf8'});
   fs.writeFileSync(file, `DATABASE_URL=${valid.DATABASE_URL}\n`);

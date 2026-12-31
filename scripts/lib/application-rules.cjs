@@ -6,24 +6,31 @@ const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
 // The address each component signs in to the database with.
 const componentDatabases = ['API_DATABASE_URL', 'ENGINE_DATABASE_URL', 'AI_GATEWAY_DATABASE_URL'];
 
-// Mirrors ParseLogin in backend/internal/platform/postgres: a plain name, and a password of
-// printable ASCII characters, which the address may hold percent-encoded.
-function isUsableLogin({username, password}) {
-  return /^[a-z_][a-z0-9_]{0,62}$/.test(username) && /^(?:[^%]|%(?!7f)[2-7][0-9a-f])+$/i.test(password) && !password.startsWith('replace-with-');
+// Mirrors ParseLogin in backend/internal/platform/postgres. An address may hold the password
+// percent-encoded.
+function isSupportedLogin({username, password}) {
+  return /^[a-z_][a-z0-9_-]{0,62}$/.test(username) && /^(?:[^%]|%(?!7f)[2-7][0-9a-f])+$/i.test(password);
 }
 
-// The components whose address is missing or has no login of its own. DATABASE_URL holds the
-// login that owns the schema, which no component may use.
+// The components that need a new login: one without an address, with the login of the owner or
+// of another component, or with a published password. DATABASE_URL holds the owner's login. An
+// address that a deployment cannot use for another reason may still be in use, so it is refused
+// instead.
 function withoutOwnLogin(values) {
-  const taken = new Set([new URL(values.get('DATABASE_URL')).username]);
-  return componentDatabases.filter(key => {
+  const owner = new URL(values.get('DATABASE_URL')).username;
+  if (!owner) throw new Error('DATABASE_URL must name its login before the host.');
+  const taken = new Set([owner]), unsupported = [];
+  const missing = componentDatabases.filter(key => {
     const address = values.get(key) || (key === 'AI_GATEWAY_DATABASE_URL' && values.get('MCP_DATABASE_URL'));
     if (!address) return true;
     const login = new URL(address);
-    const own = isUsableLogin(login) && !taken.has(login.username);
+    if (taken.has(login.username) || login.password.startsWith('replace-with-')) return true;
     taken.add(login.username);
-    return !own;
+    if (!isSupportedLogin(login)) unsupported.push(key);
+    return false;
   });
+  if (unsupported.length) throw new Error(`${unsupported.join(', ')}: a database login needs a name of lowercase letters, digits, hyphens and underscores, and a password of printable ASCII characters. Correct the address, or remove it to get a new login.`);
+  return missing;
 }
 
 function validateDatabaseLogins(values) {

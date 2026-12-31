@@ -59,16 +59,22 @@ type ComponentDatabase struct {
 
 // ComponentDatabases returns the addresses that are set, for the migration, which creates
 // their logins. A component finds its own address in DATABASE_URL.
-func ComponentDatabases() []ComponentDatabase {
+func ComponentDatabases() ([]ComponentDatabase, error) {
 	var found []ComponentDatabase
 	for _, component := range []ComponentDatabase{
 		{Variable: envAPIDatabaseURL, Role: "battlefield_api"},
 		{Variable: envEngineDatabaseURL, Role: "battlefield_engine"},
 		{Variable: envAIGatewayDatabaseURL, Role: "battlefield_ai_gateway"},
 	} {
-		if component.URL = strings.TrimSpace(os.Getenv(component.Variable)); component.URL != "" {
-			found = append(found, component)
+		component.URL = strings.TrimSpace(os.Getenv(component.Variable))
+		if component.URL == "" {
+			continue
 		}
+		// The migration would create a login with a password that is published in .env.example.
+		if strings.Contains(component.URL, ":"+exampleSecretPlaceholder) {
+			return nil, fmt.Errorf("environment variable %q must not use the password of .env.example", component.Variable)
+		}
+		found = append(found, component)
 	}
-	return found
+	return found, nil
 }

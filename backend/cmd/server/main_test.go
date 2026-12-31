@@ -17,6 +17,7 @@ import (
 )
 
 func TestMigrateCommandReportsAnUnreachableDatabase(t *testing.T) {
+	withoutComponentDatabases(t)
 	t.Setenv("BATTLEFIELD_ENV", "")
 	t.Setenv("BATTLEFIELD_AUTH_MODE", "")
 	t.Setenv("BATTLEFIELD_AUTH_ENABLED", "false")
@@ -81,7 +82,16 @@ func TestStartServerReportsTracingConfigurationErrors(t *testing.T) {
 	}
 }
 
+// withoutComponentDatabases keeps addresses that a developer has exported out of a test.
+func withoutComponentDatabases(t *testing.T) {
+	t.Helper()
+	for _, name := range []string{"API_DATABASE_URL", "ENGINE_DATABASE_URL", "AI_GATEWAY_DATABASE_URL"} {
+		t.Setenv(name, "")
+	}
+}
+
 func TestMigrateCommandAppliesPendingMigrations(t *testing.T) {
+	withoutComponentDatabases(t)
 	t.Setenv("BATTLEFIELD_ENV", "")
 	t.Setenv("BATTLEFIELD_AUTH_MODE", "")
 	t.Setenv("BATTLEFIELD_AUTH_ENABLED", "false")
@@ -138,11 +148,17 @@ func TestMigrateCommandCreatesTheComponentLogins(t *testing.T) {
 }
 
 func TestMigrationNamesAnUnusableComponentAddressAndChangesNothing(t *testing.T) {
-	t.Setenv("API_DATABASE_URL", "postgres://api@127.0.0.1:1/battlefield")
-	// The database is unreachable, so this error must come before the migration.
-	err := applyMigrations(t.Context(), apiConfig("").Database, config.ComponentDatabases())
-	if err == nil || !strings.Contains(err.Error(), "API_DATABASE_URL: the login must have a password") {
-		t.Fatalf("error = %v", err)
+	withoutComponentDatabases(t)
+	for address, want := range map[string]string{
+		"postgres://engine@127.0.0.1:1/battlefield":                            "the login must have a password",
+		"postgres://engine:replace-with-generated-password@127.0.0.1:1/battle": "must not use the password of .env.example",
+	} {
+		t.Setenv("ENGINE_DATABASE_URL", address)
+		// The database is unreachable, so this error must come before the migration.
+		err := applyMigrations(t.Context(), apiConfig("").Database)
+		if err == nil || !strings.Contains(err.Error(), "ENGINE_DATABASE_URL") || !strings.Contains(err.Error(), want) {
+			t.Fatalf("error = %v, want %q", err, want)
+		}
 	}
 }
 

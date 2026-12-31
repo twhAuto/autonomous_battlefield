@@ -26,15 +26,18 @@ test('each setting reaches the Secret of the workloads that need it', () => {
 });
 
 test('each component has a database login of its own', () => {
-  check({ENGINE_DATABASE_URL:address('engine:a%20b%7E')});
+  check({ENGINE_DATABASE_URL:address('engine-user:a%20b%7E')});
   for (const key of ['API_DATABASE_URL','ENGINE_DATABASE_URL','AI_GATEWAY_DATABASE_URL']) {
-    for (const unusable of ['', address('owner:password'), address('own'), address('Own:password'), address('own:replace-with-generated-password'),
-      address('own:caf%C3%A9'), address('own:line%0A'), address('own:50%')]) {
+    const refusesIn = (value, error) => {
       for (const environment of ['production','dev']) {
-        refuses({[key]:unusable, BATTLEFIELD_AUTH_MODE:environment === 'dev' ? 'disabled-development' : 'cloudflare'}, new RegExp(`^Error: ${key}: each component`), environment);
+        refuses({[key]:value, BATTLEFIELD_AUTH_MODE:environment === 'dev' ? 'disabled-development' : 'cloudflare'}, new RegExp(`^Error: ${key}: ${error}`), environment);
       }
-    }
+    };
+    for (const missing of ['', address('owner:password'), address('owner:another'), address('own:replace-with-generated-password')]) refusesIn(missing, 'each component');
+    for (const unsupported of [address('own'), 'postgres://database/battlefield', address('Own:password'), address(`${'a'.repeat(64)}:password`),
+      address('own:caf%C3%A9'), address('own:line%0A'), address('own:50%')]) refusesIn(unsupported, 'a database login needs');
   }
+  refuses({DATABASE_URL:'postgres://database/battlefield?user=owner&password=password'}, /DATABASE_URL must name its login/);
   refuses({ENGINE_DATABASE_URL:address('api:another-password')}, /ENGINE_DATABASE_URL: each component/);
   refuses({API_DATABASE_URL:'', ENGINE_DATABASE_URL:''}, /API_DATABASE_URL, ENGINE_DATABASE_URL: each component/);
 });

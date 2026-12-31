@@ -47,7 +47,7 @@ func command() startup.Command[config.APIConfig] {
 		Load: config.LoadAPI,
 		Run: func(ctx context.Context, configuration config.APIConfig) error {
 			if migrate {
-				return applyMigrations(ctx, configuration.Database, config.ComponentDatabases())
+				return applyMigrations(ctx, configuration.Database)
 			}
 			return startServer(ctx, configuration)
 		},
@@ -56,15 +56,11 @@ func command() startup.Command[config.APIConfig] {
 
 // applyMigrations also creates the database logins of the components, because the roles whose
 // rights they get come from the migrations.
-func applyMigrations(ctx context.Context, database config.Database, components []config.ComponentDatabase) error {
+func applyMigrations(ctx context.Context, database config.Database) error {
 	// An unusable address stops here, before the schema changes.
-	logins := make([]postgres.Login, 0, len(components))
-	for _, component := range components {
-		login, err := postgres.ParseLogin(component.Role, component.URL)
-		if err != nil {
-			return fmt.Errorf("%s: %w", component.Variable, err)
-		}
-		logins = append(logins, login)
+	logins, err := componentLogins()
+	if err != nil {
+		return err
 	}
 
 	slog.Info("database_migration_started")
@@ -81,6 +77,22 @@ func applyMigrations(ctx context.Context, database config.Database, components [
 	}
 	slog.Info("database_logins_ready", "logins", len(logins))
 	return nil
+}
+
+func componentLogins() ([]postgres.Login, error) {
+	components, err := config.ComponentDatabases()
+	if err != nil {
+		return nil, err
+	}
+	logins := make([]postgres.Login, 0, len(components))
+	for _, component := range components {
+		login, err := postgres.ParseLogin(component.Role, component.URL)
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", component.Variable, err)
+		}
+		logins = append(logins, login)
+	}
+	return logins, nil
 }
 
 // startServer serves the API until shutdownSignal is cancelled. Probes answer from the

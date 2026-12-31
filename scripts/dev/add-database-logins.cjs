@@ -15,9 +15,13 @@ function add(file) {
   while (kept.at(-1) === '') kept.pop();
   const lines = [...kept, ...[...added].map(([name, value]) => `${name}=${value}`)];
   // A full copy takes the place of the file at once, so an interruption cannot leave half of it.
-  const copy = `${target}.new`;
-  fs.writeFileSync(copy, `${lines.join('\n')}\n`, {mode: 0o600, flag: 'wx'});
-  fs.renameSync(copy, target);
+  // Git ignores the name of the copy, which holds every secret of the file.
+  const copy = `${target}.backup-new`;
+  fs.rmSync(copy, {force: true});
+  try {
+    fs.writeFileSync(copy, `${lines.join('\n')}\n`, {mode: 0o600, flag: 'wx'});
+    fs.renameSync(copy, target);
+  } finally { fs.rmSync(copy, {force: true}); }
   return [...added.keys()];
 }
 

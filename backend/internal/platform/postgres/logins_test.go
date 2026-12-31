@@ -13,8 +13,8 @@ import (
 )
 
 func TestParseLoginReadsTheNameAndPassword(t *testing.T) {
-	login, err := ParseLogin("app_api", "postgres://app_login:p%40ss%20word@database:5432/app?sslmode=disable")
-	if want := (Login{Role: "app_api", Name: "app_login", Password: "p@ss word"}); err != nil || login != want {
+	login, err := ParseLogin("app_api", "postgres://app-login:p%40ss%20word@database:5432/app?sslmode=disable")
+	if want := (Login{Role: "app_api", Name: "app-login", Password: "p@ss word"}); err != nil || login != want {
 		t.Fatalf("login = %+v, %v; want %+v", login, err, want)
 	}
 }
@@ -25,7 +25,7 @@ func TestParseLoginRefusesAnUnusableAddressWithoutRepeatingIt(t *testing.T) {
 		"no login":           "postgres://database/secret-word",
 		"no password":        "postgres://secret_word@database/app",
 		"empty password":     "postgres://secret_word:@database/app",
-		"quoted name":        "postgres://App-Login:secret-word@database/app",
+		"capital letters":    "postgres://App_Login:secret-word@database/app",
 		"name is too long":   "postgres://" + strings.Repeat("a", 64) + ":secret-word@database/app",
 		"other characters":   "postgres://app:secret-word-%C3%A9@database/app",
 		"control characters": "postgres://app:secret-word%0A@database/app",
