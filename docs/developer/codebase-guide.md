@@ -110,7 +110,7 @@ The backend has six commands in one Go module: four runtime processes and two of
 
 | Process | Entry point | What the entry point owns |
 | --- | --- | --- |
-| API | [`backend/cmd/server/main.go`](../../backend/cmd/server/main.go) | Flags, configuration, migrations, PostgreSQL startup, catalog loading, application wiring, HTTP lifecycle |
+| API | [`backend/cmd/server/main.go`](../../backend/cmd/server/main.go) | Flags, configuration, migrations and the components' database logins, PostgreSQL startup, catalog loading, application wiring, HTTP lifecycle |
 | Engine | [`backend/cmd/engine/main.go`](../../backend/cmd/engine/main.go) | Configuration, PostgreSQL startup, worker construction, health server, signals, graceful requeue/shutdown |
 | AI gateway | [`backend/cmd/aigateway/main.go`](../../backend/cmd/aigateway/main.go) | Restricted repository construction, PostgreSQL notification listener, MCP tool and agent dispatch routes, HTTP lifecycle |
 | Agent | [`backend/cmd/agent/main.go`](../../backend/cmd/agent/main.go) | Profile registry, decision worker, health and drain-status endpoints, `-check-config`, drain/resume on `SIGUSR1`/`SIGUSR2` ([`drain_unix.go`](../../backend/cmd/agent/drain_unix.go)), and a shutdown that waits up to 20 seconds for in-flight jobs to report |

@@ -185,6 +185,18 @@ class DeploymentTests(LocalClusterTests):
         self.run_script('prepare-dev-secrets.sh', TEST_VOLUME='persistentvolumeclaim/data')
         self.assertEqual(self.settings(), before)
 
+    def test_an_env_file_without_component_logins_gets_them_before_a_deployment(self):
+        self.run_script('prepare-dev-secrets.sh')
+        env_file = self.project / '.env'
+        components = {name for name in self.settings() if name.endswith('_DATABASE_URL')}
+        self.assertEqual(components, {'API_DATABASE_URL', 'ENGINE_DATABASE_URL', 'AI_GATEWAY_DATABASE_URL'})
+        others = {name: value for name, value in self.settings().items() if name not in components}
+        env_file.write_text(''.join(f'{name}={value}\n' for name, value in others.items()))
+        self.run_script('deploy-local.sh', error='each component needs a database login of its own')
+        self.run_script('prepare-dev-secrets.sh')
+        self.assertEqual({name: value for name, value in self.settings().items() if name not in components}, others)
+        self.assertEqual(set(self.settings()), components | set(others))
+
     def test_deployment_migrates_before_it_changes_the_application(self):
         self.run_script('deploy-local.sh', error='run ./scripts/dev/prepare-dev-secrets.sh first')
         self.run_script('prepare-dev-secrets.sh')

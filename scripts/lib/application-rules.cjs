@@ -3,9 +3,37 @@
 // stops before it changes the cluster.
 const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
 
-function validateSecrets(values) {
+// The address each component signs in to the database with.
+const componentDatabases = ['API_DATABASE_URL', 'ENGINE_DATABASE_URL', 'AI_GATEWAY_DATABASE_URL'];
+
+// Mirrors ParseLogin in backend/internal/platform/postgres: a plain name, and a password of
+// printable ASCII characters, which the address may hold percent-encoded.
+function isUsableLogin({username, password}) {
+  return /^[a-z_][a-z0-9_]{0,62}$/.test(username) && /^(?:[^%]|%(?!7f)[2-7][0-9a-f])+$/i.test(password) && !password.startsWith('replace-with-');
+}
+
+// The components whose address is missing or has no login of its own. DATABASE_URL holds the
+// login that owns the schema, which no component may use.
+function withoutOwnLogin(values) {
+  const taken = new Set([new URL(values.get('DATABASE_URL')).username]);
+  return componentDatabases.filter(key => {
+    const address = values.get(key) || (key === 'AI_GATEWAY_DATABASE_URL' && values.get('MCP_DATABASE_URL'));
+    if (!address) return true;
+    const login = new URL(address);
+    const own = isUsableLogin(login) && !taken.has(login.username);
+    taken.add(login.username);
+    return !own;
+  });
+}
+
+function validateDatabaseLogins(values) {
   const gatewayURL = values.get('AI_GATEWAY_DATABASE_URL'), legacyURL = values.get('MCP_DATABASE_URL');
   if (gatewayURL && legacyURL && gatewayURL !== legacyURL) throw new Error('AI_GATEWAY_DATABASE_URL and legacy MCP_DATABASE_URL disagree; set only AI_GATEWAY_DATABASE_URL.');
+  const missing = withoutOwnLogin(values);
+  if (missing.length) throw new Error(`${missing.join(', ')}: each component needs a database login of its own. scripts/dev/add-database-logins.cjs adds them to an env file.`);
+}
+
+function validateSecrets(values) {
   for (const key of ['BATTLEFIELD_AGENT_SECRET','BATTLEFIELD_MCP_CAPABILITY_SECRET']) {
     // Mirrors requireSecret in backend/internal/config.
     if (values.get(key).startsWith('replace-with-') || values.get(key) === 'local-development-capability-secret-change-me') throw new Error(`${key} uses a published placeholder; generate a random secret.`);
@@ -76,10 +104,11 @@ function validateLocalLogin(values) {
 }
 
 function validateRules(values, environment) {
+  validateDatabaseLogins(values);
   validateSecrets(values);
   validateManagedPlayers(values);
   if (environment === 'production' || values.get('BATTLEFIELD_AUTH_MODE') === 'cloudflare') validateCloudflare(values);
   else validateLocalLogin(values);
 }
 
-module.exports = {validateRules};
+module.exports = {validateRules, withoutOwnLogin};

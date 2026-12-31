@@ -4,11 +4,13 @@ package main
 
 import (
 	"context"
+	"net/url"
 	"os"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/config"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/identity/authn"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/identity/members"
@@ -80,18 +82,72 @@ func TestStartServerReportsTracingConfigurationErrors(t *testing.T) {
 }
 
 func TestMigrateCommandAppliesPendingMigrations(t *testing.T) {
-	url := testDatabaseURL(t)
 	t.Setenv("BATTLEFIELD_ENV", "")
 	t.Setenv("BATTLEFIELD_AUTH_MODE", "")
 	t.Setenv("BATTLEFIELD_AUTH_ENABLED", "false")
-	t.Setenv("DATABASE_URL", url)
+	t.Setenv("DATABASE_URL", testDatabaseURL(t))
 	if code := command().Main([]string{"-migrate", "-config", "../../config.yaml"}); code != 0 {
 		t.Fatalf("migration exited %d, want 0", code)
 	}
 }
 
+func TestMigrateCommandCreatesTheComponentLogins(t *testing.T) {
+	address, err := url.Parse(testDatabaseURL(t))
+	if err != nil {
+		t.Fatal("test database URL is not a URL")
+	}
+	owner, err := pgx.Connect(t.Context(), address.String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = owner.Close(context.Background()) })
+	t.Setenv("BATTLEFIELD_ENV", "")
+	t.Setenv("BATTLEFIELD_AUTH_MODE", "")
+	t.Setenv("BATTLEFIELD_AUTH_ENABLED", "false")
+	t.Setenv("DATABASE_URL", address.String())
+	// Each component may read battles, or not, and may not delete them.
+	components := []struct {
+		variable, login string
+		readsBattles    bool
+	}{
+		{"API_DATABASE_URL", "command_test_api", true},
+		{"ENGINE_DATABASE_URL", "command_test_engine", true},
+		{"AI_GATEWAY_DATABASE_URL", "command_test_gateway", false},
+	}
+	for _, component := range components {
+		t.Cleanup(func() { _, _ = owner.Exec(context.Background(), "DROP ROLE IF EXISTS "+component.login) })
+		address.User = url.UserPassword(component.login, "a password")
+		t.Setenv(component.variable, address.String())
+	}
+	if code := command().Main([]string{"-migrate", "-config", "../../config.yaml"}); code != 0 {
+		t.Fatalf("migration exited %d, want 0", code)
+	}
+	for _, component := range components {
+		db, err := pgx.Connect(t.Context(), os.Getenv(component.variable))
+		if err != nil {
+			t.Fatalf("sign in with %s: %v", component.variable, err)
+		}
+		t.Cleanup(func() { _ = db.Close(context.Background()) })
+		if _, err := db.Exec(t.Context(), "SELECT id FROM battle_runs LIMIT 1"); (err == nil) != component.readsBattles {
+			t.Errorf("%s reads battles: %v", component.login, err)
+		}
+		if _, err := db.Exec(t.Context(), "DELETE FROM battle_runs WHERE false"); err == nil {
+			t.Errorf("%s may delete battles", component.login)
+		}
+	}
+}
+
+func TestMigrationNamesAnUnusableComponentAddressAndChangesNothing(t *testing.T) {
+	t.Setenv("API_DATABASE_URL", "postgres://api@127.0.0.1:1/battlefield")
+	// The database is unreachable, so this error must come before the migration.
+	err := applyMigrations(t.Context(), apiConfig("").Database, config.ComponentDatabases())
+	if err == nil || !strings.Contains(err.Error(), "API_DATABASE_URL: the login must have a password") {
+		t.Fatalf("error = %v", err)
+	}
+}
+
 func TestStartServerStopsWhenInitializationFails(t *testing.T) {
-	url := testDatabaseURL(t)
+	databaseURL := testDatabaseURL(t)
 	for name, change := range map[string]func(*config.APIConfig){
 		"result cache": func(c *config.APIConfig) { c.ResultCache = config.ResultCache{URL: "redis://127.0.0.1:1"} },
 		"managed Players": func(c *config.APIConfig) {
@@ -101,7 +157,7 @@ func TestStartServerStopsWhenInitializationFails(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			configuration := apiConfig("127.0.0.1:0")
-			configuration.Database.URL = url
+			configuration.Database.URL = databaseURL
 			configuration.Database.ConnectTimeout = 5 * time.Second
 			change(&configuration)
 			if err := startServer(context.Background(), configuration); err == nil || !strings.Contains(err.Error(), "initialize:") {
@@ -113,9 +169,9 @@ func TestStartServerStopsWhenInitializationFails(t *testing.T) {
 
 func testDatabaseURL(t *testing.T) string {
 	t.Helper()
-	url := os.Getenv("TEST_DATABASE_URL")
-	if url == "" {
+	databaseURL := os.Getenv("TEST_DATABASE_URL")
+	if databaseURL == "" {
 		t.Skip("TEST_DATABASE_URL is not set")
 	}
-	return url
+	return databaseURL
 }

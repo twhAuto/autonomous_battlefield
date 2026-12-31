@@ -51,19 +51,15 @@ production uses the separate K3s VM.
 
 After registering dev, run `./scripts/dev/prepare-dev-secrets.sh`. It preserves
 existing PostgreSQL credentials and creates independent authentication and
-capability secrets in the project-root `.env`; an existing `.env` is never
-overwritten. `./scripts/dev/deploy-local.sh` renders separate Kubernetes Secrets
-from `.env` and restarts application pods. [Local setup](local-setup.md#application-settings)
-describes the authentication modes and secret sizes, and the
-[configuration model](../architecture/configuration.md#file-layout) the file
-layouts. Keep `BATTLEFIELD_AUTH_COOKIE_SECURE=false` for the loopback HTTP gateway.
+capability secrets in the project-root `.env`. In an existing `.env` it only adds the
+[database logins](../architecture/database.md#deployment-and-access) that are missing.
+`./scripts/dev/deploy-local.sh` renders separate Kubernetes Secrets from `.env` and
+restarts application pods. [Local setup](local-setup.md#application-settings) describes
+the authentication modes and secret sizes, and the
+[configuration model](../architecture/configuration.md#file-layout) the file layouts. Keep `BATTLEFIELD_AUTH_COOKIE_SECURE=false` for the loopback HTTP gateway.
 
 New provider profiles start unavailable, so scripted battles need no provider
-credentials. The deployment reuses `DATABASE_URL` for the AI gateway when `.env`
-has neither `AI_GATEWAY_DATABASE_URL` nor its pre-rename name `MCP_DATABASE_URL`;
-production must use the restricted login described in
-[database access](../architecture/database.md#deployment-and-access).
-To enable an API provider, edit `.env` using [`.env.example`](../../.env.example):
+credentials. To enable an API provider, edit `.env` using [`.env.example`](../../.env.example):
 add the provider key, and set that provider's `*_PROFILE_AVAILABLE` to
 `true`.
 
@@ -174,7 +170,8 @@ default local-path provisioner. It is suitable for learning only.
 The migration Job runs the server with `-migrate` and requires the
 `battlefield-auth` Secret because startup still validates API configuration.
 Deployment supplies the same dev/production environment as the API; CLI profiles
-are disabled in this Job.
+are disabled in this Job. The Job also creates the
+[database login](../architecture/database.md#deployment-and-access) of each component.
 
 The deployment script deletes the previous completed Job, recreates it with the
 selected backend image, and waits for success. Inspect the result with:

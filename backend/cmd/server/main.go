@@ -35,31 +35,51 @@ func main() {
 	os.Exit(command().Main(os.Args[1:]))
 }
 
-// command runs the API, or with -migrate applies pending migrations and exits.
+// command runs the API, or with -migrate applies pending migrations, creates the components'
+// database logins and exits.
 func command() startup.Command[config.APIConfig] {
 	var migrate bool
 	return startup.Command[config.APIConfig]{
 		Name: "api",
 		Flags: func(flags *flag.FlagSet) {
-			flags.BoolVar(&migrate, "migrate", false, "apply pending database migrations and exit")
+			flags.BoolVar(&migrate, "migrate", false, "apply pending database migrations, create the component logins and exit")
 		},
 		Load: config.LoadAPI,
 		Run: func(ctx context.Context, configuration config.APIConfig) error {
 			if migrate {
-				return applyMigrations(ctx, configuration.Database)
+				return applyMigrations(ctx, configuration.Database, config.ComponentDatabases())
 			}
 			return startServer(ctx, configuration)
 		},
 	}
 }
 
-func applyMigrations(ctx context.Context, database config.Database) error {
+// applyMigrations also creates the database logins of the components, because the roles whose
+// rights they get come from the migrations.
+func applyMigrations(ctx context.Context, database config.Database, components []config.ComponentDatabase) error {
+	// An unusable address stops here, before the schema changes.
+	logins := make([]postgres.Login, 0, len(components))
+	for _, component := range components {
+		login, err := postgres.ParseLogin(component.Role, component.URL)
+		if err != nil {
+			return fmt.Errorf("%s: %w", component.Variable, err)
+		}
+		logins = append(logins, login)
+	}
+
 	slog.Info("database_migration_started")
 	applied, err := postgres.Migrate(ctx, database.URL, migrations.Files, database.ConnectTimeout)
 	if err != nil {
 		return fmt.Errorf("database migration: %w", err)
 	}
 	slog.Info("database_migration_completed", "applied", applied)
+	if len(logins) == 0 {
+		return nil
+	}
+	if err := postgres.EnsureLogins(ctx, database.URL, logins, database.ConnectTimeout); err != nil {
+		return fmt.Errorf("database logins: %w", err)
+	}
+	slog.Info("database_logins_ready", "logins", len(logins))
 	return nil
 }
 

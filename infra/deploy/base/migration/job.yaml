@@ -1,5 +1,5 @@
 # Runs the backend migration command against the configured database before application
-# rollout.
+# rollout. It also creates the database login of each component.
 
 apiVersion: batch/v1
 kind: Job
@@ -47,6 +47,9 @@ spec:
                 secretKeyRef:
                   name: battlefield-database
                   key: DATABASE_URL
+            - {name: API_DATABASE_URL, valueFrom: {secretKeyRef: {name: battlefield-database, key: API_DATABASE_URL}}}
+            - {name: ENGINE_DATABASE_URL, valueFrom: {secretKeyRef: {name: battlefield-database, key: ENGINE_DATABASE_URL}}}
+            - {name: AI_GATEWAY_DATABASE_URL, valueFrom: {secretKeyRef: {name: battlefield-database, key: AI_GATEWAY_DATABASE_URL}}}
           resources:
             requests:
               cpu: 25m
