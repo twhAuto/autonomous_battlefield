@@ -691,7 +691,7 @@ flowchart TB
 | Production smoke checks | Access service token, mapped to the `ci` actor | Read the session and scenario-catalog routes |
 | Agent | Worker bearer secret | Claim jobs and report their results |
 | Model session | Request capability minted by the AI gateway for one request ID until its expiry | Call the MCP tools for that one request |
-| AI gateway | Database login restricted to the `battlefield_ai_gateway` role | Read and resolve decisions and generation jobs, and record admission |
+| AI gateway | Database login restricted to the `battlefield_ai_gateway` role | Start agent tasks and record their answers, and read the decisions and generation jobs behind them |
 
 The subsections below give the detail for each boundary. The
 [production access runbook](https://github.com/twhAuto/ordinalfrontier-infra/blob/main/docs/operations/access.md) owns credential provisioning,

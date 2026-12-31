@@ -18,6 +18,7 @@ import (
 	factionservice "github.com/twhAuto/autonomous_battlefield/backend/internal/faction/service"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/identity/authn"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/postgres"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/postgres/postgrestest"
 	"github.com/twhAuto/autonomous_battlefield/backend/migrations"
 )
 
@@ -211,6 +212,7 @@ func stored(t *testing.T, owner, name string) faction.Faction {
 	return faction.Faction{ID: randomUUID(t), Name: name, Doctrine: "Scout", OwnerID: owner}
 }
 
+// integrationDatabase connects to the shared test database with the rights of the API.
 func integrationDatabase(t *testing.T) (context.Context, *pgxpool.Pool) {
 	t.Helper()
 	url := os.Getenv("TEST_DATABASE_URL")
@@ -227,7 +229,7 @@ func integrationDatabase(t *testing.T) (context.Context, *pgxpool.Pool) {
 		t.Fatalf("postgres.Connect() returned an error: %v", err)
 	}
 	t.Cleanup(db.Close)
-	return ctx, db
+	return ctx, postgrestest.As(t, db, "battlefield_api")
 }
 
 func randomUUID(t *testing.T) string {

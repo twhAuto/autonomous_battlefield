@@ -18,6 +18,7 @@ import (
 	battle "github.com/twhAuto/autonomous_battlefield/backend/internal/game"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/game/controller"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/postgres"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/postgres/postgrestest"
 	"github.com/twhAuto/autonomous_battlefield/backend/migrations"
 )
 
@@ -26,27 +27,27 @@ func TestBattleRepositoryLifecycleAgainstPostgres(t *testing.T) {
 
 	battleID := randomUUID(t)
 	t.Cleanup(func() { _, _ = db.Exec(context.Background(), `DELETE FROM battle_runs WHERE id = $1`, battleID) })
-	repo := NewPostgres(db)
+	repo := componentsOn(t, db)
 	job := createAndClaimBattle(t, ctx, repo, battleID)
 	if job.Lease.BattleID != battleID || job.Lease.Attempt != 1 {
 		t.Fatalf("claimed job = %#v", job)
 	}
-	if _, err := repo.ClaimBattle(ctx, "worker-2", 30*time.Second, 3); err != queue.ErrNoBattleAvailable {
+	if _, err := repo.engine.ClaimBattle(ctx, "worker-2", 30*time.Second, 3); err != queue.ErrNoBattleAvailable {
 		t.Fatalf("second ClaimBattle() error = %v, want ErrNoBattleAvailable", err)
 	}
 
 	tick := battle.Transition{Tick: 1, Events: []battle.Event{{Sequence: 1, Tick: 1, Type: "tick_completed", Data: map[string]any{"tick": uint64(1)}}}}
-	if err := repo.SaveTick(ctx, job.Lease, tick, 30*time.Second); err != nil {
+	if err := repo.engine.SaveTick(ctx, job.Lease, tick, 30*time.Second); err != nil {
 		t.Fatalf("SaveTick() returned an error: %v", err)
 	}
-	events, err := repo.ListBattleEvents(ctx, battleID, 1, 0, 100, true)
+	events, err := repo.api.ListBattleEvents(ctx, battleID, 1, 0, 100, true)
 	if err != nil {
 		t.Fatalf("ListBattleEvents() returned an error: %v", err)
 	}
 	if len(events) != 1 || events[0].Sequence != 1 {
 		t.Fatalf("events = %#v", events)
 	}
-	afterCursor, err := repo.ListBattleEvents(ctx, battleID, 1, 1, 100, false)
+	afterCursor, err := repo.api.ListBattleEvents(ctx, battleID, 1, 1, 100, false)
 	if err != nil {
 		t.Fatalf("ListBattleEvents(after cursor) returned an error: %v", err)
 	}
@@ -56,28 +57,28 @@ func TestBattleRepositoryLifecycleAgainstPostgres(t *testing.T) {
 
 	result := battle.Result{Reason: "tick_limit", TicksRun: 2}
 	completion := battle.Transition{Tick: 2, Finished: true, Result: &result, Events: []battle.Event{{Sequence: 2, Tick: 2, Type: "battle_completed", Data: map[string]any{"reason": "tick_limit"}}}}
-	if err := repo.CompleteBattle(ctx, job.Lease, completion); err != nil {
+	if err := repo.engine.CompleteBattle(ctx, job.Lease, completion); err != nil {
 		t.Fatalf("CompleteBattle() returned an error: %v", err)
 	}
-	run, err := repo.GetBattle(ctx, battleID)
+	run, err := repo.api.GetBattle(ctx, battleID)
 	if err != nil {
 		t.Fatalf("GetBattle() returned an error: %v", err)
 	}
 	if run.Status != "completed" || run.CurrentTick != 2 || run.Result == nil || run.Result.Reason != "tick_limit" {
 		t.Fatalf("run = %#v", run)
 	}
-	if err := repo.RequeueBattle(ctx, job.Lease); err != queue.ErrLeaseLost {
+	if err := repo.engine.RequeueBattle(ctx, job.Lease); err != queue.ErrLeaseLost {
 		t.Fatalf("stale RequeueBattle() error = %v, want ErrBattleLeaseLost", err)
 	}
 }
 
-func createAndClaimBattle(t *testing.T, ctx context.Context, repo *Postgres, battleID string) *queue.Job {
+func createAndClaimBattle(t *testing.T, ctx context.Context, repo components, battleID string) *queue.Job {
 	t.Helper()
 	scenario := repositoryTestScenario()
-	if err := repo.CreateBattle(ctx, battleservice.CreateBattleParams{ID: battleID, ScenarioID: scenario.ID, ScenarioDigest: "digest", ScenarioSnapshot: scenario, RequestedTicks: 2}); err != nil {
+	if err := repo.api.CreateBattle(ctx, battleservice.CreateBattleParams{ID: battleID, ScenarioID: scenario.ID, ScenarioDigest: "digest", ScenarioSnapshot: scenario, RequestedTicks: 2}); err != nil {
 		t.Fatalf("CreateBattle() returned an error: %v", err)
 	}
-	job, err := repo.ClaimBattle(ctx, "worker-1", 30*time.Second, 3)
+	job, err := repo.engine.ClaimBattle(ctx, "worker-1", 30*time.Second, 3)
 	if err != nil {
 		t.Fatalf("ClaimBattle() returned an error: %v", err)
 	}
@@ -88,27 +89,27 @@ func TestBattleRepositoryReclaimsExpiredLeaseAndRejectsStaleWorker(t *testing.T)
 	ctx, db := integrationDatabase(t)
 	battleID := randomUUID(t)
 	t.Cleanup(func() { _, _ = db.Exec(context.Background(), `DELETE FROM battle_runs WHERE id = $1`, battleID) })
-	repo := NewPostgres(db)
+	repo := componentsOn(t, db)
 	scenario := repositoryTestScenario()
-	if err := repo.CreateBattle(ctx, battleservice.CreateBattleParams{ID: battleID, ScenarioID: scenario.ID, ScenarioDigest: "digest", ScenarioSnapshot: scenario, RequestedTicks: 2}); err != nil {
+	if err := repo.api.CreateBattle(ctx, battleservice.CreateBattleParams{ID: battleID, ScenarioID: scenario.ID, ScenarioDigest: "digest", ScenarioSnapshot: scenario, RequestedTicks: 2}); err != nil {
 		t.Fatalf("CreateBattle() returned an error: %v", err)
 	}
-	first, err := repo.ClaimBattle(ctx, "worker-1", time.Millisecond, 3)
+	first, err := repo.engine.ClaimBattle(ctx, "worker-1", time.Millisecond, 3)
 	if err != nil {
 		t.Fatalf("first ClaimBattle() returned an error: %v", err)
 	}
 	time.Sleep(10 * time.Millisecond)
-	second, err := repo.ClaimBattle(ctx, "worker-2", time.Second, 3)
+	second, err := repo.engine.ClaimBattle(ctx, "worker-2", time.Second, 3)
 	if err != nil {
 		t.Fatalf("second ClaimBattle() returned an error: %v", err)
 	}
 	if second.Lease.Attempt != 2 || second.Lease.Owner != "worker-2" {
 		t.Fatalf("reclaimed lease = %#v", second.Lease)
 	}
-	if err := repo.HeartbeatBattle(ctx, first.Lease, time.Second); err != queue.ErrLeaseLost {
+	if err := repo.engine.HeartbeatBattle(ctx, first.Lease, time.Second); err != queue.ErrLeaseLost {
 		t.Fatalf("stale HeartbeatBattle() error = %v, want ErrBattleLeaseLost", err)
 	}
-	if err := repo.RequeueBattle(ctx, second.Lease); err != nil {
+	if err := repo.engine.RequeueBattle(ctx, second.Lease); err != nil {
 		t.Fatalf("RequeueBattle() returned an error: %v", err)
 	}
 }
@@ -117,22 +118,22 @@ func TestBattleRepositoryFailsExhaustedAttempts(t *testing.T) {
 	ctx, db := integrationDatabase(t)
 	battleID := randomUUID(t)
 	t.Cleanup(func() { _, _ = db.Exec(context.Background(), `DELETE FROM battle_runs WHERE id = $1`, battleID) })
-	repo := NewPostgres(db)
+	repo := componentsOn(t, db)
 	scenario := repositoryTestScenario()
-	if err := repo.CreateBattle(ctx, battleservice.CreateBattleParams{ID: battleID, ScenarioID: scenario.ID, ScenarioDigest: "digest", ScenarioSnapshot: scenario, RequestedTicks: 2}); err != nil {
+	if err := repo.api.CreateBattle(ctx, battleservice.CreateBattleParams{ID: battleID, ScenarioID: scenario.ID, ScenarioDigest: "digest", ScenarioSnapshot: scenario, RequestedTicks: 2}); err != nil {
 		t.Fatalf("CreateBattle() returned an error: %v", err)
 	}
-	if _, err := repo.ClaimBattle(ctx, "worker-1", time.Millisecond, 1); err != nil {
+	if _, err := repo.engine.ClaimBattle(ctx, "worker-1", time.Millisecond, 1); err != nil {
 		t.Fatalf("ClaimBattle() returned an error: %v", err)
 	}
 	time.Sleep(10 * time.Millisecond)
-	if err := repo.FailExhaustedBattles(ctx, 1); err != nil {
+	if err := repo.engine.FailExhaustedBattles(ctx, 1); err != nil {
 		t.Fatalf("FailExhaustedBattles() returned an error: %v", err)
 	}
-	if _, err := repo.ClaimBattle(ctx, "worker-2", time.Second, 1); err != queue.ErrNoBattleAvailable {
+	if _, err := repo.engine.ClaimBattle(ctx, "worker-2", time.Second, 1); err != queue.ErrNoBattleAvailable {
 		t.Fatalf("second ClaimBattle() error = %v, want ErrNoBattleAvailable", err)
 	}
-	run, err := repo.GetBattle(ctx, battleID)
+	run, err := repo.api.GetBattle(ctx, battleID)
 	if err != nil {
 		t.Fatalf("GetBattle() returned an error: %v", err)
 	}
@@ -145,10 +146,10 @@ func TestBattleRepositoryGracefulRequeuesKeepAttemptBudget(t *testing.T) {
 	ctx, db := integrationDatabase(t)
 	battleID := randomUUID(t)
 	t.Cleanup(func() { _, _ = db.Exec(context.Background(), `DELETE FROM battle_runs WHERE id = $1`, battleID) })
-	repo := NewPostgres(db)
+	repo := componentsOn(t, db)
 	const maxAttempts = 2
 	scenario := repositoryTestScenario()
-	if err := repo.CreateBattle(ctx, battleservice.CreateBattleParams{ID: battleID, ScenarioID: scenario.ID, ScenarioDigest: "digest", ScenarioSnapshot: scenario, RequestedTicks: 2}); err != nil {
+	if err := repo.api.CreateBattle(ctx, battleservice.CreateBattleParams{ID: battleID, ScenarioID: scenario.ID, ScenarioDigest: "digest", ScenarioSnapshot: scenario, RequestedTicks: 2}); err != nil {
 		t.Fatalf("CreateBattle() returned an error: %v", err)
 	}
 	const restarts = 5
@@ -159,10 +160,10 @@ func TestBattleRepositoryGracefulRequeuesKeepAttemptBudget(t *testing.T) {
 	job := claimAttempt(t, ctx, repo, "worker-2", 30*time.Second, restarts+1, maxAttempts)
 	result := battle.Result{Reason: "tick_limit", TicksRun: 2}
 	completion := battle.Transition{Tick: 2, Finished: true, Result: &result, Events: []battle.Event{{Sequence: 1, Tick: 2, Type: "battle_completed", Data: map[string]any{"reason": "tick_limit"}}}}
-	if err := repo.CompleteBattle(ctx, job.Lease, completion); err != nil {
+	if err := repo.engine.CompleteBattle(ctx, job.Lease, completion); err != nil {
 		t.Fatalf("CompleteBattle() returned an error: %v", err)
 	}
-	run, err := repo.GetBattle(ctx, battleID)
+	run, err := repo.api.GetBattle(ctx, battleID)
 	if err != nil {
 		t.Fatalf("GetBattle() returned an error: %v", err)
 	}
@@ -170,7 +171,7 @@ func TestBattleRepositoryGracefulRequeuesKeepAttemptBudget(t *testing.T) {
 		t.Fatalf("run status = %q attempt = %d, want completed attempt %d", run.Status, run.Attempt, restarts+1)
 	}
 	for attempt := 1; attempt <= restarts; attempt++ {
-		events, err := repo.ListBattleEvents(ctx, battleID, attempt, 0, 100, false)
+		events, err := repo.api.ListBattleEvents(ctx, battleID, attempt, 0, 100, false)
 		if err != nil || len(events) != 1 || events[0].Type != "tick_completed" {
 			t.Fatalf("attempt %d events = %#v, %v; want its own tick", attempt, events, err)
 		}
@@ -179,27 +180,27 @@ func TestBattleRepositoryGracefulRequeuesKeepAttemptBudget(t *testing.T) {
 
 // runTickAndRequeueGracefully claims the next attempt, persists one tick, and hands the
 // battle back as a graceful shutdown would, checking the requeue cannot be repeated.
-func runTickAndRequeueGracefully(t *testing.T, ctx context.Context, repo *Postgres, attempt, maxAttempts int) {
+func runTickAndRequeueGracefully(t *testing.T, ctx context.Context, repo components, attempt, maxAttempts int) {
 	t.Helper()
-	if err := repo.FailExhaustedBattles(ctx, maxAttempts); err != nil {
+	if err := repo.engine.FailExhaustedBattles(ctx, maxAttempts); err != nil {
 		t.Fatalf("FailExhaustedBattles() returned an error: %v", err)
 	}
 	job := claimAttempt(t, ctx, repo, "worker-1", 30*time.Second, attempt, maxAttempts)
 	tick := battle.Transition{Tick: 1, Events: []battle.Event{{Sequence: 1, Tick: 1, Type: "tick_completed", Data: map[string]any{"tick": uint64(1)}}}}
-	if err := repo.SaveTick(ctx, job.Lease, tick, 30*time.Second); err != nil {
+	if err := repo.engine.SaveTick(ctx, job.Lease, tick, 30*time.Second); err != nil {
 		t.Fatalf("SaveTick(attempt %d) returned an error: %v", attempt, err)
 	}
-	if err := repo.RequeueBattle(ctx, job.Lease); err != nil {
+	if err := repo.engine.RequeueBattle(ctx, job.Lease); err != nil {
 		t.Fatalf("RequeueBattle(attempt %d) returned an error: %v", attempt, err)
 	}
-	if err := repo.RequeueBattle(ctx, job.Lease); err != queue.ErrLeaseLost {
+	if err := repo.engine.RequeueBattle(ctx, job.Lease); err != queue.ErrLeaseLost {
 		t.Fatalf("repeated RequeueBattle(attempt %d) error = %v, want ErrBattleLeaseLost", attempt, err)
 	}
 }
 
-func claimAttempt(t *testing.T, ctx context.Context, repo *Postgres, workerID string, lease time.Duration, attempt, maxAttempts int) *queue.Job {
+func claimAttempt(t *testing.T, ctx context.Context, repo components, workerID string, lease time.Duration, attempt, maxAttempts int) *queue.Job {
 	t.Helper()
-	job, err := repo.ClaimBattle(ctx, workerID, lease, maxAttempts)
+	job, err := repo.engine.ClaimBattle(ctx, workerID, lease, maxAttempts)
 	if err != nil {
 		t.Fatalf("ClaimBattle(attempt %d) returned an error: %v", attempt, err)
 	}
@@ -213,31 +214,31 @@ func TestBattleRepositoryExpiredLeasesExhaustAfterGracefulRequeue(t *testing.T) 
 	ctx, db := integrationDatabase(t)
 	battleID := randomUUID(t)
 	t.Cleanup(func() { _, _ = db.Exec(context.Background(), `DELETE FROM battle_runs WHERE id = $1`, battleID) })
-	repo := NewPostgres(db)
+	repo := componentsOn(t, db)
 	const maxAttempts = 2
 	requeued := createAndClaimBattle(t, ctx, repo, battleID)
-	if err := repo.RequeueBattle(ctx, requeued.Lease); err != nil {
+	if err := repo.engine.RequeueBattle(ctx, requeued.Lease); err != nil {
 		t.Fatalf("RequeueBattle() returned an error: %v", err)
 	}
 
 	var stale *queue.Job
 	for attempt := 2; attempt <= 3; attempt++ {
-		if err := repo.FailExhaustedBattles(ctx, maxAttempts); err != nil {
+		if err := repo.engine.FailExhaustedBattles(ctx, maxAttempts); err != nil {
 			t.Fatalf("FailExhaustedBattles() returned an error: %v", err)
 		}
 		stale = claimAttempt(t, ctx, repo, fmt.Sprintf("crashing-worker-%d", attempt), time.Millisecond, attempt, maxAttempts)
 		time.Sleep(10 * time.Millisecond)
 	}
-	if err := repo.FailExhaustedBattles(ctx, maxAttempts); err != nil {
+	if err := repo.engine.FailExhaustedBattles(ctx, maxAttempts); err != nil {
 		t.Fatalf("FailExhaustedBattles() returned an error: %v", err)
 	}
-	if _, err := repo.ClaimBattle(ctx, "worker-3", time.Second, maxAttempts); err != queue.ErrNoBattleAvailable {
+	if _, err := repo.engine.ClaimBattle(ctx, "worker-3", time.Second, maxAttempts); err != queue.ErrNoBattleAvailable {
 		t.Fatalf("ClaimBattle() after two expired leases error = %v, want ErrNoBattleAvailable", err)
 	}
-	if err := repo.RequeueBattle(ctx, stale.Lease); err != queue.ErrLeaseLost {
+	if err := repo.engine.RequeueBattle(ctx, stale.Lease); err != queue.ErrLeaseLost {
 		t.Fatalf("stale RequeueBattle() error = %v, want ErrBattleLeaseLost", err)
 	}
-	run, err := repo.GetBattle(ctx, battleID)
+	run, err := repo.api.GetBattle(ctx, battleID)
 	if err != nil {
 		t.Fatalf("GetBattle() returned an error: %v", err)
 	}
@@ -246,6 +247,7 @@ func TestBattleRepositoryExpiredLeasesExhaustAfterGracefulRequeue(t *testing.T) 
 	}
 }
 
+// integrationDatabase returns the shared test database as its owner, for fixtures and cleanup.
 func integrationDatabase(t *testing.T) (context.Context, *pgxpool.Pool) {
 	t.Helper()
 	url := os.Getenv("TEST_DATABASE_URL")
@@ -327,4 +329,14 @@ func randomUUID(t *testing.T) string {
 	bytes[8] = (bytes[8] & 0x3f) | 0x80
 	return fmt.Sprintf("%08x-%04x-%04x-%04x-%012x",
 		bytes[0:4], bytes[4:6], bytes[6:8], bytes[8:10], bytes[10:16])
+}
+
+// components is the repository as each service has it, on connections that hold only the rights
+// of that service's role.
+type components struct{ api, engine, gateway *Postgres }
+
+func componentsOn(t *testing.T, db *pgxpool.Pool) components {
+	t.Helper()
+	as := func(role string) *Postgres { return NewPostgres(postgrestest.As(t, db, role)) }
+	return components{as("battlefield_api"), as("battlefield_engine"), as("battlefield_ai_gateway")}
 }

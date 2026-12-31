@@ -29,6 +29,7 @@ import (
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents/toolserver"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents/worker"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/postgres"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/postgres/postgrestest"
 	"github.com/twhAuto/autonomous_battlefield/backend/migrations"
 )
 
@@ -156,7 +157,9 @@ func riddleDatabase(t *testing.T) *pgxpool.Pool {
 }
 
 func TestANewTaskTypeNeedsNoPlatformCode(t *testing.T) {
-	store := tasks.NewStore(riddleDatabase(t))
+	db := riddleDatabase(t)
+	store := tasks.NewStore(postgrestest.As(t, db, "battlefield_ai_gateway"))
+	service := tasks.NewStore(postgrestest.As(t, db, "battlefield_api"))
 	dispatcher, err := dispatch.New(dispatch.Config{
 		CapabilitySecret: "signing-secret", WorkerSecret: "worker-secret", Enabled: func(context.Context) (bool, error) { return true, nil },
 		Tasks: store, Logger: slog.New(slog.DiscardHandler),
@@ -179,7 +182,7 @@ func TestANewTaskTypeNeedsNoPlatformCode(t *testing.T) {
 		{[]string{"wind", "rain"}, tasks.StatusFailed, "wrong_answer", 4}, // the task closes at the second wrong answer, the model at its step limit
 	} {
 		id := fmt.Sprintf("00000000-0000-4000-8000-%012d", i+1)
-		if _, err := store.Create(t.Context(), tasks.New{
+		if _, err := service.Create(t.Context(), tasks.New{
 			ID: id, Type: riddleType, OwnerID: "sphinx", ProfileID: "thinker", Runtime: "api",
 			Input: riddle{Question: "What speaks without a mouth?"}, StartWithin: time.Minute, RunWithin: time.Minute,
 		}); err != nil {
@@ -187,7 +190,7 @@ func TestANewTaskTypeNeedsNoPlatformCode(t *testing.T) {
 		}
 		model := &solver{t: t, requestID: id, answers: tc.answers}
 		runWorkerUntilDone(t, store, gateway.URL, id, model)
-		record, err := store.Get(t.Context(), id)
+		record, err := service.Get(t.Context(), id)
 		if err != nil || record.Status != tc.status || record.ErrorCategory != tc.category || model.turns != tc.turns {
 			t.Errorf("answers %v: %+v (%v) after %d turns", tc.answers, record, err, model.turns)
 		}
