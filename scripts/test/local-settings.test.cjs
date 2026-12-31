@@ -104,6 +104,12 @@ test('a login that a deployment cannot create is refused and never replaced', ()
     assert.throws(() => add(file), /^Error: AI_GATEWAY_DATABASE_URL: a database login needs/);
     assert.equal(fs.readFileSync(file, 'utf8'), before);
   }
+  // A login under the earlier name stays when the current name holds anything else.
+  for (const current of ['gateway:replace-with-generated-password', 'owner:password']) {
+    const before = write({AI_GATEWAY_DATABASE_URL: address(current), MCP_DATABASE_URL: address('ai-gateway-user:password')});
+    assert.throws(() => add(file), /MCP_DATABASE_URL disagree/);
+    assert.equal(fs.readFileSync(file, 'utf8'), before);
+  }
   write({AI_GATEWAY_DATABASE_URL: address('ai-gateway-user:password')});
   assert.deepEqual(add(file), ['API_DATABASE_URL']);
   assert.equal(read(file).get('AI_GATEWAY_DATABASE_URL'), address('ai-gateway-user:password'));

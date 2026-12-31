@@ -19,9 +19,11 @@ function isSupportedLogin({username, password}) {
 function withoutOwnLogin(values) {
   const owner = new URL(values.get('DATABASE_URL')).username;
   if (!owner) throw new Error('DATABASE_URL must name its login before the host.');
+  const gatewayURL = values.get('AI_GATEWAY_DATABASE_URL'), legacyURL = values.get('MCP_DATABASE_URL');
+  if (gatewayURL && legacyURL && gatewayURL !== legacyURL) throw new Error('AI_GATEWAY_DATABASE_URL and legacy MCP_DATABASE_URL disagree; set only AI_GATEWAY_DATABASE_URL.');
   const taken = new Set([owner]), unsupported = [];
   const missing = componentDatabases.filter(key => {
-    const address = values.get(key) || (key === 'AI_GATEWAY_DATABASE_URL' && values.get('MCP_DATABASE_URL'));
+    const address = values.get(key) || (key === 'AI_GATEWAY_DATABASE_URL' && legacyURL);
     if (!address) return true;
     const login = new URL(address);
     if (taken.has(login.username) || login.password.startsWith('replace-with-')) return true;
@@ -34,8 +36,6 @@ function withoutOwnLogin(values) {
 }
 
 function validateDatabaseLogins(values) {
-  const gatewayURL = values.get('AI_GATEWAY_DATABASE_URL'), legacyURL = values.get('MCP_DATABASE_URL');
-  if (gatewayURL && legacyURL && gatewayURL !== legacyURL) throw new Error('AI_GATEWAY_DATABASE_URL and legacy MCP_DATABASE_URL disagree; set only AI_GATEWAY_DATABASE_URL.');
   const missing = withoutOwnLogin(values);
   if (missing.length) throw new Error(`${missing.join(', ')}: each component needs a database login of its own. scripts/dev/add-database-logins.cjs adds them to an env file.`);
 }
