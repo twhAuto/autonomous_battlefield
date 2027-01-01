@@ -423,14 +423,14 @@ Navigation and preview tests cover disclosure behavior and responsive changes.
 
 ## Shared contracts and styles
 
-`shared/api/generated.ts` holds the request and response types of every JSON API
-operation. `npm run generate:api` writes it from
-[`openapi.yaml`](../architecture/openapi.yaml), and `npm run lint` fails when the two
-differ. Never edit it: change the document, which the backend tests compare with the
-served bodies, and generate again.
+`shared/api/generated.ts` holds the types of the schemas in
+[`openapi.yaml`](../architecture/openapi.yaml), and of the request and successful
+response that an operation describes inline. `npm run generate:api` writes the file, and
+`npm run lint` fails when it differs from the document. Never edit it: change the
+document, which the backend tests compare with the served bodies, and generate again.
 
-Each schema keeps its name, and a body that an operation describes inline is named
-after the operation, such as `ListBattlesResponse`. Feature API clients import these
+Each schema keeps its name, and an inline body is named after its operation, such as
+`ListFactionsResponse`. Feature API clients import these
 types and re-export the ones their pages use, some under the feature's own name. A
 hand-written type belongs in the frontend only when it describes something other than a
 body, such as `BattleRun`, a battle whose displayed state may lag behind the engine, or

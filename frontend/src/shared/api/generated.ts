@@ -309,39 +309,11 @@ export interface CreateBattleRequest {
   participants: [
     {
       factionId: string
-      controller: {
-        type: 'scripted' | 'model'
-        /**
-         * Required when `type` is `model`.
-         */
-        profileId?: string
-        /**
-         * Operator-allowlisted model; omission selects the model the model-profile list names in `modelLabel` for the caller's role.
-         */
-        modelIdentifier?: string
-        /**
-         * Supported effort for the selected model; omission uses the configured option default or provider default.
-         */
-        reasoningEffort?: string
-      }
+      controller: ControllerSelection
     },
     {
       factionId: string
-      controller: {
-        type: 'scripted' | 'model'
-        /**
-         * Required when `type` is `model`.
-         */
-        profileId?: string
-        /**
-         * Operator-allowlisted model; omission selects the model the model-profile list names in `modelLabel` for the caller's role.
-         */
-        modelIdentifier?: string
-        /**
-         * Supported effort for the selected model; omission uses the configured option default or provider default.
-         */
-        reasoningEffort?: string
-      }
+      controller: ControllerSelection
     },
   ]
   /**
@@ -846,14 +818,29 @@ export interface CreateLeagueRequest {
   entrants: {
     factionId: string
     group: 'A' | 'B' | 'C' | 'D'
-    controller: {
-      type: 'scripted' | 'model'
-      profileId?: string
-      modelIdentifier?: string
-      reasoningEffort?: string
-    }
+    controller: ControllerSelection
   }[]
 }
+
+/**
+ * Who plays a faction, as requested.
+ */
+export type ControllerSelection =
+  | {
+      type: 'scripted'
+    }
+  | {
+      type: 'model'
+      profileId: string
+      /**
+       * Operator-allowlisted model; omission selects the model the model-profile list names in `modelLabel` for the caller's role.
+       */
+      modelIdentifier?: string
+      /**
+       * Supported effort for the selected model; omission uses the configured option default or provider default.
+       */
+      reasoningEffort?: string
+    }
 
 export interface LeagueProgress {
   /**
@@ -1612,13 +1599,13 @@ export interface DecisionObservation {
   }
   activePlan: StrategyPlan
   /**
-   * Earlier decisions of the faction with their outcomes, as the model received them.
+   * The faction's earlier decisions and their outcomes, frozen with the observation.
    */
   memory?: {
     [k: string]: unknown
   }[]
   /**
-   * The reference text selected for the decision.
+   * The reference text selected for the decision; omitted from records without one.
    */
   knowledge?: {
     [k: string]: unknown

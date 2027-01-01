@@ -12,13 +12,7 @@ import type {
 import { createApiClient, errorDetail, errorMessage } from '../../../shared/api/request'
 import { factionLimitMessage } from '../limits'
 
-export type {
-  CreateFactionRequest as CreateFactionInput,
-  Faction,
-  Ruleset as FactionRuleset,
-  UnitRule,
-  UpgradeRule,
-} from '../../../shared/api/generated'
+export type { Faction } from '../../../shared/api/generated'
 
 export async function listFactionRulesets(signal?: AbortSignal): Promise<Ruleset[]> {
   const response = await factionFetch(`/v1/faction-rulesets`, { signal })

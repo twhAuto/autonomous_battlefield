@@ -3,18 +3,13 @@
 import type { AnalyticsController, AnalyticsReport, EloHistory } from '../../../shared/api/generated'
 import { createApiClient } from '../../../shared/api/request'
 
-export type { AnalyticsController, AnalyticsOutcome, AnalyticsReport, EloHistory } from '../../../shared/api/generated'
+export type { AnalyticsController, AnalyticsReport, EloHistory } from '../../../shared/api/generated'
 export { controllerName } from '../../../shared/domain/controllers'
 
 export type ModelStats = AnalyticsReport['models'][number]
-export type FactionStats = AnalyticsReport['factions'][number]
 export type Matchup = AnalyticsReport['headToHead'][number]
-export type UnitStats = AnalyticsReport['units'][number]
 export type ModelUnit = AnalyticsReport['unitsByModel'][number]
-export type UpgradeStats = AnalyticsReport['upgrades'][number]
-export type MapStats = AnalyticsReport['maps'][number]
 export type EloMatch = EloHistory['matches'][number]
-export type EloChange = EloMatch['sides'][number]
 
 // rulesVersion is omitted for the current rules, 'all' for every version, or one version.
 export interface AnalyticsQuery {

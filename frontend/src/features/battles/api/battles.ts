@@ -10,7 +10,6 @@ import type {
   CreateBattleRequest,
   CreateBattleResponse,
   DecisionHistory,
-  FactionStatistics,
   ListBattleDecisionsResponse,
   ListModelProfilesResponse,
   ListScenariosResponse,
@@ -27,21 +26,14 @@ export type {
   BattleEvent,
   BattleEventPage,
   BattleHistoryPage,
-  BattleLeague,
   BattleMap,
   BattleReplay,
-  BattleResult,
   BattleState,
-  BattleStatus,
   BattleSummary,
-  BattleView,
   Building as BattleBuilding,
-  BuildingTypeStatistics,
   Battle,
-  Controller as BattleController,
   CreateBattleRequest as CreateBattleInput,
   DecisionHistory,
-  FactionState as BattleFactionState,
   FactionStatistics,
   GoldMine,
   Position as HexPosition,
@@ -58,8 +50,6 @@ export type {
 /** A battle as the page shows it. Playback that lags behind the engine has no next spending point. */
 export type BattleRun = Omit<Battle, 'production'> & Partial<Pick<Battle, 'production'>>
 export type BattleParticipant = Battle['participants'][number]
-export type BattleParticipantInput = CreateBattleRequest['participants'][number]
-export type UpgradePurchase = NonNullable<FactionStatistics['upgrades']>[number]
 
 export async function getDecisionContext(
   id: string,

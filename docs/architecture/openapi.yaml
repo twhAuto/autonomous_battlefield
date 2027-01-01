@@ -1774,21 +1774,7 @@ components:
             required: [factionId, controller]
             properties:
               factionId: {type: string, format: uuid}
-              controller:
-                type: object
-                additionalProperties: false
-                required: [type]
-                properties:
-                  type: {type: string, enum: [scripted, model]}
-                  profileId:
-                    description: Required when `type` is `model`.
-                    type: string
-                  modelIdentifier:
-                    description: Operator-allowlisted model; omission selects the model the model-profile list names in `modelLabel` for the caller's role.
-                    type: string
-                  reasoningEffort:
-                    description: Supported effort for the selected model; omission uses the configured option default or provider default.
-                    type: string
+              controller: {$ref: '#/components/schemas/ControllerSelection'}
         tickDuration:
           description: Optional Go duration from 100ms to 10s inclusive. Omission or null uses the map default. Paces the viewer when smoothSpectator is true and the engine otherwise.
           type: [string, 'null']
@@ -2255,15 +2241,28 @@ components:
             properties:
               factionId: {type: string, format: uuid}
               group: {type: string, enum: [A, B, C, D]}
-              controller:
-                type: object
-                additionalProperties: false
-                required: [type]
-                properties:
-                  type: {type: string, enum: [scripted, model]}
-                  profileId: {type: string}
-                  modelIdentifier: {type: string}
-                  reasoningEffort: {type: string}
+              controller: {$ref: '#/components/schemas/ControllerSelection'}
+
+    ControllerSelection:
+      description: Who plays a faction, as requested.
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [type]
+          properties:
+            type: {type: string, enum: [scripted]}
+        - type: object
+          additionalProperties: false
+          required: [type, profileId]
+          properties:
+            type: {type: string, enum: [model]}
+            profileId: {type: string}
+            modelIdentifier:
+              description: Operator-allowlisted model; omission selects the model the model-profile list names in `modelLabel` for the caller's role.
+              type: string
+            reasoningEffort:
+              description: Supported effort for the selected model; omission uses the configured option default or provider default.
+              type: string
 
     LeagueProgress:
       type: object
@@ -2898,7 +2897,7 @@ components:
         productionOrders:
           description: Persistent continuous-mode selections. Opening requires an explicit array. Omitted/empty orders leave existing settings unchanged. Each source must be active, owned and support unitType. Disabling preserves the paid unit; unitType may be omitted only when disabled.
           type: array
-          maxItems: 9
+          maxItems: 17
           items:
             type: object
             required: [buildingId, enabled]
@@ -3003,11 +3002,11 @@ components:
           additionalProperties: true
         activePlan: {$ref: '#/components/schemas/StrategyPlan'}
         memory:
-          description: Earlier decisions of the faction with their outcomes, as the model received them.
+          description: The faction's earlier decisions and their outcomes, frozen with the observation.
           type: array
           items: {type: object, additionalProperties: true}
         knowledge:
-          description: The reference text selected for the decision.
+          description: The reference text selected for the decision; omitted from records without one.
           type: object
           additionalProperties: true
 

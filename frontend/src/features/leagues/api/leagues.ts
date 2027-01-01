@@ -5,7 +5,6 @@ import type {
   CreateLeagueRequest,
   DisqualifyLeagueEntrantRequest,
   League,
-  LeagueFixture,
   ListLeaguesResponse,
 } from '../../../shared/api/generated'
 import { createApiClient, errorMessage } from '../../../shared/api/request'
@@ -14,19 +13,12 @@ export type {
   CreateLeagueRequest as CreateLeagueInput,
   League,
   LeagueFixture,
-  LeagueProgress,
   LeagueStage,
   LeagueStanding,
   LeagueSummary,
-  ListLeaguesResponse,
 } from '../../../shared/api/generated'
-export type LeagueStatus = League['status']
-export type LeagueEntrant = League['entrants'][number]
-export type LeagueDisqualification = NonNullable<LeagueEntrant['disqualification']>
-export type LeagueTie = League['knockout'][number]
 export type LeagueScheduling = ListLeaguesResponse['scheduling']
-export type FixtureStatus = LeagueFixture['status']
-export type GroupLetter = LeagueEntrant['group']
+export type GroupLetter = League['entrants'][number]['group']
 
 export class LeagueApiError extends Error {
   constructor(
