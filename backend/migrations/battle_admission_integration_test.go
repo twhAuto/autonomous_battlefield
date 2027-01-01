@@ -1,6 +1,7 @@
 // Checks the battle admission triggers (migrations 00011, 00016 and 00027): per-person
-// and global caps across connections, paused battles still counting, separate Player
-// and Tester allowances, and admin-exempt battles that skip allowances but count globally.
+// and global caps across connections and among waiting starts, paused battles still counting,
+// separate Player and Tester allowances, and admin-exempt battles that skip allowances but
+// count globally.
 
 package migrations_test
 
@@ -16,6 +17,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/postgres"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/postgres/postgrestest"
 	"github.com/twhAuto/autonomous_battlefield/backend/migrations"
 )
 
@@ -98,6 +100,37 @@ func rejected(t *testing.T, err error, start string) {
 	if !limited(err) {
 		t.Fatalf("%s was not limited: %v", start, err)
 	}
+}
+
+// Battle starts that wait for the policy row are decided one after another, and each counts
+// those before it. The retry of the first meets that battle, not the limit it has used up.
+func TestWaitingBattleStartsAreCountedInTurn(t *testing.T) {
+	db, ctx := migratedSchema(t), context.Background()
+	policy, err := db.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer policy.Rollback(ctx)
+	if _, err := policy.Exec(ctx, `SELECT id FROM runtime_policy WHERE id FOR UPDATE`); err != nil {
+		t.Fatal(err)
+	}
+	battles := []int{1, 1, 2}
+	results := make([]error, len(battles))
+	var starts sync.WaitGroup
+	for i, n := range battles {
+		starts.Go(func() { results[i] = insertBattle(db, n, "player") })
+		postgrestest.WaitForWaiters(t, db, policy, i+1)
+	}
+	if err := policy.Commit(ctx); err != nil {
+		t.Error(err)
+	}
+	starts.Wait()
+	admitted(t, results[0], "first battle")
+	var duplicate *pgconn.PgError
+	if !errors.As(results[1], &duplicate) || duplicate.Code != "23505" {
+		t.Fatalf("retry of the first battle: %v, want a duplicate ID", results[1])
+	}
+	rejected(t, results[2], "second battle")
 }
 
 func TestPlayerAndTesterUnfinishedAllowances(t *testing.T) {
