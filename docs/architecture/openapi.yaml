@@ -232,6 +232,7 @@ paths:
         '401': {$ref: '#/components/responses/AuthenticationRequired'}
         '403': {$ref: '#/components/responses/PermissionDenied'}
         '500': {$ref: '#/components/responses/Internal'}
+        '503': {$ref: '#/components/responses/Unavailable'}
     post:
       tags: [Factions]
       operationId: createFaction
@@ -276,6 +277,7 @@ paths:
                   value: {error: {code: already_exists, message: faction already exists, requestId: 4f0c1e…}}
         '415': {$ref: '#/components/responses/UnsupportedMediaType'}
         '500': {$ref: '#/components/responses/Internal'}
+        '503': {$ref: '#/components/responses/Unavailable'}
 
   /v1/factions/{id}:
     parameters:
@@ -302,6 +304,7 @@ paths:
         '404': {$ref: '#/components/responses/NotFound'}
         '415': {$ref: '#/components/responses/UnsupportedMediaType'}
         '500': {$ref: '#/components/responses/Internal'}
+        '503': {$ref: '#/components/responses/Unavailable'}
     delete:
       tags: [Factions]
       operationId: deleteFaction
@@ -319,6 +322,7 @@ paths:
         '403': {$ref: '#/components/responses/PermissionDenied'}
         '404': {$ref: '#/components/responses/NotFound'}
         '500': {$ref: '#/components/responses/Internal'}
+        '503': {$ref: '#/components/responses/Unavailable'}
 
   /v1/faction-rulesets:
     get:
@@ -421,6 +425,7 @@ paths:
         '401': {$ref: '#/components/responses/AuthenticationRequired'}
         '403': {$ref: '#/components/responses/PermissionDenied'}
         '500': {$ref: '#/components/responses/Internal'}
+        '503': {$ref: '#/components/responses/Unavailable'}
     post:
       tags: [Battles]
       operationId: createBattle
@@ -478,6 +483,7 @@ paths:
         '422': {$ref: '#/components/responses/ValidationFailed'}
         '429': {$ref: '#/components/responses/RateLimited'}
         '500': {$ref: '#/components/responses/Internal'}
+        '503': {$ref: '#/components/responses/Unavailable'}
 
   /v1/battles/allowance:
     get:
@@ -508,6 +514,7 @@ paths:
         '401': {$ref: '#/components/responses/AuthenticationRequired'}
         '403': {$ref: '#/components/responses/PermissionDenied'}
         '500': {$ref: '#/components/responses/Internal'}
+        '503': {$ref: '#/components/responses/Unavailable'}
 
   /v1/battles/rules-versions:
     get:
@@ -526,6 +533,7 @@ paths:
         '401': {$ref: '#/components/responses/AuthenticationRequired'}
         '403': {$ref: '#/components/responses/PermissionDenied'}
         '500': {$ref: '#/components/responses/Internal'}
+        '503': {$ref: '#/components/responses/Unavailable'}
 
   /v1/battles/{id}:
     parameters:
@@ -546,6 +554,7 @@ paths:
         '404': {$ref: '#/components/responses/NotFound'}
         '429': {$ref: '#/components/responses/RateLimited'}
         '500': {$ref: '#/components/responses/Internal'}
+        '503': {$ref: '#/components/responses/Unavailable'}
 
   /v1/battles/{id}/stop:
     parameters:
@@ -570,6 +579,7 @@ paths:
         '409': {$ref: '#/components/responses/Conflict'}
         '429': {$ref: '#/components/responses/RateLimited'}
         '500': {$ref: '#/components/responses/Internal'}
+        '503': {$ref: '#/components/responses/Unavailable'}
 
   /v1/battles/{id}/pause:
     parameters:
@@ -593,6 +603,7 @@ paths:
         '409': {$ref: '#/components/responses/Conflict'}
         '429': {$ref: '#/components/responses/RateLimited'}
         '500': {$ref: '#/components/responses/Internal'}
+        '503': {$ref: '#/components/responses/Unavailable'}
 
   /v1/battles/{id}/resume:
     parameters:
@@ -616,6 +627,7 @@ paths:
         '409': {$ref: '#/components/responses/Conflict'}
         '429': {$ref: '#/components/responses/RateLimited'}
         '500': {$ref: '#/components/responses/Internal'}
+        '503': {$ref: '#/components/responses/Unavailable'}
 
   /v1/battles/{id}/events:
     parameters:
@@ -655,6 +667,7 @@ paths:
         '404': {$ref: '#/components/responses/NotFound'}
         '429': {$ref: '#/components/responses/RateLimited'}
         '500': {$ref: '#/components/responses/Internal'}
+        '503': {$ref: '#/components/responses/Unavailable'}
 
   /v1/battles/{id}/spectator:
     parameters:
@@ -694,6 +707,7 @@ paths:
               schema: {$ref: '#/components/schemas/ErrorEnvelope'}
         '429': {$ref: '#/components/responses/RateLimited'}
         '500': {$ref: '#/components/responses/Internal'}
+        '503': {$ref: '#/components/responses/Unavailable'}
 
   /v1/battles/{id}/replay:
     parameters:
@@ -734,6 +748,7 @@ paths:
               schema: {$ref: '#/components/schemas/ErrorEnvelope'}
         '429': {$ref: '#/components/responses/RateLimited'}
         '500': {$ref: '#/components/responses/Internal'}
+        '503': {$ref: '#/components/responses/Unavailable'}
 
   /v1/battles/{id}/decisions:
     parameters:
@@ -765,6 +780,7 @@ paths:
         '403': {$ref: '#/components/responses/PermissionDenied'}
         '429': {$ref: '#/components/responses/RateLimited'}
         '500': {$ref: '#/components/responses/Internal'}
+        '503': {$ref: '#/components/responses/Unavailable'}
 
   /v1/battles/{id}/decisions/{requestId}/context:
     parameters:
@@ -797,6 +813,7 @@ paths:
         '403': {$ref: '#/components/responses/PermissionDenied'}
         '404': {$ref: '#/components/responses/NotFound'}
         '500': {$ref: '#/components/responses/Internal'}
+        '503': {$ref: '#/components/responses/Unavailable'}
 
   /v1/battles/{id}/factions/{factionId}/view:
     parameters:
@@ -826,6 +843,7 @@ paths:
         '404': {$ref: '#/components/responses/NotFound'}
         '429': {$ref: '#/components/responses/RateLimited'}
         '500': {$ref: '#/components/responses/Internal'}
+        '503': {$ref: '#/components/responses/Unavailable'}
         '501': {$ref: '#/components/responses/NotImplemented'}
 
   /v1/faction-background-generations/options:
@@ -844,6 +862,7 @@ paths:
         '401': {$ref: '#/components/responses/AuthenticationRequired'}
         '403': {$ref: '#/components/responses/PermissionDenied'}
         '500': {$ref: '#/components/responses/Internal'}
+        '503': {$ref: '#/components/responses/Unavailable'}
 
   /v1/faction-background-generations:
     post:
@@ -922,6 +941,7 @@ paths:
         '403': {$ref: '#/components/responses/PermissionDenied'}
         '404': {$ref: '#/components/responses/NotFound'}
         '500': {$ref: '#/components/responses/Internal'}
+        '503': {$ref: '#/components/responses/Unavailable'}
 
   /v1/leagues:
     get:
@@ -965,6 +985,7 @@ paths:
         '401': {$ref: '#/components/responses/AuthenticationRequired'}
         '403': {$ref: '#/components/responses/PermissionDenied'}
         '500': {$ref: '#/components/responses/Internal'}
+        '503': {$ref: '#/components/responses/Unavailable'}
     post:
       tags: [Leagues]
       operationId: createLeague
@@ -1007,6 +1028,7 @@ paths:
         '415': {$ref: '#/components/responses/UnsupportedMediaType'}
         '422': {$ref: '#/components/responses/ValidationFailed'}
         '500': {$ref: '#/components/responses/Internal'}
+        '503': {$ref: '#/components/responses/Unavailable'}
 
   /v1/leagues/{id}:
     parameters:
@@ -1026,6 +1048,7 @@ paths:
         '403': {$ref: '#/components/responses/PermissionDenied'}
         '404': {$ref: '#/components/responses/NotFound'}
         '500': {$ref: '#/components/responses/Internal'}
+        '503': {$ref: '#/components/responses/Unavailable'}
 
   /v1/leagues/{id}/cancel:
     parameters:
@@ -1053,6 +1076,7 @@ paths:
         '404': {$ref: '#/components/responses/NotFound'}
         '409': {$ref: '#/components/responses/Conflict'}
         '500': {$ref: '#/components/responses/Internal'}
+        '503': {$ref: '#/components/responses/Unavailable'}
 
   /v1/leagues/{id}/entrants/{entrant}/disqualify:
     parameters:
@@ -1096,6 +1120,7 @@ paths:
         '404': {$ref: '#/components/responses/NotFound'}
         '409': {$ref: '#/components/responses/Conflict'}
         '500': {$ref: '#/components/responses/Internal'}
+        '503': {$ref: '#/components/responses/Unavailable'}
 
   /v1/analytics/elo:
     get:
@@ -1133,6 +1158,7 @@ paths:
         '401': {$ref: '#/components/responses/AuthenticationRequired'}
         '403': {$ref: '#/components/responses/PermissionDenied'}
         '500': {$ref: '#/components/responses/Internal'}
+        '503': {$ref: '#/components/responses/Unavailable'}
 
   /v1/analytics:
     get:
@@ -1171,6 +1197,7 @@ paths:
         '401': {$ref: '#/components/responses/AuthenticationRequired'}
         '403': {$ref: '#/components/responses/PermissionDenied'}
         '500': {$ref: '#/components/responses/Internal'}
+        '503': {$ref: '#/components/responses/Unavailable'}
 
   /v1/admin/model-access:
     get:
@@ -1448,7 +1475,9 @@ components:
         application/json:
           schema: {$ref: '#/components/schemas/ErrorEnvelope'}
     Unavailable:
-      description: A dependency or configuration is unavailable, `service_unavailable`.
+      description: |
+        A dependency or configuration is unavailable, or a database statement reached its
+        time limit, `service_unavailable`. The same request can succeed later.
       content:
         application/json:
           schema: {$ref: '#/components/schemas/ErrorEnvelope'}

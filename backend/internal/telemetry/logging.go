@@ -61,6 +61,7 @@ var LogMessages = logging.Messages{
 		"battle_processing_stopped":    "Battle processing stopped after an error",
 		"battle_lease_lost":            "Battle ownership lost; worker stopped processing",
 		"battle_requeued_for_shutdown": "Battle requeued for another worker during shutdown",
+		"battle_requeued_after_limit":  "Battle requeued after PostgreSQL cancelled a statement",
 		"decision_window_started":      "Preparing faction decisions",
 		"decision_window_waiting":      "Waiting for faction decisions",
 		"decision_window_completed":    "Faction decisions resolved; resuming simulation",

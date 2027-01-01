@@ -57,6 +57,24 @@ func TestListenForNotificationsDeliversPayloadsUntilCancelled(t *testing.T) {
 	}
 }
 
+// A listener waits between statements and outside a transaction, which neither limit counts.
+func TestListenForNotificationsOutlivesTheTimeLimits(t *testing.T) {
+	const limit = 50 * time.Millisecond
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	pool, err := Connect(ctx, testDatabaseURL(t), Options{MaxConnections: 1, StatementTimeout: limit, IdleInTransactionTimeout: limit})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pool.Close()
+	listenContext, stopListening := context.WithTimeout(ctx, 10*limit)
+	defer stopListening()
+	// The listener returns an error if it loses its connection before it is stopped.
+	if err := ListenForNotifications(listenContext, pool, "postgres_test_limits", func(string) {}); err != nil {
+		t.Fatalf("the listener stopped: %v", err)
+	}
+}
+
 func TestListenForNotificationsReportsAClosedPool(t *testing.T) {
 	pool, err := Connect(t.Context(), testDatabaseURL(t), Options{MaxConnections: 1})
 	if err != nil {

@@ -4,6 +4,7 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"net/url"
 	"os"
 	"strings"
@@ -98,6 +99,34 @@ func TestMigrateCommandAppliesPendingMigrations(t *testing.T) {
 	t.Setenv("DATABASE_URL", testDatabaseURL(t))
 	if code := command().Main([]string{"-migrate", "-config", "../../config.yaml"}); code != 0 {
 		t.Fatalf("migration exited %d, want 0", code)
+	}
+}
+
+// Creating the schema takes many statements longer than the limits here, so this fails once
+// the migration runs under them.
+func TestMigrationsRunWithoutTheDatabaseTimeLimits(t *testing.T) {
+	withoutComponentDatabases(t)
+	address, err := url.Parse(testDatabaseURL(t))
+	if err != nil {
+		t.Fatal("test database URL is not a URL")
+	}
+	owner, err := pgx.Connect(t.Context(), address.String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = owner.Close(context.Background()) })
+	schema := fmt.Sprintf("migration_limits_%d", time.Now().UnixNano())
+	if _, err := owner.Exec(t.Context(), "CREATE SCHEMA "+schema); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _, _ = owner.Exec(context.Background(), "DROP SCHEMA "+schema+" CASCADE") })
+	query := address.Query()
+	query.Set("search_path", schema)
+	address.RawQuery = query.Encode()
+	if err := applyMigrations(t.Context(), config.Database{
+		URL: address.String(), ConnectTimeout: 5 * time.Second, StatementTimeout: time.Millisecond, IdleInTransactionTimeout: time.Millisecond,
+	}); err != nil {
+		t.Fatalf("migrations under the time limits of the services: %v", err)
 	}
 }
 

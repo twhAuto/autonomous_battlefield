@@ -9,6 +9,9 @@ http:
   address: ":8080"
 database:
   urlEnvironmentVariable: DATABASE_URL
+  # Left out for the same reason as engine.concurrency below.
+  statementTimeout: null
+  idleInTransactionTimeout: null
 api:
   # Retired: game content is embedded in current images. Older rollback targets
   # read it from these paths; current binaries accept only these values.

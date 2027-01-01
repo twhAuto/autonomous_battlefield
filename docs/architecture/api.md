@@ -143,10 +143,12 @@ method, return `403 permission_denied`. The permission registry denies anything 
 does not list, so a response never reveals whether a route exists. The three
 `/v1/auth/*` routes sit outside that registry and return `405` for a wrong method.
 
-Internal failures report a generic message and never the underlying cause. A
-background generation `429` keeps its availability fields (`retryAt`,
-`remaining`, and so on) beside the envelope. The unauthenticated session response
-above is the one `/v1` non-success that is not an envelope.
+Internal failures report a generic message and never the underlying cause. A request
+whose database statement reaches its [time limit](database.md#deployment-and-access)
+returns `503`, and the same request can succeed later. A background generation `429`
+keeps its availability fields (`retryAt`, `remaining`, and so on) beside the envelope.
+The unauthenticated session response above is the one `/v1` non-success that is not an
+envelope.
 
 ## Lifecycle probes
 
@@ -213,8 +215,8 @@ The client-supplied `id` makes retries safe. Repeating a request with the same
 `id` returns `202` and the existing battle when the caller, resolved scenario and
 `tickCount` all match; its `status` is then the battle's current status. Reusing
 the `id` with different values returns `409`. If the existing battle cannot be
-read to check a retry, the request fails with `500` rather than `409`, so a client
-does not abandon an `id` that may already hold its battle.
+read to check a retry, the request fails with `500` or `503` rather than `409`, so a
+client does not abandon an `id` that may already hold its battle.
 
 Optional `tickDuration` (a Go duration from `100ms` to `10s`) and
 `decisionIntervalTicks` (an integer from 1 to 100) override the map's timing for

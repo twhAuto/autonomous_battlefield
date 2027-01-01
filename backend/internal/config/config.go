@@ -74,11 +74,13 @@ type fileConfig struct {
 		ShutdownTimeout   string `yaml:"shutdownTimeout"`
 	} `yaml:"http"`
 	Database struct {
-		URLEnvironmentVariable string `yaml:"urlEnvironmentVariable"`
-		ConnectTimeout         string `yaml:"connectTimeout"`
-		MaxConnections         int32  `yaml:"maxConnections"`
-		MinConnections         int32  `yaml:"minConnections"`
-		MaxConnectionLifetime  string `yaml:"maxConnectionLifetime"`
+		URLEnvironmentVariable   string `yaml:"urlEnvironmentVariable"`
+		ConnectTimeout           string `yaml:"connectTimeout"`
+		MaxConnections           int32  `yaml:"maxConnections"`
+		MinConnections           int32  `yaml:"minConnections"`
+		MaxConnectionLifetime    string `yaml:"maxConnectionLifetime"`
+		StatementTimeout         string `yaml:"statementTimeout"`
+		IdleInTransactionTimeout string `yaml:"idleInTransactionTimeout"`
 	} `yaml:"database"`
 	API struct {
 		// Retired: game content is embedded (see checkRetiredCatalogPaths).

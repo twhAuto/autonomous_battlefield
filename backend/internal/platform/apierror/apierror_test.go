@@ -2,10 +2,13 @@ package apierror_test
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/apierror"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/observability/requestid"
@@ -56,6 +59,33 @@ func TestWriteIncludesTheRequestIDInScope(t *testing.T) {
 	}
 	if body.Code != apierror.CodeInternal {
 		t.Fatalf("code = %q, want %q", body.Code, apierror.CodeInternal)
+	}
+}
+
+func TestWriteFailureAnswersACancelledStatementWith503(t *testing.T) {
+	for name, test := range map[string]struct {
+		err    error
+		status int
+		want   apierror.ErrorBody
+	}{
+		"cancelled statement": {
+			fmt.Errorf("list battles: %w", &pgconn.PgError{Code: "57014", Message: "canceling statement due to statement timeout"}),
+			http.StatusServiceUnavailable,
+			apierror.ErrorBody{Code: apierror.CodeUnavailable, Message: "the database took too long to answer; try again"},
+		},
+		"any other error": {
+			&pgconn.PgError{Code: "23505"},
+			http.StatusInternalServerError,
+			apierror.ErrorBody{Code: apierror.CodeInternal, Message: "could not list battles"},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			recorder := httptest.NewRecorder()
+			apierror.WriteFailure(recorder, httptest.NewRequest(http.MethodGet, "/v1/battles", nil), test.err, "could not list battles")
+			if body := decode(t, recorder.Body.String()); recorder.Code != test.status || body != test.want {
+				t.Fatalf("answer = %d %+v, want %d %+v", recorder.Code, body, test.status, test.want)
+			}
+		})
 	}
 }
 

@@ -14,7 +14,17 @@ type Database struct {
 	MaxConnections        int32
 	MinConnections        int32
 	MaxConnectionLifetime time.Duration
+	// The migration ignores these two limits.
+	StatementTimeout         time.Duration
+	IdleInTransactionTimeout time.Duration
 }
+
+// These apply when the file omits the limits. Deployed ConfigMaps leave the keys out so a
+// rollback to an image that predates them still starts.
+const (
+	defaultStatementTimeout         = 5 * time.Second
+	defaultIdleInTransactionTimeout = 30 * time.Second
+)
 
 func parseDatabaseConfig(raw fileConfig) (Database, error) {
 	url := strings.TrimSpace(os.Getenv(envDatabaseURL))
@@ -40,13 +50,36 @@ func parseDatabaseConfig(raw fileConfig) (Database, error) {
 		return Database{}, fmt.Errorf("database.minConnections must not exceed database.maxConnections")
 	}
 
+	statementTimeout, idleInTransactionTimeout, err := parseDatabaseLimits(raw)
+	if err != nil {
+		return Database{}, err
+	}
+
 	return Database{
-		URL:                   url,
-		ConnectTimeout:        connectTimeout,
-		MaxConnections:        raw.Database.MaxConnections,
-		MinConnections:        raw.Database.MinConnections,
-		MaxConnectionLifetime: maxConnectionLifetime,
+		URL:                      url,
+		ConnectTimeout:           connectTimeout,
+		MaxConnections:           raw.Database.MaxConnections,
+		MinConnections:           raw.Database.MinConnections,
+		MaxConnectionLifetime:    maxConnectionLifetime,
+		StatementTimeout:         statementTimeout,
+		IdleInTransactionTimeout: idleInTransactionTimeout,
 	}, nil
+}
+
+func parseDatabaseLimits(raw fileConfig) (statement, idleInTransaction time.Duration, err error) {
+	statement, err = parseOptionalDuration("database.statementTimeout", raw.Database.StatementTimeout, defaultStatementTimeout)
+	if err != nil {
+		return 0, 0, err
+	}
+	idleInTransaction, err = parseOptionalDuration("database.idleInTransactionTimeout", raw.Database.IdleInTransactionTimeout, defaultIdleInTransactionTimeout)
+	if err != nil {
+		return 0, 0, err
+	}
+	// PostgreSQL counts whole milliseconds, and zero would switch the limit off.
+	if min(statement, idleInTransaction) < time.Millisecond {
+		return 0, 0, fmt.Errorf("database.statementTimeout and database.idleInTransactionTimeout must be at least 1ms")
+	}
+	return statement, idleInTransaction, nil
 }
 
 // ComponentDatabase is the address that one component signs in to the database with, the

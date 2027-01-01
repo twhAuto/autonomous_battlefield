@@ -79,6 +79,7 @@ only through their service. Add a rule there when you introduce a new boundary.
 | [`platform/observability/tracing`](../../backend/internal/platform/observability/tracing) | ✓ | ✓ | ✓ | ✓ | ✓ |
 | [`platform/pagination`](../../backend/internal/platform/pagination) | ✓ | ✓ | ✓ |  |  |
 | [`platform/postgres`](../../backend/internal/platform/postgres) | ✓ | ✓ | ✓ |  |  |
+| [`platform/postgres/sqlstate`](../../backend/internal/platform/postgres/sqlstate) | ✓ | ✓ | ✓ | ✓ |  |
 | [`platform/signedtoken`](../../backend/internal/platform/signedtoken) | ✓ | ✓ | ✓ | ✓ | ✓ |
 | [`telemetry`](../../backend/internal/telemetry) | ✓ | ✓ | ✓ | ✓ |  |
 <!-- component-map:end -->
