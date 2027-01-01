@@ -6,14 +6,8 @@
   place-items: center;
   padding: 32px;
   background:
-    radial-gradient(circle at 70% 20%, rgba(216, 255, 104, 0.12), transparent 28rem),
-    linear-gradient(rgba(255, 255, 255, 0.018) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(255, 255, 255, 0.018) 1px, transparent 1px), #111510;
-  background-size:
-    auto,
-    42px 42px,
-    42px 42px,
-    auto;
+    linear-gradient(rgba(17, 21, 16, 0.35), rgba(17, 21, 16, 0.35)),
+    url("./login-backdrop.webp") center / cover no-repeat #111510;
 }
 .login-card {
   width: min(470px, 100%);
