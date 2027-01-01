@@ -213,6 +213,10 @@ Prometheus loads the application's [`alerts.yml`](../../infra/deploy/base/applic
 | `BattlefieldEngineNotClaiming` | An engine has failed to claim battles for 5 minutes | warning |
 | `BattlefieldEngineProcessingFailure` | Any `failed`, `error` or `lease_lost` processing outcome in the last 15 minutes | warning |
 
+Each alert's `runbook_url` opens the section of the
+[incident runbooks](https://github.com/twhAuto/ordinalfrontier-infra/blob/main/docs/operations/incident-runbooks.md)
+that says what to check and do. A new alert needs one too.
+
 The multi-window availability alerts reduce noise from a brief bad sample while
 still detecting both acute and sustained failures. Their thresholds are based
 on the proposed 99.9% objective (`1 - 0.999 = 0.001`).
