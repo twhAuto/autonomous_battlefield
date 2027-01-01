@@ -1641,7 +1641,7 @@ components:
       additionalProperties: true
 
     UnitRule:
-      description: A unit type's price and abilities. An absent ability does not apply to the type.
+      description: A unit type's price and abilities.
       type: object
       required: [id, cost, health, attack, defense, speed, movement, range, vision]
       properties:
@@ -1666,7 +1666,7 @@ components:
         preferredTargetClass: {type: string}
         armorPiercing: {type: integer}
         healAmount: {type: integer}
-        healRange: {type: integer}
+        healRange: {type: integer, description: 'Treatment range in hexes of a type with `healAmount`; omitted means one.'}
         repairAmount: {type: integer}
         repairCost: {type: integer}
         repairCharges: {type: integer}
@@ -1729,8 +1729,8 @@ components:
         id: {type: string}
         displayName: {type: string}
         provider: {type: string}
-        runtime: {type: string, enum: [api, cli]}
-        scope: {type: string, enum: [local, cluster]}
+        runtime: {type: string, description: '`api` or `cli` for an available profile; an unavailable one shows what the operator configured.'}
+        scope: {type: string, description: '`local` or `cluster` for an available profile; an unavailable one shows what the operator configured.'}
         modelLabel: {type: string}
         modelOptions: {type: array, items: {$ref: '#/components/schemas/ModelOption'}}
         available: {type: boolean}
@@ -2268,8 +2268,8 @@ components:
       type: object
       required: [settled, total]
       properties:
-        settled: {type: integer, description: Fixtures completed, void or cancelled.}
-        total: {type: integer, description: Fixtures the league plays when nothing is cancelled, 13 or 27.}
+        settled: {type: integer, description: 'Fixtures that will play no further battles: completed, forfeited, void or cancelled.'}
+        total: {type: integer, description: 'Fixtures the league plays when nothing is cancelled, 13 or 27.'}
 
     LeagueSummary:
       type: object
@@ -2381,7 +2381,7 @@ components:
       properties:
         entrant: {type: integer}
         placement: {type: [integer, 'null'], minimum: 1, maximum: 4, description: Null until the group decides it.}
-        won: {type: integer, description: Matches won, including by tiebreak.}
+        won: {type: integer, description: 'Matches won, including by tiebreak.'}
         lost: {type: integer}
 
     LeagueFixture:
@@ -2877,7 +2877,7 @@ components:
       properties:
         name: {type: string}
         rationale: {type: string, maxLength: 600}
-        actionWeights: {type: object, additionalProperties: {type: integer, minimum: 0, maximum: 10000}, description: Action kind to weight, where 1000 is 1x; an omitted or 0 weight counts as 1000.}
+        actionWeights: {type: object, additionalProperties: {type: integer, minimum: 0, maximum: 10000}, description: 'Action kind to weight, where 1000 is 1x; an omitted or 0 weight counts as 1000.'}
         targetBonuses: {type: object, additionalProperties: {type: integer}}
         reserveGold: {type: integer}
         spendOrder: {type: array, items: {type: string}}
@@ -3006,7 +3006,10 @@ components:
           type: array
           items: {type: object, additionalProperties: true}
         knowledge:
-          description: The reference text selected for the decision; omitted from records without one.
+          description: |
+            The identity of the rules reference frozen with the decision (`rulesetId`,
+            `rulesetVersion`, `digest`) and, when one was selected, the `mechanics` text.
+            Omitted when the decision has no reference.
           type: object
           additionalProperties: true
 

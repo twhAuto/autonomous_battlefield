@@ -174,7 +174,7 @@ export interface Ruleset {
 }
 
 /**
- * A unit type's price and abilities. An absent ability does not apply to the type.
+ * A unit type's price and abilities.
  */
 export interface UnitRule {
   id: string
@@ -198,6 +198,9 @@ export interface UnitRule {
   preferredTargetClass?: string
   armorPiercing?: number
   healAmount?: number
+  /**
+   * Treatment range in hexes of a type with `healAmount`; omitted means one.
+   */
   healRange?: number
   repairAmount?: number
   repairCost?: number
@@ -274,8 +277,14 @@ export interface ModelProfile {
   id: string
   displayName: string
   provider?: string
-  runtime: 'api' | 'cli'
-  scope?: 'local' | 'cluster'
+  /**
+   * `api` or `cli` for an available profile; an unavailable one shows what the operator configured.
+   */
+  runtime: string
+  /**
+   * `local` or `cluster` for an available profile; an unavailable one shows what the operator configured.
+   */
+  scope?: string
   modelLabel: string
   modelOptions?: ModelOption[]
   available: boolean
@@ -844,11 +853,11 @@ export type ControllerSelection =
 
 export interface LeagueProgress {
   /**
-   * Fixtures completed
+   * Fixtures that will play no further battles: completed, forfeited, void or cancelled.
    */
   settled: number
   /**
-   * Fixtures the league plays when nothing is cancelled
+   * Fixtures the league plays when nothing is cancelled, 13 or 27.
    */
   total: number
 }
@@ -962,7 +971,7 @@ export interface LeagueStanding {
    */
   placement: number | null
   /**
-   * Matches won
+   * Matches won, including by tiebreak.
    */
   won: number
   lost: number
@@ -1474,7 +1483,7 @@ export interface StrategyPlan {
   name: string
   rationale?: string
   /**
-   * Action kind to weight
+   * Action kind to weight, where 1000 is 1x; an omitted or 0 weight counts as 1000.
    */
   actionWeights?: {
     [k: string]: number
@@ -1605,7 +1614,10 @@ export interface DecisionObservation {
     [k: string]: unknown
   }[]
   /**
-   * The reference text selected for the decision; omitted from records without one.
+   * The identity of the rules reference frozen with the decision (`rulesetId`,
+   * `rulesetVersion`, `digest`) and, when one was selected, the `mechanics` text.
+   * Omitted when the decision has no reference.
+   *
    */
   knowledge?: {
     [k: string]: unknown
