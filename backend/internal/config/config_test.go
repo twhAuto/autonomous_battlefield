@@ -346,6 +346,11 @@ func TestLoadAgentAndAIGatewayRequireSecrets(t *testing.T) {
 	if err != nil || gateway.Gateway.CapabilitySecret != strings.Repeat("m", 32) || gateway.Gateway.Address != ":8084" {
 		t.Fatalf("gateway=%#v err=%v", gateway.Gateway, err)
 	}
+	// Outside a cluster the gateway listens on this computer only.
+	gateway, err = LoadAIGateway(filepath.Join("..", "..", "config.yaml"))
+	if err != nil || gateway.Gateway.Address != "127.0.0.1:8084" {
+		t.Fatalf("gateway=%#v err=%v", gateway.Gateway, err)
+	}
 }
 
 func TestLoadAIGatewayRejectsExampleAndSharedSecrets(t *testing.T) {
