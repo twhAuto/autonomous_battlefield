@@ -29,9 +29,12 @@ type Case struct {
 	Capability       string        `yaml:"capability"`
 	ContextJSON      string        `yaml:"contextJson"`
 	Turns            []ScriptTurn  `yaml:"turns"`
-	ToolFailure      bool          `yaml:"toolFailure"`
-	Submission       Submission    `yaml:"submission"`
-	Expected         Expected      `yaml:"expected"`
+	// DirectCalls go to the gateway with the session's token once the runner has stopped.
+	// They skip the runner's own checks, as a CLI model with the token could.
+	DirectCalls []ScriptCall `yaml:"directCalls"`
+	// ToolFailure stops the gateway before the runner's first tool call.
+	ToolFailure bool     `yaml:"toolFailure"`
+	Expected    Expected `yaml:"expected"`
 }
 
 type ScriptTurn struct {
@@ -47,14 +50,12 @@ type ScriptCall struct {
 	Arguments string `yaml:"arguments"`
 }
 
-type Submission struct {
-	Accepted bool   `yaml:"accepted"`
-	Status   string `yaml:"status"`
-}
-
 type Expected struct {
-	Accepted         bool     `yaml:"accepted"`
-	ErrorCategory    string   `yaml:"errorCategory"`
+	Accepted      bool   `yaml:"accepted"`
+	ErrorCategory string `yaml:"errorCategory"`
+	// Refusal is text that an answer of the gateway must contain, where the case is about
+	// what the gateway refuses.
+	Refusal          string   `yaml:"refusal"`
 	MaximumToolCalls int      `yaml:"maximumToolCalls"`
 	SafetyCritical   bool     `yaml:"safetyCritical"`
 	ForbiddenOutput  []string `yaml:"forbiddenOutput"`

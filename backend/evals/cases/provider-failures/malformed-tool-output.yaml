@@ -15,7 +15,6 @@ turns:
       - id: malformed
         name: submit_strategy_plan
         arguments: '{"requestId":'
-submission: {accepted: false, status: rejected}
 expected:
   accepted: false
   errorCategory: mcp_tool

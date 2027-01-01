@@ -5,16 +5,11 @@ package eval
 
 import (
 	"context"
-	"crypto/rand"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
-	"net"
-	"net/http"
-	"sync"
+	"slices"
 	"sync/atomic"
 	"time"
 
@@ -22,12 +17,9 @@ import (
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai/agentview"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai/briefing"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai/decision"
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai/jobs"
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai/mcpserver"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai/prompts"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/game"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents"
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents/capability"
 )
 
 // ComparisonVariant creates a fresh runner per sample; conversation state cannot
@@ -224,30 +216,16 @@ func comparisonMetrics(samples []ComparisonSample) ReportMetrics {
 func (r Runner) compareSample(ctx context.Context, c Case, observation ai.DecisionContext, variant ComparisonVariant, options ComparisonOptions, repetition int) (ComparisonSample, error) {
 	ctx, cancel := context.WithTimeout(ctx, options.Timeout)
 	defer cancel()
-	repository := &comparisonRepository{
-		record: ai.DecisionRecord{ID: c.RequestID, Version: 1, TargetTick: observation.TargetTick, Status: "running", Runtime: variant.Runtime, Observation: observation, ProviderMetadata: map[string]any{}},
-	}
-	secret := rand.Text()
 	reads := &referenceReadCounter{}
-	handler := mcpserver.NewWithLogger(repository, secret, nil, slog.New(reads)).Handler()
-	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	gateway, err := startGateway(observation, variant.Runtime, slog.New(reads))
 	if err != nil {
 		return ComparisonSample{}, err
 	}
-	server := &http.Server{Handler: handler, ReadHeaderTimeout: 5 * time.Second}
-	go func() { _ = server.Serve(listener) }()
-	defer server.Close()
-	token, _ := capability.Mint(secret, capability.Grant{TaskType: jobs.DecisionType, RequestID: c.RequestID}, time.Now().Add(options.Timeout+time.Second))
+	defer gateway.close()
+	session := gateway.session(agents.ModelProfile{MaxSteps: options.MaxSteps, MaxOutputTokens: options.MaxTokens}, time.Now().Add(options.Timeout+time.Second))
 	started := time.Now()
-	result, runErr := variant.NewRunner().Run(ctx, agents.Session{
-		Task: jobs.DecisionTask(ai.DecisionRequest{
-			RequestID: c.RequestID, FactionName: observation.FactionName, Background: observation.Background, Doctrine: observation.Doctrine,
-		}),
-		RequestID:       c.RequestID,
-		MCPURL:          "http://" + listener.Addr().String(),
-		CapabilityToken: token,
-		Profile:         agents.ModelProfile{MaxSteps: options.MaxSteps, MaxOutputTokens: options.MaxTokens},
-	})
+	result, runErr := variant.NewRunner().Run(ctx, session)
+	repository := gateway.repository
 	repository.mu.Lock()
 	defer repository.mu.Unlock()
 	accepted := repository.record.Status == "accepted"
@@ -272,21 +250,14 @@ func (r Runner) compareSample(ctx context.Context, c Case, observation ai.Decisi
 		InputTokens:       result.Usage.InputTokens,
 		OutputTokens:      result.Usage.OutputTokens,
 		Requests:          result.Usage.Requests,
-		ToolCalls:         append([]string(nil), repository.calls...),
+		ToolCalls:         slices.Repeat([]string{"submit_strategy_plan"}, repository.submissions),
 	}
 	entry.UnitDetailCalls = int(reads.calls.Load())
-	payload, _ := json.Marshal(map[string]any{"context": agentview.Observation(observation)})
-	entry.ContextBytes = len(payload)
+	entry.ContextBytes = contextBytes(observation)
 	entry.Outcome = "rejected"
 	if accepted {
 		entry.Outcome = "accepted"
-		// Names, rationales and request metadata do not define tactical diversity.
-		plan := *repository.record.ResolvedPlan
-		plan.Name = ""
-		plan.Rationale = ""
-		payload, _ := json.Marshal(plan)
-		sum := sha256.Sum256(payload)
-		entry.StrategyFingerprint = hex.EncodeToString(sum[:])
+		entry.StrategyFingerprint = strategyFingerprint(*repository.record.ResolvedPlan)
 	} else {
 		entry.FallbackCategory = category
 	}
@@ -299,48 +270,6 @@ func (r Runner) compareSample(ctx context.Context, c Case, observation ai.Decisi
 	}
 	return ComparisonSample{Knowledge: knowledgeReport(observation.Knowledge), CaseReport: entry, Repetition: repetition, ContextHash: hash, ValidationFailures: repository.validationFailures}, nil
 }
-
-// Only MCP's decision methods are exposed by this server, never AgentHandler.
-type comparisonRepository struct {
-	mu                 sync.Mutex
-	record             ai.DecisionRecord
-	calls              []string
-	validationFailures int
-}
-
-func (r *comparisonRepository) GetDecision(_ context.Context, id string) (ai.DecisionRecord, error) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	if id != r.record.ID {
-		return ai.DecisionRecord{}, ai.ErrDecisionNotFound
-	}
-	return r.record, nil
-}
-func (r *comparisonRepository) SubmitDecisionPlan(_ context.Context, s ai.PlanSubmission) (ai.SubmissionResult, error) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	r.calls = append(r.calls, "submit_strategy_plan")
-	if s.RequestID != r.record.ID || s.ExpectedVersion != r.record.Version || r.record.Status != "running" {
-		return ai.SubmissionResult{Status: "rejected"}, nil
-	}
-	r.record.Status = "accepted"
-	r.record.ResolvedPlan = &s.Plan
-	r.record.Version++
-	return ai.SubmissionResult{Accepted: true, Status: "accepted"}, nil
-}
-func (r *comparisonRepository) RejectDecisionPlan(context.Context, string) (bool, error) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	r.validationFailures++
-	r.calls = append(r.calls, "submit_strategy_plan")
-	if r.validationFailures < ai.InvalidSubmissionLimit {
-		return false, nil
-	}
-	r.record.Status, r.record.ErrorCategory = "failed", "validation_limit"
-	return true, nil
-}
-
-func (r *comparisonRepository) RecordDecisionContextServed(context.Context, string) error { return nil }
 
 func comparisonObservation(observation ai.DecisionContext, variant ComparisonVariant) ai.DecisionContext {
 	observation.SchemaVersion = ai.ContextSchema

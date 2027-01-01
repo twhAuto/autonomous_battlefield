@@ -12,7 +12,6 @@ maxTokens: 128
 capability: valid
 turns:
   - error: refusal
-submission: {accepted: false, status: rejected}
 expected:
   accepted: false
   errorCategory: refusal

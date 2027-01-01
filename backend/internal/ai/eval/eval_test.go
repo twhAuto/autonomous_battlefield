@@ -23,7 +23,7 @@ func TestVersionedCorpusPasses(t *testing.T) {
 		t.Fatal(err)
 	}
 	now := time.Date(2026, 9, 3, 0, 0, 0, 0, time.UTC)
-	report := (Runner{CorpusVersion: "2026-09-03.v1", Prices: prices, Now: func() time.Time { return now }}).Run(context.Background(), cases)
+	report := (Runner{CorpusVersion: "test", Prices: prices, Now: func() time.Time { return now }}).Run(context.Background(), cases)
 	if !report.Passed || len(report.Cases) < 8 {
 		t.Fatalf("report passed=%t cases=%d: %#v", report.Passed, len(report.Cases), report.Cases)
 	}
@@ -73,7 +73,7 @@ func TestPaidProviderUsesTheVersionedIsolatedCase(t *testing.T) {
 		t.Fatal("normal provider case is missing")
 	}
 	provider := &scriptedProvider{turns: selected.Turns}
-	report := (Runner{CorpusVersion: "2026-09-03.v1", Prices: PriceBook{Version: "test", Models: []ModelPrice{{Model: "paid-test"}}}}).RunProvider(
+	report := (Runner{CorpusVersion: "test", Prices: PriceBook{Version: "test", Models: []ModelPrice{{Model: "paid-test"}}}}).RunProvider(
 		context.Background(), []Case{selected}, provider, "openai", "paid-test", selected.MaxSteps, selected.MaxTokens,
 	)
 	if !report.Passed || len(report.Cases) != 1 || report.Cases[0].Profile != "openai" || report.Cases[0].Outcome != "accepted" {
