@@ -25,17 +25,18 @@ API / engine / AI gateway / agent spans --> OTel Collector --> Tempo --> Grafana
 ```
 
 Prometheus discovers annotated pods in the `battlefield` namespace and uses
-Kubernetes node discovery for one cAdvisor target per kubelet. The pods of the public
-Cloudflare tunnel run only in production; their
-[request metrics](https://github.com/twhAuto/ordinalfrontier-infra/blob/main/docs/operations/access.md#tunnel-operations)
-show traffic that fails before it reaches the API, which the
-[availability SLI](#proposed-slis-and-slos) does not count. Its namespaced
+Kubernetes node discovery for one cAdvisor target per kubelet. Its namespaced
 Role can list and watch application pods. A separate ClusterRole permits only
 node discovery and `GET` access to the kubelet metrics subresource. Prometheus
 uses its mounted service-account token to scrape each local kubelet directly;
 it does not receive the broader `nodes/proxy` permission. Grafana receives no
 Kubernetes credentials. It uses internal Prometheus and Tempo Services as
 its metrics and trace data sources.
+
+The pods of the public Cloudflare tunnel run only in production. Their
+[request metrics](https://github.com/twhAuto/ordinalfrontier-infra/blob/main/docs/operations/access.md#tunnel-operations)
+show traffic that fails before it reaches the API, which the
+[availability SLI](#proposed-slis-and-slos) does not count.
 
 Grafana provisions three dashboards: **Autonomous Battlefield Overview**,
 **Kubernetes Workloads** and **Battle Traces**.
