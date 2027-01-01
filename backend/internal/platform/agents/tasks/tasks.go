@@ -90,7 +90,10 @@ type Record struct {
 
 // Worker is who claims a task and what it can run.
 type Worker struct {
-	ID         string
+	// ID is the worker's own name for itself.
+	ID string
+	// Runtime is the only one whose tasks the worker may run.
+	Runtime    string
 	Types      []string
 	ProfileIDs []string
 }
@@ -200,10 +203,10 @@ func (s *Store) Claim(ctx context.Context, worker Worker) (Record, error) {
 		UPDATE agent_tasks SET status = 'running', worker_id = $1, claimed_at = now(),
 			expires_at = LEAST(now() + run_seconds * interval '1 second', finish_by)
 		WHERE id = (
-			SELECT id FROM agent_tasks WHERE status = 'queued' AND expires_at > now() AND type = ANY($2) AND profile_id = ANY($3)
+			SELECT id FROM agent_tasks WHERE status = 'queued' AND expires_at > now() AND type = ANY($2) AND profile_id = ANY($3) AND runtime = $4
 			ORDER BY priority DESC, created_at, id FOR UPDATE SKIP LOCKED LIMIT 1
 		)
-		RETURNING `+columns, worker.ID, worker.Types, worker.ProfileIDs))
+		RETURNING `+columns, worker.ID, worker.Types, worker.ProfileIDs, worker.Runtime))
 	// The run limit closes a task as it is claimed.
 	if errors.Is(err, pgx.ErrNoRows) || (err == nil && record.Status != StatusRunning) {
 		return Record{}, ErrNone
@@ -268,8 +271,8 @@ func (s *Store) ContextServed(ctx context.Context, id string) error {
 
 // Finish records the end of a run and frees its CLI slot. A task that is still open has no
 // accepted answer, so it fails: with the report's category, or as timed out after its time.
-// Repeating a report is harmless.
-func (s *Store) Finish(ctx context.Context, id string, report Report) (Record, error) {
+// Repeating a report is harmless. A task of another runtime than the worker's is not found.
+func (s *Store) Finish(ctx context.Context, id, runtime string, report Report) (Record, error) {
 	if !idPattern.MatchString(id) {
 		return Record{}, ErrNotFound
 	}
@@ -292,8 +295,8 @@ func (s *Store) Finish(ctx context.Context, id string, report Report) (Record, e
 		error_category = CASE WHEN status <> 'running' THEN error_category WHEN expires_at <= now() THEN '`+CategoryTimeout+`' ELSE $5 END,
 		status = CASE status WHEN 'running' THEN 'failed' ELSE status END,
 		finished_at = COALESCE(finished_at, now()), reported_at = COALESCE(reported_at, now())
-		WHERE id = $1 AND claimed_at IS NOT NULL
-		RETURNING `+columns, id, usage, metadata, report.Model, report.Category))
+		WHERE id = $1 AND claimed_at IS NOT NULL AND runtime = $6
+		RETURNING `+columns, id, usage, metadata, report.Model, report.Category, runtime))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Record{}, ErrNotFound
 	}

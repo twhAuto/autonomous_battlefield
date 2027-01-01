@@ -130,7 +130,7 @@ test('the command that adds database logins shows names and no values', () => in
 
 test('a first file gets random secrets, a login and unavailable providers', () => {
   const first = create(live(''), ''), second = create(live(''), '');
-  for (const name of ['POSTGRES_PASSWORD', 'BATTLEFIELD_ADMIN_PASSWORD', 'BATTLEFIELD_SESSION_SECRET', 'BATTLEFIELD_AGENT_SECRET', 'BATTLEFIELD_MCP_CAPABILITY_SECRET']) {
+  for (const name of ['POSTGRES_PASSWORD', 'BATTLEFIELD_ADMIN_PASSWORD', 'BATTLEFIELD_SESSION_SECRET', 'BATTLEFIELD_AGENT_SECRET', 'BATTLEFIELD_CLI_AGENT_SECRET', 'BATTLEFIELD_MCP_CAPABILITY_SECRET']) {
     assert.ok(first.get(name).length >= 48, name);
     assert.notEqual(first.get(name), second.get(name), name);
   }

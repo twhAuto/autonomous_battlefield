@@ -129,7 +129,7 @@ func (b *decisionBench) open(params ai.CreateDecisionParams) ai.DecisionRecord {
 }
 
 func (b *decisionBench) claim() (tasks.Record, error) {
-	return tasks.NewStore(b.gateway.db).Claim(b.ctx, tasks.Worker{ID: "worker", Types: []string{jobs.DecisionType}, ProfileIDs: []string{"profile"}})
+	return tasks.NewStore(b.gateway.db).Claim(b.ctx, tasks.Worker{ID: "worker", Runtime: "api", Types: []string{jobs.DecisionType}, ProfileIDs: []string{"profile"}})
 }
 
 // running opens a decision that a worker has claimed.
@@ -153,7 +153,7 @@ func (b *decisionBench) submit(id, key, name string) ai.SubmissionResult {
 
 func (b *decisionBench) finish(id string, report tasks.Report) {
 	b.Helper()
-	if _, err := tasks.NewStore(b.gateway.db).Finish(b.ctx, id, report); err != nil {
+	if _, err := tasks.NewStore(b.gateway.db).Finish(b.ctx, id, "api", report); err != nil {
 		b.Fatal(err)
 	}
 }
@@ -487,7 +487,7 @@ func TestTheEngineWaitsForADecisionThatIsJustStarting(t *testing.T) {
 	id := b.open(b.params()).ID
 	b.exec(`UPDATE agent_tasks SET expires_at = now() + interval '1 second' WHERE id = $1`, id)
 	b.whileHeld(b.gateway, func(held *Postgres) {
-		worker := tasks.Worker{ID: "worker", Types: []string{jobs.DecisionType}, ProfileIDs: []string{"profile"}}
+		worker := tasks.Worker{ID: "worker", Runtime: "api", Types: []string{jobs.DecisionType}, ProfileIDs: []string{"profile"}}
 		if task, err := tasks.NewStore(held.db).Claim(b.ctx, worker); err != nil || task.ID != id {
 			t.Errorf("claimed %q: %v", task.ID, err)
 		}

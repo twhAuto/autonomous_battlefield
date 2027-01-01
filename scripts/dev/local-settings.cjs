@@ -110,6 +110,7 @@ function create(found, databaseVolume) {
     ...(found.get('battlefield-auth') || newLogin()),
     // Required AI secrets are random, and other AI settings start at their defaults.
     ...settings.filter(({group}) => group === 'ai').map(({name, secret, required, default: value = ''}) => [name, secret && required ? random() : value]),
+    ['BATTLEFIELD_CLI_AGENT_SECRET', random()],
     ...(found.get('battlefield-ai') || []),
   ]);
   return check(new Map([...values, ...newComponentLogins(values)]));

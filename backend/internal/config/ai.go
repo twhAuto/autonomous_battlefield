@@ -21,14 +21,17 @@ type Agent struct {
 	Concurrency   int
 	HealthAddress string
 	MCPURL        string
-	Secret        string
+	// Secret is the one of the place where this agent runs.
+	Secret string
 }
 
 type Gateway struct {
 	Address          string
 	AllowedOrigins   []string
 	CapabilitySecret string
-	AgentSecret      string
+	// The secrets that the agents in the cluster and the agent with the CLIs may use: the
+	// present one and, while it is being replaced, the one before.
+	APIAgentSecrets, CLIAgentSecrets []string
 }
 
 func parseModels(raw fileConfig, production bool) (Models, error) {
@@ -75,19 +78,47 @@ func parseGateway(raw fileConfig) (Gateway, error) {
 	if err := requireSecret(envCapabilitySecret, capabilitySecret, minimumSecretBytes); err != nil {
 		return Gateway{}, err
 	}
-	agentSecret := os.Getenv(envAgentSecret)
-	if err := requireSecret(envAgentSecret, agentSecret, minimumSecretBytes); err != nil {
+	if err := requireSecret(envAgentSecret, os.Getenv(envAgentSecret), minimumSecretBytes); err != nil {
 		return Gateway{}, err
 	}
-	if agentSecret == capabilitySecret {
-		return Gateway{}, fmt.Errorf("environment variables %q and %q must hold different secrets", envAgentSecret, envCapabilitySecret)
+	// Two holders of one secret could not be told apart.
+	holders := map[string]string{capabilitySecret: envCapabilitySecret}
+	apiSecrets, err := agentSecrets(holders, envAgentSecret, envPreviousAgentSecret)
+	if err != nil {
+		return Gateway{}, err
+	}
+	cliSecrets, err := agentSecrets(holders, envCLIAgentSecret, envPreviousCLISecret)
+	if err != nil {
+		return Gateway{}, err
 	}
 	return Gateway{
 		Address:          stringOrDefault(raw.AI.AIGatewayAddress, ":8084"),
 		AllowedOrigins:   append([]string(nil), raw.AI.AllowedOrigins...),
 		CapabilitySecret: capabilitySecret,
-		AgentSecret:      agentSecret,
+		APIAgentSecrets:  apiSecrets,
+		CLIAgentSecrets:  cliSecrets,
 	}, nil
+}
+
+// agentSecrets reads those of the variables that are set, and refuses a secret that another
+// variable holds too.
+func agentSecrets(holders map[string]string, names ...string) ([]string, error) {
+	var secrets []string
+	for _, name := range names {
+		secret := os.Getenv(name)
+		if secret == "" {
+			continue
+		}
+		if err := requireSecret(name, secret, minimumSecretBytes); err != nil {
+			return nil, err
+		}
+		if holder, taken := holders[secret]; taken {
+			return nil, fmt.Errorf("environment variables %q and %q must hold different secrets", name, holder)
+		}
+		holders[secret] = name
+		secrets = append(secrets, secret)
+	}
+	return secrets, nil
 }
 
 func parseAIEnvironment(value string) (string, error) {

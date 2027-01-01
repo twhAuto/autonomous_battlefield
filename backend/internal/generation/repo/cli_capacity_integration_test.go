@@ -29,7 +29,7 @@ func decide(t *testing.T, p services, id string) {
 
 func claimDecision(t *testing.T, p services, id string) {
 	t.Helper()
-	task, err := tasks.NewStore(p.gateway.db).Claim(context.Background(), tasks.Worker{ID: "vm", Types: []string{jobs.DecisionType}, ProfileIDs: []string{"decisions"}})
+	task, err := tasks.NewStore(p.gateway.db).Claim(context.Background(), tasks.Worker{ID: "vm", Runtime: "cli", Types: []string{jobs.DecisionType}, ProfileIDs: []string{"decisions"}})
 	if err != nil || task.ID != id {
 		t.Fatalf("claimed decision %q, want %q: %v", task.ID, id, err)
 	}
@@ -69,7 +69,7 @@ func TestDecisionsGoBeforeWaitingGenerations(t *testing.T) {
 	c := generation.DefaultConfig()
 	background := admit(t, p, "one", "a", c)
 	decide(t, p, decisionID)
-	worker := tasks.Worker{ID: "vm", Types: []string{generation.TaskType, jobs.DecisionType}, ProfileIDs: []string{c.ProfileID, "decisions"}}
+	worker := tasks.Worker{ID: "vm", Runtime: "cli", Types: []string{generation.TaskType, jobs.DecisionType}, ProfileIDs: []string{c.ProfileID, "decisions"}}
 	for _, want := range []string{decisionID, background.ID} {
 		if task, err := tasks.NewStore(p.gateway.db).Claim(context.Background(), worker); err != nil || task.ID != want {
 			t.Fatalf("claimed %q, want %q: %v", task.ID, want, err)

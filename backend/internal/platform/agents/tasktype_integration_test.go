@@ -161,7 +161,7 @@ func TestANewTaskTypeNeedsNoPlatformCode(t *testing.T) {
 	store := tasks.NewStore(postgrestest.As(t, db, "battlefield_ai_gateway"))
 	service := tasks.NewStore(postgrestest.As(t, db, "battlefield_api"))
 	dispatcher, err := dispatch.New(dispatch.Config{
-		CapabilitySecret: "signing-secret", WorkerSecret: "worker-secret", Enabled: func(context.Context) (bool, error) { return true, nil },
+		CapabilitySecret: "signing-secret", Placements: []dispatch.Placement{{Runtime: "api", Secrets: []string{"worker-secret"}}}, Enabled: func(context.Context) (bool, error) { return true, nil },
 		Tasks: store, Logger: slog.New(slog.DiscardHandler),
 	})
 	if err != nil {
@@ -231,7 +231,7 @@ func runWorkerUntilDone(t *testing.T, store *tasks.Store, gatewayURL, id string,
 	if reported.status != http.StatusOK {
 		t.Fatalf("the report on %s got status %d", id, reported.status)
 	}
-	if _, err := store.Claim(t.Context(), tasks.Worker{ID: "worker", Types: []string{riddleType}, ProfileIDs: []string{"thinker"}}); !errors.Is(err, tasks.ErrNone) {
+	if _, err := store.Claim(t.Context(), tasks.Worker{ID: "worker", Runtime: "api", Types: []string{riddleType}, ProfileIDs: []string{"thinker"}}); !errors.Is(err, tasks.ErrNone) {
 		t.Fatalf("a task is still waiting: %v", err)
 	}
 }

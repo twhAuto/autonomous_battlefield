@@ -38,12 +38,20 @@ function validateDatabaseLogins(values) {
   if (missing.length) throw new Error(`${missing.join(', ')}: each component needs a database login of its own. scripts/dev/add-database-logins.cjs adds them to an env file.`);
 }
 
+const cliProfiles = ['CODEX_CLI_PROFILE_AVAILABLE','GEMINI_CLI_PROFILE_AVAILABLE','CLAUDE_CLI_PROFILE_AVAILABLE'];
+
+// Mirrors parseGateway in backend/internal/config: a secret opens the AI gateway for one holder.
 function validateSecrets(values) {
-  for (const key of ['BATTLEFIELD_AGENT_SECRET','BATTLEFIELD_MCP_CAPABILITY_SECRET']) {
-    // Mirrors requireSecret in backend/internal/config.
-    if (values.get(key).startsWith('replace-with-') || values.get(key) === 'local-development-capability-secret-change-me') throw new Error(`${key} uses a published placeholder; generate a random secret.`);
+  const holders = new Map();
+  for (const key of ['BATTLEFIELD_MCP_CAPABILITY_SECRET','BATTLEFIELD_AGENT_SECRET','BATTLEFIELD_PREVIOUS_AGENT_SECRET','BATTLEFIELD_CLI_AGENT_SECRET','BATTLEFIELD_PREVIOUS_CLI_AGENT_SECRET']) {
+    const secret = values.get(key);
+    if (!secret) continue;
+    if (secret.startsWith('replace-with-') || secret === 'local-development-capability-secret-change-me') throw new Error(`${key} uses a published placeholder; generate a random secret.`);
+    if (Buffer.byteLength(secret) < 32) throw new Error(`${key} requires at least 32 bytes.`);
+    if (holders.has(secret)) throw new Error(`${holders.get(secret)} and ${key} must be distinct.`);
+    holders.set(secret, key);
   }
-  if (values.get('BATTLEFIELD_AGENT_SECRET') === values.get('BATTLEFIELD_MCP_CAPABILITY_SECRET')) throw new Error('Worker and capability secrets must be distinct.');
+  if (!values.get('BATTLEFIELD_CLI_AGENT_SECRET') && cliProfiles.some(key => values.get(key) === 'true')) throw new Error('A CLI profile requires BATTLEFIELD_CLI_AGENT_SECRET, the secret of the agent that runs the CLIs.');
 }
 
 function validateManagedPlayers(values) {
@@ -95,7 +103,7 @@ function validateCloudflare(values) {
   if (origin.protocol !== 'https:' || origin.username || origin.password || origin.pathname !== '/' || origin.search || origin.hash) throw new Error('Invalid Access origin.');
   validateGuest(values, origin);
   validateRoles(roles, values.get('BATTLEFIELD_MANAGED_PLAYERS') === 'true');
-  if (['CODEX_CLI_PROFILE_AVAILABLE','GEMINI_CLI_PROFILE_AVAILABLE','CLAUDE_CLI_PROFILE_AVAILABLE'].some(k=>values.get(k)==='true') && values.get('BATTLEFIELD_CLI_ISOLATION_VERIFIED') !== 'true') throw new Error('Production CLI isolation must be verified.');
+  if (cliProfiles.some(key => values.get(key) === 'true') && values.get('BATTLEFIELD_CLI_ISOLATION_VERIFIED') !== 'true') throw new Error('Production CLI isolation must be verified.');
 }
 
 function validateLocalLogin(values) {

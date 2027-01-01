@@ -12,14 +12,14 @@ import (
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents/tasks"
 )
 
-func (s *Server) handleFinish(w http.ResponseWriter, r *http.Request) {
+func (s *Server) handleFinish(w http.ResponseWriter, r *http.Request, runtime string) {
 	var request agents.FinishRequest
 	if json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(&request) != nil || request.RequestID == "" || request.TaskType == "" {
 		http.Error(w, invalidRequestMessage, http.StatusBadRequest)
 		return
 	}
 	logger := s.config.Logger.With("request_id", request.RequestID, "task_type", request.TaskType)
-	record, err := s.config.Tasks.Finish(r.Context(), request.RequestID, tasks.Report{Category: request.Category, Model: request.Model, Usage: request.Usage, Metadata: request.Metadata})
+	record, err := s.config.Tasks.Finish(r.Context(), request.RequestID, runtime, tasks.Report{Category: request.Category, Model: request.Model, Usage: request.Usage, Metadata: request.Metadata})
 	if errors.Is(err, tasks.ErrNotFound) {
 		http.Error(w, "no such running task", http.StatusNotFound)
 		return
