@@ -30,8 +30,8 @@ type concurrentRepository struct {
 	failSave   string
 	completeCh chan string
 	claimErr   error
-	// claimErrAfter, when set, holds back claimErr until it is closed.
-	claimErrAfter <-chan struct{}
+	// claimFailed, when set, receives a signal for each claim that failed with claimErr.
+	claimFailed chan struct{}
 }
 
 func newConcurrentRepository(ids ...string) *concurrentRepository {
@@ -48,7 +48,11 @@ func newConcurrentRepository(ids ...string) *concurrentRepository {
 func (r *concurrentRepository) ClaimBattle(context.Context, string, time.Duration, int) (*queue.Job, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if r.claimErr != nil && len(r.claims) > 0 && closed(r.claimErrAfter) {
+	if r.claimErr != nil && len(r.claims) > 0 {
+		select {
+		case r.claimFailed <- struct{}{}:
+		default:
+		}
 		return nil, r.claimErr
 	}
 	if len(r.pending) == 0 {
@@ -114,18 +118,6 @@ func (r *concurrentRepository) FailBattle(context.Context, queue.Lease, string, 
 func (r *concurrentRepository) FailExhaustedBattles(context.Context, int) error { return nil }
 func (r *concurrentRepository) ExpireBattles(context.Context) error             { return nil }
 
-func closed(signal <-chan struct{}) bool {
-	if signal == nil {
-		return true
-	}
-	select {
-	case <-signal:
-		return true
-	default:
-		return false
-	}
-}
-
 // modelJob is a battle whose first faction waits on a model that never answers. Its
 // castles outlast the first decision window at tick 9.
 func modelJob(id string) *queue.Job {
@@ -154,20 +146,18 @@ func concurrentWorker(t *testing.T, repo *concurrentRepository, slots int) *Work
 	return worker
 }
 
-func runWorker(ctx context.Context, worker *Worker) <-chan error {
-	done := make(chan error, 1)
-	go func() { done <- worker.Run(ctx) }()
+func runWorker(ctx context.Context, worker *Worker) <-chan struct{} {
+	done := make(chan struct{})
+	go func() { defer close(done); worker.Run(ctx) }()
 	return done
 }
 
-func waitForRun(t *testing.T, done <-chan error) error {
+func waitForRun(t *testing.T, done <-chan struct{}) {
 	t.Helper()
 	select {
-	case err := <-done:
-		return err
+	case <-done:
 	case <-time.After(5 * time.Second):
 		t.Fatal("Run() did not return")
-		return nil
 	}
 }
 
@@ -183,9 +173,7 @@ func TestWorkerRunsBattlesInEverySlotAndRequeuesThemOnShutdown(t *testing.T) {
 		t.Fatal("three slots never ran battles at the same time")
 	}
 	cancel()
-	if err := waitForRun(t, done); err != nil {
-		t.Fatalf("Run() returned an error: %v", err)
-	}
+	waitForRun(t, done)
 	repo.mu.Lock()
 	defer repo.mu.Unlock()
 	if repo.maxRunning != 3 {
@@ -214,9 +202,7 @@ func TestWorkerKeepsOtherSlotsRunningWhenOneBattleFails(t *testing.T) {
 		t.Fatal("the healthy battle never completed")
 	}
 	cancel()
-	if err := waitForRun(t, done); err != nil {
-		t.Fatalf("Run() returned an error: %v", err)
-	}
+	waitForRun(t, done)
 	repo.mu.Lock()
 	defer repo.mu.Unlock()
 	if repo.completed["battle-broken"] || repo.claims["battle-broken"] != 1 || repo.claims["battle-ok"] != 1 {
@@ -224,18 +210,31 @@ func TestWorkerKeepsOtherSlotsRunningWhenOneBattleFails(t *testing.T) {
 	}
 }
 
-func TestWorkerClaimFailureStopsEverySlot(t *testing.T) {
+func TestWorkerClaimFailureLeavesOtherSlotsRunning(t *testing.T) {
 	repo := newConcurrentRepository("battle-a")
 	repo.hold = map[string]bool{"battle-a": true}
 	repo.claimErr = errWorkerRepository
-	err := waitForRun(t, runWorker(context.Background(), concurrentWorker(t, repo, 2)))
-	if !errors.Is(err, errWorkerRepository) {
-		t.Fatalf("Run() error = %v, want the claim failure", err)
+	repo.claimFailed = make(chan struct{}, 1)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	done := runWorker(ctx, concurrentWorker(t, repo, 2))
+	for range 3 {
+		select {
+		case <-repo.claimFailed:
+		case <-time.After(5 * time.Second):
+			t.Fatal("the free slot stopped claiming after a failure")
+		}
 	}
 	repo.mu.Lock()
-	defer repo.mu.Unlock()
+	requeued := repo.requeued["battle-a"]
+	repo.mu.Unlock()
+	if requeued {
+		t.Fatal("a failed claim in one slot handed back the battle of another")
+	}
+	cancel()
+	waitForRun(t, done)
 	if !repo.requeued["battle-a"] {
-		t.Fatal("the running battle was not requeued when a sibling slot failed")
+		t.Fatal("the running battle was not requeued on shutdown")
 	}
 }
 
@@ -246,31 +245,8 @@ func TestWorkerRequeuesABattleCancelledDuringADecisionWindow(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := waitForRun(t, runWorker(ctx, worker)); err != nil {
-		t.Fatalf("Run() returned an error: %v", err)
-	}
+	waitForRun(t, runWorker(ctx, worker))
 	if !repo.requeued {
 		t.Fatal("a battle cancelled while waiting for a model was not requeued")
-	}
-}
-
-func TestWorkerRequeuesADecisionWindowWhenASiblingClaimFails(t *testing.T) {
-	windowOpen := make(chan struct{})
-	repo := newConcurrentRepository()
-	repo.pending = []*queue.Job{modelJob("battle-model")}
-	repo.claimErr, repo.claimErrAfter = errWorkerRepository, windowOpen
-	config := testWorkerConfig()
-	config.Concurrency = 2
-	worker, err := New(repo, pendingModels(func() { close(windowOpen) }), config)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := waitForRun(t, runWorker(context.Background(), worker)); !errors.Is(err, errWorkerRepository) {
-		t.Fatalf("Run() error = %v, want the sibling's claim failure", err)
-	}
-	repo.mu.Lock()
-	defer repo.mu.Unlock()
-	if !repo.requeued["battle-model"] {
-		t.Fatal("the battle waiting for a model was not requeued when its sibling slot failed")
 	}
 }
