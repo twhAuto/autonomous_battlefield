@@ -15,6 +15,7 @@ customer-facing service-level agreement.
 ```text
 API pods :8080/metrics --------+
 Engine pods :8081/metrics -----+
+Tunnel pods :2000/metrics -----+
 kube-state-metrics :8080 ------+--> Prometheus --> Grafana dashboards
 kubelet /metrics/cadvisor -----+          |
                                           +--> recording and alert rules
@@ -31,6 +32,11 @@ uses its mounted service-account token to scrape each local kubelet directly;
 it does not receive the broader `nodes/proxy` permission. Grafana receives no
 Kubernetes credentials. It uses internal Prometheus and Tempo Services as
 its metrics and trace data sources.
+
+The pods of the public Cloudflare tunnel run only in production. Their
+[request metrics](https://github.com/twhAuto/ordinalfrontier-infra/blob/main/docs/operations/access.md#tunnel-operations)
+show traffic that fails before it reaches the API, which the
+[availability SLI](#proposed-slis-and-slos) does not count.
 
 Grafana provisions three dashboards: **Autonomous Battlefield Overview**,
 **Kubernetes Workloads** and **Battle Traces**.
@@ -60,7 +66,9 @@ not a backup; see [observability operations](https://github.com/twhAuto/ordinalf
 Fluent Bit runs once per node and tails API, engine, agent, AI gateway, frontend
 and migration container logs from the `battlefield` namespace. It adds pod,
 container and label metadata and writes daily `battlefield-app-YYYY.MM.DD`
-indices. JSON application logs become searchable fields; plain-text frontend logs
+indices. Elasticsearch deletes an index when its
+[retention period](https://github.com/twhAuto/ordinalfrontier-infra/blob/main/docs/operations/observability.md#storage-and-access-by-environment)
+ends. JSON application logs become searchable fields; plain-text frontend logs
 keep their `log` field. Infrastructure logs stay out of this index. The collector
 runs in its own `battlefield-logging` namespace, so its read-only node log mounts
 do not weaken the application namespace's Pod Security policy; its Role reads pods
