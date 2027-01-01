@@ -17,6 +17,7 @@ import (
 	"strings"
 
 	battleservice "github.com/twhAuto/autonomous_battlefield/backend/internal/battle/service"
+	factionservice "github.com/twhAuto/autonomous_battlefield/backend/internal/faction/service"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/game"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/league"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/identity/authn"
@@ -99,17 +100,27 @@ func (s *Service) CreateLeague(ctx context.Context, input CreateInput) (*league.
 	}
 	err = s.repo.CreateLeague(ctx, *created)
 	if errors.Is(err, ErrLeagueAlreadyExists) {
-		existing, getErr := s.repo.GetLeague(ctx, input.ID)
-		if getErr == nil && existing.OwnerID == created.OwnerID && existing.RequestDigest == created.RequestDigest {
-			return existing, nil
-		}
-		return nil, ErrLeagueAlreadyExists
+		return s.replayedLeague(ctx, created)
 	}
 	if err != nil {
 		return nil, err
 	}
 	slog.InfoContext(ctx, "league_created", "league_id", created.ID, "entrants", len(created.Entrants), "fixtures", len(created.Fixtures))
 	return s.repo.GetLeague(ctx, created.ID)
+}
+
+// replayedLeague returns the stored league when created repeats the request that made it. A
+// league that cannot be read is an error of its own, because a conflict would make the client
+// give up an ID that may already hold its league.
+func (s *Service) replayedLeague(ctx context.Context, created *league.League) (*league.League, error) {
+	existing, err := s.repo.GetLeague(ctx, created.ID)
+	if err != nil && !errors.Is(err, ErrLeagueNotFound) {
+		return nil, err
+	}
+	if err == nil && existing.OwnerID == created.OwnerID && existing.RequestDigest == created.RequestDigest {
+		return existing, nil
+	}
+	return nil, ErrLeagueAlreadyExists
 }
 
 // normalized trims the name and lowercases IDs on a copy of the request.
@@ -192,8 +203,11 @@ func (s *Service) newLeague(ctx context.Context, input CreateInput, groupCount i
 	}
 	for index, entrant := range input.Entrants {
 		stored, err := s.factions.GetFaction(ctx, entrant.FactionID)
-		if err != nil {
+		if errors.Is(err, factionservice.ErrFactionNotFound) {
 			return nil, fmt.Errorf("%w: %w", battleservice.ErrBattleFactionMissing, err)
+		}
+		if err != nil {
+			return nil, fmt.Errorf("load league entrant: %w", err)
 		}
 		created.Entrants = append(created.Entrants, league.Entrant{Index: index, Group: entrant.Group, FactionID: stored.ID, FactionName: stored.Name, Controller: entrant.Controller})
 	}

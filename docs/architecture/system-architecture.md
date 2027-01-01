@@ -567,9 +567,11 @@ Attempts are budgeted:
     decision window.
   - A slot requeues its battle when PostgreSQL cancels one of the battle's statements,
     usually at [`database.statementTimeout`](#9-configuration-and-profile-availability).
-    The requeue can be cancelled for the same reason, such as a locked row, and the slot
-    then repeats it. The metrics count such an attempt as an `error`. A battle that is
-    cancelled again and again ends when it [expires](#55-battle-expiry).
+    The requeue can be cancelled for the same reason, such as a locked row. The slot then
+    repeats it for up to `engine.leaseDuration`. If the row is still locked, or the engine
+    shuts down, the slot leaves the battle to its lease, as after a crash. The metrics
+    count the attempt as an `error` in every case. A battle that is requeued again and
+    again ends when it [expires](#55-battle-expiry).
 - Once a queued or lease-expired battle has used `engine.maxAttempts` (default 3)
   such attempts, the next claim pass marks it `failed` with `attempts_exhausted`
   instead of starting another attempt. A rolling restart that requeues within
@@ -969,7 +971,7 @@ it:
 | Setting | Default when omitted | Effect |
 | --- | --- | --- |
 | `api.maxTicks` | 10000 (maximum) | Upper bound for a battle's requested tick limit |
-| `database.statementTimeout` | 5s | Longest time that one [statement of a service](database.md#deployment-and-access) may take, waits for locks included. Keep it below `http.writeTimeout`, so that the API can still answer, and well below `engine.leaseDuration`, so that the engine can still [hand a battle back](#battle-retries) |
+| `database.statementTimeout` | 5s | Longest time that one [statement of a service](database.md#deployment-and-access) may take, waits for locks included. Keep it below `http.writeTimeout`, so that the API can still answer, and below `engine.shutdownTimeout` and well below `engine.leaseDuration`, so that the engine can still [hand a battle back](#battle-retries) |
 | `database.idleInTransactionTimeout` | 30s | Longest time that a transaction may wait for its next statement. Keep it at 30 seconds or more: a [league scheduling pass](#57-play-a-league) may take that long and creates battles on other connections while its own transaction waits |
 | `engine.pollInterval` | 1s | Delay between empty battle-queue claims |
 | `engine.leaseDuration` | 30s | Battle lease length; an expired lease lets another engine reclaim the battle |

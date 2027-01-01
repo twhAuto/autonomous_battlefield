@@ -3,6 +3,7 @@
 package postgres
 
 import (
+	"context"
 	"testing"
 	"time"
 
@@ -35,47 +36,57 @@ func TestStatementTimeoutCancelsASleepingQueryAndKeepsTheConnection(t *testing.T
 	}
 }
 
+// testDeadline ends a wait for a lock that would never end if a limit had no effect.
+func testDeadline(t *testing.T) context.Context {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+	t.Cleanup(cancel)
+	return ctx
+}
+
 // Waiting for a lock counts as part of the statement, so no separate lock limit is needed.
 func TestStatementTimeoutCoversLockWaits(t *testing.T) {
-	pool, err := Connect(t.Context(), testDatabaseURL(t), Options{MaxConnections: 2, StatementTimeout: 200 * time.Millisecond})
+	ctx := testDeadline(t)
+	pool, err := Connect(ctx, testDatabaseURL(t), Options{MaxConnections: 2, StatementTimeout: 200 * time.Millisecond})
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer pool.Close()
-	holder, err := pool.Begin(t.Context())
+	holder, err := pool.Begin(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer holder.Rollback(t.Context())
 	key := time.Now().UnixNano()
-	if _, err := holder.Exec(t.Context(), "SELECT pg_advisory_xact_lock($1)", key); err != nil {
+	if _, err := holder.Exec(ctx, "SELECT pg_advisory_xact_lock($1)", key); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := pool.Exec(t.Context(), "SELECT pg_advisory_xact_lock($1)", key); !sqlstate.StatementCancelled(err) {
+	if _, err := pool.Exec(ctx, "SELECT pg_advisory_xact_lock($1)", key); !sqlstate.StatementCancelled(err) {
 		t.Fatalf("waiting for a held lock = %v, want a cancelled statement", err)
 	}
 }
 
 func TestIdleInTransactionTimeoutReleasesLocks(t *testing.T) {
-	pool, err := Connect(t.Context(), testDatabaseURL(t), Options{MaxConnections: 2, IdleInTransactionTimeout: 100 * time.Millisecond})
+	ctx := testDeadline(t)
+	pool, err := Connect(ctx, testDatabaseURL(t), Options{MaxConnections: 2, IdleInTransactionTimeout: 100 * time.Millisecond})
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer pool.Close()
-	forgotten, err := pool.Begin(t.Context())
+	forgotten, err := pool.Begin(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer forgotten.Rollback(t.Context())
 	key := time.Now().UnixNano()
-	if _, err := forgotten.Exec(t.Context(), "SELECT pg_advisory_xact_lock($1)", key); err != nil {
+	if _, err := forgotten.Exec(ctx, "SELECT pg_advisory_xact_lock($1)", key); err != nil {
 		t.Fatal(err)
 	}
 	// This waits until PostgreSQL has ended the transaction that holds the lock.
-	if _, err := pool.Exec(t.Context(), "SELECT pg_advisory_xact_lock($1)", key); err != nil {
+	if _, err := pool.Exec(ctx, "SELECT pg_advisory_xact_lock($1)", key); err != nil {
 		t.Fatalf("lock after the idle transaction ended: %v", err)
 	}
-	if err := forgotten.Commit(t.Context()); err == nil {
+	if err := forgotten.Commit(ctx); err == nil {
 		t.Fatal("the idle transaction could still commit")
 	}
 }

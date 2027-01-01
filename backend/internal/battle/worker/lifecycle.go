@@ -123,25 +123,26 @@ func (w *Worker) requeueAfterCancellation(ctx context.Context, lease queue.Lease
 
 // returnCancelledBattle requeues a battle that stopped because PostgreSQL cancelled one of its
 // statements, as a stopping engine does, so that the attempt is refunded. The requeue can wait
-// for the same lock and be cancelled too. It is then tried again until it succeeds, the battle
-// has ended or belongs to another attempt, or the engine stops. Battles expire, which bounds
-// both this loop and how often one battle comes back. Every error is returned.
+// for the same lock and be cancelled too. It is then tried again for the length of a lease.
+// After that, or when the engine stops, the slot gives up and the lease expires as after a
+// crash. A stopping engine starts no requeue here: its one handoff has to fit its shutdown.
 func (w *Worker) returnCancelledBattle(ctx context.Context, lease queue.Lease, processErr error) error {
 	if !sqlstate.StatementCancelled(processErr) {
 		return processErr
 	}
-	for {
-		requeueCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), w.config.ShutdownTimeout)
+	requeueCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), w.config.LeaseDuration)
+	defer cancel()
+	for ctx.Err() == nil && requeueCtx.Err() == nil {
 		err := w.repository.RequeueBattle(requeueCtx, lease)
-		cancel()
 		if err == nil {
 			w.logger.WarnContext(ctx, "battle_requeued_after_limit", "battle_id", lease.BattleID, "attempt", lease.Attempt)
 			return processErr
 		}
-		if !sqlstate.StatementCancelled(err) || ctx.Err() != nil {
+		if !sqlstate.StatementCancelled(err) {
 			return errors.Join(processErr, fmt.Errorf("requeue after a cancelled statement: %w", err))
 		}
 	}
+	return processErr
 }
 
 func wait(ctx context.Context, duration time.Duration) bool {

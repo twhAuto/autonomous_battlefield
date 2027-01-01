@@ -28,7 +28,9 @@ func TestConnectLimitsEveryConnection(t *testing.T) {
 	if url == "" {
 		t.Skip("TEST_DATABASE_URL is not set")
 	}
-	pool, err := Connect(t.Context(), config.Database{
+	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+	defer cancel()
+	pool, err := Connect(ctx, config.Database{
 		URL: url, MaxConnections: 2, MinConnections: 2, MaxConnectionLifetime: time.Minute, ConnectTimeout: 5 * time.Second,
 		StatementTimeout: 7 * time.Second, IdleInTransactionTimeout: 45 * time.Second,
 	})
@@ -37,14 +39,14 @@ func TestConnectLimitsEveryConnection(t *testing.T) {
 	}
 	defer pool.Close()
 	for range 2 {
-		connection, err := pool.Acquire(t.Context())
+		connection, err := pool.Acquire(ctx)
 		if err != nil {
 			t.Fatal(err)
 		}
 		defer connection.Release()
 		for setting, want := range map[string]string{"statement_timeout": "7s", "idle_in_transaction_session_timeout": "45s"} {
 			var got string
-			if err := connection.QueryRow(t.Context(), "SELECT current_setting($1)", setting).Scan(&got); err != nil || got != want {
+			if err := connection.QueryRow(ctx, "SELECT current_setting($1)", setting).Scan(&got); err != nil || got != want {
 				t.Errorf("%s = %q (%v), want %q", setting, got, err, want)
 			}
 		}

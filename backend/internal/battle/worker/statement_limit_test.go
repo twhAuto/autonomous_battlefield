@@ -11,6 +11,7 @@ import (
 	"log/slog"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/battle/metrics"
@@ -127,6 +128,45 @@ func checkRequeueingStops(t *testing.T, secondRequeue error, stopEngine bool) {
 	}
 	if repository.requeued || repository.requeues != 2 {
 		t.Fatalf("requeued = %v after %d tries, want none after the second", repository.requeued, repository.requeues)
+	}
+}
+
+// A lock that is never released must not hold the slot for good.
+func TestCancelledStatementStopsRequeueingWithTheLease(t *testing.T) {
+	config := testWorkerConfig()
+	config.LeaseDuration, config.HeartbeatInterval = 50*time.Millisecond, 10*time.Millisecond
+	repository := &requeueRepository{fakeBattleRepository: &fakeBattleRepository{saveErr: errStatementCancelled}}
+	repository.onRequeue = func() {
+		repository.requeueErrs = []error{errStatementCancelled}
+		time.Sleep(time.Millisecond)
+	}
+	worker, err := New(repository, nil, config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	started := time.Now()
+	if err := worker.process(t.Context(), testJob(100)); !errors.Is(err, errStatementCancelled) {
+		t.Fatalf("process() error = %v, want the cancelled statement", err)
+	}
+	if elapsed := time.Since(started); repository.requeues < 2 || elapsed < config.LeaseDuration || elapsed > 5*time.Second {
+		t.Fatalf("gave up after %d tries in %s, want several tries for %s", repository.requeues, elapsed, config.LeaseDuration)
+	}
+}
+
+// The handoff of a stopping engine can take half of its shutdown time. It gets one.
+func TestStoppingEngineHandsABattleBackOnce(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	repository := &requeueRepository{fakeBattleRepository: &fakeBattleRepository{}, requeueErrs: []error{errStatementCancelled}}
+	worker, err := New(repository, nil, testWorkerConfig())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := worker.process(ctx, testJob(100)); !errors.Is(err, errStatementCancelled) {
+		t.Fatalf("process() error = %v, want the cancelled statement", err)
+	}
+	if repository.requeued || repository.requeues != 1 {
+		t.Fatalf("requeued = %v after %d tries, want one try", repository.requeued, repository.requeues)
 	}
 }
 
