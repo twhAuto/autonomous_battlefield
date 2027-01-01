@@ -76,7 +76,6 @@ autonomous_battlefield/
 │   ├── ci/                     # Lint, builds, coverage summaries, image assurance
 │   ├── perf/                   # k6 launcher and PostgreSQL query-plan measurement
 │   ├── security/               # Security-test launcher
-│   ├── review/                 # Codex/Claude cross-review runner
 │   └── lib/                    # Shared script functions
 └── docs/{game,developer,architecture}/
 ```
@@ -90,7 +89,7 @@ The system has four layers. A layer says what something is for, not which folder
 | Infra | Where things run: servers, cluster, delivery, Jenkins, monitoring, backups | [`ordinalfrontier-infra`](https://github.com/twhAuto/ordinalfrontier-infra) |
 | Platform | Shared services any game could use: identity, agent orchestration, shared service code | [`backend/internal/platform`](../../backend/internal/platform) |
 | Game | The battlefield itself, with its images, Kubernetes files and settings | The rest of this repository |
-| Dev tools | How it is built and checked: local environment, tests, AI evaluation, review tools | See the [tooling guide](tooling-guide.md#dev-tools); the parts that every repository shares come from [`wh-dev-tools`](https://github.com/twhAuto/wh-dev-tools) |
+| Dev tools | How it is built and checked: local environment, tests, AI evaluation, review tools | See the [tooling guide](tooling-guide.md#dev-tools); [agent tooling](tooling-guide.md#agent-tooling) says which parts every repository shares |
 
 The game may use the platform, but the platform must not use the game, which
 [`test/boundaries`](../../backend/test/boundaries/boundaries_test.go) checks. The game says
