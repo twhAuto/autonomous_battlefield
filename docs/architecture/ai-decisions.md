@@ -437,7 +437,7 @@ submitted value.
 | Error category | Raised by | Meaning |
 | --- | --- | --- |
 | `timeout`, `refusal`, `rate_limit`, `provider` | API runner | Provider deadline, safety refusal, HTTP 429, or other provider failure |
-| `output_limit` | API runner | The profile's `maxOutputTokens`, which includes thinking, cut the turn off; none of its tool calls ran |
+| `output_limit` | API runner | The turn, including its thinking, reached the output limit and was cut off; none of its tool calls ran. The limit is the profile's `maxOutputTokens`, or the task's own limit where that is lower, as for faction backgrounds |
 | `timeout` | Engine / task expiry | The window closed on an open decision, or no worker took it in time |
 | `mcp_connect`, `mcp_discovery`, `mcp_tool`, `mcp_context` | API/CLI runner | MCP session, tool-list, tool-call, or context-prefetch failure |
 | `unauthorized_tool`, `no_progress`, `step_limit` | API runner | Model requested a tool outside the session set, returned no tool call, or exceeded the profile's step limit |

@@ -253,6 +253,22 @@ func TestAPIRunnerUsesMCPForContextAndSubmission(t *testing.T) {
 	}
 }
 
+// A cut-off turn can hold part of a submission. It must not run, and its tokens still count.
+func TestAPIRunnerDropsToolCallsOfACutOffTurn(t *testing.T) {
+	tools := &fakeToolSession{}
+	cutOff := errorProvider{err: providers.ErrOutputLimit, result: agents.ModelTurnResult{
+		ToolCalls: []agents.ToolCall{{Name: "submit_answer", Arguments: []byte(`{"orders":[`)}},
+		Usage:     agents.Usage{TokensReported: true, InputTokens: 71, OutputTokens: 200},
+	}}
+	result, err := (APIRunner{Provider: cutOff, Connector: fakeConnector{tools}}).Run(context.Background(), testSession(agents.ModelProfile{MaxSteps: 3}))
+	if !errors.Is(err, providers.ErrOutputLimit) || result.ErrorCategory != "output_limit" || result.Accepted || tools.submitted {
+		t.Fatalf("result=%+v submitted=%v err=%v", result, tools.submitted, err)
+	}
+	if result.Usage.InputTokens != 71 || result.Usage.OutputTokens != 200 {
+		t.Fatalf("usage=%+v", result.Usage)
+	}
+}
+
 func TestAPIRunnerStopsOnNoProgress(t *testing.T) {
 	result, err := (APIRunner{Provider: &turnProvider{noProgress: true}, Connector: fakeConnector{&fakeToolSession{}}}).Run(
 		context.Background(),
