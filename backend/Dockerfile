@@ -38,9 +38,6 @@ COPY --from=build --chown=battlefield:battlefield /out/server /app/server
 COPY --from=build --chown=battlefield:battlefield /out/engine /app/engine
 COPY --from=build --chown=battlefield:battlefield /out/agent /app/agent
 COPY --from=build --chown=battlefield:battlefield /out/ai-gateway /app/ai-gateway
-# Pre-rename path for the same binary; the gateway Deployment still runs it so that
-# image-only rollbacks to older images keep working. Remove with that command.
-COPY --from=build --chown=battlefield:battlefield /out/ai-gateway /app/mcp
 COPY --chown=battlefield:battlefield config.yaml /app/config.yaml
 
 USER battlefield
