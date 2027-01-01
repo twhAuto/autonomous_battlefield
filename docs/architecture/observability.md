@@ -60,7 +60,9 @@ not a backup; see [observability operations](https://github.com/twhAuto/ordinalf
 Fluent Bit runs once per node and tails API, engine, agent, AI gateway, frontend
 and migration container logs from the `battlefield` namespace. It adds pod,
 container and label metadata and writes daily `battlefield-app-YYYY.MM.DD`
-indices. JSON application logs become searchable fields; plain-text frontend logs
+indices. Elasticsearch deletes an index when its
+[retention period](https://github.com/twhAuto/ordinalfrontier-infra/blob/main/docs/operations/observability.md#storage-and-access-by-environment)
+ends. JSON application logs become searchable fields; plain-text frontend logs
 keep their `log` field. Infrastructure logs stay out of this index. The collector
 runs in its own `battlefield-logging` namespace, so its read-only node log mounts
 do not weaken the application namespace's Pod Security policy; its Role reads pods
