@@ -10,8 +10,7 @@ function add(file) {
   const target = fs.realpathSync(file);
   const added = newComponentLogins(read(target));
   if (!added.size) return [];
-  const replaced = new Set([...added.keys(), ...(added.has('AI_GATEWAY_DATABASE_URL') ? ['MCP_DATABASE_URL'] : [])]);
-  const kept = fs.readFileSync(target, 'utf8').split('\n').filter(line => !replaced.has(line.split('=')[0]));
+  const kept = fs.readFileSync(target, 'utf8').split('\n').filter(line => !added.has(line.split('=')[0]));
   while (kept.at(-1) === '') kept.pop();
   const lines = [...kept, ...[...added].map(([name, value]) => `${name}=${value}`)];
   // A full copy takes the place of the file at once, so an interruption cannot leave half of it.

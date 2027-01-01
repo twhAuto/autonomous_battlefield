@@ -8,6 +8,5 @@ resources:
   - namespace.yaml
   - postgres.yaml
   - gateway.yaml
-  - ai-gateway-alias.yaml
   - ../../deploy/base/application-settings
   - ../../deploy/base/application-route

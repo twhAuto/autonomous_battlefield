@@ -22,7 +22,7 @@ for each, and a pod receives only its own, as `DATABASE_URL`:
 | Migration job (`cmd/server -migrate`) | `DATABASE_URL` | Owns the schema; needs `CREATEROLE` for the roles and logins it creates |
 | API (`cmd/server`) | `API_DATABASE_URL` | `battlefield_api` |
 | Engine (`cmd/engine`) | `ENGINE_DATABASE_URL` | `battlefield_engine` |
-| AI gateway (`cmd/aigateway`) | `AI_GATEWAY_DATABASE_URL`, or its earlier name `MCP_DATABASE_URL` | `battlefield_ai_gateway` |
+| AI gateway (`cmd/aigateway`) | `AI_GATEWAY_DATABASE_URL` | `battlefield_ai_gateway` |
 | Agent (`cmd/agent`) | None | None: it reaches data only through the AI gateway |
 
 The migration job also receives the three component addresses. After the migrations, it
