@@ -413,8 +413,9 @@ func TestLoadAIGatewayKeepsTheAgentsSecretsApart(t *testing.T) {
 func TestLoadAIGatewayRejectsWeakOrSharedAgentSecrets(t *testing.T) {
 	path := writeEngineConfigFile(t, "ai:\n  environment: local\n")
 	placeholder, capability, api := "replace-with-at-least-32-random-characters", strings.Repeat("m", 32), strings.Repeat("a", 32)
+	padded := strings.Repeat("s", 32) + " "
 	for _, name := range []string{envPreviousAgentSecret, envCLIAgentSecret, envPreviousCLISecret} {
-		for _, value := range []string{"short", placeholder, capability, api} {
+		for _, value := range []string{"short", placeholder, capability, api, padded} {
 			setAgentSecrets(t, map[string]string{name: value})
 			_, err := LoadAIGateway(path)
 			if err == nil || !strings.Contains(err.Error(), name) {
@@ -422,6 +423,13 @@ func TestLoadAIGatewayRejectsWeakOrSharedAgentSecrets(t *testing.T) {
 			} else if value != "short" && strings.Contains(err.Error(), value) {
 				t.Errorf("%s: the error repeats the secret", name)
 			}
+		}
+	}
+	// A previous secret alone would leave its holder in charge.
+	for _, name := range []string{envAgentSecret, envCLIAgentSecret} {
+		setAgentSecrets(t, map[string]string{name: ""})
+		if _, err := LoadAIGateway(path); err == nil || !strings.Contains(err.Error(), name) {
+			t.Errorf("only the previous secret of %s: %v", name, err)
 		}
 	}
 }

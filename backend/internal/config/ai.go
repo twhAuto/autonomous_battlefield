@@ -62,7 +62,7 @@ func parseAgent(raw fileConfig) (Agent, error) {
 		return Agent{}, fmt.Errorf("ai.agentConcurrency must be between 1 and 8")
 	}
 	secret := os.Getenv(envAgentSecret)
-	if err := requireSecret(envAgentSecret, secret, minimumSecretBytes); err != nil {
+	if err := requireAgentSecret(envAgentSecret, secret); err != nil {
 		return Agent{}, err
 	}
 	return Agent{
@@ -78,12 +78,12 @@ func parseGateway(raw fileConfig) (Gateway, error) {
 	if err := requireSecret(envCapabilitySecret, capabilitySecret, minimumSecretBytes); err != nil {
 		return Gateway{}, err
 	}
-	if err := requireSecret(envAgentSecret, os.Getenv(envAgentSecret), minimumSecretBytes); err != nil {
-		return Gateway{}, err
-	}
 	// Two holders of one secret could not be told apart.
 	holders := map[string]string{capabilitySecret: envCapabilitySecret}
 	apiSecrets, err := agentSecrets(holders, envAgentSecret, envPreviousAgentSecret)
+	if err == nil && len(apiSecrets) == 0 {
+		err = requireAgentSecret(envAgentSecret, "")
+	}
 	if err != nil {
 		return Gateway{}, err
 	}
@@ -100,16 +100,28 @@ func parseGateway(raw fileConfig) (Gateway, error) {
 	}, nil
 }
 
-// agentSecrets reads those of the variables that are set, and refuses a secret that another
-// variable holds too.
-func agentSecrets(holders map[string]string, names ...string) ([]string, error) {
+// requireAgentSecret also refuses spaces at the ends, which an HTTP header does not keep.
+func requireAgentSecret(name, value string) error {
+	if strings.TrimSpace(value) != value {
+		return fmt.Errorf("environment variable %q must not begin or end with a space", name)
+	}
+	return requireSecret(name, value, minimumSecretBytes)
+}
+
+// agentSecrets reads the secret of an agent and, while it is being replaced, the one before.
+// It returns none if neither is set, and refuses a secret that another variable holds too.
+func agentSecrets(holders map[string]string, current, previous string) ([]string, error) {
+	names := []string{current, previous}
+	if os.Getenv(previous) == "" {
+		names = names[:1]
+		if os.Getenv(current) == "" {
+			return nil, nil
+		}
+	}
 	var secrets []string
 	for _, name := range names {
 		secret := os.Getenv(name)
-		if secret == "" {
-			continue
-		}
-		if err := requireSecret(name, secret, minimumSecretBytes); err != nil {
+		if err := requireAgentSecret(name, secret); err != nil {
 			return nil, err
 		}
 		if holder, taken := holders[secret]; taken {

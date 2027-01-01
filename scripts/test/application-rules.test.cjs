@@ -67,6 +67,8 @@ test('a CLI profile needs the secret of the agent that runs it', () => {
   const offered = {CLAUDE_CLI_PROFILE_AVAILABLE:'true', BATTLEFIELD_CLI_ISOLATION_VERIFIED:'true'};
   check({...offered, BATTLEFIELD_CLI_AGENT_SECRET:'c'.repeat(32)});
   refuses(offered, /requires BATTLEFIELD_CLI_AGENT_SECRET/);
+  refuses({BATTLEFIELD_PREVIOUS_CLI_AGENT_SECRET:'p'.repeat(32)}, /requires BATTLEFIELD_CLI_AGENT_SECRET/);
+  for (const key of ['BATTLEFIELD_AGENT_SECRET','BATTLEFIELD_CLI_AGENT_SECRET']) refuses({[key]:'s'.repeat(32) + ' '}, new RegExp(`${key} must not begin or end with a space`));
 });
 
 test('production requires Cloudflare sign-in and development configures its own explicitly', () => {

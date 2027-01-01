@@ -48,10 +48,12 @@ function validateSecrets(values) {
     if (!secret) continue;
     if (secret.startsWith('replace-with-') || secret === 'local-development-capability-secret-change-me') throw new Error(`${key} uses a published placeholder; generate a random secret.`);
     if (Buffer.byteLength(secret) < 32) throw new Error(`${key} requires at least 32 bytes.`);
+    if (secret !== secret.trim()) throw new Error(`${key} must not begin or end with a space.`);
     if (holders.has(secret)) throw new Error(`${holders.get(secret)} and ${key} must be distinct.`);
     holders.set(secret, key);
   }
-  if (!values.get('BATTLEFIELD_CLI_AGENT_SECRET') && cliProfiles.some(key => values.get(key) === 'true')) throw new Error('A CLI profile requires BATTLEFIELD_CLI_AGENT_SECRET, the secret of the agent that runs the CLIs.');
+  const needed = values.get('BATTLEFIELD_PREVIOUS_CLI_AGENT_SECRET') || cliProfiles.some(key => values.get(key) === 'true');
+  if (needed && !values.get('BATTLEFIELD_CLI_AGENT_SECRET')) throw new Error('A CLI profile requires BATTLEFIELD_CLI_AGENT_SECRET, the secret of the agent that runs the CLIs. If that agent holds the value of BATTLEFIELD_AGENT_SECRET, move the value here and give BATTLEFIELD_AGENT_SECRET a new one.');
 }
 
 function validateManagedPlayers(values) {

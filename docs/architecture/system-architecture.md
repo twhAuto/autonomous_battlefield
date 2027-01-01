@@ -898,13 +898,9 @@ Tool bodies are bounded, plan fields are validated, and model-provided state is 
 
 ### Agent control plane
 
-`/internal/agent/claim`, `/finish` and `/enabled` require a distinct worker bearer
-secret of at least 32 bytes, compared in constant time. The AI gateway refuses to
-start, and denies agent authentication, when it is missing, shorter or equal to the
-signing secret. Both agent placements, the API
-agent in K3s and the CLI agent in its VM, share this one secret (see
-[limitations](#12-current-limitations)). Claims return server-minted,
-request-scoped capabilities; agents never receive the signing key.
+`/internal/agent/claim`, `/finish` and `/enabled` require the worker secret of the agent's
+[placement](#worker-identity) as a bearer token, compared in constant time. Claims return
+server-minted, request-scoped capabilities; agents never receive the signing key.
 
 The AI gateway is private to the agent network. Production CLI agents run in an
 isolated VM and reach it through an authenticated private bridge. Their provider
@@ -943,11 +939,17 @@ Every agent process reads its secret from `BATTLEFIELD_AGENT_SECRET`, and only t
 gateway gets both. Without a CLI secret the gateway admits no CLI agent, and a deployment
 that offers a CLI profile is refused.
 
-To replace a secret while its agent keeps working, move the present value to
-`BATTLEFIELD_PREVIOUS_AGENT_SECRET` or `BATTLEFIELD_PREVIOUS_CLI_AGENT_SECRET` and deploy
-with the new one. The gateway then accepts both until a deployment without the previous
-value. The CLI agent gets its new secret in between, through the
-[CLI worker job](https://github.com/twhAuto/ordinalfrontier-infra/blob/main/docs/operations/cli-worker.md#secret-rotation).
+A value that the CLI host holds, or held, must never be in `BATTLEFIELD_AGENT_SECRET`: it
+would open the API jobs to that host.
+
+To replace a secret, move the present value to `BATTLEFIELD_PREVIOUS_AGENT_SECRET` or
+`BATTLEFIELD_PREVIOUS_CLI_AGENT_SECRET` and deploy with the new one. The gateway then accepts
+both until a deployment without the previous value.
+
+- The CLI agent keeps working. It gets its new secret after that deployment, through the
+  [CLI worker job](https://github.com/twhAuto/ordinalfrontier-infra/blob/main/docs/operations/cli-worker.md#secret-rotation).
+- The agent in the cluster restarts in the same deployment as the gateway. A new agent that
+  meets the earlier gateway is refused and restarts until the new one serves. Its jobs wait.
 
 ### Runtime security requirements
 
@@ -955,9 +957,9 @@ value. The CLI agent gets its new secret in between, through the
   startup, so a misspelt value cannot disable production-only checks.
 - The AI gateway requires a capability secret and the worker secret of the cluster's
   agent, and an agent requires its own. Every secret has at least 32 bytes, and no two
-  that the gateway accepts are the same. Secrets copied unchanged from `.env.example` (`replace-with-…`) and the publicly
-  known development capability secret are rejected, as they are for the admin
-  password and session secret. Deployment validation of `.env` rejects those worker
+  that the gateway accepts are the same. Secrets copied unchanged from `.env.example`
+  (`replace-with-…`) and the publicly known development capability secret are rejected, as
+  they are for the admin password and session secret. Deployment validation of `.env` rejects those worker
   and capability values too, so a deployment fails before it changes the cluster.
 - In production, the API and the agent refuse to start with an offered CLI
   profile unless `BATTLEFIELD_CLI_ISOLATION_VERIFIED=true`. They decide whether a
