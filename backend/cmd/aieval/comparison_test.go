@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	aieval "github.com/twhAuto/autonomous_battlefield/backend/internal/ai/eval"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents/providers"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents/runner"
 )
 
@@ -26,19 +27,27 @@ func TestComparisonContextDeliveryAndEffort(t *testing.T) {
 		}
 	}
 	t.Setenv("AI_EVAL_ALLOW_PAID", "1")
-	t.Setenv("OPENAI_API_KEY", "key")
-	v, err := makeComparisonVariant(comparisonVariantConfig{ID: "api-prefetch", Provider: "openai", Model: "test", PrefetchContext: true}, aieval.PriceBook{Models: []aieval.ModelPrice{{Model: "test"}}})
-	if err != nil || !v.NewRunner().(runner.APIRunner).PrefetchContext || !v.PrefetchContext {
-		t.Fatalf("API comparison dropped context prefetch: %v", err)
+	t.Setenv("ANTHROPIC_API_KEY", "key")
+	t.Setenv("GEMINI_API_KEY", "key")
+	prices := aieval.PriceBook{Models: []aieval.ModelPrice{{Model: "test"}}}
+	config := comparisonVariantConfig{ID: "api-prefetch", Provider: "anthropic", Model: "test", ReasoningEffort: "low", PrefetchContext: true}
+	v, err := makeComparisonVariant(config, prices)
+	if err != nil || !v.PrefetchContext || v.ReasoningEffort != "low" || v.Runtime != "api" {
+		t.Fatalf("API comparison = %+v, %v", v, err)
+	}
+	api := v.NewRunner().(runner.APIRunner)
+	if claude, ok := api.Provider.(*providers.Anthropic); !ok || !api.PrefetchContext || claude.Model != "test" || claude.ReasoningEffort != "low" {
+		t.Fatalf("API comparison silently changed the provider, delivery or effort: %+v", api)
 	}
 	for _, v := range []comparisonVariantConfig{
 		{Provider: "scripted", PrefetchContext: true},
-		{Provider: "openai", ReasoningEffort: "low"},
+		{Provider: "scripted", ReasoningEffort: "low"},
+		{Provider: "gemini", Model: "test", ReasoningEffort: "max"},
 		{Provider: "codex-cli", Model: "test", ReasoningEffort: "invalid"},
 		{Provider: "antigravity-cli", Model: "test", ReasoningEffort: "low"},
 	} {
-		if _, err := makeComparisonVariant(v, aieval.PriceBook{}); err == nil {
-			t.Fatalf("unsupported CLI options accepted for %s", v.Provider)
+		if _, err := makeComparisonVariant(v, prices); err == nil {
+			t.Errorf("unsupported options accepted for %s", v.Provider)
 		}
 	}
 }
@@ -102,7 +111,8 @@ func TestComparisonLiveGatesAndFactories(t *testing.T) {
 	}
 	t.Setenv("OPENAI_API_KEY", "synthetic")
 	t.Setenv("GEMINI_API_KEY", "synthetic")
-	for _, provider := range []string{"openai", "gemini", "codex-cli", "antigravity-cli", "claude-cli", "scripted"} {
+	t.Setenv("ANTHROPIC_API_KEY", "synthetic")
+	for _, provider := range []string{"openai", "gemini", "anthropic", "codex-cli", "antigravity-cli", "claude-cli", "scripted"} {
 		v.Provider = provider
 		got, err := makeComparisonVariant(v, prices)
 		if err != nil || got.NewRunner() == nil {

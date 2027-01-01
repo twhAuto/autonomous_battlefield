@@ -54,6 +54,11 @@ variants:
   - id: gpt
     provider: openai
     model: YOUR_REVIEWED_API_MODEL
+  - id: claude
+    provider: anthropic
+    model: YOUR_REVIEWED_API_MODEL
+    reasoningEffort: medium
+    prefetchContext: true
   - id: codex
     provider: codex-cli
     model: YOUR_INSTALLED_CODEX_MODEL
@@ -62,23 +67,21 @@ variants:
     model: YOUR_INSTALLED_ANTIGRAVITY_MODEL
 ```
 
-Supported providers are `scripted`, `openai`, `gemini`, `codex-cli`,
-`antigravity-cli`, and `claude-cli`. Use explicit model identifiers. API models
-must appear in the reviewed `evals/pricing.yaml` snapshot and their provider
-credentials must be available. CLI variants use the existing host login and the
-production runner's isolation.
+Supported providers are `scripted`, the APIs `openai`, `gemini` and `anthropic`, and
+`codex-cli`, `antigravity-cli` and `claude-cli`. Use explicit model identifiers. API models
+must appear in the reviewed `evals/pricing.yaml` snapshot, and the key must be in
+`OPENAI_API_KEY`, `GEMINI_API_KEY` or `ANTHROPIC_API_KEY`. CLI variants use the existing host
+login and the production runner's isolation.
 
 Live execution requires `AI_EVAL_ALLOW_LIVE=1`; API variants additionally require
 `AI_EVAL_ALLOW_PAID=1`. Invoke the same command with your configuration file.
 Do not put credentials into YAML or reports.
 
-For a context-delivery comparison, use two variants with the same provider and
-`model`, and set `prefetchContext: true` on only one; Codex and Claude variants also
-share a `reasoningEffort` (for example `low`). Omitted prefetch is false, although
-battle profiles prefetch by default, so set it on OpenAI and Gemini variants to
-evaluate them as battles run them. Antigravity always prefetches. The runner
-validates reasoning effort against the provider's supported values. Scripted
-variants reject both options, and API variants reject `reasoningEffort`. Keep the
+For a context-delivery comparison, use two variants with the same provider, `model` and
+`reasoningEffort` (for example `low`), and set `prefetchContext: true` on only one. Omitted prefetch is false, although battle profiles prefetch by default, so set it on
+API variants to evaluate them as battles run them. Antigravity always prefetches and takes no
+effort. The runner validates reasoning effort against the provider's supported values; without
+one, the model's default applies. Scripted variants reject both options. Keep the
 corpus and memory/knowledge settings identical. Reports record both options, and
 `durationMs` includes prefetch, CLI startup and completion; it is not the battle's
 claim-to-resolution interval. See the [cluster comparison procedure](#context-prefetch-in-real-battles)
@@ -86,7 +89,10 @@ for measurements from real battles.
 
 Comparisons accept at most 20 cases, 8 variants, and 10 repetitions, with a
 per-sample timeout of at most five minutes. API turns and output tokens use the
-specified limits. CLI subprocesses have the per-sample deadline and submission
+specified limits. Reasoning counts as output, so a limit below the `maxOutputTokens` of the
+battle profile in [`config.yaml`](../../backend/config.yaml) can end a turn before its tool
+call. One `-max-tokens` applies to every API variant: to evaluate profiles with different
+limits as battles run them, compare each in its own run. CLI subprocesses have the per-sample deadline and submission
 rejection limit, but their internal turns/tokens are not controlled by these
 API flags. Reports state this difference; do not describe such a comparison as
 having identical token budgets. CLI subscription usage has no API cost estimate.
@@ -166,7 +172,10 @@ Acceptance and invalid-plan rates measure contract correctness, not battlefield
 strength. Win rate is null because this harness evaluates individual decisions,
 not complete matches. Use full battle outcomes in `battle_controller_evaluation`
 for win rates; do not interpret a successful decision as a win. Zero aggregate
-estimated cost can mean missing pricing/CLI usage, not a free live run. Use
+estimated cost can mean missing pricing/CLI usage, not a free live run. Cached input is
+charged at its own price when `pricing.yaml` has one. The usage does not count input written
+to the cache apart, so the estimate is too low wherever a provider charges more for those
+writes. Use
 [Langfuse](https://github.com/twhAuto/ordinalfrontier-infra/blob/main/docs/operations/langfuse.md) for production model and tool timing.
 
 ## Related checks

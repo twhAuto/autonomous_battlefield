@@ -81,12 +81,14 @@ func TestRunProviderValidatesPriceCredentialsAndProvider(t *testing.T) {
 		{"unpriced", []string{"-pricing", pricingPath, "-mode", "provider", "-model", "unknown"}, "no reviewed entry"},
 		{"openai credential", append(append([]string{}, base...), "-provider", "openai"), "OPENAI_API_KEY"},
 		{"gemini credential", append(append([]string{}, base...), "-provider", "gemini"), "GEMINI_API_KEY"},
+		{"anthropic credential", append(append([]string{}, base...), "-provider", "anthropic"), "ANTHROPIC_API_KEY"},
 		{"unknown provider", append(append([]string{}, base...), "-provider", "other"), "provider must be"},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			t.Setenv("OPENAI_API_KEY", "")
 			t.Setenv("GEMINI_API_KEY", "")
+			t.Setenv("ANTHROPIC_API_KEY", "")
 			err := run(test.args)
 			if err == nil || !strings.Contains(err.Error(), test.want) {
 				t.Fatalf("run() error = %v, want substring %q", err, test.want)
