@@ -48,11 +48,10 @@ The deployment sets `BATTLEFIELD_ENV=dev`. In `.env`, choose
 kept, must agree with the mode (`false` for `disabled-development`). Production
 accepts neither mode.
 
-Setup generates independent random `BATTLEFIELD_MCP_CAPABILITY_SECRET` and
-`BATTLEFIELD_AGENT_SECRET` values of at least 32 bytes each; the AI gateway needs
-both and refuses to start without them, and workers need only the agent secret.
-The local Kubernetes CLI launcher reads the worker secret from the `battlefield-ai`
-Secret and keeps its bridge on loopback. CLI logins stay on your workstation, so
+Setup generates an independent random `BATTLEFIELD_MCP_CAPABILITY_SECRET`, and a
+[worker secret for each agent](../architecture/system-architecture.md#worker-identity).
+The local Kubernetes CLI launcher needs `BATTLEFIELD_CLI_AGENT_SECRET`, which it reads from
+the `battlefield-ai` Secret, and keeps its bridge on loopback. CLI logins stay on your workstation, so
 never use that launcher to serve public CLI jobs from your home directory.
 
 [`backend/config.yaml`](../../backend/config.yaml) defines local process settings;

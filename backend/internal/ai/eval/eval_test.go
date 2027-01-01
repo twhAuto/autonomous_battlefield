@@ -10,6 +10,8 @@ import (
 	"path/filepath"
 	"testing"
 	"time"
+
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents"
 )
 
 func TestVersionedCorpusPasses(t *testing.T) {
@@ -137,5 +139,31 @@ func TestRejectsDuplicateAndInvalidCases(t *testing.T) {
 	}
 	if _, err := LoadCases(directory); err == nil {
 		t.Fatal("invalid schema version accepted")
+	}
+}
+
+// Prices a million input tokens, nine tenths of them cached, and a tenth as much output.
+func TestEstimateChargesCachedInputAtItsOwnPrice(t *testing.T) {
+	prices, err := LoadPriceBook("../../../evals/pricing.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cached := int64(900_000)
+	for model, want := range map[string]struct{ uncached, cached float64 }{
+		"gpt-5.6-luna":      {0.20 + 0.12, 0.02 + 0.018 + 0.12},
+		"gemini-3.8-flash":  {1.50 + 0.75, 0.15 + 0.135 + 0.75},
+		"claude-sonnet-5-5": {2.00 + 1.00, 0.20 + 0.09 + 1.00},
+	} {
+		usage := agents.Usage{InputTokens: 1_000_000, OutputTokens: 100_000}
+		uncached, ok := prices.Estimate(model, usage)
+		usage.CachedInputTokens = &cached
+		withCache, _ := prices.Estimate(model, usage)
+		if !ok || math.Abs(uncached-want.uncached) > 1e-9 || math.Abs(withCache-want.cached) > 1e-9 {
+			t.Errorf("%s costs %v, %v with cached input; want %v, %v", model, uncached, withCache, want.uncached, want.cached)
+		}
+	}
+	price := ModelPrice{Model: "no cached price", InputUSDPerMillion: 2}
+	if cost, _ := (PriceBook{Models: []ModelPrice{price}}).Estimate(price.Model, agents.Usage{InputTokens: 1_000_000, CachedInputTokens: &cached}); cost != 2 {
+		t.Errorf("cached input without its own price costs %v, want the input price", cost)
 	}
 }

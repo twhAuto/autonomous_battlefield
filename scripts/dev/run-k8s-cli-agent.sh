@@ -368,9 +368,9 @@ fi
 kube get deployment battlefield-api >/dev/null
 echo "Waiting for the Kubernetes AI gateway deployment to become ready..."
 kube rollout status deployment/battlefield-ai-gateway --timeout=120s
-encoded_secret="$(kube get secret battlefield-ai -o 'jsonpath={.data.BATTLEFIELD_AGENT_SECRET}')"
+encoded_secret="$(kube get secret battlefield-ai -o 'jsonpath={.data.BATTLEFIELD_CLI_AGENT_SECRET}')"
 if [[ -z "${encoded_secret}" ]]; then
-  echo "The battlefield-ai capability secret is missing." >&2
+  echo "The cluster has no secret for this agent. Set BATTLEFIELD_CLI_AGENT_SECRET in .env to at least 32 random characters and deploy again." >&2
   exit 1
 fi
 export BATTLEFIELD_AGENT_SECRET="$(printf '%s' "${encoded_secret}" | base64 --decode)"

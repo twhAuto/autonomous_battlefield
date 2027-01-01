@@ -112,6 +112,22 @@ func (r *Postgres) BattlePaused(ctx context.Context, lease queue.Lease) (bool, e
 	return paused, nil
 }
 
+// BattleStopped reports whether somebody stopped the battle during the lease's attempt. A
+// worker that has lost its lease asks this to tell a stop from a battle that was reclaimed,
+// even if a later attempt was stopped, or that expired.
+func (r *Postgres) BattleStopped(ctx context.Context, lease queue.Lease) (bool, error) {
+	var stopped bool
+	err := r.db.QueryRow(ctx, `
+		SELECT status = 'stopped' AND attempt = $2
+		FROM battle_runs
+		WHERE id = $1
+	`, lease.BattleID, lease.Attempt).Scan(&stopped)
+	if err != nil {
+		return false, fmt.Errorf("read whether battle %q was stopped: %w", lease.BattleID, err)
+	}
+	return stopped, nil
+}
+
 func (r *Postgres) FailBattle(ctx context.Context, lease queue.Lease, code, message string) error {
 	tag, err := r.db.Exec(ctx, `
 		UPDATE battle_runs

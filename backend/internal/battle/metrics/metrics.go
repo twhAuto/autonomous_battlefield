@@ -23,9 +23,11 @@ const (
 	BattleError     = "error"
 	BattleLeaseLost = "lease_lost"
 	BattleRequeued  = "requeued"
+	// BattleStopped is an attempt that ended because somebody stopped its battle.
+	BattleStopped = "stopped"
 )
 
-var battleOutcomes = []string{BattleCompleted, BattleFailed, BattleError, BattleLeaseLost, BattleRequeued}
+var battleOutcomes = []string{BattleCompleted, BattleFailed, BattleError, BattleLeaseLost, BattleRequeued, BattleStopped}
 
 // resultCacheOutcomes lists the outcomes each result-cache operation records.
 var resultCacheOutcomes = map[string][]string{"get": {"hit", "miss", "error"}, "set": {"stored", "error"}}

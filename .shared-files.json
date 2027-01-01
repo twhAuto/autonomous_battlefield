@@ -1,21 +1,10 @@
 {
   "source": "https://github.com/twhAuto/wh-dev-tools.git",
-  "commit": "b867491f8cf84f13e796b08aa20751470d205d87",
+  "commit": "809ed345cb62474a165394937b6538c65000b7c9",
   "files": {
-    ".agents/skills/link-ticket/SKILL.md": "fc332a843ae5a90645fb63d4428f817d2dbc555dc1c9dfb86fadabb739afd5ee",
-    ".agents/skills/raise-pr/SKILL.md": "daf1aa82ad3c77863aaa3c1f32bf53242a44cdc7cce214f58916e09da9ad3e14",
-    ".agents/skills/track-backlog/SKILL.md": "1ee2ac40ba30fb542676266fa248af92877c9d066e9cddd892972b7450efab13",
-    ".agents/skills/write-project-docs/SKILL.md": "df5f193dea1b89fea141ad4b61fbea7c39db2f3eebb60925f1fb2fa05309b1d2",
-    ".claude/skills/link-ticket": "6c26527ad49f7b5c82a1894b95acc60c5cd0c9fbfc61c04b8bb9817bc0024b61",
-    ".claude/skills/raise-pr": "6d933cd60f5a71cd90b9908846ef3c8181784d91e168a6a4ecf10d03ef43261c",
-    ".claude/skills/track-backlog": "5270db0a13d074918924d9c56e923991ac86f30c9d8d7c99d8af3f437b63efda",
-    ".claude/skills/write-project-docs": "7c8d823ae5401d37c3cc594e75f9cdbaf31ace06beca81b7d20d2387ca393472",
     ".github/pull_request_template.md": "4d55fcc21414a12fe87e040e9bb41f305da87e5ee1daa39f7d9652c1621635d2",
-    "AGENTS.md": "67ca089a1ff6fdf4a889f5cad321d2a26c68e84f1156fa7f5b34245187c3cb4c",
+    "AGENTS.md": "c717bbda3bb694cd10edc4431ad0f87bebc39706af0543a7f31fe63321e7c5e4",
     "docs/developer/ai-development-policy.md": "ce3189a088741b15734d886995ae6b6812c97a35fb8705cfd14b8eecdb575b11",
-    "docs/developer/cross-review.md": "445f0c3cc39c4b9b0562c61aa95a5752fffbee77a34fbda2ce43ed92e69de660",
-    "scripts/dev/shared-files.py": "3294558321701ac22c2e251a3dec91ffe6e4fc54cd8996ad45194cdc47df2187",
-    "scripts/review/cross-review.py": "cb4cfbd1492b74ceddff77bd4759ec18d261fe2dbe599ce7b7667b95a28f7669",
-    "scripts/test/test-cross-review.py": "5b639d5b383df8cdd43571de29a8552ef6fca422fe705b8198b4b267e74b2446"
+    "scripts/dev/shared-files.py": "14f148a1943264ae170b5334add8a00d4bb6d72b3c4e987d48146575c8903b51"
   }
 }

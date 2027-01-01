@@ -143,7 +143,8 @@ criteria in a private Notion backlog; the `AB-NN` IDs in branch names, commit
 subjects and pull-request titles refer to those tickets, so their links are not
 publicly viewable. Agents follow [AGENTS.md](AGENTS.md) and the repository
 [skills](.agents/skills/). Each substantive pull request gets one advisory review
-from the other agent ([cross-review](docs/developer/cross-review.md)) and runs
+from the other agent
+([cross-review](https://github.com/twhAuto/wh-agent-skills/blob/main/cross-review/guide.md)) and runs
 through the Jenkins pipeline before it merges; the author normally does the merge. The
 [AI-assisted development policy](docs/developer/ai-development-policy.md) sets what
 each pull request records and which changes the author approves personally.

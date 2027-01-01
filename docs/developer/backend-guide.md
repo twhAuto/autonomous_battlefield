@@ -231,8 +231,9 @@ create their tables.
 ### `internal/platform/agents/dispatch`: handing out tasks
 
 `cmd/aigateway` serves `dispatch.Server` under `/internal/agent/`. It is plain JSON over HTTP,
-not MCP, and authenticates workers with their shared secret. It knows nothing about what a
-task is for.
+not MCP. A worker's secret gives it a runtime, and it reaches only
+[tasks of that runtime](../architecture/system-architecture.md#worker-identity). The server
+knows nothing about what a task is for.
 
 | File | Responsibility |
 | --- | --- |

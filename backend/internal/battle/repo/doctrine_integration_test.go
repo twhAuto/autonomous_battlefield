@@ -117,7 +117,7 @@ func checkOpeningDecisionIsAcceptedOnce(t *testing.T, ctx context.Context, db *p
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _, _ = db.Exec(context.Background(), `DELETE FROM agent_tasks WHERE id=$1`, record.ID) })
-	if _, err := tasks.NewStore(repo.gateway.db).Claim(ctx, tasks.Worker{ID: "worker", Types: []string{jobs.DecisionType}, ProfileIDs: []string{params.ProfileID}}); err != nil {
+	if _, err := tasks.NewStore(repo.gateway.db).Claim(ctx, tasks.Worker{ID: "worker", Runtime: "api", Types: []string{jobs.DecisionType}, ProfileIDs: []string{params.ProfileID}}); err != nil {
 		t.Fatal(err)
 	}
 	requirePendingDecisions(t, ctx, repo, job.Lease, 1)

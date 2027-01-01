@@ -113,7 +113,10 @@ func (s *testStore) create(change func(*New)) Record {
 	return record
 }
 
-var summaries = Worker{ID: "worker", Types: []string{"summary"}, ProfileIDs: []string{"profile"}}
+var (
+	summaries    = Worker{ID: "worker", Runtime: "api", Types: []string{"summary"}, ProfileIDs: []string{"profile"}}
+	cliSummaries = Worker{ID: "cli-worker", Runtime: "cli", Types: []string{"summary"}, ProfileIDs: []string{"profile"}}
+)
 
 // claim requires the worker to get exactly this task, or none when id is empty.
 func (s *testStore) claim(worker Worker, id string) Record {
@@ -159,7 +162,7 @@ func TestTaskRunsOnceFromCreationToReport(t *testing.T) {
 	if ok, err := s.Answer(ctx, created.ID, "early"); err != nil || ok {
 		t.Fatal("answered before a claim", err)
 	}
-	if _, err := s.Finish(ctx, created.ID, Report{}); !errors.Is(err, ErrNotFound) {
+	if _, err := s.Finish(ctx, created.ID, "api", Report{}); !errors.Is(err, ErrNotFound) {
 		t.Fatal("finished before a claim", err)
 	}
 	claimed := s.claim(summaries, created.ID)
@@ -174,7 +177,7 @@ func TestTaskRunsOnceFromCreationToReport(t *testing.T) {
 	want.Answer, want.Status = json.RawMessage(`"because"`), StatusSucceeded
 	want.ModelLabel = "deep-2"
 	for range 2 { // a worker repeats a report whose response it lost
-		done, err := s.Finish(ctx, created.ID, Report{Model: "deep-2", Usage: agents.Usage{Requests: 3}, Metadata: map[string]any{"runtime": "api"}})
+		done, err := s.Finish(ctx, created.ID, "api", Report{Model: "deep-2", Usage: agents.Usage{Requests: 3}, Metadata: map[string]any{"runtime": "api"}})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -259,8 +262,24 @@ func TestClaimOrderAndWhatAWorkerCanRun(t *testing.T) {
 	for _, id := range []string{urgent.ID, older.ID, newer.ID, ""} {
 		s.claim(summaries, id)
 	}
-	s.claim(Worker{ID: "worker", Types: []string{"summary", "translation"}, ProfileIDs: []string{"profile"}}, otherType.ID)
-	s.claim(Worker{ID: "worker", Types: []string{"summary"}, ProfileIDs: []string{"profile", "elsewhere"}}, otherProfile.ID)
+	s.claim(Worker{ID: "worker", Runtime: "api", Types: []string{"summary", "translation"}, ProfileIDs: []string{"profile"}}, otherType.ID)
+	s.claim(Worker{ID: "worker", Runtime: "api", Types: []string{"summary"}, ProfileIDs: []string{"profile", "elsewhere"}}, otherProfile.ID)
+}
+
+// The profile names that a worker sends are its own claim; its runtime comes from its secret.
+func TestAWorkerReachesOnlyTasksOfItsRuntime(t *testing.T) {
+	s, ctx := newTestStore(t), context.Background()
+	api := s.create(nil)
+	s.claim(cliSummaries, "")
+	s.claim(Worker{ID: "worker", Types: summaries.Types, ProfileIDs: summaries.ProfileIDs}, "")
+	s.claim(summaries, api.ID)
+	if _, err := s.Finish(ctx, api.ID, "cli", Report{Category: "cli"}); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("a CLI worker closed an API task: %v", err)
+	}
+	s.require(api.ID, StatusRunning, "")
+	cli := s.create(func(task *New) { task.Runtime = "cli" })
+	s.claim(summaries, "")
+	s.claim(cliSummaries, cli.ID)
 }
 
 func TestParallelClaimsNeverShareATask(t *testing.T) {
@@ -317,7 +336,7 @@ func TestTimeClosesTasks(t *testing.T) {
 	late := s.create(nil)
 	s.claim(summaries, late.ID)
 	s.passTime(late.ID)
-	if done, err := s.Finish(ctx, late.ID, Report{Category: "cli"}); err != nil || done.Status != StatusFailed || done.ErrorCategory != CategoryTimeout {
+	if done, err := s.Finish(ctx, late.ID, "api", Report{Category: "cli"}); err != nil || done.Status != StatusFailed || done.ErrorCategory != CategoryTimeout {
 		t.Fatalf("%+v %v", done, err)
 	}
 }
@@ -335,7 +354,7 @@ func TestRunWithoutAnAnswerFails(t *testing.T) {
 	for category, want := range map[string]string{"": CategoryNoSubmission, "provider": "provider"} {
 		task := s.create(nil)
 		s.claim(summaries, task.ID)
-		if done, err := s.Finish(ctx, task.ID, Report{Category: category}); err != nil || done.Status != StatusFailed || done.ErrorCategory != want {
+		if done, err := s.Finish(ctx, task.ID, "api", Report{Category: category}); err != nil || done.Status != StatusFailed || done.ErrorCategory != want {
 			t.Fatalf("%q: %+v %v", category, done, err)
 		}
 		s.answer(task.ID, "late", false)
@@ -344,7 +363,7 @@ func TestRunWithoutAnAnswerFails(t *testing.T) {
 	answered := s.create(nil)
 	s.claim(summaries, answered.ID)
 	s.answer(answered.ID, "good", true)
-	if done, err := s.Finish(ctx, answered.ID, Report{Category: "cli"}); err != nil || done.Status != StatusSucceeded || done.ErrorCategory != "" {
+	if done, err := s.Finish(ctx, answered.ID, "api", Report{Category: "cli"}); err != nil || done.Status != StatusSucceeded || done.ErrorCategory != "" {
 		t.Fatalf("%+v %v", done, err)
 	}
 }
@@ -416,7 +435,7 @@ func TestARunRecordsItsFirstContextReadAndItsReport(t *testing.T) {
 	}
 	var before *time.Time
 	for range 2 {
-		if _, err := s.Finish(ctx, task.ID, Report{}); err != nil {
+		if _, err := s.Finish(ctx, task.ID, "api", Report{}); err != nil {
 			t.Fatal(err)
 		}
 		_, finished, reported := times(task.ID)
@@ -493,22 +512,22 @@ func TestCLISlotsAreSharedAndHeldUntilTheReport(t *testing.T) {
 	s.exec(`UPDATE runtime_policy SET cli_concurrency = 2`)
 	cli := func(task *New) { task.Runtime = "cli" }
 	first, second, third := s.create(cli), s.create(cli), s.create(cli)
-	s.claim(summaries, first.ID)
-	s.claim(summaries, second.ID)
-	s.claim(summaries, "")
+	s.claim(cliSummaries, first.ID)
+	s.claim(cliSummaries, second.ID)
+	s.claim(cliSummaries, "")
 	s.answer(first.ID, "good", true)
-	s.claim(summaries, "") // the CLI may still be running
-	if _, err := s.Finish(ctx, first.ID, Report{}); err != nil {
+	s.claim(cliSummaries, "") // the CLI may still be running
+	if _, err := s.Finish(ctx, first.ID, "cli", Report{}); err != nil {
 		t.Fatal(err)
 	}
-	s.claim(summaries, third.ID)
+	s.claim(cliSummaries, third.ID)
 	// API tasks need no slot, and the slot of a lost run ends with its time.
 	api := s.create(nil)
 	s.claim(summaries, api.ID)
 	fourth := s.create(cli)
-	s.claim(summaries, "")
+	s.claim(cliSummaries, "")
 	s.exec(`UPDATE agent_execution_leases SET expires_at = now() - interval '1 second' WHERE id = $1`, second.ID)
-	s.claim(summaries, fourth.ID)
+	s.claim(cliSummaries, fourth.ID)
 }
 
 func TestStopSwitchKeepsTasksFromRunning(t *testing.T) {
@@ -549,7 +568,7 @@ func TestUnknownTasks(t *testing.T) {
 		if _, err := s.Get(ctx, id); !errors.Is(err, ErrNotFound) {
 			t.Errorf("Get(%q): %v", id, err)
 		}
-		if _, err := s.Finish(ctx, id, Report{}); !errors.Is(err, ErrNotFound) {
+		if _, err := s.Finish(ctx, id, "api", Report{}); !errors.Is(err, ErrNotFound) {
 			t.Errorf("Finish(%q): %v", id, err)
 		}
 		if ok, err := s.Answer(ctx, id, "answer"); ok || err != nil {

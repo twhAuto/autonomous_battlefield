@@ -67,10 +67,11 @@ func TestClaimReturnsTheTaskWithATokenForIt(t *testing.T) {
 }
 
 func TestClaimPassesTheWorkerToTheQueue(t *testing.T) {
+	long := strings.Repeat("p", 129)
 	for fields, want := range map[string]tasks.Worker{
-		`"waitSeconds":0`: {ID: "worker", Types: []string{"answer", "write"}, ProfileIDs: []string{"profile"}},
-		`"profileIds":["profile","profile"," second ","  ","` + strings.Repeat("p", 129) + `"]`: {ID: "worker", Types: []string{"answer", "write"}, ProfileIDs: []string{"profile", "second"}},
-		`"taskTypes":[" write ","write","unheard-of"]`:                                          {ID: "worker", Types: []string{"write", "unheard-of"}, ProfileIDs: []string{"profile"}},
+		`"waitSeconds":0`: {ID: "worker", Runtime: "api", Types: []string{"answer", "write"}, ProfileIDs: []string{"profile"}},
+		`"profileIds":["profile","profile"," second ","  ","` + long + `"]`: {ID: "worker", Runtime: "api", Types: []string{"answer", "write"}, ProfileIDs: []string{"profile", "second"}},
+		`"taskTypes":[" write ","write","unheard-of"]`:                      {ID: "worker", Runtime: "api", Types: []string{"write", "unheard-of"}, ProfileIDs: []string{"profile"}},
 	} {
 		queue := &fakeQueue{}
 		response := serve(testServer(t, testConfig(queue)), claimRequest(claimWith(fields)))

@@ -7,7 +7,7 @@ python3 -c 'import yaml' || { echo 'Install PyYAML first (Ubuntu package python3
 for suite in runtime-assurance security-launchers registry-auth image-metadata e2e-runner host-load prometheus-rules failure-drills; do
   bash "${project_dir}/scripts/test/test-${suite}.sh"
 done
-for suite in jenkins-pipelines base-image-pins base-image-drift dev-environment image-signing image-reuse release-file cross-review cli-agent database-harness ai-manifest container-ports deployed-settings doc-links; do
+for suite in jenkins-pipelines base-image-pins base-image-drift dev-environment image-signing image-reuse release-file cli-agent database-harness ai-manifest container-ports deployed-settings doc-links; do
   python3 "${project_dir}/scripts/test/test-${suite}.py"
 done
 python3 "${project_dir}/scripts/dev/shared-files.py" check

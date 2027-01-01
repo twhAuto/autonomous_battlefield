@@ -17,7 +17,7 @@ These files run the game on a workstation and check it. They form the dev tools
 | Checks | `scripts/test/`, `backend/test/`, and lint and security scans in `scripts/ci/` | `with-test-postgres.sh`, `lint-go.sh`, `test-deployment.sh` | [Contributor CI](ci.md) |
 | AI evaluation | `backend/cmd/aieval`, `backend/evals/`, `backend/internal/ai/eval/` | `aieval` | [AI comparisons](ai-comparisons.md) |
 | Load and security tests | `backend/test/performance/`, `scripts/perf/`, `scripts/security/` | `run-k6.sh`, `zap-baseline.sh` | [Battle diagnostics](battle-diagnostics.md) |
-| Agent workflow | `AGENTS.md`, `.agents/`, `scripts/review/` | `cross-review.py`, `shared-files.py` | [Agent tooling](#agent-tooling), [Cross-review](cross-review.md) |
+| Agent workflow | `AGENTS.md`, `.agents/` | `skills.py`, `shared-files.py` | [Agent tooling](#agent-tooling) |
 
 Put a new tool in its group's folder. No service that runs in production may depend on
 a dev tool, which [`test/boundaries`](../../backend/test/boundaries/boundaries_test.go) checks
@@ -137,16 +137,25 @@ own timeout budget on the shared agent.
 ## Agent tooling
 
 The [wh-dev-tools](https://github.com/twhAuto/wh-dev-tools) repository owns the files that
-all OrdinalFrontier repositories use for agent work: the shared section of `AGENTS.md`,
-most skills, the cross-review runner and the pull request template. This repository holds
-a copy of one version. `.shared-files.json` names that version and lists the files.
-Change them there, then copy the merged version with
-`python3 scripts/dev/shared-files.py update`. The deployment checks run
-`shared-files.py check`, which fails when a copy was edited here.
+all OrdinalFrontier repositories use for agent work, such as the shared section of
+`AGENTS.md` and the pull request template. This repository holds a copy of one version.
+`.shared-files.json` names that version and lists the files. Change them there, then copy
+the merged version with `python3 scripts/dev/shared-files.py update`. The deployment checks
+run `shared-files.py check`, which fails when a copy was edited here.
 
-`scripts/review/cross-review.py` runs the opposite agent's review of a committed
-diff and publishes it to the PR; `scripts/test/test-cross-review.py` covers it. The
-[cross-review guide](cross-review.md) owns its options, round limits and evidence.
+The shared skills, including cross-review, are a submodule in `.agents/shared-skills`, and
+`.agents/skills/` links the ones that this repository uses. A normal clone does not fetch
+them. Run these once in a clone, so that it and its new worktrees have them:
+
+```bash
+git submodule update --init .agents/shared-skills
+python3 .agents/shared-skills/skills.py setup
+```
+
+[wh-agent-skills](https://github.com/twhAuto/wh-agent-skills) explains how to change a skill,
+move the pinned version and remove a worktree. CI does not need the skills and does not fetch
+them.
+
 Codex and Claude Code 2.1.277 or newer load the shared `AGENTS.md` rules at startup;
 the repository has no `CLAUDE.md`, so older Claude Code sessions start without them.
 

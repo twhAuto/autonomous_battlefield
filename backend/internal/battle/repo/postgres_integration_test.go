@@ -112,6 +112,15 @@ func TestBattleRepositoryReclaimsExpiredLeaseAndRejectsStaleWorker(t *testing.T)
 	if err := repo.engine.RequeueBattle(ctx, second.Lease); err != nil {
 		t.Fatalf("RequeueBattle() returned an error: %v", err)
 	}
+	// Stopping the second attempt must not explain away the lease that the first one lost.
+	if err := repo.api.StopBattle(ctx, battleID); err != nil {
+		t.Fatalf("StopBattle() returned an error: %v", err)
+	}
+	for lease, want := range map[queue.Lease]bool{first.Lease: false, second.Lease: true} {
+		if stopped, err := repo.engine.BattleStopped(ctx, lease); err != nil || stopped != want {
+			t.Errorf("BattleStopped(attempt %d) = %t, %v, want %t", lease.Attempt, stopped, err, want)
+		}
+	}
 }
 
 func TestBattleRepositoryFailsExhaustedAttempts(t *testing.T) {

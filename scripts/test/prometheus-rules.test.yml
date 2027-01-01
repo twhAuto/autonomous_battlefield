@@ -51,5 +51,28 @@ tests:
               component: engine
               scrape_pod: engine-b
             exp_annotations:
+              runbook_url: https://github.com/twhAuto/ordinalfrontier-infra/blob/main/docs/operations/incident-runbooks.md#battles-stall-or-fail
               summary: Engine cannot claim battles
               description: Engine pod engine-b has failed to claim battles for five minutes. Its battle_claim_failed logs name the database error.
+
+  # A battle that somebody stopped is no failure; a lost lease is one.
+  - interval: 1m
+    input_series:
+      - series: 'battlefield_engine_battles_processed_total{component="engine",outcome="stopped"}'
+        values: '0 1x20'
+      - series: 'battlefield_engine_battles_processed_total{component="engine",outcome="lease_lost"}'
+        values: '0x10 1x10'
+    alert_rule_test:
+      - alertname: BattlefieldEngineProcessingFailure
+        eval_time: 8m
+        exp_alerts: []
+      - alertname: BattlefieldEngineProcessingFailure
+        eval_time: 12m
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              slo: battle-processing-success
+            exp_annotations:
+              runbook_url: https://github.com/twhAuto/ordinalfrontier-infra/blob/main/docs/operations/incident-runbooks.md#battles-stall-or-fail
+              summary: Engine failed to process a battle
+              description: At least one battle ended in a failed, error, or lease-lost outcome in the last 15 minutes.
