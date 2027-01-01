@@ -25,8 +25,7 @@ type Engine struct {
 	WorkerID string
 }
 
-// defaultEngineConcurrency applies when the file omits engine.concurrency. Deployed
-// ConfigMaps leave the key out so a rollback to an image that predates it still starts.
+// defaultEngineConcurrency applies when the file omits engine.concurrency.
 const defaultEngineConcurrency = 4
 
 func parseEngineConfig(raw fileConfig) (Engine, error) {

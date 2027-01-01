@@ -4,7 +4,6 @@
 package config
 
 import (
-	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -327,23 +326,6 @@ func TestParseModelsDefaultsProfilesAndValidation(t *testing.T) {
 	}
 }
 
-func TestAIGatewayAddressAcceptsLegacyKey(t *testing.T) {
-	for _, tc := range []struct{ current, legacy, want string }{
-		{"", "", ":8084"},
-		{":9000", "", ":9000"},
-		{"", ":9001", ":9001"},
-		{":9002", ":9002", ":9002"},
-	} {
-		address, err := aiGatewayAddress(tc.current, tc.legacy)
-		if err != nil || address != tc.want {
-			t.Fatalf("aiGatewayAddress=%q mcpAddress=%q: got %q, %v; want %q", tc.current, tc.legacy, address, err, tc.want)
-		}
-	}
-	if _, err := aiGatewayAddress(":9000", ":9001"); err == nil {
-		t.Fatal("conflicting gateway address keys accepted")
-	}
-}
-
 func TestLoadAgentAndAIGatewayRequireSecrets(t *testing.T) {
 	path := writeEngineConfigFile(t, "ai:\n  environment: cluster\n")
 	t.Setenv(envAgentSecret, "")
@@ -366,6 +348,11 @@ func TestLoadAgentAndAIGatewayRequireSecrets(t *testing.T) {
 	t.Setenv(envCapabilitySecret, strings.Repeat("m", 32))
 	gateway, err := LoadAIGateway(path)
 	if err != nil || gateway.Gateway.CapabilitySecret != strings.Repeat("m", 32) || gateway.Gateway.Address != ":8084" {
+		t.Fatalf("gateway=%#v err=%v", gateway.Gateway, err)
+	}
+	// Outside a cluster the gateway listens on this computer only.
+	gateway, err = LoadAIGateway(filepath.Join("..", "..", "config.yaml"))
+	if err != nil || gateway.Gateway.Address != "127.0.0.1:8084" {
 		t.Fatalf("gateway=%#v err=%v", gateway.Gateway, err)
 	}
 }
@@ -421,25 +408,15 @@ func TestRuntimeProduction(t *testing.T) {
 	}
 }
 
-func TestLegacyVariableKeysMustNameTheFixedVariable(t *testing.T) {
-	if _, err := LoadEngine(writeEngineConfigFile(t, "engine:\n  workerIdEnvironmentVariable: ENGINE_WORKER_ID\n")); err != nil {
-		t.Fatalf("matching legacy key rejected: %v", err)
-	}
+func TestRemovedKeysAreRefused(t *testing.T) {
 	for _, yaml := range []string{
-		"engine:\n  workerIdEnvironmentVariable: OTHER_WORKER_ID\n",
-		"resultCache:\n  urlEnvironmentVariable: OTHER_REDIS_URL\n",
-		"auth:\n  sessionSecretEnvironmentVariable: OTHER_SECRET\n",
-		"ai:\n  capabilitySecretEnvironmentVariable: OTHER_CAPABILITY\n",
+		"engine:\n  workerIdEnvironmentVariable: ENGINE_WORKER_ID\n",
+		"api:\n  scenarioCatalogPath: /app/scenarios\n",
+		"ai:\n  mcpAddress: \":8084\"\n",
 	} {
-		_, err := LoadEngine(writeEngineConfigFile(t, yaml))
-		if err == nil || !strings.Contains(err.Error(), "no longer configurable") {
-			t.Fatalf("legacy key accepted: %q (err=%v)", yaml, err)
+		if _, err := LoadEngine(writeEngineConfigFile(t, yaml)); err == nil || !strings.Contains(err.Error(), "not found in type") {
+			t.Fatalf("removed key accepted: %q (err=%v)", yaml, err)
 		}
-	}
-	var raw fileConfig
-	raw.Database.URLEnvironmentVariable = "TEST_DATABASE_URL"
-	if err := checkLegacyVariableKeys(raw); err == nil {
-		t.Fatal("renamed database URL variable accepted")
 	}
 }
 
@@ -596,59 +573,21 @@ func TestAgentConcurrencyConfiguration(t *testing.T) {
 	}
 }
 
-const retiredPathsHTTP = `http:
-  address: ":9000"
-  readHeaderTimeout: 2s
-  readTimeout: 3s
-  writeTimeout: 4s
-  idleTimeout: 30s
-  shutdownTimeout: 5s
-`
-
-func TestRetiredCatalogPathsAcceptOnlyOlderImageLocations(t *testing.T) {
-	accepted := writeConfigFile(t, retiredPathsHTTP+`
-api:
-  scenarioCatalogPath: /app/scenarios
-  rulesetCatalogPath: " /app/rulesets "
-`)
-	if _, err := LoadAPI(accepted); err != nil {
-		t.Fatalf("older image catalog paths rejected: %v", err)
-	}
-	for _, body := range []string{"api:\n  scenarioCatalogPath: scenarios\n", "api:\n  rulesetCatalogPath: /data/rulesets\n"} {
-		if _, err := LoadAPI(writeConfigFile(t, retiredPathsHTTP+body)); err == nil || !strings.Contains(err.Error(), "is retired") {
-			t.Fatalf("catalog path %q accepted: %v", body, err)
-		}
-	}
-}
-
-// TestBaseConfigMapKeepsRolledBackImagesWorking loads the cluster ConfigMap through the
-// current loader. After an image-only rollback, older images need its catalog paths and
-// refuse a key they do not know.
-func TestBaseConfigMapKeepsRolledBackImagesWorking(t *testing.T) {
-	// decode is the strict decoder every binary uses, so this also proves current
-	// images accept the ConfigMap.
+// TestClusterSettingsLoad decodes the cluster ConfigMap with the strict decoder that every
+// binary uses, and checks the addresses that Services and probes in the cluster expect.
+func TestClusterSettingsLoad(t *testing.T) {
 	raw, err := decode(renderedSettings(t, "cluster"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if raw.API.ScenarioCatalogPath != "/app/scenarios" || raw.API.RulesetCatalogPath != "/app/rulesets" {
-		t.Fatalf("rollback catalog paths = %q, %q", raw.API.ScenarioCatalogPath, raw.API.RulesetCatalogPath)
+	if raw.AI.AIGatewayAddress != ":8084" || raw.AI.MCPURL != "http://battlefield-ai-gateway:8084/mcp" || raw.Engine.HealthAddress != ":8081" {
+		t.Fatalf("cluster addresses = %q, %q, %q", raw.AI.AIGatewayAddress, raw.AI.MCPURL, raw.Engine.HealthAddress)
 	}
-	if raw.Engine.Concurrency != nil {
-		t.Fatal("engine.concurrency is set; images older than the key refuse to start with it")
-	}
-	defaults, err := decode(filepath.Join("..", "..", "config.yaml"))
+	shared, err := decode(filepath.Join("..", "..", "config.yaml"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	concurrency, err := parseEngineConcurrency(defaults)
-	if err != nil || concurrency != defaultEngineConcurrency {
-		t.Fatalf("backend/config.yaml sets engine.concurrency to %d (%v), but the cluster gets %d", concurrency, err, defaultEngineConcurrency)
-	}
-	checkDatabaseLimitsFollowTheLoader(t, raw, defaults)
-	if err := errors.Join(checkLegacyVariableKeys(raw), checkRetiredCatalogPaths(raw)); err != nil {
-		t.Fatal(err)
-	}
+	checkDatabaseLimitsFollowTheLoader(t, raw, shared)
 }
 
 func checkDatabaseLimitsFollowTheLoader(t *testing.T, cluster, shared fileConfig) {

@@ -20,7 +20,8 @@ These files run the game on a workstation and check it. They form the dev tools
 | Agent workflow | `AGENTS.md`, `.agents/`, `scripts/review/` | `cross-review.py`, `shared-files.py` | [Agent tooling](#agent-tooling), [Cross-review](cross-review.md) |
 
 Put a new tool in its group's folder. No service that runs in production may depend on
-a dev tool, and a dev tool must not store production credentials.
+a dev tool, which [`test/boundaries`](../../backend/test/boundaries/boundaries_test.go) checks
+for Go packages, and a dev tool must not store production credentials.
 
 ## Local cluster scripts
 
@@ -50,7 +51,7 @@ gives each component a login in an `.env` that lacks one. `test-dev-environment.
 
 [`infra/deploy/overlays/local`](../../infra/deploy/overlays/local) holds what differs on
 Kind, and [`infra/local/cluster`](../../infra/local/cluster) what the game needs around it
-there: the namespace, PostgreSQL, the gateway, and the `battlefield-mcp` alias Service.
+there: the namespace, PostgreSQL and the gateway.
 Production combines the same base folders with
 [its own overlays](https://github.com/twhAuto/ordinalfrontier-infra/blob/main/docs/operations/deployment.md#overlays).
 

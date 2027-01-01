@@ -553,12 +553,7 @@ variable names, `BATTLEFIELD_ENV` validation, and the shared secret check.
 Configuration is decoded with `yaml.KnownFields(true)`. Update the file-facing struct, parsed runtime struct, validation, examples, deployment ConfigMap, and tests together.
 
 Environment variable names are fixed in code. Model profiles are the exception: each
-one names its own credential, model and availability variables. The retired
-`*EnvironmentVariable` keys (`database.urlEnvironmentVariable`,
-`auth.sessionSecretEnvironmentVariable` and so on) are still accepted, but only when
-they repeat the fixed name. The deployed ConfigMap keeps them because older rollback
-targets require them. Remove them from the ConfigMap, then from `fileConfig`, once no
-rollback target predates the change.
+one names its own credential, model and availability variables.
 
 ## Feature map
 

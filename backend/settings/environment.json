@@ -8,7 +8,6 @@
     {"name": "API_DATABASE_URL", "group": "database", "secret": true, "type": "postgres-url", "note": "The API's own login, which the migration job creates"},
     {"name": "ENGINE_DATABASE_URL", "group": "database", "secret": true, "type": "postgres-url", "note": "The engine's own login, which the migration job creates"},
     {"name": "AI_GATEWAY_DATABASE_URL", "group": "database", "secret": true, "type": "postgres-url", "note": "The AI gateway's own login, which the migration job creates"},
-    {"name": "MCP_DATABASE_URL", "group": "database", "secret": true, "type": "postgres-url", "retired": true, "note": "Earlier name of AI_GATEWAY_DATABASE_URL"},
     {"name": "BATTLEFIELD_AUTH_MODE", "group": "auth"},
     {"name": "BATTLEFIELD_AUTH_ENABLED", "group": "auth", "type": "boolean"},
     {"name": "BATTLEFIELD_ADMIN_USERNAME", "group": "auth"},
@@ -52,5 +51,5 @@
     {"name": "ENGINE_WORKER_ID", "note": "Pod name"},
     {"name": "API_UPSTREAM", "note": "API address for the frontend image"}
   ],
-  "ignored": ["OPENAI_MODEL", "GEMINI_MODEL", "ANTHROPIC_MODEL"]
+  "ignored": ["MCP_DATABASE_URL", "OPENAI_MODEL", "GEMINI_MODEL", "ANTHROPIC_MODEL"]
 }

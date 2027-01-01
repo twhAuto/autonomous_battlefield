@@ -19,8 +19,8 @@ type Database struct {
 	IdleInTransactionTimeout time.Duration
 }
 
-// These apply when the file omits the limits. Deployed ConfigMaps leave the keys out so a
-// rollback to an image that predates them still starts.
+// These apply when the file omits the limits. Deployed ConfigMaps leave the keys out so the
+// images that a failed delivery restores still start.
 const (
 	defaultStatementTimeout         = 5 * time.Second
 	defaultIdleInTransactionTimeout = 30 * time.Second

@@ -61,28 +61,6 @@ func requireSecret(name, value string, minimum int) error {
 	return nil
 }
 
-// checkLegacyVariableKeys accepts the retired *EnvironmentVariable keys only when they
-// name the fixed variable. Deployed ConfigMaps keep them until no rollback target
-// requires them.
-func checkLegacyVariableKeys(raw fileConfig) error {
-	for _, key := range []struct{ field, value, fixed string }{
-		{"database.urlEnvironmentVariable", raw.Database.URLEnvironmentVariable, envDatabaseURL},
-		{"resultCache.urlEnvironmentVariable", raw.ResultCache.URLEnvironmentVariable, envResultCacheURL},
-		{"auth.enabledEnvironmentVariable", raw.Auth.EnabledEnvironmentVariable, envAuthEnabled},
-		{"auth.usernameEnvironmentVariable", raw.Auth.UsernameEnvironmentVariable, envAdminUsername},
-		{"auth.passwordEnvironmentVariable", raw.Auth.PasswordEnvironmentVariable, envAdminPassword},
-		{"auth.sessionSecretEnvironmentVariable", raw.Auth.SessionSecretEnvironmentVariable, envSessionSecret},
-		{"auth.cookieSecureEnvironmentVariable", raw.Auth.CookieSecureEnvironmentVariable, envCookieSecure},
-		{"engine.workerIdEnvironmentVariable", raw.Engine.WorkerIDEnvironmentVariable, envEngineWorkerID},
-		{"ai.capabilitySecretEnvironmentVariable", raw.AI.CapabilitySecretEnvironmentVariable, envCapabilitySecret},
-	} {
-		if value := strings.TrimSpace(key.value); value != "" && value != key.fixed {
-			return fmt.Errorf("%s is no longer configurable; remove it (the variable is always %s)", key.field, key.fixed)
-		}
-	}
-	return nil
-}
-
 func parseBooleanEnvironmentVariable(name string, defaultValue bool) (bool, error) {
 	value := strings.TrimSpace(os.Getenv(name))
 	if value == "" {
