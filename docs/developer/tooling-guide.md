@@ -20,7 +20,8 @@ These files run the game on a workstation and check it. They form the dev tools
 | Agent workflow | `AGENTS.md`, `.agents/`, `scripts/review/` | `cross-review.py`, `shared-files.py` | [Agent tooling](#agent-tooling), [Cross-review](cross-review.md) |
 
 Put a new tool in its group's folder. No service that runs in production may depend on
-a dev tool, and a dev tool must not store production credentials.
+a dev tool, which [`test/boundaries`](../../backend/test/boundaries/boundaries_test.go) checks
+for Go packages, and a dev tool must not store production credentials.
 
 ## Local cluster scripts
 
