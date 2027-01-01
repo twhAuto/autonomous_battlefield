@@ -39,7 +39,7 @@ type DecisionObservation struct {
 	Legal           any                     `json:"legal"`
 	ActivePlan      controller.PlanProposal `json:"activePlan"`
 	Memory          []ai.FactionMemoryEntry `json:"memory,omitempty"`
-	Knowledge       any                     `json:"knowledge,omitempty"`
+	Knowledge       *agentview.Knowledge    `json:"knowledge,omitempty"`
 }
 
 func (s *battleService) GetDecisionContext(ctx context.Context, battleID, requestID string, attempt int) (SavedDecisionContext, error) {

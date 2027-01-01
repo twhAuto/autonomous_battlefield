@@ -22,7 +22,7 @@ for each, and a pod receives only its own, as `DATABASE_URL`:
 | Migration job (`cmd/server -migrate`) | `DATABASE_URL` | Owns the schema; needs `CREATEROLE` for the roles and logins it creates |
 | API (`cmd/server`) | `API_DATABASE_URL` | `battlefield_api` |
 | Engine (`cmd/engine`) | `ENGINE_DATABASE_URL` | `battlefield_engine` |
-| AI gateway (`cmd/aigateway`) | `AI_GATEWAY_DATABASE_URL`, or its earlier name `MCP_DATABASE_URL` | `battlefield_ai_gateway` |
+| AI gateway (`cmd/aigateway`) | `AI_GATEWAY_DATABASE_URL` | `battlefield_ai_gateway` |
 | Agent (`cmd/agent`) | None | None: it reaches data only through the AI gateway |
 
 The migration job also receives the three component addresses. After the migrations, it
@@ -32,6 +32,14 @@ until the deployment restarts them. The job sends PostgreSQL a SCRAM-SHA-256 has
 never the password. It refuses a name that belongs to anything else, such as the owner,
 an operator or another component, and leaves that login as it is. A login whose name is
 not in use any more stays until an operator drops it.
+
+The API, the engine and the AI gateway limit every connection they open: PostgreSQL
+cancels a statement after `database.statementTimeout` and ends a connection whose
+transaction waits for its next statement longer than `database.idleInTransactionTimeout`
+([defaults](system-architecture.md#9-configuration-and-profile-availability)). Waiting for
+a lock is part of a statement, so there is no separate lock limit. The services send the
+limits when they connect; the server, the database and the logins have none. The migration
+job, the backup before it and an operator's `psql` therefore run without limits.
 
 Deployment stops before it changes anything when a component has no login of its own.
 [`add-database-logins.cjs`](../../scripts/dev/add-database-logins.cjs) adds the missing
@@ -410,7 +418,8 @@ block on or double-claim the same row.
   whose lease expired, while `attempt - graceful_requeues` is below
   `engine.maxAttempts`, through the partial index `battle_runs_unpaused_claim_idx`.
   Each claim increments `attempt` and restarts from `initial_state`, so every
-  attempt keeps its own events, decisions and replay frames. A graceful-shutdown requeue increments
+  attempt keeps its own events, decisions and replay frames. A
+  [requeue](system-architecture.md#battle-retries) increments
   `graceful_requeues` (migration `00019`), refunding the attempt it interrupted,
   and closes that attempt's open decision tasks with `battle_stopped`; only crashed or
   lease-expired attempts spend the budget. Tick writes extend the
@@ -423,7 +432,8 @@ block on or double-claim the same row.
   [Model execution](ai-decisions.md#model-execution) gives the times of a decision's task.
 - **League scheduling:** each pass takes transaction advisory lock `741928320` with
   `pg_try_advisory_xact_lock` and skips when another API replica holds it.
-  Cancellation takes the blocking form, so it cannot race a battle start.
+  Cancellation takes the blocking form, so it cannot race a battle start. It waits no
+  longer than the statement limit and then fails, and the Admin can cancel again.
 
 ### Admission triggers
 
@@ -461,6 +471,25 @@ run one after another and the later one sees the earlier faction. An `id` alread
 in use skips the check and reaches the unique constraint, as a retry does. Tester
 and Admin creates take no lock. The [faction rules](api.md#factions) state the
 limit.
+
+### Lock order
+
+Transactions that meet on more than one lock take the locks in one order. Otherwise two of
+them could each wait for the other, and PostgreSQL would end one with a deadlock (`40P01`).
+
+- **Membership:** the `player_membership_sync` row, then `player_members` rows.
+- **Leagues:** the scheduler's advisory lock, then rows. A pass locks fixtures before their
+  league and a cancellation does the reverse, so only the advisory lock keeps them apart.
+- **Battles:** the battle, its tasks, `runtime_policy`, then the CLI leases. A claim starts at
+  the task, so its trigger must not lock the battle. Creating a battle locks `runtime_policy`
+  first, but no other transaction can lock a row that is not committed.
+- **Backgrounds:** the actor's `faction_generation_accounts` row, then tasks.
+
+A transaction that ends with a deadlock is not repeated in place; the error is handled like
+any other database error. Only the membership sync reads with repeatable read and can
+therefore fail because another transaction changed its rows (`40001`). It makes one attempt.
+The database then discards the confirmation or the backoff, but Cloudflare keeps a list that
+it has accepted. The reconciler's next pass replaces that list with the current members.
 
 ### Wake-up notifications
 

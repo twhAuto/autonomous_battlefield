@@ -27,6 +27,10 @@ func loaderDefaults(t *testing.T) map[string]any {
 	if err != nil {
 		t.Fatal(err)
 	}
+	statementTimeout, idleInTransactionTimeout, err := parseDatabaseLimits(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
 	engine, err := parseEngineConfig(raw)
 	if err != nil {
 		t.Fatal(err)
@@ -44,17 +48,19 @@ func loaderDefaults(t *testing.T) map[string]any {
 		t.Fatal(err)
 	}
 	return map[string]any{
-		"api.maxTicks":             int(api.MaxTicks),
-		"engine.pollInterval":      engine.PollInterval,
-		"engine.leaseDuration":     engine.LeaseDuration,
-		"engine.heartbeatInterval": engine.HeartbeatInterval,
-		"engine.concurrency":       engine.Concurrency,
-		"engine.maxAttempts":       engine.MaxAttempts,
-		"engine.shutdownTimeout":   engine.ShutdownTimeout,
-		"ai.decisionTimeout":       decisionTimeout,
-		"ai.agentConcurrency":      agent.Concurrency,
-		"resultCache.ttl":          cache.TTL,
-		"resultCache.timeout":      cache.Timeout,
+		"database.statementTimeout":         statementTimeout,
+		"database.idleInTransactionTimeout": idleInTransactionTimeout,
+		"api.maxTicks":                      int(api.MaxTicks),
+		"engine.pollInterval":               engine.PollInterval,
+		"engine.leaseDuration":              engine.LeaseDuration,
+		"engine.heartbeatInterval":          engine.HeartbeatInterval,
+		"engine.concurrency":                engine.Concurrency,
+		"engine.maxAttempts":                engine.MaxAttempts,
+		"engine.shutdownTimeout":            engine.ShutdownTimeout,
+		"ai.decisionTimeout":                decisionTimeout,
+		"ai.agentConcurrency":               agent.Concurrency,
+		"resultCache.ttl":                   cache.TTL,
+		"resultCache.timeout":               cache.Timeout,
 	}
 }
 

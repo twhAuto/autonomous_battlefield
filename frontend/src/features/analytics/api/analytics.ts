@@ -1,100 +1,16 @@
 // Analytics report payloads and the request that builds one from completed battles.
 
+import type { AnalyticsController, AnalyticsReport, EloHistory } from '../../../shared/api/generated'
 import { createApiClient } from '../../../shared/api/request'
+
+export type { AnalyticsController, AnalyticsReport, EloHistory } from '../../../shared/api/generated'
 export { controllerName } from '../../../shared/domain/controllers'
 
-export interface AnalyticsController {
-  type: 'scripted' | 'model'
-  profileId?: string
-  provider?: string
-  runtime?: string
-  modelIdentifier?: string
-  reasoningEffort?: string
-}
-export interface AnalyticsOutcome {
-  battles: number
-  wins: number
-  draws: number
-  losses: number
-  castleWins: number
-  winRate: number
-  winRateLow: number
-  winRateHigh: number
-  meanTicksToWin: number | null
-}
-export interface ModelStats extends AnalyticsOutcome {
-  controller: AnalyticsController
-  decisions: number
-  fallbackRate: number
-  invalidPlanRate: number
-  meanDecisionLatencyMs: number | null
-  tokensPerBattle: { input: number; cachedInput: number; output: number }
-}
-export interface FactionStats extends AnalyticsOutcome {
-  factionId: string
-  factionName: string
-}
-export interface Matchup {
-  controller: AnalyticsController
-  opponent: AnalyticsController
-  battles: number
-  wins: number
-  draws: number
-  losses: number
-}
-export interface UnitStats {
-  unitType: string
-  fielded: number
-  recruited: number
-  lost: number
-  kills: number
-  buildingsDestroyed: number
-  damageDealt: number
-  damageTaken: number
-  healthRestored: number
-  goldSpent: number
-  killsPerLoss: number | null
-  damagePerGold: number | null
-  shareInWins: number
-  shareInLosses: number
-}
-export interface ModelUnit {
-  controller: AnalyticsController
-  unitType: string
-  recruited: number
-  armyShare: number
-}
-export interface UpgradeStats {
-  upgradeId: string
-  purchases: number
-  purchaseRate: number
-  meanPurchaseTick: number
-  winRateWhenPurchased: number | null
-  winRateWhenNot: number | null
-}
-export interface MapStats {
-  scenarioId: string
-  battles: number
-  draws: number
-  drawRate: number
-  meanTicks: number
-  sides: [{ wins: number; winRate: number }, { wins: number; winRate: number }]
-}
-export interface AnalyticsReport {
-  rulesVersion: string | null
-  truncated: boolean
-  excludedForFallback: number
-  battles: number
-  battlesWithFallback: number
-  sidesWithUnitStats: number
-  models: ModelStats[]
-  factions: FactionStats[]
-  headToHead: Matchup[]
-  units: UnitStats[]
-  unitsByModel: ModelUnit[]
-  upgrades: UpgradeStats[]
-  maps: MapStats[]
-}
+export type ModelStats = AnalyticsReport['models'][number]
+export type Matchup = AnalyticsReport['headToHead'][number]
+export type ModelUnit = AnalyticsReport['unitsByModel'][number]
+export type EloMatch = EloHistory['matches'][number]
+
 // rulesVersion is omitted for the current rules, 'all' for every version, or one version.
 export interface AnalyticsQuery {
   leagueId?: string
@@ -135,24 +51,6 @@ export function controllerKey(controller: AnalyticsController) {
     controller.provider,
     controller.runtime,
   ].join('|')
-}
-export interface EloChange {
-  controller: number
-  before: number
-  after: number
-}
-export interface EloMatch {
-  battleId: string
-  rulesVersion: string
-  fallback: boolean
-  score: number
-  sides: [EloChange, EloChange]
-}
-export interface EloHistory {
-  controllers: AnalyticsController[]
-  matches: EloMatch[]
-  selfPlay: number
-  excludedForFallback: number
 }
 
 // Older links use rules=all and fallback=exclude.

@@ -93,6 +93,11 @@ func TestLegacyContextAndLookup(t *testing.T) {
 	if compact.Knowledge != nil {
 		t.Fatal("invented knowledge")
 	}
+	_, unitsOnly := compactFixture()
+	unitsOnly.Knowledge = nil
+	if got := Compact(unitsOnly).Knowledge; got == nil || got.ReferenceIdentity != unitsOnly.UnitReference.ReferenceIdentity || got.Mechanics != "" {
+		t.Fatalf("knowledge with a unit reference only = %+v", got)
+	}
 	_, withKnowledge := compactFixture()
 	withKnowledge.UnitReference = nil
 	if Compact(withKnowledge).Knowledge.Mechanics == "" {

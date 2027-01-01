@@ -2,7 +2,7 @@
 // reasoning effort. Battle setup and league setup share it so both submit the same
 // selections.
 import { usePermissions } from '../../auth/SessionContext'
-import type { ModelProfile } from '../../../shared/domain/model-profile'
+import type { ModelProfile } from '../../../shared/api/generated'
 
 const defaultReasoningEffort = 'low'
 

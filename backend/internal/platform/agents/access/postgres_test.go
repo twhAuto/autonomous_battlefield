@@ -56,19 +56,19 @@ func TestDurableModelAccessAcrossAPIInstances(t *testing.T) {
 	first, second := postgrestest.As(t, db, "battlefield_api"), postgrestest.As(t, db, "battlefield_api")
 	h := &Handler{Service: &Service{Repository: &Postgres{DB: first}, Profiles: registry()}}
 	other := &Handler{Service: &Service{Repository: &Postgres{DB: second}, Profiles: registry()}}
-	w := request(h, "GET", nil, authn.Admin)
+	w := request(t, h, "GET", nil, authn.Admin)
 	var settings Settings
 	if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &settings) != nil {
 		t.Fatalf("initial settings: %d %s", w.Code, w.Body.String())
 	}
 	settings.Policy.Providers["openai"] = false
-	if w = request(h, "PUT", settings, authn.Admin); w.Code != 200 {
+	if w = request(t, h, "PUT", settings, authn.Admin); w.Code != 200 {
 		t.Fatalf("save: %d %s", w.Code, w.Body.String())
 	}
 	if _, err = other.Service.Profiles.WithAccessPolicy(other.Service.ReadPolicy).Require("api"); err == nil {
 		t.Fatal("second replica ignored persisted disable")
 	}
-	if w = request(other, "PUT", settings, authn.Admin); w.Code != 409 {
+	if w = request(t, other, "PUT", settings, authn.Admin); w.Code != 409 {
 		t.Fatalf("stale write=%d", w.Code)
 	}
 	settings, err = other.Service.Repository.Read(ctx)
@@ -76,7 +76,7 @@ func TestDurableModelAccessAcrossAPIInstances(t *testing.T) {
 		t.Fatal(err)
 	}
 	settings.Policy.Providers["openai"] = true
-	if w = request(other, "PUT", settings, authn.Admin); w.Code != 200 {
+	if w = request(t, other, "PUT", settings, authn.Admin); w.Code != 200 {
 		t.Fatalf("enable=%d %s", w.Code, w.Body.String())
 	}
 	if _, err = h.Service.Profiles.WithAccessPolicy(h.Service.ReadPolicy).Require("api"); err != nil {

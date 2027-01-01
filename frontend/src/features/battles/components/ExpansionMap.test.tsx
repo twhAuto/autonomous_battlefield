@@ -4,6 +4,7 @@ import { expect, it } from 'vitest'
 import { HexBattleMap } from './HexBattleMap'
 import { AIDecisionPanel } from './AIDecisionPanel'
 import type { BattleMap, BattleState, BattleUnit, BattleBuilding, DecisionHistory } from '../api/battles'
+import { factionCounters } from '../../../test/battleData'
 
 it('shows the expanded roster, distinct structures, treatment, and tower attacks on a large map', async () => {
   const user = userEvent.setup()
@@ -25,6 +26,7 @@ it('shows the expanded roster, distinct structures, treatment, and tower attacks
     position: { x, y: 8 },
     health: 25,
     maxHealth: 40,
+    cost: 0,
     attack: 4,
     defense: 1,
     speed: 2,
@@ -40,6 +42,7 @@ it('shows the expanded roster, distinct structures, treatment, and tower attacks
     position: { x, y: 7 },
     health: 50,
     maxHealth: 100,
+    cost: 0,
     defense: 3,
     vision: 6,
     income: 0,
@@ -47,7 +50,7 @@ it('shows the expanded roster, distinct structures, treatment, and tower attacks
   const state: BattleState = {
     battleId: 'test',
     tick: 5,
-    factions: [{ factionId: 'a', gold: 100, goldEarned: 100, goldSpent: 0, goldLooted: 0 }],
+    factions: [{ factionId: 'a', gold: 100, goldEarned: 100, goldSpent: 0, goldLooted: 0, ...factionCounters }],
     units: [
       { ...unit('catapult', 5), minimumRange: 2, buildingDamageBonus: 20 },
       { ...unit('pikeman', 6), range: 1, bonusAgainstClass: 'mobile', classDamageBonus: 12 },
@@ -145,6 +148,7 @@ it('shows specialist capabilities and distinguishes repair from treatment', asyn
     position: { x, y: 3 },
     health: 25,
     maxHealth: 40,
+    cost: 0,
     attack: 4,
     defense: 1,
     speed: 2,

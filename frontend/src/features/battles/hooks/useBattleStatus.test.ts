@@ -1,6 +1,6 @@
 import { act, renderHook } from '@testing-library/react'
 import { expect, it, vi } from 'vitest'
-import { getBattle, type BattleRun } from '../api/battles'
+import { getBattle, type Battle } from '../api/battles'
 import { useBattleStatus } from './useBattleStatus'
 
 vi.mock('../api/battles', async original => ({
@@ -10,8 +10,8 @@ vi.mock('../api/battles', async original => ({
 
 it('ignores an in-flight status response and stops polling after an operator stop', async () => {
   vi.useFakeTimers()
-  const running = { id: 'battle', status: 'running' } as BattleRun
-  let resolvePoll!: (battle: BattleRun) => void
+  const running = { id: 'battle', status: 'running' } as Battle
+  let resolvePoll!: (battle: Battle) => void
   vi.mocked(getBattle)
     .mockResolvedValueOnce(running)
     .mockImplementationOnce(

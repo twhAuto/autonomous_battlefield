@@ -14,7 +14,8 @@ go test ./test/boundaries -run TestComponentMapIsCurrent -update
 
 The same test enforces forbidden dependencies. For example, the agent links no database
 code, only the engine links `battle/worker`, and `internal/game` links no AI or
-persistence code. `internal/platform` links nothing outside its own folder. Domain
+persistence code. `internal/platform` links nothing outside its own folder, and no running
+process links the AI evaluation, the settings command's code or the database test helpers. Domain
 services link no repository, HTTP or database adapters, and HTTP handlers reach storage
 only through their service. Add a rule there when you introduce a new boundary.
 
@@ -79,6 +80,7 @@ only through their service. Add a rule there when you introduce a new boundary.
 | [`platform/observability/tracing`](../../backend/internal/platform/observability/tracing) | ✓ | ✓ | ✓ | ✓ | ✓ |
 | [`platform/pagination`](../../backend/internal/platform/pagination) | ✓ | ✓ | ✓ |  |  |
 | [`platform/postgres`](../../backend/internal/platform/postgres) | ✓ | ✓ | ✓ |  |  |
+| [`platform/postgres/sqlstate`](../../backend/internal/platform/postgres/sqlstate) | ✓ | ✓ | ✓ | ✓ |  |
 | [`platform/signedtoken`](../../backend/internal/platform/signedtoken) | ✓ | ✓ | ✓ | ✓ | ✓ |
 | [`telemetry`](../../backend/internal/telemetry) | ✓ | ✓ | ✓ | ✓ |  |
 <!-- component-map:end -->

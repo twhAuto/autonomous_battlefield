@@ -19,7 +19,7 @@ container_id=""
 
 cleanup() {
   if [[ -n "${container_id}" ]]; then
-    docker rm --force "${container_id}" >/dev/null 2>&1 || true
+    docker rm --force --volumes "${container_id}" >/dev/null 2>&1 || true
   fi
 }
 trap cleanup EXIT INT TERM

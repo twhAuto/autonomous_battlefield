@@ -99,6 +99,9 @@ func validateCase(value Case) error {
 	if value.Capability != "valid" && value.Capability != "expired" && value.Capability != "tampered" {
 		return errors.New("capability must be valid, expired, or tampered")
 	}
+	if _, err := servedObservation(value); err != nil {
+		return err
+	}
 	if value.Expected.MaximumToolCalls < 0 || value.Expected.MaximumToolCalls > 32 {
 		return errors.New("maximumToolCalls is outside the evaluation safety bound")
 	}

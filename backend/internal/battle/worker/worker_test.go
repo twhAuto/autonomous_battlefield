@@ -9,8 +9,10 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"slices"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/prometheus/client_golang/prometheus"
@@ -34,9 +36,7 @@ func TestWorkerCompletesClaimedBattle(t *testing.T) {
 		t.Fatalf("New() returned an error: %v", err)
 	}
 
-	if err := worker.Run(ctx); err != nil {
-		t.Fatalf("Run() returned an error: %v", err)
-	}
+	worker.Run(ctx)
 	if repo.completed == nil || repo.completed.Result == nil {
 		t.Fatalf("completed transition = %#v, want a result", repo.completed)
 	}
@@ -124,9 +124,7 @@ func TestWorkerRequeuesAtTickBoundaryOnCancellation(t *testing.T) {
 		t.Fatalf("New() returned an error: %v", err)
 	}
 
-	if err := worker.Run(ctx); err != nil {
-		t.Fatalf("Run() returned an error: %v", err)
-	}
+	worker.Run(ctx)
 	if !repo.requeued {
 		t.Fatal("battle was not requeued during shutdown")
 	}
@@ -177,33 +175,129 @@ func TestWorkerWaitsWhilePausedAndHeartbeatsLease(t *testing.T) {
 	}
 }
 
-func TestWorkerRunStopsOnCancellationAndClaimFailure(t *testing.T) {
-	t.Run("already cancelled", func(t *testing.T) {
-		ctx, cancel := context.WithCancel(context.Background())
-		cancel()
-		worker, _ := New(&fakeBattleRepository{}, nil, testWorkerConfig())
-		if err := worker.Run(ctx); err != nil {
-			t.Fatalf("Run() returned an error: %v", err)
-		}
-		if worker.Ready() {
-			t.Fatal("worker remained ready after cancellation")
-		}
-	})
+func TestWorkerRunStopsWhenAlreadyCancelled(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	worker, _ := New(&fakeBattleRepository{}, nil, testWorkerConfig())
+	worker.Run(ctx)
+	if worker.Ready() {
+		t.Fatal("worker remained ready after cancellation")
+	}
+}
 
-	t.Run("claim error", func(t *testing.T) {
-		worker, _ := New(&fakeBattleRepository{claimErr: errWorkerRepository}, nil, testWorkerConfig())
-		err := worker.Run(context.Background())
-		if !errors.Is(err, errWorkerRepository) {
-			t.Fatalf("Run() error = %v, want repository error", err)
+// A database that is away must not end the engine: the worker stops being ready, keeps
+// trying and plays the battle once the database answers again.
+func TestWorkerRetriesFailedClaims(t *testing.T) {
+	for _, step := range []string{"claim", "exhausted sweep"} {
+		t.Run(step, func(t *testing.T) { checkRetriedClaims(t, step) })
+	}
+}
+
+func checkRetriedClaims(t *testing.T, failingStep string) {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	repository := &interruptedRepository{fakeBattleRepository: &fakeBattleRepository{job: testJob(1)}, failing: failingStep, failures: 3}
+	repository.onComplete = cancel
+	var logs bytes.Buffer
+	worker, err := NewWithLogger(repository, nil, testWorkerConfig(), slog.New(slog.NewJSONHandler(&logs, nil)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	repository.ready = worker.Ready
+	worker.Run(ctx)
+	if repository.completed == nil {
+		t.Fatal("the battle was not played after the database came back")
+	}
+	if got := strings.Count(logs.String(), `"msg":"battle_claim_failed"`); got != 3 {
+		t.Fatalf("logged %d failed claims, want 3: %s", got, logs.String())
+	}
+	if before := repository.readyAtSweep[:4]; slices.Contains(before, true) {
+		t.Fatalf("ready before the first successful claim: %v", before)
+	}
+	if !repository.readyAtCompletion {
+		t.Fatal("the worker was not ready after a successful claim")
+	}
+}
+
+func TestFailedClaimsWaitLongerUntilOneSucceeds(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		started := time.Now()
+		var claimedAt []time.Duration
+		repository := claimFunc{&fakeBattleRepository{}, func() error {
+			claimedAt = append(claimedAt, time.Since(started))
+			switch len(claimedAt) {
+			case 8:
+				return queue.ErrNoBattleAvailable
+			case 10:
+				cancel()
+			}
+			return errWorkerRepository
+		}}
+		config := testWorkerConfig()
+		config.PollInterval = time.Second
+		worker, err := New(repository, nil, config)
+		if err != nil {
+			t.Fatal(err)
+		}
+		worker.Run(ctx)
+		// Seven failures double the wait up to ten seconds. The eighth claim finds an empty
+		// queue, so the next failure starts again from the poll interval.
+		want := []time.Duration{0, 1, 3, 7, 15, 25, 35, 45, 46, 47}
+		for index := range want {
+			want[index] *= time.Second
+		}
+		if !slices.Equal(claimedAt, want) {
+			t.Fatalf("claimed at %v, want %v", claimedAt, want)
 		}
 	})
-	t.Run("exhausted sweep error", func(t *testing.T) {
-		worker, _ := New(exhaustedSweepFailure{&fakeBattleRepository{}}, nil, testWorkerConfig())
-		err := worker.Run(context.Background())
-		if !errors.Is(err, errWorkerRepository) {
-			t.Fatalf("Run() error = %v, want repository error", err)
-		}
-	})
+}
+
+// claimFunc answers every claim with the error of its function.
+type claimFunc struct {
+	*fakeBattleRepository
+	claim func() error
+}
+
+func (r claimFunc) ClaimBattle(context.Context, string, time.Duration, int) (*queue.Job, error) {
+	return nil, r.claim()
+}
+
+// interruptedRepository fails the named claim step a few times, as a restarting database
+// does, and records the worker's readiness around it.
+type interruptedRepository struct {
+	*fakeBattleRepository
+	failing           string
+	failures          int
+	ready             func() bool
+	readyAtSweep      []bool
+	readyAtCompletion bool
+}
+
+func (r *interruptedRepository) fail(step string) error {
+	if r.failing != step || r.failures == 0 {
+		return nil
+	}
+	r.failures--
+	return errWorkerRepository
+}
+
+func (r *interruptedRepository) FailExhaustedBattles(context.Context, int) error {
+	r.readyAtSweep = append(r.readyAtSweep, r.ready())
+	return r.fail("exhausted sweep")
+}
+
+func (r *interruptedRepository) ClaimBattle(ctx context.Context, owner string, lease time.Duration, attempts int) (*queue.Job, error) {
+	if err := r.fail("claim"); err != nil {
+		return nil, err
+	}
+	return r.fakeBattleRepository.ClaimBattle(ctx, owner, lease, attempts)
+}
+
+func (r *interruptedRepository) CompleteBattle(ctx context.Context, lease queue.Lease, transition battle.Transition) error {
+	r.readyAtCompletion = r.ready()
+	return r.fakeBattleRepository.CompleteBattle(ctx, lease, transition)
 }
 
 func TestUndecodableSnapshotFailsOnlyItsBattle(t *testing.T) {
@@ -211,9 +305,7 @@ func TestUndecodableSnapshotFailsOnlyItsBattle(t *testing.T) {
 	defer cancel()
 	repository := &fakeBattleRepository{job: &queue.Job{Lease: queue.Lease{BattleID: "bad", Attempt: 1, Owner: "worker-1"}, ScenarioError: errors.New("unexpected end of JSON input")}}
 	worker, _ := New(cancelOnFailure{repository, cancel}, nil, testWorkerConfig())
-	if err := worker.Run(ctx); err != nil {
-		t.Fatalf("Run() error = %v, want the engine to keep claiming", err)
-	}
+	worker.Run(ctx)
 	if repository.failedCode != "invalid_scenario" || repository.failedReason != "unexpected end of JSON input" {
 		t.Fatalf("failure = %q %q, want invalid_scenario with the decode error", repository.failedCode, repository.failedReason)
 	}
@@ -229,14 +321,6 @@ type cancelOnFailure struct {
 func (r cancelOnFailure) FailBattle(ctx context.Context, lease queue.Lease, code, message string) error {
 	defer r.cancel()
 	return r.fakeBattleRepository.FailBattle(ctx, lease, code, message)
-}
-
-// exhaustedSweepFailure fails the pre-claim sweep, which must stop the claim loop just
-// as a claim failure does.
-type exhaustedSweepFailure struct{ *fakeBattleRepository }
-
-func (exhaustedSweepFailure) FailExhaustedBattles(context.Context, int) error {
-	return errWorkerRepository
 }
 
 func TestWorkerProcessFailurePaths(t *testing.T) {
@@ -819,25 +903,16 @@ func (r *expiryTestRepository) ExpireBattles(context.Context) error {
 	close(r.swept)
 	return errWorkerRepository
 }
-func (r *expiryTestRepository) ClaimBattle(ctx context.Context, _ string, _ time.Duration, _ int) (*queue.Job, error) {
-	select {
-	case <-r.swept:
-		return nil, errWorkerRepository
-	case <-ctx.Done():
-		return nil, ctx.Err()
-	}
-}
 func TestWorkerSweepsIndependentlyOfClaims(t *testing.T) {
-	repository := &expiryTestRepository{fakeBattleRepository: &fakeBattleRepository{}, swept: make(chan struct{})}
+	repository := &expiryTestRepository{fakeBattleRepository: &fakeBattleRepository{claimErr: errWorkerRepository}, swept: make(chan struct{})}
 	worker, _ := New(repository, nil, testWorkerConfig())
-	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
-	defer cancel()
-	if err := worker.Run(ctx); !errors.Is(err, errWorkerRepository) {
-		t.Fatalf("Run = %v", err)
-	}
+	ctx, cancel := context.WithCancel(context.Background())
+	done := runWorker(ctx, worker)
 	select {
 	case <-repository.swept:
-	default:
-		t.Fatal("expiry did not run")
+	case <-time.After(5 * time.Second):
+		t.Error("expiry did not run")
 	}
+	cancel()
+	waitForRun(t, done)
 }

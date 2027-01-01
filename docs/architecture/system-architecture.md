@@ -559,11 +559,20 @@ those windows go to their controller again.
 Attempts are budgeted:
 
 - Each claim increments `attempt`, so every attempt keeps its own event history.
-- A graceful-shutdown requeue refunds the attempt it interrupted by incrementing
-  `graceful_requeues`; only attempts that crashed or lost their lease count. A slot
-  requeues between ticks or while it waits on a decision window, and the requeue
-  fails that attempt's open decisions with `battle_stopped` so no agent spends a
-  model call on them.
+- The engine requeues a battle that it has to leave while it still holds the lease. A
+  requeue refunds the attempt by incrementing `graceful_requeues`, so only attempts that
+  crashed or lost their lease count. It also fails the attempt's open decisions with
+  `battle_stopped`, so no agent spends a model call on them.
+  - An engine that shuts down requeues each battle between ticks or while it waits on a
+    decision window.
+  - A slot requeues its battle when PostgreSQL cancels one of the battle's statements,
+    usually at [`database.statementTimeout`](#9-configuration-and-profile-availability).
+    The requeue can be cancelled for the same reason, such as a locked row. The slot then
+    repeats it for up to `engine.leaseDuration`. If the row is still locked, or the engine
+    shuts down, the slot leaves the battle to its lease, as after a crash. The metrics
+    count the attempt as `error`, or as `lease_lost` if the battle was stopped or
+    reclaimed in the meantime. A battle that is requeued again and again ends when it
+    [expires](#55-battle-expiry).
 - Once a queued or lease-expired battle has used `engine.maxAttempts` (default 3)
   such attempts, the next claim pass marks it `failed` with `attempts_exhausted`
   instead of starting another attempt. A rolling restart that requeues within
@@ -604,13 +613,15 @@ battles by creation time and ID. An engine whose slots are all busy does not
 interrupt a battle to reclaim an orphan, so recovery can take longer than the
 lease duration.
 
-A database error returned by the claim operation in any slot stops every slot:
-each other slot requeues its battle, and the engine process exits with the error so
-Kubernetes restarts the container. A requeue that cannot reach the database leaves
-the lease to expire, and the battle is reclaimed as after a crash.
-A database interruption that reaches this path can therefore trigger lease
-recovery and a fresh attempt. Restart timing and recovery are separate: a ready
-replacement still has to satisfy the claim gates above.
+A slot whose claim fails with a database error logs it and tries again, first after
+the poll interval and then after growing waits of at most ten seconds. The engine is
+ready only while its latest claim was answered, starting with the first one, so a
+release that cannot claim does not finish its rollout. Battles in the other slots
+continue.
+A running battle that cannot save a tick because the database is away stops in its
+slot. Its lease expires, and the battle is reclaimed as after a crash, which uses an
+attempt. So does a battle whose requeue at shutdown cannot reach the database. A battle
+with a cancelled statement is [requeued](#battle-retries) instead.
 
 The API and engines share PostgreSQL. Inspect database CPU and throttling, query
 latency and connection-pool pressure alongside API pod usage when assessing
@@ -963,11 +974,13 @@ it:
 | Setting | Default when omitted | Effect |
 | --- | --- | --- |
 | `api.maxTicks` | 10000 (maximum) | Upper bound for a battle's requested tick limit |
+| `database.statementTimeout` | 5s | Longest time that one [statement of a service](database.md#deployment-and-access) may take, waits for locks included. Keep it below `http.writeTimeout`, so that the API can still answer, and below `engine.shutdownTimeout` and well below `engine.leaseDuration`, so that the engine can still [hand a battle back](#battle-retries) |
+| `database.idleInTransactionTimeout` | 30s | Longest time that a transaction may wait for its next statement. Keep it at 30 seconds or more: a [league scheduling pass](#57-play-a-league) may take that long and creates battles on other connections while its own transaction waits |
 | `engine.pollInterval` | 1s | Delay between empty battle-queue claims |
 | `engine.leaseDuration` | 30s | Battle lease length; an expired lease lets another engine reclaim the battle |
 | `engine.heartbeatInterval` | 10s | Lease renewal cadence; must be shorter than `leaseDuration` |
 | `engine.concurrency` | 4 | Battles one engine runs at once (1–8), one claim loop per slot |
-| `engine.maxAttempts` | 3 | Crashed or lease-expired attempts per battle before `attempts_exhausted`; graceful requeues are refunded |
+| `engine.maxAttempts` | 3 | Crashed or lease-expired attempts per battle before `attempts_exhausted`; [requeued attempts](#battle-retries) are refunded |
 | `engine.shutdownTimeout` | 10s | Bound for final writes and requeue during shutdown |
 | `ai.decisionTimeout` | 3m | How long the engine waits for a decision, and the longest a model may run for one; a battle whose windows all run to it must still end within the one-hour battle limit |
 | `ai.agentConcurrency` | 1 when omitted; the checked-in configurations set 4 | Execution slots per agent process (1–8) |

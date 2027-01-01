@@ -57,13 +57,11 @@ type API struct {
 	EngineConcurrency int
 }
 
-// fileConfig mirrors the YAML file. The *EnvironmentVariable keys are retired: they may
-// only repeat the fixed variable name (see checkLegacyVariableKeys).
+// fileConfig mirrors the YAML file.
 type fileConfig struct {
 	ResultCache struct {
-		URLEnvironmentVariable string `yaml:"urlEnvironmentVariable"`
-		TTL                    string `yaml:"ttl"`
-		Timeout                string `yaml:"timeout"`
+		TTL     string `yaml:"ttl"`
+		Timeout string `yaml:"timeout"`
 	} `yaml:"resultCache"`
 	HTTP struct {
 		Address           string `yaml:"address"`
@@ -74,39 +72,31 @@ type fileConfig struct {
 		ShutdownTimeout   string `yaml:"shutdownTimeout"`
 	} `yaml:"http"`
 	Database struct {
-		URLEnvironmentVariable string `yaml:"urlEnvironmentVariable"`
-		ConnectTimeout         string `yaml:"connectTimeout"`
-		MaxConnections         int32  `yaml:"maxConnections"`
-		MinConnections         int32  `yaml:"minConnections"`
-		MaxConnectionLifetime  string `yaml:"maxConnectionLifetime"`
+		ConnectTimeout           string `yaml:"connectTimeout"`
+		MaxConnections           int32  `yaml:"maxConnections"`
+		MinConnections           int32  `yaml:"minConnections"`
+		MaxConnectionLifetime    string `yaml:"maxConnectionLifetime"`
+		StatementTimeout         string `yaml:"statementTimeout"`
+		IdleInTransactionTimeout string `yaml:"idleInTransactionTimeout"`
 	} `yaml:"database"`
 	API struct {
-		// Retired: game content is embedded (see checkRetiredCatalogPaths).
-		ScenarioCatalogPath string `yaml:"scenarioCatalogPath"`
-		RulesetCatalogPath  string `yaml:"rulesetCatalogPath"`
-		MaxTicks            uint64 `yaml:"maxTicks"`
+		MaxTicks uint64 `yaml:"maxTicks"`
 	} `yaml:"api"`
 	Auth struct {
-		EnabledEnvironmentVariable       string `yaml:"enabledEnvironmentVariable"`
-		UsernameEnvironmentVariable      string `yaml:"usernameEnvironmentVariable"`
-		PasswordEnvironmentVariable      string `yaml:"passwordEnvironmentVariable"`
-		SessionSecretEnvironmentVariable string `yaml:"sessionSecretEnvironmentVariable"`
-		CookieSecureEnvironmentVariable  string `yaml:"cookieSecureEnvironmentVariable"`
-		SessionTTL                       string `yaml:"sessionTTL"`
+		SessionTTL string `yaml:"sessionTTL"`
 	} `yaml:"auth"`
 	Engine struct {
 		KnowledgeRetrieval struct {
 			MaxUnitCards *int `yaml:"maxUnitCards"`
 			MaxBytes     *int `yaml:"maxBytes"`
 		} `yaml:"knowledgeRetrieval"`
-		HealthAddress               string `yaml:"healthAddress"`
-		PollInterval                string `yaml:"pollInterval"`
-		LeaseDuration               string `yaml:"leaseDuration"`
-		HeartbeatInterval           string `yaml:"heartbeatInterval"`
-		ShutdownTimeout             string `yaml:"shutdownTimeout"`
-		MaxAttempts                 int    `yaml:"maxAttempts"`
-		Concurrency                 *int   `yaml:"concurrency"`
-		WorkerIDEnvironmentVariable string `yaml:"workerIdEnvironmentVariable"`
+		HealthAddress     string `yaml:"healthAddress"`
+		PollInterval      string `yaml:"pollInterval"`
+		LeaseDuration     string `yaml:"leaseDuration"`
+		HeartbeatInterval string `yaml:"heartbeatInterval"`
+		ShutdownTimeout   string `yaml:"shutdownTimeout"`
+		MaxAttempts       int    `yaml:"maxAttempts"`
+		Concurrency       *int   `yaml:"concurrency"`
 	} `yaml:"engine"`
 	AI struct {
 		BackgroundGeneration struct {
@@ -117,18 +107,14 @@ type fileConfig struct {
 			QueueTimeout     string `yaml:"queueTimeout"`
 			ExecutionTimeout string `yaml:"executionTimeout"`
 		} `yaml:"backgroundGeneration"`
-		Environment        string `yaml:"environment"`
-		AgentConcurrency   *int   `yaml:"agentConcurrency"`
-		AgentHealthAddress string `yaml:"agentHealthAddress"`
-		AIGatewayAddress   string `yaml:"aiGatewayAddress"`
-		// LegacyMCPAddress is the pre-rename key for aiGatewayAddress. Deployed
-		// ConfigMaps keep it until every rollback target accepts the new key.
-		LegacyMCPAddress                    string                `yaml:"mcpAddress"`
-		MCPURL                              string                `yaml:"mcpUrl"`
-		DecisionTimeout                     string                `yaml:"decisionTimeout"`
-		CapabilitySecretEnvironmentVariable string                `yaml:"capabilitySecretEnvironmentVariable"`
-		AllowedOrigins                      []string              `yaml:"allowedOrigins"`
-		Profiles                            []agents.ModelProfile `yaml:"profiles"`
+		Environment        string                `yaml:"environment"`
+		AgentConcurrency   *int                  `yaml:"agentConcurrency"`
+		AgentHealthAddress string                `yaml:"agentHealthAddress"`
+		AIGatewayAddress   string                `yaml:"aiGatewayAddress"`
+		MCPURL             string                `yaml:"mcpUrl"`
+		DecisionTimeout    string                `yaml:"decisionTimeout"`
+		AllowedOrigins     []string              `yaml:"allowedOrigins"`
+		Profiles           []agents.ModelProfile `yaml:"profiles"`
 	} `yaml:"ai"`
 }
 
@@ -203,12 +189,6 @@ func load[T any](path string, parse func(raw fileConfig, production bool) (T, er
 		return zero, err
 	}
 	production, err := runtimeProduction()
-	if err == nil {
-		err = checkLegacyVariableKeys(raw)
-	}
-	if err == nil {
-		err = checkRetiredCatalogPaths(raw)
-	}
 	if err != nil {
 		return zero, fmt.Errorf("validate config file %q: %w", path, err)
 	}
@@ -248,27 +228,6 @@ func decode(path string) (fileConfig, error) {
 		return fileConfig{}, fmt.Errorf("decode trailing content in config file %q: %w", path, err)
 	}
 	return raw, nil
-}
-
-// retiredCatalogPaths are the only accepted values of the retired catalog path keys:
-// where images built before game content was embedded keep it. The base ConfigMap
-// keeps them so an image-only rollback to such an image still finds its content,
-// since those images resolve a missing path beside /etc/battlefield/config.yaml.
-var retiredCatalogPaths = []struct{ field, fixed string }{
-	{"api.scenarioCatalogPath", "/app/scenarios"},
-	{"api.rulesetCatalogPath", "/app/rulesets"},
-}
-
-// checkRetiredCatalogPaths rejects any other value, which current binaries would
-// silently ignore.
-func checkRetiredCatalogPaths(raw fileConfig) error {
-	for i, value := range []string{raw.API.ScenarioCatalogPath, raw.API.RulesetCatalogPath} {
-		key := retiredCatalogPaths[i]
-		if value := strings.TrimSpace(value); value != "" && value != key.fixed {
-			return fmt.Errorf("%s is retired because game content is embedded; remove it (older images use only %s)", key.field, key.fixed)
-		}
-	}
-	return nil
 }
 
 func parseAPIConfig(raw fileConfig) (API, error) {

@@ -22,20 +22,10 @@ data:
       maxConnections: 10
       minConnections: 1
       maxConnectionLifetime: 30m
-      urlEnvironmentVariable: DATABASE_URL
     api:
       maxTicks: 10000
-      # Retired: game content is embedded in current images. Older rollback targets
-      # read it from these paths; current binaries accept only these values.
-      scenarioCatalogPath: /app/scenarios
-      rulesetCatalogPath: /app/rulesets
     auth:
       sessionTTL: 12h
-      enabledEnvironmentVariable: BATTLEFIELD_AUTH_ENABLED
-      usernameEnvironmentVariable: BATTLEFIELD_ADMIN_USERNAME
-      passwordEnvironmentVariable: BATTLEFIELD_ADMIN_PASSWORD
-      sessionSecretEnvironmentVariable: BATTLEFIELD_SESSION_SECRET
-      cookieSecureEnvironmentVariable: BATTLEFIELD_AUTH_COOKIE_SECURE
     engine:
       healthAddress: ":8081"
       pollInterval: 1s
@@ -43,10 +33,10 @@ data:
       heartbeatInterval: 10s
       shutdownTimeout: 10s
       maxAttempts: 3
+      concurrency: 4
       knowledgeRetrieval:
         maxUnitCards: 16
         maxBytes: 16384
-      workerIdEnvironmentVariable: ENGINE_WORKER_ID
     ai:
       backgroundGeneration:
         enabled: true
@@ -58,9 +48,8 @@ data:
       environment: cluster
       agentConcurrency: 4
       agentHealthAddress: ":8083"
-      # The pre-rename alias Service keeps serving the legacy gateway until the new one
-      # is ready; switch to battlefield-ai-gateway when the alias is retired.
-      mcpUrl: http://battlefield-mcp:8084/mcp
+      aiGatewayAddress: ":8084"
+      mcpUrl: http://battlefield-ai-gateway:8084/mcp
       decisionTimeout: 3m
       allowedOrigins: []
       profiles:
@@ -132,10 +121,6 @@ data:
           availabilityEnvironmentVariable: GEMINI_CLI_PROFILE_AVAILABLE
           maxSteps: 3
           enabled: true
-      # Legacy key for aiGatewayAddress. Older rollback targets reject unknown keys, so
-      # switch only after none predate the rename.
-      mcpAddress: ":8084"
-      capabilitySecretEnvironmentVariable: BATTLEFIELD_MCP_CAPABILITY_SECRET
     # Optional API-only cache; an unset/empty URL disables Redis.
     resultCache:
       ttl: 1h

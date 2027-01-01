@@ -1,16 +1,11 @@
 // Authentication client for Access or development sessions, login, and logout; keeps
 // expected login failures local to the form.
 
+import type { LoginRequest, LogoutResponse, Session } from '../../../shared/api/generated'
 import { createApiClient } from '../../../shared/api/request'
 
-export interface AuthSession {
-  enabled: boolean
-  authenticated: boolean
-  mode?: string
-  capabilities?: { inspect: boolean; admin: boolean; members?: boolean }
-  /** `displayName` is absent until a Player or Tester chooses one, and always for Guests. */
-  actor?: { id: string; email?: string; role?: 'guest' | 'player' | 'tester' | 'admin'; displayName?: string }
-}
+/** The server's session, or a signed-out one built by the page, which may not know the sign-in mode. */
+export type AuthSession = Omit<Session, 'mode'> & Partial<Pick<Session, 'mode'>>
 
 export interface AuthenticationClient {
   session(): Promise<AuthSession>
@@ -55,7 +50,7 @@ async function login(username: string, password: string): Promise<AuthSession> {
     method: 'POST',
     credentials: 'same-origin',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ username, password }),
+    body: JSON.stringify({ username, password } satisfies LoginRequest),
   })
   if (response.status === 401) {
     throw new AuthenticationError('The username or password is incorrect.', response.status)
@@ -75,7 +70,7 @@ async function logout(): Promise<boolean> {
   if (response.status === 401) return false
   if (!response.ok) throw new AuthenticationError('Logout could not be completed.', response.status)
   if (!response.headers.get('Content-Type')?.includes('application/json')) return false
-  const body = (await response.json()) as { logoutUrl?: string }
+  const body = (await response.json()) as Partial<LogoutResponse>
   if (body.logoutUrl !== '/cdn-cgi/access/logout') return false
   window.location.assign(body.logoutUrl)
   return true

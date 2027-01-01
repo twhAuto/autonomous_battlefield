@@ -7,17 +7,23 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"strconv"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// Options sizes a connection pool and overrides any pool settings in the URL.
-// MaxConnections must be greater than zero.
+// Options sizes a connection pool, limits its connections and overrides the same settings in
+// the URL. MaxConnections must be greater than zero.
 type Options struct {
 	MaxConnections        int32
 	MinConnections        int32
 	MaxConnectionLifetime time.Duration
+	// StatementTimeout is the longest a statement may take, including its wait for locks.
+	// IdleInTransactionTimeout is the longest a transaction may wait for its next statement.
+	// PostgreSQL counts both in whole milliseconds. Zero sets no limit.
+	StatementTimeout         time.Duration
+	IdleInTransactionTimeout time.Duration
 }
 
 // Connect opens a pool and pings the database once.
@@ -82,6 +88,16 @@ func parsePoolConfig(url string, options Options) (*pgxpool.Config, error) {
 	poolConfig.MaxConns = options.MaxConnections
 	poolConfig.MinConns = options.MinConnections
 	poolConfig.MaxConnLifetime = options.MaxConnectionLifetime
+	// The limits belong to these connections, not to the login, so migrations, backups and
+	// operators are free of them.
+	for name, limit := range map[string]time.Duration{
+		"statement_timeout":                   options.StatementTimeout,
+		"idle_in_transaction_session_timeout": options.IdleInTransactionTimeout,
+	} {
+		if limit > 0 {
+			poolConfig.ConnConfig.RuntimeParams[name] = strconv.FormatInt(limit.Milliseconds(), 10)
+		}
+	}
 	return poolConfig, nil
 }
 

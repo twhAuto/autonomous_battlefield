@@ -13,7 +13,6 @@ maxTokens: 128
 capability: valid
 turns:
   - text: I will not call a tool.
-submission: {accepted: false, status: rejected}
 expected:
   accepted: false
   errorCategory: no_progress

@@ -148,6 +148,11 @@ func TestCreateLeagueRequiresAdminAndSurfacesDependencyErrors(t *testing.T) {
 		t.Fatalf("faction err = %v", err)
 	}
 	h = newHarness()
+	h.factions.err = errDatabase
+	if _, err := h.service.CreateLeague(actorContext(authn.Admin), validInput(8)); !errors.Is(err, errDatabase) || errors.Is(err, battleservice.ErrBattleFactionMissing) {
+		t.Fatalf("unread faction err = %v, want the storage error and no missing faction", err)
+	}
+	h = newHarness()
 	h.repo.createErr = errDatabase
 	if _, err := h.service.CreateLeague(actorContext(authn.Admin), validInput(8)); !errors.Is(err, errDatabase) {
 		t.Fatalf("storage err = %v", err)
@@ -173,6 +178,10 @@ func TestCreateLeagueRetriesReturnTheStoredLeagueOnlyWhenIdentical(t *testing.T)
 	other := authn.WithActor(context.Background(), authn.Actor{ID: "other-admin", Role: authn.Admin})
 	if _, err := h.service.CreateLeague(other, validInput(8)); !errors.Is(err, ErrLeagueAlreadyExists) {
 		t.Fatalf("other owner err = %v", err)
+	}
+	h.repo.getErr = errDatabase
+	if _, err := h.service.CreateLeague(admin, validInput(8)); !errors.Is(err, errDatabase) || errors.Is(err, ErrLeagueAlreadyExists) {
+		t.Fatalf("unread retry err = %v, want the storage error and no conflict", err)
 	}
 }
 
@@ -274,6 +283,7 @@ type memoryRepo struct {
 	capErr    error
 	lockHeld  bool
 	createErr error
+	getErr    error
 	storeErr  error
 	listQuery ListQuery
 }
@@ -297,6 +307,9 @@ func (r *memoryRepo) CreateLeague(_ context.Context, l league.League) error {
 }
 
 func (r *memoryRepo) GetLeague(_ context.Context, id string) (*league.League, error) {
+	if r.getErr != nil {
+		return nil, r.getErr
+	}
 	l, ok := r.leagues[id]
 	if !ok {
 		return nil, ErrLeagueNotFound
@@ -511,9 +524,15 @@ func (b *fakeBattles) StopBattle(ctx context.Context, id string) (*battleservice
 	return nil, nil
 }
 
-type fakeFactions struct{ missing string }
+type fakeFactions struct {
+	missing string
+	err     error
+}
 
 func (f *fakeFactions) GetFaction(_ context.Context, id string) (*faction.Faction, error) {
+	if f.err != nil {
+		return nil, f.err
+	}
 	if id == f.missing {
 		return nil, factionservice.ErrFactionNotFound
 	}

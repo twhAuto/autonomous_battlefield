@@ -54,8 +54,6 @@ function secrets(values) {
     groups[group] ??= {};
     if (values.has(name) || value !== undefined) groups[group][name] = values.get(name) ?? value;
   }
-  // The manifests know the AI gateway's address only by its current name.
-  groups.database.AI_GATEWAY_DATABASE_URL ||= groups.database.MCP_DATABASE_URL;
   const encode = data => Object.fromEntries(Object.entries(data).map(([name, value]) => [name, Buffer.from(value).toString('base64')]));
   const items = Object.entries(groups).map(([group, data]) => ({
     apiVersion: 'v1', kind: 'Secret', type: 'Opaque',
@@ -85,7 +83,12 @@ function newDatabase() {
 // migration job creates the logins, so a new password needs no change in the database.
 function newComponentLogins(values) {
   for (const setting of settings) if (setting.group === 'database') checkSetting(setting, values);
-  return new Map(withoutOwnLogin(values).map(key => {
+  const missing = withoutOwnLogin(values), earlier = values.get('MCP_DATABASE_URL');
+  // The AI gateway's setting had this name before. A login of its own there must not be replaced unnoticed.
+  if (missing.includes('AI_GATEWAY_DATABASE_URL') && earlier && new URL(earlier).username !== new URL(values.get('DATABASE_URL')).username) {
+    throw new Error('Rename MCP_DATABASE_URL to AI_GATEWAY_DATABASE_URL to keep its login, or remove it to get a new one.');
+  }
+  return new Map(missing.map(key => {
     const address = new URL(values.get('DATABASE_URL'));
     address.username = `battlefield_${key.replace('_DATABASE_URL', '').toLowerCase()}_login`;
     address.password = random(24);
@@ -109,10 +112,7 @@ function create(found, databaseVolume) {
     ...settings.filter(({group}) => group === 'ai').map(({name, secret, required, default: value = ''}) => [name, secret && required ? random() : value]),
     ...(found.get('battlefield-ai') || []),
   ]);
-  const added = newComponentLogins(values);
-  // The earlier name of the AI gateway's address may still hold the login of the application.
-  if (added.has('AI_GATEWAY_DATABASE_URL')) values.delete('MCP_DATABASE_URL');
-  return check(new Map([...values, ...added]));
+  return check(new Map([...values, ...newComponentLogins(values)]));
 }
 
 function main([command, file, databaseVolume]) {

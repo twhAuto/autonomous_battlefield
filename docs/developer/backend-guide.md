@@ -204,7 +204,7 @@ The adapter stays in one package: [`postgres.go`](../../backend/internal/battle/
 - close the open tasks of a battle that ends;
 - list per-window and per-battle decision history, joined with the tasks.
 
-SQL concurrency behavior is part of the application's correctness. Changes to status predicates, `FOR UPDATE SKIP LOCKED`, versions, owners, attempts, or leases require focused concurrency and race tests.
+SQL concurrency behavior is part of the application's correctness. Changes to status predicates, `FOR UPDATE SKIP LOCKED`, the [lock order](../architecture/database.md#lock-order), versions, owners, attempts, or leases require focused concurrency and race tests.
 
 ### `internal/platform/agents`: general agent code
 
@@ -423,7 +423,7 @@ its quotas and lifecycle.
 - [`internal/platform/identity/authn`](../../backend/internal/platform/identity/authn) provides Cloudflare JWT verification, explicit development login modes, role/ownership helpers, exact-origin mutations, deny-by-default route permissions, and mode-aware session/logout routes. It names no route of the game: `NewPolicy` takes the application's table, and the `Policy` it returns authenticates and authorizes every `/v1` request. Each `Route` states its `Permission` (`view`, `play`, `inspect`, `admin`), whether it is `Public` (no authentication; login and session), and whether the `CI` identity may call it. Identity routes under `/v1/auth/` carry no permission and skip that check. `NewPolicy` panics on a malformed or duplicate route and on one that would skip the permission check by mistake, so the API cannot start with one. It cannot tell whether a permission is the right one. `cloudflare_test.go` exercises signatures, key rotation, forged headers, legacy cookies and role removal. `service_test.go` covers enrolled CI service JWTs, invalid claims, disabled enrollment and the read-only route boundary. CI uses a separate `ci` actor, never a human role.
 - [`internal/app/routes.go`](../../backend/internal/app/routes.go) is the one table of every API route and who may call it; `routes_test.go` checks that each role reaches only the routes meant for it. A wildcard route also matches more specific paths, so give each of those its own entry. When adding a `/v1` route, add it there **and** document the operation in the OpenAPI contract in the same change: [`test/apicontract`](../../backend/test/apicontract) fails the build if [`docs/architecture/openapi.yaml`](../architecture/openapi.yaml) lists a different set.
 - [`internal/config/config.go`](../../backend/internal/config/config.go) strictly decodes one YAML document, rejects unknown fields, and provides one loader and one result type per binary: `LoadAPI` → `APIConfig`, `LoadEngine` → `EngineConfig`, `LoadAgent` → `AgentConfig`, `LoadAIGateway` → `AIGatewayConfig`. [`environment.go`](../../backend/internal/config/environment.go) names every fixed environment variable and validates `BATTLEFIELD_ENV` for all four.
-- [`internal/platform/postgres`](../../backend/internal/platform/postgres) manages the `pgx` pool, the Goose migrations and the components' logins its caller passes in, startup retries (`ConnectWithRetry`, which logs each failed attempt as `database_connect_retry`), and `LISTEN/NOTIFY`. `DBTX` covers pools and transactions; `Pool` adds `Begin` for code that opens its own transactions, such as `app.New` and the generation repository.
+- [`internal/platform/postgres`](../../backend/internal/platform/postgres) manages the `pgx` pool and the time limits of its connections, the Goose migrations and the components' logins its caller passes in, startup retries (`ConnectWithRetry`, which logs each failed attempt as `database_connect_retry`), and `LISTEN/NOTIFY`. `DBTX` covers pools and transactions; `Pool` adds `Begin` for code that opens its own transactions, such as `app.New` and the generation repository.
 - [`internal/platform/httpapi`](../../backend/internal/platform/httpapi) provides bounded strict JSON, lifecycle/readiness routes, request IDs, routing, and access logging. The API uses all of it; the engine uses only `LifecycleHandler` for its probe and metrics port. A caller's `X-Request-ID` is kept only if it matches `[A-Za-z0-9._:-]{1,128}`; otherwise the server generates a 32-hex ID.
 - [`internal/platform/observability`](../../backend/internal/platform/observability) groups the leaf
   packages every binary uses to observe itself. `test/boundaries` lets them import only
@@ -553,12 +553,7 @@ variable names, `BATTLEFIELD_ENV` validation, and the shared secret check.
 Configuration is decoded with `yaml.KnownFields(true)`. Update the file-facing struct, parsed runtime struct, validation, examples, deployment ConfigMap, and tests together.
 
 Environment variable names are fixed in code. Model profiles are the exception: each
-one names its own credential, model and availability variables. The retired
-`*EnvironmentVariable` keys (`database.urlEnvironmentVariable`,
-`auth.sessionSecretEnvironmentVariable` and so on) are still accepted, but only when
-they repeat the fixed name. The deployed ConfigMap keeps them because older rollback
-targets require them. Remove them from the ConfigMap, then from `fileConfig`, once no
-rollback target predates the change.
+one names its own credential, model and availability variables.
 
 ## Feature map
 

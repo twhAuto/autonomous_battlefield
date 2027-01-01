@@ -1,20 +1,8 @@
+import type { GrantMemberRequest, ListMembersResponse, MemberRole } from '../../../shared/api/generated'
 import { createApiClient } from '../../../shared/api/request'
 
-export type MemberRole = 'player' | 'tester'
-export interface Member {
-  id: string
-  email: string
-  role: MemberRole
-  desiredAccess: boolean
-  version: number
-  syncedVersion: number
-  updatedAt: string
-}
-export interface Members {
-  members: Member[]
-  syncError: string
-  gameUrl: string
-}
+export type { ListMembersResponse as Members, Member, MemberRole } from '../../../shared/api/generated'
+
 const membersFetch = createApiClient(Error)
 async function check(response: Response) {
   if (response.ok) return
@@ -26,10 +14,10 @@ async function check(response: Response) {
     'Member access could not be loaded or changed. Check that member management is configured and try again.',
   )
 }
-export async function getMembers(signal?: AbortSignal): Promise<Members> {
+export async function getMembers(signal?: AbortSignal): Promise<ListMembersResponse> {
   const response = await membersFetch('/v1/admin/members', { signal })
   await check(response)
-  return response.json() as Promise<Members>
+  return response.json() as Promise<ListMembersResponse>
 }
 // grantMember grants access with role; without one, a new member is a Player and an
 // existing member keeps its stored role.
@@ -38,7 +26,7 @@ export async function grantMember(email: string, role?: MemberRole) {
     await membersFetch('/v1/admin/members', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(role ? { email, role } : { email }),
+      body: JSON.stringify((role ? { email, role } : { email }) satisfies GrantMemberRequest),
     }),
   )
 }

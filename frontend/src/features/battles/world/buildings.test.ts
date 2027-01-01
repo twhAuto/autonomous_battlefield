@@ -110,6 +110,7 @@ it('uses the tower asset for legacy Watchtower and keeps the structure fixed whe
         range: 3,
         health: 100,
         maxHealth: 100,
+        cost: 0,
         defense: 2,
         vision: 3,
         income: 0,

@@ -56,7 +56,7 @@ func writeReport(w http.ResponseWriter, r *http.Request, report any, err error) 
 		apierror.Write(w, r, http.StatusBadRequest, "invalid analytics query")
 	case err != nil:
 		slog.ErrorContext(r.Context(), "analytics_report_failed", "request_id", httpapi.RequestID(r.Context()), "error", err)
-		apierror.Write(w, r, http.StatusInternalServerError, "could not build analytics report")
+		apierror.WriteFailure(w, r, err, "could not build analytics report")
 	default:
 		_ = httpapi.WriteJSON(w, http.StatusOK, report)
 	}

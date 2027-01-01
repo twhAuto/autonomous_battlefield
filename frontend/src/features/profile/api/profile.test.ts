@@ -15,7 +15,7 @@ describe('display-name rules', () => {
     const session = (role?: 'guest' | 'player' | 'tester' | 'admin', displayName?: string) => ({
       enabled: true,
       authenticated: true,
-      actor: { id: 'id', role, displayName },
+      actor: role && { id: 'id', role, displayName },
     })
     expect(needsDisplayName(session('player'))).toBe(true)
     expect(needsDisplayName(session('tester'))).toBe(true)
@@ -36,13 +36,11 @@ describe('display-name rules', () => {
     expect(signedInName({ enabled: true, authenticated: true, actor: { id: 'issuer|sub', role: 'admin' } })).toBe(
       'Admin',
     )
-    expect(signedInName({ enabled: true, authenticated: true, actor: { id: 'local-development' } })).toBe('Admin')
+    expect(signedInName({ enabled: true, authenticated: true, mode: 'disabled-development' })).toBe('Admin')
     expect(signedInName({ enabled: true, authenticated: true, actor: { id: 'issuer|sub', role: 'guest' } })).toBe(
       'Guest',
     )
-    expect(signedInName({ enabled: true, authenticated: true, mode: 'cloudflare', actor: { id: 'issuer|sub' } })).toBe(
-      'Unnamed commander',
-    )
+    expect(signedInName({ enabled: true, authenticated: true, mode: 'cloudflare' })).toBe('Unnamed commander')
   })
 })
 

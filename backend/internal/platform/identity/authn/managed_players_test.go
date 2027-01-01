@@ -138,7 +138,7 @@ func (f *managedPlayerFixture) assertMembersCapability(want bool) {
 	r := httptest.NewRequest("GET", "/v1/auth/session", nil)
 	r.Header.Set("Cf-Access-Jwt-Assertion", f.token("owner@example.com", "game", "admin"))
 	w := httptest.NewRecorder()
-	NewRoutes(f.manager).session(w, r)
+	sessionRoutes(f.t, f.manager).ServeHTTP(w, r)
 	var session struct {
 		Capabilities map[string]bool `json:"capabilities"`
 	}

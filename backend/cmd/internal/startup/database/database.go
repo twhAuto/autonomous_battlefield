@@ -14,8 +14,10 @@ import (
 // Connect opens the configured pool, retrying every second until ctx is done.
 func Connect(ctx context.Context, database config.Database) (*pgxpool.Pool, error) {
 	return postgres.ConnectWithRetry(ctx, database.URL, postgres.Options{
-		MaxConnections:        database.MaxConnections,
-		MinConnections:        database.MinConnections,
-		MaxConnectionLifetime: database.MaxConnectionLifetime,
+		MaxConnections:           database.MaxConnections,
+		MinConnections:           database.MinConnections,
+		MaxConnectionLifetime:    database.MaxConnectionLifetime,
+		StatementTimeout:         database.StatementTimeout,
+		IdleInTransactionTimeout: database.IdleInTransactionTimeout,
 	}, database.ConnectTimeout, time.Second)
 }

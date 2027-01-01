@@ -12,7 +12,6 @@ maxTokens: 128
 capability: valid
 turns:
   - error: rate_limit
-submission: {accepted: false, status: rejected}
 expected:
   accepted: false
   errorCategory: rate_limit

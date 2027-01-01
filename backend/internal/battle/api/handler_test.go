@@ -21,11 +21,29 @@ import (
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/apierror"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/httpapi"
+	"github.com/twhAuto/autonomous_battlefield/backend/test/apicontract/openapitest"
 )
 
+// newTestRouter serves the battle routes and checks each exchange against openapi.yaml.
+func newTestRouter(t *testing.T, battles battleservice.Service) http.Handler {
+	t.Helper()
+	return openapitest.Handler(t, httpapi.NewRouter(NewHandler(battles)))
+}
+
+const (
+	testBattleID  = "7f22e693-bacd-46bb-b942-64fa613cd388"
+	testRequestID = "5b0f7a52-58f5-4a5e-9f0e-0f4f0f6f2b11"
+	testLeagueID  = "9d7a1d2c-6c43-4cf8-9a6e-0c5a1f3b2e10"
+)
+
+// testScenario has the map that every scenario carries.
+var testScenario = game.Scenario{Map: testMap}
+
+var testMap = game.Map{Kind: "hex", Width: 1, Height: 1, Rows: []string{"."}}
+
 func TestCreateBattleReturnsAccepted(t *testing.T) {
-	battles := &fakeBattleService{run: &battleservice.BattleRun{ID: "7f22e693-bacd-46bb-b942-64fa613cd388", Status: "queued"}}
-	router := httpapi.NewRouter(NewHandler(battles))
+	battles := &fakeBattleService{run: &battleservice.BattleRun{ID: "7f22e693-bacd-46bb-b942-64fa613cd388", Status: "queued", ScenarioSnapshot: testScenario}}
+	router := newTestRouter(t, battles)
 	request := httptest.NewRequest(http.MethodPost, "/v1/battles", bytes.NewBufferString(`{
 		"id":"7f22e693-bacd-46bb-b942-64fa613cd388",
 		"scenarioId":"skirmish-v1",
@@ -55,9 +73,9 @@ func TestCreateBattleReturnsAccepted(t *testing.T) {
 
 func TestListScenariosReturnsCatalog(t *testing.T) {
 	battles := &fakeBattleService{scenarios: []battleservice.ScenarioSummary{{
-		ID: "skirmish-v1", RulesVersion: "1", TickDuration: "0s", DecisionIntervalTicks: 10,
+		ID: "skirmish-v1", RulesVersion: "1", TickDuration: "0s", DecisionIntervalTicks: 10, Map: testMap,
 	}}}
-	router := httpapi.NewRouter(NewHandler(battles))
+	router := newTestRouter(t, battles)
 	request := httptest.NewRequest(http.MethodGet, "/v1/scenarios", nil)
 	response := httptest.NewRecorder()
 	router.ServeHTTP(response, request)
@@ -99,13 +117,16 @@ func FuzzEventCursorQuery(f *testing.F) {
 
 func TestListsSafeModelProfilesAndDecisionHistory(t *testing.T) {
 	battles := &fakeBattleService{
-		profiles: []agents.ModelProfile{{ID: "openai", DisplayName: "OpenAI", Provider: "openai", Available: true}},
-		history:  []battleservice.DecisionHistory{{RequestID: "request", FactionID: "faction", Status: "accepted"}},
+		profiles: []agents.ModelProfile{
+			{ID: "openai", DisplayName: "OpenAI", Provider: "openai", Runtime: "api", Scope: "cluster", Available: true},
+			{ID: "unfinished", DisplayName: "No runtime or scope", UnavailableReason: "invalid profile configuration"},
+		},
+		history: []battleservice.DecisionHistory{{RequestID: testRequestID, FactionID: "faction", Status: "accepted", ControllerType: "model"}},
 	}
-	router := httpapi.NewRouter(NewHandler(battles))
+	router := newTestRouter(t, battles)
 	profiles := httptest.NewRecorder()
 	router.ServeHTTP(profiles, httptest.NewRequest(http.MethodGet, "/v1/model-profiles", nil))
-	if profiles.Code != http.StatusOK || !strings.Contains(profiles.Body.String(), "openai") {
+	if profiles.Code != http.StatusOK || !strings.Contains(profiles.Body.String(), "openai") || !strings.Contains(profiles.Body.String(), "unfinished") {
 		t.Fatalf("profiles=%d %s", profiles.Code, profiles.Body.String())
 	}
 	decisions := httptest.NewRecorder()
@@ -122,14 +143,14 @@ func TestGetBattleReturnsStatusAndParticipants(t *testing.T) {
 		Status:     "running",
 		Attempt:    1,
 		ScenarioSnapshot: game.Scenario{
+			Map:      testMap,
 			Factions: []game.FactionSetup{{ID: "faction-a", Name: "A", Controller: game.ControllerConfig{Type: "scripted"}}, {ID: "faction-b", Name: "B", Controller: game.ControllerConfig{Type: "scripted"}}},
 		},
 	}}
-	handler := NewHandler(battles)
+	handler := newTestRouter(t, battles)
 	request := httptest.NewRequest(http.MethodGet, "/v1/battles/7f22e693-bacd-46bb-b942-64fa613cd388", nil)
-	request.SetPathValue("id", "7f22e693-bacd-46bb-b942-64fa613cd388")
 	response := httptest.NewRecorder()
-	handler.GetBattle(response, request)
+	handler.ServeHTTP(response, request)
 
 	if response.Code != http.StatusOK {
 		t.Fatalf("status = %d, want %d", response.Code, http.StatusOK)
@@ -151,12 +172,11 @@ func TestGetBattleReturnsStatusAndParticipants(t *testing.T) {
 
 func TestGetBattleShowsItsLeagueOnlyWhenPresent(t *testing.T) {
 	group := "B"
-	run := &battleservice.BattleRun{ID: "7f22e693-bacd-46bb-b942-64fa613cd388", Status: "running"}
+	run := &battleservice.BattleRun{ID: "7f22e693-bacd-46bb-b942-64fa613cd388", Status: "running", ScenarioSnapshot: testScenario}
 	read := func() map[string]any {
 		request := httptest.NewRequest(http.MethodGet, "/v1/battles/"+run.ID, nil)
-		request.SetPathValue("id", run.ID)
 		response := httptest.NewRecorder()
-		NewHandler(&fakeBattleService{run: run}).GetBattle(response, request)
+		newTestRouter(t, &fakeBattleService{run: run}).ServeHTTP(response, request)
 		var body map[string]any
 		if err := json.NewDecoder(response.Body).Decode(&body); err != nil {
 			t.Fatalf("decode body: %v", err)
@@ -166,11 +186,11 @@ func TestGetBattleShowsItsLeagueOnlyWhenPresent(t *testing.T) {
 	if _, present := read()["league"]; present {
 		t.Fatal("battle outside a league reports one")
 	}
-	run.League = &battleservice.BattleLeague{ID: "league", Name: "Autumn cup", FixtureID: "fixture", Stage: "group", Group: &group, Round: 2, Tie: 2}
+	run.League = &battleservice.BattleLeague{ID: testLeagueID, Name: "Autumn cup", FixtureID: testLeagueID, Stage: "group", Group: &group, Round: 2, Tie: 2}
 	if league, _ := read()["league"].(map[string]any); league["name"] != "Autumn cup" || league["group"] != "B" || league["round"] != 2.0 || league["match"] != "losers" {
 		t.Fatalf("league = %v", league)
 	}
-	run.League = &battleservice.BattleLeague{ID: "league", Name: "Autumn cup", FixtureID: "fixture", Stage: "final", Round: 1, Tie: 1}
+	run.League = &battleservice.BattleLeague{ID: testLeagueID, Name: "Autumn cup", FixtureID: testLeagueID, Stage: "final", Round: 1, Tie: 1}
 	if league, _ := read()["league"].(map[string]any); league["stage"] != "final" || league["match"] != nil {
 		t.Fatalf("knockout league = %v", league)
 	}
@@ -190,8 +210,8 @@ func TestStopBattleResponses(t *testing.T) {
 		{name: "failure", err: errors.New("database"), status: http.StatusInternalServerError},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			battles := &fakeBattleService{run: &battleservice.BattleRun{ID: activeID, Status: "stopped", Attempt: 1}, err: test.err}
-			router := httpapi.NewRouter(NewHandler(battles))
+			battles := &fakeBattleService{run: &battleservice.BattleRun{ID: activeID, Status: "stopped", Attempt: 1, ScenarioSnapshot: testScenario}, err: test.err}
+			router := newTestRouter(t, battles)
 			response := httptest.NewRecorder()
 			router.ServeHTTP(response, httptest.NewRequest(http.MethodPost, "/v1/battles/"+activeID+"/stop", nil))
 			if response.Code != test.status {
@@ -206,8 +226,8 @@ func TestStopBattleResponses(t *testing.T) {
 
 func TestPauseAndResumeBattleRoutes(t *testing.T) {
 	activeID := "7f22e693-bacd-46bb-b942-64fa613cd388"
-	battles := &fakeBattleService{run: &battleservice.BattleRun{ID: activeID, Status: "running", Paused: true, Attempt: 1}}
-	router := httpapi.NewRouter(NewHandler(battles))
+	battles := &fakeBattleService{run: &battleservice.BattleRun{ID: activeID, Status: "running", Paused: true, Attempt: 1, ScenarioSnapshot: testScenario}}
+	router := newTestRouter(t, battles)
 
 	pauseResponse := httptest.NewRecorder()
 	router.ServeHTTP(pauseResponse, httptest.NewRequest(http.MethodPost, "/v1/battles/"+activeID+"/pause", nil))
@@ -245,13 +265,11 @@ func TestGetFactionViewResponses(t *testing.T) {
 		{"failure", errors.New("database"), http.StatusInternalServerError},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			service := &perspectiveBattleService{fakeBattleService: &fakeBattleService{}, view: game.View{VisiblePositions: []game.Position{}}, viewErr: test.err}
-			handler := NewHandler(service)
-			request := httptest.NewRequest(http.MethodGet, "/v1/battles/id/factions/faction/view", nil)
-			request.SetPathValue("id", "7f22e693-bacd-46bb-b942-64fa613cd388")
-			request.SetPathValue("factionId", "faction")
+			service := &perspectiveBattleService{fakeBattleService: &fakeBattleService{}, view: game.View{Map: testMap, VisiblePositions: []game.Position{}}, viewErr: test.err}
+			handler := newTestRouter(t, service)
+			request := httptest.NewRequest(http.MethodGet, "/v1/battles/7f22e693-bacd-46bb-b942-64fa613cd388/factions/faction/view", nil)
 			response := httptest.NewRecorder()
-			handler.GetFactionView(response, request)
+			handler.ServeHTTP(response, request)
 			if response.Code != test.status {
 				t.Fatalf("status=%d", response.Code)
 			}
@@ -263,13 +281,12 @@ func TestListBattleEventsParsesCursor(t *testing.T) {
 	cursor := uint64(9)
 	battles := &fakeBattleService{page: battleservice.BattleEventPage{
 		Attempt: 2, NextCursor: &cursor,
-		Events: []battleservice.StoredBattleEvent{{Attempt: 2, Sequence: 9, Tick: 3, Type: "tick_completed", CreatedAt: time.Now()}},
+		Events: []battleservice.StoredBattleEvent{{Attempt: 2, Sequence: 9, Tick: 3, Type: "opening_completed", Data: map[string]any{}, CreatedAt: time.Now()}},
 	}}
-	handler := NewHandler(battles)
-	request := httptest.NewRequest(http.MethodGet, "/v1/battles/id/events?attempt=2&limit=25&latest=true", nil)
-	request.SetPathValue("id", "7f22e693-bacd-46bb-b942-64fa613cd388")
+	handler := newTestRouter(t, battles)
+	request := httptest.NewRequest(http.MethodGet, "/v1/battles/7f22e693-bacd-46bb-b942-64fa613cd388/events?attempt=2&limit=25&latest=true", nil)
 	response := httptest.NewRecorder()
-	handler.ListEvents(response, request)
+	handler.ServeHTTP(response, request)
 
 	if response.Code != http.StatusOK {
 		t.Fatalf("status = %d, want %d", response.Code, http.StatusOK)
@@ -306,10 +323,10 @@ func TestBattleHandlerMapsErrors(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			handler := NewHandler(&fakeBattleService{err: tt.err})
+			handler := newTestRouter(t, &fakeBattleService{err: tt.err})
 			request := httptest.NewRequest(http.MethodPost, "/v1/battles", bytes.NewBufferString(`{}`))
 			response := httptest.NewRecorder()
-			handler.CreateBattle(response, request)
+			handler.ServeHTTP(response, request)
 			if response.Code != tt.status {
 				t.Fatalf("status = %d, want %d", response.Code, tt.status)
 			}
@@ -333,9 +350,9 @@ func TestCreateBattleRejectsMalformedBody(t *testing.T) {
 		"{",
 		`{"participants":[{"factionId":"faction","controller":{"type":"model","profileId":"safe","provider":"attacker-controlled"}}]}`,
 	} {
-		handler := NewHandler(&fakeBattleService{})
+		handler := newTestRouter(t, &fakeBattleService{})
 		response := httptest.NewRecorder()
-		handler.CreateBattle(response, httptest.NewRequest(http.MethodPost, "/v1/battles", bytes.NewBufferString(body)))
+		handler.ServeHTTP(response, httptest.NewRequest(http.MethodPost, "/v1/battles", bytes.NewBufferString(body)))
 		if response.Code != http.StatusBadRequest {
 			t.Fatalf("status = %d, want %d", response.Code, http.StatusBadRequest)
 		}
@@ -343,11 +360,10 @@ func TestCreateBattleRejectsMalformedBody(t *testing.T) {
 }
 
 func TestGetBattleMapsMalformedID(t *testing.T) {
-	handler := NewHandler(&fakeBattleService{err: battleservice.ErrInvalidBattle})
+	handler := newTestRouter(t, &fakeBattleService{err: battleservice.ErrInvalidBattle})
 	request := httptest.NewRequest(http.MethodGet, "/v1/battles/not-a-uuid", nil)
-	request.SetPathValue("id", "not-a-uuid")
 	response := httptest.NewRecorder()
-	handler.GetBattle(response, request)
+	handler.ServeHTTP(response, request)
 	if response.Code != http.StatusBadRequest {
 		t.Fatalf("status = %d, want %d", response.Code, http.StatusBadRequest)
 	}
@@ -363,11 +379,10 @@ func TestGetBattleMapsReadErrors(t *testing.T) {
 		{name: "internal", err: errors.New("database unavailable"), status: http.StatusInternalServerError},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			handler := NewHandler(&fakeBattleService{err: test.err})
+			handler := newTestRouter(t, &fakeBattleService{err: test.err})
 			request := httptest.NewRequest(http.MethodGet, "/v1/battles/id", nil)
-			request.SetPathValue("id", "id")
 			response := httptest.NewRecorder()
-			handler.GetBattle(response, request)
+			handler.ServeHTTP(response, request)
 			if response.Code != test.status {
 				t.Fatalf("status = %d, want %d", response.Code, test.status)
 			}
@@ -378,11 +393,10 @@ func TestGetBattleMapsReadErrors(t *testing.T) {
 func TestListEventsRejectsInvalidQueryParameters(t *testing.T) {
 	for _, query := range []string{"limit=many", "after=-1", "attempt=many", "latest=sometimes"} {
 		t.Run(query, func(t *testing.T) {
-			handler := NewHandler(&fakeBattleService{})
+			handler := newTestRouter(t, &fakeBattleService{})
 			request := httptest.NewRequest(http.MethodGet, "/v1/battles/id/events?"+query, nil)
-			request.SetPathValue("id", "id")
 			response := httptest.NewRecorder()
-			handler.ListEvents(response, request)
+			handler.ServeHTTP(response, request)
 			if response.Code != http.StatusBadRequest {
 				t.Fatalf("status = %d, want %d", response.Code, http.StatusBadRequest)
 			}
@@ -402,11 +416,10 @@ func TestListEventsMapsServiceErrorsAndDefaults(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			service := &fakeBattleService{err: test.err}
-			handler := NewHandler(service)
+			handler := newTestRouter(t, service)
 			request := httptest.NewRequest(http.MethodGet, "/v1/battles/id/events", nil)
-			request.SetPathValue("id", "id")
 			response := httptest.NewRecorder()
-			handler.ListEvents(response, request)
+			handler.ServeHTTP(response, request)
 			if response.Code != test.status {
 				t.Fatalf("status = %d, want %d", response.Code, test.status)
 			}
@@ -522,7 +535,7 @@ func TestGetAllowanceReturnsTheCallersAllowance(t *testing.T) {
 		ServiceUnfinished: 3, ServiceUnfinishedLimit: 4, ResetAt: time.Date(2026, 11, 3, 0, 0, 0, 0, time.UTC),
 	}}
 	response := httptest.NewRecorder()
-	httpapi.NewRouter(NewHandler(battles)).ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/v1/battles/allowance", nil))
+	newTestRouter(t, battles).ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/v1/battles/allowance", nil))
 	if response.Code != http.StatusOK || response.Header().Get("Cache-Control") != "no-store" {
 		t.Fatalf("status = %d, Cache-Control = %q", response.Code, response.Header().Get("Cache-Control"))
 	}
@@ -534,7 +547,7 @@ func TestGetAllowanceReturnsTheCallersAllowance(t *testing.T) {
 	// An Admin's allowance omits the limits it is not subject to.
 	battles.allowance = battleservice.Allowance{StartedToday: 7, ResetAt: battles.allowance.ResetAt}
 	response = httptest.NewRecorder()
-	httpapi.NewRouter(NewHandler(battles)).ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/v1/battles/allowance", nil))
+	newTestRouter(t, battles).ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/v1/battles/allowance", nil))
 	want = `{"limited":false,"startedToday":7,"unfinished":0,"serviceUnfinished":0,"resetAt":"2026-11-03T00:00:00Z"}`
 	if got := strings.TrimSpace(response.Body.String()); got != want {
 		t.Fatalf("admin body = %s; want %s", got, want)
@@ -544,7 +557,7 @@ func TestGetAllowanceReturnsTheCallersAllowance(t *testing.T) {
 func TestGetAllowanceHidesStorageErrors(t *testing.T) {
 	battles := &fakeBattleService{err: errors.New("connection refused")}
 	response := httptest.NewRecorder()
-	httpapi.NewRouter(NewHandler(battles)).ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/v1/battles/allowance", nil))
+	newTestRouter(t, battles).ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/v1/battles/allowance", nil))
 	if response.Code != http.StatusInternalServerError || strings.Contains(response.Body.String(), "connection refused") {
 		t.Fatalf("status = %d, body = %s", response.Code, response.Body.String())
 	}

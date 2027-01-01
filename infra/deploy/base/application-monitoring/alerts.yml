@@ -38,6 +38,15 @@ groups:
           summary: Battlefield metrics target is down
           description: "Prometheus has been unable to scrape {{ $labels.component }} pod {{ $labels.scrape_pod }} for five minutes."
 
+      - alert: BattlefieldEngineNotClaiming
+        expr: battlefield_engine_worker_ready{component="engine"} == 0
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: Engine cannot claim battles
+          description: "Engine pod {{ $labels.scrape_pod }} has failed to claim battles for five minutes. Its battle_claim_failed logs name the database error."
+
       - alert: BattlefieldAPIAvailabilityBudgetBurnFast
         expr: |
           (

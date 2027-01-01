@@ -10,6 +10,7 @@ own the detail:
 - [Frontend guide](frontend-guide.md): feature ownership, shared contracts and styles.
 - [Tooling guide](tooling-guide.md): scripts, test layout and CI implementation.
 - [Releases](releases.md): image versions, image reuse, the release file and changes to battle rules.
+- [Reuse in another game](reuse.md): what a second game could take, and what belongs to this one.
 
 On this page: [repository map](#repository-map) · [layers](#layers) · [executables](#executable-entry-points) ·
 [change paths](#common-change-paths) ·
@@ -48,7 +49,7 @@ autonomous_battlefield/
 │   │   ├── telemetry/          # The game's log messages and the traces it always keeps
 │   │   └── ...                 # app, config
 │   ├── test/                   # Cross-package tests and fixtures; no runtime code
-│   │   ├── apicontract/        # openapi.yaml stays in step with served routes
+│   │   ├── apicontract/        # openapi.yaml stays in step with served routes, error codes and bodies
 │   │   ├── boundaries/         # Forbidden dependencies and the generated component map
 │   │   ├── conventions/        # Source checks, such as span errors going through tracing.RecordError
 │   │   ├── integration/        # End-to-end API and engine run against PostgreSQL
@@ -93,7 +94,8 @@ The system has four layers. A layer says what something is for, not which folder
 The game may use the platform, but the platform must not use the game, which
 [`test/boundaries`](../../backend/test/boundaries/boundaries_test.go) checks. The game says
 what runs and what it needs; infra decides where and how. Nothing here needs a checkout of
-`ordinalfrontier-infra` to build, test or run the game locally.
+`ordinalfrontier-infra` to build, test or run the game locally. What a second game could take
+from these layers is in [reuse in another game](reuse.md).
 
 Infra reads these files from the release it deploys, so moving or renaming one breaks
 delivery until infra follows:
@@ -102,7 +104,10 @@ delivery until infra follows:
 - the supported CLI versions and managed settings in `infra/deploy/agent-vm`;
 - the [settings list](../../backend/settings/environment.json) and its
   [rules](../../scripts/lib/application-rules.cjs);
-- the load scenario `backend/test/performance/k6-smoke.js`.
+- the load scenario `backend/test/performance/k6-smoke.js`;
+- the constant `ProtocolVersion` in
+  [`contract.go`](../../backend/internal/platform/agents/contract.go), to warn before a release
+  that the CLI worker must be updated.
 
 ## Executable entry points
 
@@ -144,8 +149,11 @@ each internal package, and the rules that keep them apart.
 4. Update the handler response.
 5. Document the field in [`openapi.yaml`](../architecture/openapi.yaml) and, when its
    behavior needs explanation, in the [HTTP API reference](../architecture/api.md).
-   The contract test checks routes, not field shapes.
-6. Update `frontend/src/features/battles/api/battles.ts`.
+   Handler tests fail while the document and the response differ; wrap the handler of a
+   new test suite in
+   [`openapitest.Handler`](../../backend/test/apicontract/openapitest/openapitest.go).
+6. Run `npm run generate:api` in `frontend/` to update the
+   [generated API types](frontend-guide.md#shared-contracts-and-styles).
 7. Update the consuming page/component and both backend/frontend tests.
 
 ### Add a plan field

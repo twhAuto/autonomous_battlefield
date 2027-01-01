@@ -1,7 +1,7 @@
 // Names a league fixture for people: a group's opening, winners' or losers' match or its
 // decider, or a knockout stage's tie. The league and battle pages share these names.
 
-export type LeagueMatch = 'opening' | 'winners' | 'losers' | 'decider'
+import type { LeagueMatch } from '../api/generated'
 
 /** Where a fixture sits in its league, as league and battle reads report it. */
 export interface MatchPlace {

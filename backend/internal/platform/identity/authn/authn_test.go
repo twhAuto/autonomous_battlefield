@@ -13,12 +13,20 @@ import (
 	"time"
 
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/apierror"
+	"github.com/twhAuto/autonomous_battlefield/backend/test/apicontract/openapitest"
 )
+
+// sessionRoutes serves the sign-in routes and checks each exchange against openapi.yaml.
+func sessionRoutes(t *testing.T, manager *Manager) http.Handler {
+	t.Helper()
+	mux := http.NewServeMux()
+	NewRoutes(manager).RegisterRoutes(mux)
+	return openapitest.Handler(t, mux)
+}
 
 func TestLoginSessionAndLogout(t *testing.T) {
 	manager := testManager()
-	router := http.NewServeMux()
-	NewRoutes(manager).RegisterRoutes(router)
+	router := sessionRoutes(t, manager)
 
 	login := httptest.NewRecorder()
 	router.ServeHTTP(login, httptest.NewRequest(http.MethodPost, "/v1/auth/login", bytes.NewBufferString(`{"username":"admin","password":"correct-password"}`)))
@@ -51,8 +59,7 @@ func TestLoginSessionAndLogout(t *testing.T) {
 
 func TestLoginRejectsInvalidAndMalformedCredentials(t *testing.T) {
 	manager := testManager()
-	router := http.NewServeMux()
-	NewRoutes(manager).RegisterRoutes(router)
+	router := sessionRoutes(t, manager)
 
 	bodies := map[string]string{}
 	for _, test := range []struct {
@@ -94,8 +101,7 @@ func TestLoginRejectsInvalidAndMalformedCredentials(t *testing.T) {
 
 func TestSessionRejectsMissingTamperedAndExpiredTokens(t *testing.T) {
 	manager := testManager()
-	router := http.NewServeMux()
-	NewRoutes(manager).RegisterRoutes(router)
+	router := sessionRoutes(t, manager)
 
 	missing := httptest.NewRecorder()
 	router.ServeHTTP(missing, httptest.NewRequest(http.MethodGet, "/v1/auth/session", nil))
@@ -157,9 +163,8 @@ func TestAuthenticationMiddlewareProtectsOnlyApplicationAPI(t *testing.T) {
 }
 
 func TestDisabledAuthenticationPreservesLocalWorkflow(t *testing.T) {
-	manager := NewManager(Config{})
-	routes := http.NewServeMux()
-	NewRoutes(manager).RegisterRoutes(routes)
+	manager := NewManager(Config{Mode: "disabled-development"})
+	routes := sessionRoutes(t, manager)
 	session := httptest.NewRecorder()
 	routes.ServeHTTP(session, httptest.NewRequest(http.MethodGet, "/v1/auth/session", nil))
 	if session.Code != http.StatusOK || !strings.Contains(session.Body.String(), `"enabled":false`) {
@@ -176,7 +181,7 @@ func TestDisabledAuthenticationPreservesLocalWorkflow(t *testing.T) {
 
 func testManager() *Manager {
 	manager := NewManager(Config{
-		Enabled: true, Username: "admin", Password: "correct-password",
+		Mode: "local-password", Enabled: true, Username: "admin", Password: "correct-password",
 		SessionSecret: "a-session-signing-secret-with-32-bytes", SessionTTL: time.Hour, CookieSecure: true,
 	})
 	manager.now = func() time.Time { return time.Unix(1_800_000_000, 0) }

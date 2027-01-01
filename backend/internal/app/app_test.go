@@ -31,6 +31,7 @@ import (
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/httpapi"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/identity/authn"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/telemetry"
+	"github.com/twhAuto/autonomous_battlefield/backend/test/apicontract/openapitest"
 )
 
 func TestNewAPIComposesHTTPApplication(t *testing.T) {
@@ -80,7 +81,7 @@ func TestNewAPIWithAuthenticationProtectsApplicationRoutes(t *testing.T) {
 		SessionSecret: "a-test-session-secret-with-32-characters", SessionTTL: time.Hour,
 	}})
 	response := httptest.NewRecorder()
-	application.HTTPHandler().ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/v1/factions", nil))
+	openapitest.Handler(t, application.HTTPHandler()).ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/v1/factions", nil))
 	if response.Code != http.StatusUnauthorized || response.Header().Get("X-Request-ID") == "" {
 		t.Fatalf("status=%d request ID=%q", response.Code, response.Header().Get("X-Request-ID"))
 	}
@@ -95,7 +96,7 @@ func TestNewAPIWithAuthenticationProtectsApplicationRoutes(t *testing.T) {
 // revealed; the auth routes bypass that policy, so a wrong method on them reaches
 // ServeMux, whose plain-text 405 the router replaces.
 func TestAssembledAPIReturnsTheEnvelopeForUnmatchedRequests(t *testing.T) {
-	handler := New(appDatabase{}, &catalog.Catalog{}, 10_000, Options{}).HTTPHandler()
+	handler := openapitest.Handler(t, New(appDatabase{}, &catalog.Catalog{}, 10_000, Options{}).HTTPHandler())
 
 	for _, denied := range [][2]string{{http.MethodGet, "/v1/no-such-route"}, {http.MethodPatch, "/v1/factions"}, {http.MethodGet, "/v1/auth/no-such-route"}} {
 		response := httptest.NewRecorder()
@@ -173,7 +174,7 @@ type cachedBattle struct{ reads int }
 
 func (c *cachedBattle) Get(_ context.Context, id string) (*service.BattleRun, error) {
 	c.reads++
-	return &service.BattleRun{ID: id, Status: "completed", CurrentTick: 42, Result: &game.Result{}}, nil
+	return &service.BattleRun{ID: id, Status: "completed", CurrentTick: 42, Result: &game.Result{Factions: []game.FactionStats{}}, ScenarioSnapshot: game.Scenario{Map: game.Map{Rows: []string{}}}}, nil
 }
 func (c *cachedBattle) Set(context.Context, *service.BattleRun) error { return nil }
 
@@ -183,7 +184,7 @@ func TestCachedResultHTTPAndAuthentication(t *testing.T) {
 	// appDatabase.QueryRow returns nil: this request must be served entirely from cache.
 	application := New(appDatabase{}, &catalog.Catalog{}, 100, Options{Cache: cache})
 	response := httptest.NewRecorder()
-	application.HTTPHandler().ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/v1/battles/"+id, nil))
+	openapitest.Handler(t, application.HTTPHandler()).ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/v1/battles/"+id, nil))
 	var result struct {
 		ID          string
 		Status      string
@@ -198,7 +199,7 @@ func TestCachedResultHTTPAndAuthentication(t *testing.T) {
 	}
 	protected := New(appDatabase{}, &catalog.Catalog{}, 100, Options{Auth: authn.Config{Enabled: true, SessionSecret: "test-secret-with-at-least-32-characters", SessionTTL: time.Hour}, Cache: cache})
 	response = httptest.NewRecorder()
-	protected.HTTPHandler().ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/v1/battles/"+id, nil))
+	openapitest.Handler(t, protected.HTTPHandler()).ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/v1/battles/"+id, nil))
 	if response.Code != http.StatusUnauthorized || cache.reads != 1 {
 		t.Fatal("authentication did not precede cache lookup")
 	}
@@ -224,7 +225,7 @@ func TestAccessLogSharesIncomingTrace(t *testing.T) {
 	request.Header.Set("traceparent", "00-01000000000000000000000000000000-0200000000000000-01")
 	request.Header.Set("X-Request-ID", "request-123")
 	response := httptest.NewRecorder()
-	application.HTTPHandler().ServeHTTP(response, request)
+	openapitest.Handler(t, application.HTTPHandler()).ServeHTTP(response, request)
 	if response.Code != http.StatusUnauthorized {
 		t.Fatal(response.Code)
 	}

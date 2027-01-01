@@ -13,7 +13,6 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"math/big"
@@ -38,6 +37,7 @@ import (
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/postgres"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/postgres/postgrestest"
 	"github.com/twhAuto/autonomous_battlefield/backend/migrations"
+	"github.com/twhAuto/autonomous_battlefield/backend/test/apicontract/openapitest"
 )
 
 const (
@@ -73,6 +73,21 @@ func TestAPIIntegrationAgainstPostgres(t *testing.T) {
 	users := integrationUsers{alice: alice, bob: bob, tester: api.as(issuer.user("tester")), admin: api.as(issuer.user("admin"))}
 	t.Run("authorization", func(t *testing.T) { checkAuthorization(t, api, users, battleID, blue, red) })
 	t.Run("display names", func(t *testing.T) { checkDisplayNames(t, api, users, battleID) })
+	t.Run("read routes", func(t *testing.T) { checkReadRoutes(t, api, users, battleID) })
+}
+
+// checkReadRoutes reads the routes that no other check covers. The server compares each
+// response, built from stored data, with openapi.yaml.
+func checkReadRoutes(t *testing.T, api *integrationAPI, users integrationUsers, battleID string) {
+	for _, path := range []string{
+		"/v1/faction-rulesets", "/v1/model-profiles", "/v1/battles/allowance", "/v1/battles/rules-versions",
+		"/v1/battles/" + battleID + "/events", "/v1/battles/" + battleID + "/replay",
+		"/v1/leagues", "/v1/analytics", "/v1/analytics/elo", "/v1/faction-background-generations/options",
+	} {
+		for _, client := range []*integrationClient{users.alice, users.tester, users.admin} {
+			api.expect(t, client.get(path), http.StatusOK)
+		}
+	}
 }
 
 // isolatedAPIDatabase migrates a private schema so the in-process engine only claims
@@ -124,7 +139,7 @@ func startIntegrationAPI(t *testing.T, db *pgxpool.Pool, issuer *accessIssuer) *
 	}})
 	lifecycle := httpapi.NewLifecycleHandler(nil)
 	lifecycle.Activate(application.HTTPHandler(), db, nil)
-	server := httptest.NewServer(lifecycle)
+	server := httptest.NewServer(openapitest.Handler(t, lifecycle))
 	t.Cleanup(server.Close)
 	return &integrationAPI{base: server.URL, client: server.Client()}
 }
@@ -140,13 +155,11 @@ func startIntegrationEngine(t *testing.T, db *pgxpool.Pool) {
 		t.Fatalf("worker.New() returned an error: %v", err)
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	stopped := make(chan error, 1)
-	go func() { stopped <- engine.Run(ctx) }()
+	stopped := make(chan struct{})
+	go func() { defer close(stopped); engine.Run(ctx) }()
 	t.Cleanup(func() {
 		cancel()
-		if err := <-stopped; err != nil && !errors.Is(err, context.Canceled) {
-			t.Errorf("engine stopped with an error: %v", err)
-		}
+		<-stopped
 	})
 }
 

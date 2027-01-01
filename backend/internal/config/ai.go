@@ -71,10 +71,6 @@ func parseAgent(raw fileConfig) (Agent, error) {
 }
 
 func parseGateway(raw fileConfig) (Gateway, error) {
-	address, err := aiGatewayAddress(raw.AI.AIGatewayAddress, raw.AI.LegacyMCPAddress)
-	if err != nil {
-		return Gateway{}, err
-	}
 	capabilitySecret := strings.TrimSpace(os.Getenv(envCapabilitySecret))
 	if err := requireSecret(envCapabilitySecret, capabilitySecret, minimumSecretBytes); err != nil {
 		return Gateway{}, err
@@ -87,21 +83,11 @@ func parseGateway(raw fileConfig) (Gateway, error) {
 		return Gateway{}, fmt.Errorf("environment variables %q and %q must hold different secrets", envAgentSecret, envCapabilitySecret)
 	}
 	return Gateway{
-		Address:          address,
+		Address:          stringOrDefault(raw.AI.AIGatewayAddress, ":8084"),
 		AllowedOrigins:   append([]string(nil), raw.AI.AllowedOrigins...),
 		CapabilitySecret: capabilitySecret,
 		AgentSecret:      agentSecret,
 	}, nil
-}
-
-// aiGatewayAddress accepts the legacy mcpAddress key so ConfigMaps can switch keys
-// only after every rollback target understands aiGatewayAddress.
-func aiGatewayAddress(current, legacy string) (string, error) {
-	current, legacy = strings.TrimSpace(current), strings.TrimSpace(legacy)
-	if current != "" && legacy != "" && current != legacy {
-		return "", fmt.Errorf("ai.aiGatewayAddress and legacy ai.mcpAddress disagree; set only ai.aiGatewayAddress")
-	}
-	return stringOrDefault(current, stringOrDefault(legacy, ":8084")), nil
 }
 
 func parseAIEnvironment(value string) (string, error) {

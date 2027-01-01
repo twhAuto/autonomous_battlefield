@@ -1,6 +1,6 @@
 // Exercises decisions against PostgreSQL together with the agent tasks that ask models for
-// plans: from the request to the settled plan, every way a decision ends, and who wins when an
-// answer and the engine's deadline meet.
+// plans: from the request to the settled plan, every way a decision ends, who wins when an
+// answer and the engine's deadline meet, and a claim that overlaps the end of the battle.
 
 package repo
 
@@ -25,7 +25,9 @@ import (
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/game/controller"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents/tasks"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/identity/authn"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/postgres"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/postgres/postgrestest"
 	"github.com/twhAuto/autonomous_battlefield/backend/migrations"
 )
 
@@ -78,11 +80,16 @@ func newDecisionBench(t *testing.T) *decisionBench {
 	return b
 }
 
+func (b *decisionBench) battleParams() battleservice.CreateBattleParams {
+	b.Helper()
+	scenario := repositoryTestScenario()
+	return battleservice.CreateBattleParams{ID: randomUUID(b.T), ScenarioID: scenario.ID, ScenarioDigest: "digest", ScenarioSnapshot: scenario, RequestedTicks: 2}
+}
+
 // battle starts another battle, changed as asked.
 func (b *decisionBench) battle(change func(*battleservice.CreateBattleParams)) string {
 	b.Helper()
-	scenario := repositoryTestScenario()
-	params := battleservice.CreateBattleParams{ID: randomUUID(b.T), ScenarioID: scenario.ID, ScenarioDigest: "digest", ScenarioSnapshot: scenario, RequestedTicks: 2}
+	params := b.battleParams()
 	if change != nil {
 		change(&params)
 	}
@@ -399,26 +406,11 @@ func (b *decisionBench) whileHeld(component *Postgres, first func(*Postgres), se
 		defer close(done)
 		second()
 	}()
-	b.waitForWaiter(tx.Conn().PgConn().PID())
+	postgrestest.WaitForWaiters(b, b.db, tx, 1)
 	if err := tx.Commit(b.ctx); err != nil {
 		b.Fatal(err)
 	}
 	<-done
-}
-
-// waitForWaiter returns once a connection waits for a lock that the given one holds.
-func (b *decisionBench) waitForWaiter(holder uint32) {
-	b.Helper()
-	for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline); time.Sleep(5 * time.Millisecond) {
-		var waits bool
-		if err := b.db.QueryRow(b.ctx, `SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid)))`, int32(holder)).Scan(&waits); err != nil {
-			b.Fatal(err)
-		}
-		if waits {
-			return
-		}
-	}
-	b.Error("nothing waited for the open transaction")
 }
 
 func TestAnAnswerAndTheFallbackWaitForEachOther(t *testing.T) {
@@ -634,25 +626,28 @@ func TestARunEndsWithTheDecisionWindow(t *testing.T) {
 	b.requirePending(3)
 }
 
+// battleEnds holds the ways to end a battle, or its attempt, while decisions are still open.
+var battleEnds = map[string]func(*decisionBench) error{
+	"stopped": func(b *decisionBench) error { return b.api.StopBattle(b.ctx, b.battleID) },
+	"expired": func(b *decisionBench) error {
+		b.exec(`UPDATE battle_runs SET created_at = now() - interval '61 minutes' WHERE id = $1`, b.battleID)
+		return b.engine.ExpireBattles(b.ctx)
+	},
+	"requeued": func(b *decisionBench) error {
+		lease := queue.Lease{BattleID: b.battleID, Attempt: 1, Owner: "engine"}
+		if err := b.engine.RequeueBattle(b.ctx, lease); err != nil {
+			return err
+		}
+		if err := b.engine.RequeueBattle(b.ctx, lease); !errors.Is(err, queue.ErrLeaseLost) {
+			b.Errorf("requeued twice: %v", err)
+		}
+		return nil
+	},
+}
+
 // Whatever ends a battle, or its attempt, no worker may start one of its decisions afterwards.
 func TestDecisionsCloseWithTheirBattle(t *testing.T) {
-	for name, end := range map[string]func(*decisionBench) error{
-		"stopped": func(b *decisionBench) error { return b.api.StopBattle(b.ctx, b.battleID) },
-		"expired": func(b *decisionBench) error {
-			b.exec(`UPDATE battle_runs SET created_at = now() - interval '61 minutes' WHERE id = $1`, b.battleID)
-			return b.engine.ExpireBattles(b.ctx)
-		},
-		"requeued": func(b *decisionBench) error {
-			lease := queue.Lease{BattleID: b.battleID, Attempt: 1, Owner: "engine"}
-			if err := b.engine.RequeueBattle(b.ctx, lease); err != nil {
-				return err
-			}
-			if err := b.engine.RequeueBattle(b.ctx, lease); !errors.Is(err, queue.ErrLeaseLost) {
-				b.Errorf("requeued twice: %v", err)
-			}
-			return nil
-		},
-	} {
+	for name, end := range battleEnds {
 		t.Run(name, func(t *testing.T) { testDecisionsCloseWithTheirBattle(newDecisionBench(t), end) })
 	}
 }
@@ -680,4 +675,50 @@ func testDecisionsCloseWithTheirBattle(b *decisionBench, end func(*decisionBench
 	// An engine that has not noticed yet must not play a fallback into the ended attempt.
 	b.settle(running)
 	b.requireDecision("settled after the end", running, "failed", ai.CategoryBattleStopped, "")
+}
+
+// A claim locks its task and then the policy row, and the end of a battle locks the battle and
+// then its tasks. So a claim must never go on to the battle, or the two could wait for each
+// other for good. A new battle waits for the same policy row.
+func TestStartingADecisionWhileItsBattleEndsIsNoDeadlock(t *testing.T) {
+	for name, end := range battleEnds {
+		t.Run(name, func(t *testing.T) { testStartWhileTheBattleEnds(newDecisionBench(t), end) })
+	}
+}
+
+func testStartWhileTheBattleEnds(b *decisionBench, end func(*decisionBench) error) {
+	id := b.open(b.params()).ID
+	policy, err := b.db.Begin(b.ctx)
+	if err != nil {
+		b.Fatal(err)
+	}
+	defer policy.Rollback(b.ctx)
+	if _, err := policy.Exec(b.ctx, `SELECT id FROM runtime_policy WHERE id FOR UPDATE`); err != nil {
+		b.Fatal(err)
+	}
+	player := authn.WithActor(b.ctx, authn.Actor{ID: "player", Role: authn.Player})
+	steps := []struct {
+		name string
+		run  func() error
+	}{
+		{"start the decision", func() error { _, err := b.claim(); return err }},
+		{"end its battle", func() error { return end(b) }},
+		{"create another battle", func() error { return b.api.CreateBattle(player, b.battleParams()) }},
+	}
+	results := make([]error, len(steps))
+	var all sync.WaitGroup
+	for i, step := range steps {
+		all.Go(func() { results[i] = step.run() })
+		postgrestest.WaitForWaiters(b, b.db, policy, i+1)
+	}
+	if err := policy.Commit(b.ctx); err != nil {
+		b.Error(err)
+	}
+	all.Wait()
+	for i, step := range steps {
+		if results[i] != nil {
+			b.Errorf("%s: %v", step.name, results[i])
+		}
+	}
+	b.requireDecision("started", id, "failed", ai.CategoryBattleStopped, "")
 }

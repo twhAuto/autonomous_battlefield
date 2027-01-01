@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -12,18 +13,19 @@ import (
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai"
 	battleservice "github.com/twhAuto/autonomous_battlefield/backend/internal/battle/service"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/game"
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/httpapi"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/game/controller"
 )
 
 type contextService struct {
 	*fakeBattleService
-	err  error
-	args []any
+	err     error
+	args    []any
+	context *battleservice.DecisionObservation
 }
 
 func (s *contextService) GetDecisionContext(_ context.Context, battleID, requestID string, attempt int) (battleservice.SavedDecisionContext, error) {
 	s.args = []any{battleID, requestID, attempt}
-	return battleservice.SavedDecisionContext{RequestID: requestID, BattleID: battleID, Attempt: attempt}, s.err
+	return battleservice.SavedDecisionContext{RequestID: requestID, BattleID: battleID, Attempt: attempt, Context: s.context}, s.err
 }
 
 func TestContextRoute(t *testing.T) {
@@ -38,11 +40,11 @@ func TestContextRoute(t *testing.T) {
 		t.Run(tc.query+http.StatusText(tc.status), func(t *testing.T) {
 			service := &contextService{fakeBattleService: &fakeBattleService{}, err: tc.err}
 			response := httptest.NewRecorder()
-			httpapi.NewRouter(NewHandler(service)).ServeHTTP(response, httptest.NewRequest("GET", "/v1/battles/battle/decisions/request/context?attempt="+tc.query, nil))
+			newTestRouter(t, service).ServeHTTP(response, httptest.NewRequest("GET", "/v1/battles/"+testBattleID+"/decisions/"+testRequestID+"/context?attempt="+tc.query, nil))
 			if response.Code != tc.status {
 				t.Fatalf("%d: %s", response.Code, response.Body.String())
 			}
-			if tc.status == 200 && (service.args[0] != "battle" || service.args[1] != "request" || service.args[2] != 2) {
+			if tc.status == 200 && (service.args[0] != testBattleID || service.args[1] != testRequestID || service.args[2] != 2) {
 				t.Fatal(service.args)
 			}
 			if strings.Contains(response.Body.String(), "private DB error") {
@@ -51,9 +53,29 @@ func TestContextRoute(t *testing.T) {
 		})
 	}
 	response := httptest.NewRecorder()
-	httpapi.NewRouter(NewHandler(&fakeBattleService{})).ServeHTTP(response, httptest.NewRequest("GET", "/v1/battles/battle/decisions/request/context?attempt=2", nil))
+	newTestRouter(t, &fakeBattleService{}).ServeHTTP(response, httptest.NewRequest("GET", "/v1/battles/"+testBattleID+"/decisions/"+testRequestID+"/context?attempt=2", nil))
 	if response.Code != 404 {
 		t.Fatal(response.Code)
+	}
+}
+
+// The router compares the body with the API contract, which must allow the largest saved plan.
+func TestContextWithASavedObservationFollowsTheContract(t *testing.T) {
+	orders := make([]controller.ProductionOrder, controller.MaximumProductionOrders)
+	for i := range orders {
+		orders[i] = controller.ProductionOrder{BuildingID: fmt.Sprintf("a:barracks:%d", i), UnitType: "vanguard", Enabled: true}
+	}
+	service := &contextService{fakeBattleService: &fakeBattleService{}, context: &battleservice.DecisionObservation{
+		FactionName: "Saved name",
+		View:        game.View{State: game.State{BattleID: testBattleID, Tick: 8}, Map: game.Map{Rows: []string{"..."}}, VisiblePositions: []game.Position{}},
+		Legal:       ai.LegalChoices{ActionKinds: []string{"attack"}, Units: []game.UnitType{{ID: "vanguard", Cost: 35}}},
+		ActivePlan:  controller.PlanProposal{Name: "saved", ProductionOrders: &orders},
+		Memory:      []ai.FactionMemoryEntry{{}},
+	}}
+	response := httptest.NewRecorder()
+	newTestRouter(t, service).ServeHTTP(response, httptest.NewRequest("GET", "/v1/battles/"+testBattleID+"/decisions/"+testRequestID+"/context?attempt=2", nil))
+	if response.Code != http.StatusOK || strings.Count(response.Body.String(), "a:barracks:") != len(orders) {
+		t.Fatalf("%d: %s", response.Code, response.Body.String())
 	}
 }
 

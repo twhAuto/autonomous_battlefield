@@ -53,7 +53,8 @@ var LogMessages = logging.Messages{
 	Titles: map[string]string{
 		"database_connect_retry":       "Database connection failed; retrying",
 		"database_connected":           "Database connected",
-		"battle_worker_ready":          "Battle worker ready to claim queued battles",
+		"battle_worker_ready":          "Battle worker started; claiming queued battles",
+		"battle_claim_failed":          "Battle claim failed; retrying",
 		"battle_claimed":               "Battle claimed; starting simulation",
 		"battle_progress":              "Battle simulation progressing",
 		"battle_tick_completed":        "Battle tick persisted",
@@ -61,6 +62,7 @@ var LogMessages = logging.Messages{
 		"battle_processing_stopped":    "Battle processing stopped after an error",
 		"battle_lease_lost":            "Battle ownership lost; worker stopped processing",
 		"battle_requeued_for_shutdown": "Battle requeued for another worker during shutdown",
+		"battle_requeued_after_limit":  "Battle requeued after PostgreSQL cancelled a statement",
 		"decision_window_started":      "Preparing faction decisions",
 		"decision_window_waiting":      "Waiting for faction decisions",
 		"decision_window_completed":    "Faction decisions resolved; resuming simulation",

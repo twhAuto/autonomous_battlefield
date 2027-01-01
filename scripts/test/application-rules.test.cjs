@@ -42,13 +42,6 @@ test('each component has a database login of its own', () => {
   refuses({API_DATABASE_URL:'', ENGINE_DATABASE_URL:''}, /API_DATABASE_URL, ENGINE_DATABASE_URL: each component/);
 });
 
-test('the AI gateway address may keep its earlier name', () => {
-  const legacy = address('legacy:password');
-  check({MCP_DATABASE_URL:legacy, AI_GATEWAY_DATABASE_URL:''});
-  check({MCP_DATABASE_URL:legacy, AI_GATEWAY_DATABASE_URL:legacy});
-  refuses({MCP_DATABASE_URL:legacy}, /disagree/);
-});
-
 test('worker and gateway secrets are private and distinct', () => {
   check({});
   for (const key of ['BATTLEFIELD_AGENT_SECRET','BATTLEFIELD_MCP_CAPABILITY_SECRET']) {

@@ -1,7 +1,7 @@
 // Exercises league storage against PostgreSQL in a private schema, so the engine-idle
 // check sees only this test's battles: creation and reads, fixture outcomes joined from
-// battles with their rules versions, the scheduler lock, cancellation, disqualification,
-// and the league shown on a battle read.
+// battles with their rules versions, the scheduler lock and who waits for it, cancellation,
+// disqualification, and the league shown on a battle read.
 
 package repo
 
@@ -180,7 +180,7 @@ func TestSchedulerStoreAgainstPostgres(t *testing.T) {
 		outcome.Factions[away].DamageDealt != 150 {
 		t.Fatalf("fixture outcome = %+v", outcome)
 	}
-	semifinals := []league.Fixture{{ID: uuid(t), Sequence: 4, Stage: league.StageSemifinal, Round: 1, Tie: 1, Home: 0, Away: 3, ScenarioID: "frontier-siege", Status: league.FixturePending}}
+	semifinals := semifinal(t)
 	schedule(t, repo, func(ctx context.Context, store leagueservice.SchedulerStore) error {
 		for range 2 {
 			if err := store.AddFixtures(ctx, l.ID, semifinals); err != nil {
@@ -197,6 +197,12 @@ func TestSchedulerStoreAgainstPostgres(t *testing.T) {
 	if err != nil || len(summaries) != 1 || *summaries[0].ChampionName != "Faction 3" || summaries[0].Settled != 0 || summaries[0].GroupCount != 2 {
 		t.Fatalf("summaries = %+v, %v", summaries, err)
 	}
+}
+
+// semifinal is a match that a pass opens after the group stage.
+func semifinal(t *testing.T) []league.Fixture {
+	t.Helper()
+	return []league.Fixture{{ID: uuid(t), Sequence: 4, Stage: league.StageSemifinal, Round: 1, Tie: 1, Home: 0, Away: 3, ScenarioID: "frontier-siege", Status: league.FixturePending}}
 }
 
 // startFirstFixture is a pass that sees an idle engine, queues battleID, and links it
@@ -297,6 +303,60 @@ func TestScheduleLockAdmitsOnePassAtATime(t *testing.T) {
 	if ran, err := repo.Schedule(context.Background(), func(context.Context, leagueservice.SchedulerStore) error { return failure }); !ran || !errors.Is(err, failure) {
 		t.Fatalf("failing pass = %v, %v", ran, err)
 	}
+}
+
+// A pass locks fixtures before their league, and a cancellation locks the league first. Only
+// the scheduler lock, taken before any row, keeps the two from waiting for each other for good.
+func TestLeagueChangesWaitForAPassBeforeTheyLockRows(t *testing.T) {
+	db := privateDatabase(t)
+	repo := NewPostgres(asAPI(t, db))
+	for name, change := range map[string]func(repo *Postgres, leagueID, battleID string) error{
+		"cancellation": cancelAfterPass, "disqualification": disqualifyAfterPass,
+	} {
+		t.Run(name, func(t *testing.T) {
+			l, battleID, changed := sampleLeague(t), uuid(t), make(chan error, 1)
+			if err := repo.CreateLeague(context.Background(), l); err != nil {
+				t.Fatal(err)
+			}
+			insertBattle(t, db, battleID)
+			schedule(t, repo, func(ctx context.Context, store leagueservice.SchedulerStore) error {
+				started := l.Fixtures[0]
+				started.Status, started.Attempts, started.BattleID = league.FixtureRunning, 1, &battleID
+				if err := store.SaveFixture(ctx, started); err != nil {
+					return err
+				}
+				go func() { changed <- change(repo, l.ID, battleID) }()
+				postgrestest.WaitForWaiters(t, db, store.(schedulerStore).tx, 1)
+				return store.AddFixtures(ctx, l.ID, semifinal(t))
+			})
+			if err := <-changed; err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+}
+
+// cancelAfterPass cancels the league and expects the battle that the pass has started.
+func cancelAfterPass(repo *Postgres, leagueID, battleID string) error {
+	cancelled, active, err := repo.CancelLeague(context.Background(), leagueID)
+	if err == nil && (!cancelled || !slices.Equal(active, []string{battleID})) {
+		return fmt.Errorf("cancelled %t with active battles %v, want %s", cancelled, active, battleID)
+	}
+	return err
+}
+
+// disqualifyAfterPass disqualifies an entrant and expects both fixtures that the pass wrote.
+func disqualifyAfterPass(repo *Postgres, leagueID, battleID string) error {
+	return repo.Exclusive(context.Background(), func(ctx context.Context, store leagueservice.SchedulerStore) error {
+		l, err := store.League(ctx, leagueID)
+		if err != nil {
+			return err
+		}
+		if started := l.Fixtures[0].BattleID; len(l.Fixtures) != 5 || started == nil || *started != battleID {
+			return fmt.Errorf("the pass is missing from %+v", l.Fixtures)
+		}
+		return store.Disqualify(ctx, leagueID, 0, league.Disqualification{By: "admin"})
+	})
 }
 
 func TestCancelLeagueAgainstPostgres(t *testing.T) {

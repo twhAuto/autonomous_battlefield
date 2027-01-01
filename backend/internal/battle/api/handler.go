@@ -134,7 +134,7 @@ func (h *Handler) ListDecisions(w http.ResponseWriter, r *http.Request) {
 	}
 	decisions, err := h.battles.ListDecisionHistory(r.Context(), r.PathValue("id"), attempt)
 	if writeError(w, r, err, []errorCase{forbiddenError, limitedError, invalidError("invalid decision query")},
-		failure{message: "could not list decisions"}) {
+		failure{"decisions_read_failed", "could not list decisions", []any{"battle_id", r.PathValue("id")}}) {
 		return
 	}
 	if authn.GameplayOnly(r.Context()) {

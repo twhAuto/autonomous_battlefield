@@ -46,8 +46,7 @@ func TestCloudflareServiceIdentity(t *testing.T) {
 	if !ok || actor.Role != CI || actor.Email != "" || actor.ID != verifier.Issuer+"|service:"+testCIClientID || actor.CanInspect() || actor.CanManage(actor.ID) {
 		t.Fatalf("unexpected service identity: %+v, %v", actor, ok)
 	}
-	router := http.NewServeMux()
-	NewRoutes(manager).RegisterRoutes(router)
+	router := sessionRoutes(t, manager)
 	response := httptest.NewRecorder()
 	router.ServeHTTP(response, request(sign(claims())))
 	if response.Code != 200 || !strings.Contains(response.Body.String(), `"role":"ci"`) || strings.Contains(response.Body.String(), `"admin":true`) {

@@ -1,4 +1,4 @@
-# promtool unit tests for the SLI recording rules of the application.
+# promtool unit tests for the recording and alert rules of the application.
 
 rule_files:
   - ../../infra/deploy/base/application-monitoring/alerts.yml
@@ -31,3 +31,25 @@ tests:
         exp_samples:
           - labels: 'battlefield:api_availability:ratio_rate5m'
             value: 0.99
+
+  # A short claim failure stays quiet; one that lasts raises the alert.
+  - interval: 1m
+    input_series:
+      - series: 'battlefield_engine_worker_ready{component="engine",scrape_pod="engine-a"}'
+        values: '1 0 0 1x10'
+      - series: 'battlefield_engine_worker_ready{component="engine",scrape_pod="engine-b"}'
+        values: '1 0x12'
+    alert_rule_test:
+      - alertname: BattlefieldEngineNotClaiming
+        eval_time: 4m
+        exp_alerts: []
+      - alertname: BattlefieldEngineNotClaiming
+        eval_time: 7m
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              component: engine
+              scrape_pod: engine-b
+            exp_annotations:
+              summary: Engine cannot claim battles
+              description: Engine pod engine-b has failed to claim battles for five minutes. Its battle_claim_failed logs name the database error.

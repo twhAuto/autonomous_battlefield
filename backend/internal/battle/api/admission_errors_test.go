@@ -12,7 +12,6 @@ import (
 
 	battleservice "github.com/twhAuto/autonomous_battlefield/backend/internal/battle/service"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/apierror"
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/httpapi"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/identity/authn"
 )
 
@@ -41,7 +40,7 @@ func assertBattleDenial(t *testing.T, method, path string, cause error, status i
 	request := httptest.NewRequest(method, path, strings.NewReader(`{}`))
 	request.Header.Set("Content-Type", "application/json")
 	response := httptest.NewRecorder()
-	httpapi.NewRouter(NewHandler(deniedPerspectiveService{service})).ServeHTTP(response, request)
+	newTestRouter(t, deniedPerspectiveService{service}).ServeHTTP(response, request)
 	// The wrapped cause must never reach the client, whatever the body format.
 	if strings.Contains(response.Body.String(), "private database detail") {
 		t.Fatalf("%s %s: response leaked the underlying cause: %q", method, path, response.Body.String())

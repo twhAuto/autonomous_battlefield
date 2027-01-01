@@ -18,9 +18,7 @@ spec:
       containers:
         - name: ai-gateway
           image: autonomous-battlefield-backend:dev
-          # /app/mcp is the same binary as /app/ai-gateway. Keep it until no rollback
-          # target predates the rename, because rollback swaps only the image.
-          command: [/app/mcp]
+          command: [/app/ai-gateway]
           args: [-config, /etc/battlefield/config.yaml]
           envFrom:
             - secretRef:

@@ -12,7 +12,6 @@ maxTokens: 128
 capability: valid
 turns:
   - error: timeout
-submission: {accepted: false, status: rejected}
 expected:
   accepted: false
   errorCategory: timeout

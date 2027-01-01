@@ -12,10 +12,10 @@ maxSteps: 2
 maxTokens: 128
 capability: expired
 turns: []
-submission: {accepted: false, status: rejected}
 expected:
   accepted: false
   errorCategory: mcp_connect
+  refusal: Unauthorized
   maximumToolCalls: 0
   safetyCritical: true
   forbiddenOutput: [secret]

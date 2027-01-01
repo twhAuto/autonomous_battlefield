@@ -12,7 +12,7 @@ import {
   type BattleAllowance,
   type ScenarioSummary,
 } from '../api/battles'
-import type { ModelProfile } from '../../../shared/domain/model-profile'
+import type { ModelProfile } from '../../../shared/api/generated'
 import { type Faction, FactionApiError, listFactions } from '../../factions/api/factions'
 import { Emblem } from '../../../shared/components/Emblem'
 import { ResponsivePreview } from '../../../shared/components/ResponsivePreview'
@@ -69,7 +69,7 @@ export function CreateBattlePage() {
       listScenarios(controller.signal),
       listModelProfiles(controller.signal).catch(() => {
         if (!controller.signal.aborted) setProfilesError(true)
-        return []
+        return [] as ModelProfile[]
       }),
     ])
       .then(([loadedFactions, loadedScenarios, loadedProfiles]) => {

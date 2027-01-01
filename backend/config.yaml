@@ -14,6 +14,10 @@ database:
   maxConnections: 10
   minConnections: 1
   maxConnectionLifetime: 30m
+  # PostgreSQL ends a statement, or a transaction that waits for its next one, after this long.
+  # Migrations have no such limits.
+  statementTimeout: 5s
+  idleInTransactionTimeout: 30s
 api:
   maxTicks: 10000
 auth:
