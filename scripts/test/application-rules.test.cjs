@@ -52,6 +52,25 @@ test('worker and gateway secrets are private and distinct', () => {
   refuses({BATTLEFIELD_AGENT_SECRET:'m'.repeat(32)}, /must be distinct/);
 });
 
+test('each agent has a secret of its own, and a replaced one can stay valid beside it', () => {
+  const optional = ['BATTLEFIELD_PREVIOUS_AGENT_SECRET','BATTLEFIELD_CLI_AGENT_SECRET','BATTLEFIELD_PREVIOUS_CLI_AGENT_SECRET'];
+  check(Object.fromEntries(optional.map((key, i) => [key, String(i).repeat(32)])));
+  check(Object.fromEntries(optional.map(key => [key, ''])));
+  for (const key of optional) {
+    refuses({[key]:'short'}, new RegExp(`${key} requires at least 32 bytes`));
+    refuses({[key]:'replace-with-at-least-32-random-characters'}, /published placeholder/);
+    for (const taken of ['w', 'm']) refuses({[key]:taken.repeat(32)}, new RegExp(`and ${key} must be distinct`));
+  }
+});
+
+test('a CLI profile needs the secret of the agent that runs it', () => {
+  const offered = {CLAUDE_CLI_PROFILE_AVAILABLE:'true', BATTLEFIELD_CLI_ISOLATION_VERIFIED:'true'};
+  check({...offered, BATTLEFIELD_CLI_AGENT_SECRET:'c'.repeat(32)});
+  refuses(offered, /requires BATTLEFIELD_CLI_AGENT_SECRET/);
+  refuses({BATTLEFIELD_PREVIOUS_CLI_AGENT_SECRET:'p'.repeat(32)}, /requires BATTLEFIELD_CLI_AGENT_SECRET/);
+  for (const key of ['BATTLEFIELD_AGENT_SECRET','BATTLEFIELD_CLI_AGENT_SECRET']) refuses({[key]:'s'.repeat(32) + ' '}, new RegExp(`${key} must not begin or end with a space`));
+});
+
 test('production requires Cloudflare sign-in and development configures its own explicitly', () => {
   refuses({BATTLEFIELD_AUTH_MODE:'disabled-development'}, /Cloudflare/);
   check({BATTLEFIELD_AUTH_MODE:'disabled-development'}, 'dev');
@@ -90,6 +109,6 @@ test('managed Players require complete Cloudflare settings and a deliverable ema
 });
 
 test('production offers subscription CLIs only from the isolated worker', () => {
-  refuses({CLAUDE_CLI_PROFILE_AVAILABLE:'true'}, /CLI isolation/);
-  check({CLAUDE_CLI_PROFILE_AVAILABLE:'true', BATTLEFIELD_CLI_ISOLATION_VERIFIED:'true'});
+  refuses({CLAUDE_CLI_PROFILE_AVAILABLE:'true', BATTLEFIELD_CLI_AGENT_SECRET:'c'.repeat(32)}, /CLI isolation/);
+  check({CLAUDE_CLI_PROFILE_AVAILABLE:'true', BATTLEFIELD_CLI_AGENT_SECRET:'c'.repeat(32), BATTLEFIELD_CLI_ISOLATION_VERIFIED:'true'});
 });

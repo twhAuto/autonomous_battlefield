@@ -81,6 +81,21 @@ class DeployedSettings(unittest.TestCase):
                         found.setdefault(workload, {})[entry['name']] = secret['key']
         self.assertEqual(found, expected)
 
+    def test_only_the_gateway_gets_the_secrets_of_every_agent(self):
+        """The cluster's agent knows its own secret; the one of the CLI agent would open CLI tasks to it."""
+        found = {}
+        for workload, container in containers(DEPLOY / 'base/application'):
+            self.assertNotIn('battlefield-ai', json.dumps(container.get('envFrom', [])), workload)
+            for entry in container.get('env', []):
+                key = entry.get('valueFrom', {}).get('secretKeyRef', {}).get('key', '')
+                if key.endswith('AGENT_SECRET'):
+                    self.assertEqual(entry['name'], key)
+                    found.setdefault(workload, set()).add(key)
+        self.assertEqual(found, {
+            'battlefield-agent': {'BATTLEFIELD_AGENT_SECRET'},
+            'battlefield-ai-gateway': {'BATTLEFIELD_AGENT_SECRET', 'BATTLEFIELD_PREVIOUS_AGENT_SECRET',
+                                       'BATTLEFIELD_CLI_AGENT_SECRET', 'BATTLEFIELD_PREVIOUS_CLI_AGENT_SECRET'}})
+
     def test_gateway_probe_outlasts_its_database_ping(self):
         manifest = (DEPLOY / 'base/application/ai-gateway-deployment.yaml').read_text()
         source = (ROOT / 'backend/cmd/aigateway/main.go').read_text()

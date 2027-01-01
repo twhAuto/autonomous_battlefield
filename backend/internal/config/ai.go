@@ -21,14 +21,17 @@ type Agent struct {
 	Concurrency   int
 	HealthAddress string
 	MCPURL        string
-	Secret        string
+	// Secret is the one of the place where this agent runs.
+	Secret string
 }
 
 type Gateway struct {
 	Address          string
 	AllowedOrigins   []string
 	CapabilitySecret string
-	AgentSecret      string
+	// The secrets that the agents in the cluster and the agent with the CLIs may use: the
+	// present one and, while it is being replaced, the one before.
+	APIAgentSecrets, CLIAgentSecrets []string
 }
 
 func parseModels(raw fileConfig, production bool) (Models, error) {
@@ -59,7 +62,7 @@ func parseAgent(raw fileConfig) (Agent, error) {
 		return Agent{}, fmt.Errorf("ai.agentConcurrency must be between 1 and 8")
 	}
 	secret := os.Getenv(envAgentSecret)
-	if err := requireSecret(envAgentSecret, secret, minimumSecretBytes); err != nil {
+	if err := requireAgentSecret(envAgentSecret, secret); err != nil {
 		return Agent{}, err
 	}
 	return Agent{
@@ -75,19 +78,59 @@ func parseGateway(raw fileConfig) (Gateway, error) {
 	if err := requireSecret(envCapabilitySecret, capabilitySecret, minimumSecretBytes); err != nil {
 		return Gateway{}, err
 	}
-	agentSecret := os.Getenv(envAgentSecret)
-	if err := requireSecret(envAgentSecret, agentSecret, minimumSecretBytes); err != nil {
+	// Two holders of one secret could not be told apart.
+	holders := map[string]string{capabilitySecret: envCapabilitySecret}
+	apiSecrets, err := agentSecrets(holders, envAgentSecret, envPreviousAgentSecret)
+	if err == nil && len(apiSecrets) == 0 {
+		err = requireAgentSecret(envAgentSecret, "")
+	}
+	if err != nil {
 		return Gateway{}, err
 	}
-	if agentSecret == capabilitySecret {
-		return Gateway{}, fmt.Errorf("environment variables %q and %q must hold different secrets", envAgentSecret, envCapabilitySecret)
+	cliSecrets, err := agentSecrets(holders, envCLIAgentSecret, envPreviousCLISecret)
+	if err != nil {
+		return Gateway{}, err
 	}
 	return Gateway{
 		Address:          stringOrDefault(raw.AI.AIGatewayAddress, ":8084"),
 		AllowedOrigins:   append([]string(nil), raw.AI.AllowedOrigins...),
 		CapabilitySecret: capabilitySecret,
-		AgentSecret:      agentSecret,
+		APIAgentSecrets:  apiSecrets,
+		CLIAgentSecrets:  cliSecrets,
 	}, nil
+}
+
+// requireAgentSecret also refuses spaces at the ends, which an HTTP header does not keep.
+func requireAgentSecret(name, value string) error {
+	if strings.TrimSpace(value) != value {
+		return fmt.Errorf("environment variable %q must not begin or end with a space", name)
+	}
+	return requireSecret(name, value, minimumSecretBytes)
+}
+
+// agentSecrets reads the secret of an agent and, while it is being replaced, the one before.
+// It returns none if neither is set, and refuses a secret that another variable holds too.
+func agentSecrets(holders map[string]string, current, previous string) ([]string, error) {
+	names := []string{current, previous}
+	if os.Getenv(previous) == "" {
+		names = names[:1]
+		if os.Getenv(current) == "" {
+			return nil, nil
+		}
+	}
+	var secrets []string
+	for _, name := range names {
+		secret := os.Getenv(name)
+		if err := requireAgentSecret(name, secret); err != nil {
+			return nil, err
+		}
+		if holder, taken := holders[secret]; taken {
+			return nil, fmt.Errorf("environment variables %q and %q must hold different secrets", name, holder)
+		}
+		holders[secret] = name
+		secrets = append(secrets, secret)
+	}
+	return secrets, nil
 }
 
 func parseAIEnvironment(value string) (string, error) {

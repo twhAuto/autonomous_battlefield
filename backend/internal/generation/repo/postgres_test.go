@@ -85,7 +85,7 @@ func admit(t *testing.T, p services, actor, key string, c generation.Config) gen
 
 // claim takes the next background task as a worker with this profile does.
 func claim(p services, profile string) (tasks.Record, error) {
-	return tasks.NewStore(p.gateway.db).Claim(context.Background(), tasks.Worker{ID: "worker", Types: []string{generation.TaskType}, ProfileIDs: []string{profile}})
+	return tasks.NewStore(p.gateway.db).Claim(context.Background(), tasks.Worker{ID: "worker", Runtime: writer.Runtime, Types: []string{generation.TaskType}, ProfileIDs: []string{profile}})
 }
 
 // mustClaim requires the next background task to be this one.
@@ -100,7 +100,7 @@ func mustClaim(t *testing.T, p services, id string) tasks.Record {
 
 func finish(t *testing.T, p services, id string, report tasks.Report) {
 	t.Helper()
-	if _, err := tasks.NewStore(p.gateway.db).Finish(context.Background(), id, report); err != nil {
+	if _, err := tasks.NewStore(p.gateway.db).Finish(context.Background(), id, writer.Runtime, report); err != nil {
 		t.Fatal(err)
 	}
 }

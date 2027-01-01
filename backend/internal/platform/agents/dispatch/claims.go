@@ -21,18 +21,19 @@ import (
 // maxNames bounds the task types and the profiles that one claim may name.
 const maxNames = 32
 
-func (s *Server) handleClaim(w http.ResponseWriter, r *http.Request) {
+func (s *Server) handleClaim(w http.ResponseWriter, r *http.Request, runtime string) {
 	worker, wait, ok := decodeClaimRequest(w, r)
 	if !ok {
 		return
 	}
+	worker.Runtime = runtime
 	record, err := s.claim(r.Context(), worker, wait)
 	if errors.Is(err, tasks.ErrNone) {
 		w.WriteHeader(http.StatusNoContent)
 		return
 	}
 	if err != nil {
-		s.config.Logger.ErrorContext(r.Context(), "agent_task_claim_failed", "worker_id", worker.ID, "error", err)
+		s.config.Logger.ErrorContext(r.Context(), "agent_task_claim_failed", "worker_id", worker.ID, "runtime", runtime, "error", err)
 		http.Error(w, "claim failed", http.StatusInternalServerError)
 		return
 	}

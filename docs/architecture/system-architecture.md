@@ -690,8 +690,8 @@ flowchart TB
     API -->|own login| DB
     Engine -->|own login| DB
     Gateway -->|own login| DB
-    ApiAgent -->|"worker secret, then request capability"| Gateway
-    CliAgent -->|"private bridge: worker secret, then request capability"| Gateway
+    ApiAgent -->|"own worker secret, then request capability"| Gateway
+    CliAgent -->|"private bridge: own worker secret, then request capability"| Gateway
     ApiAgent -->|API key| Providers
     CliAgent -->|allowlisted proxy| Providers
 ```
@@ -700,7 +700,7 @@ flowchart TB
 | --- | --- | --- |
 | Person in a browser | Cloudflare Access JWT, verified by the API on every request | Use the routes their role permits, and change only rows they own (an Admin can manage any owner's rows) |
 | Production smoke checks | Access service token, mapped to the `ci` actor | Read the session and scenario-catalog routes |
-| Agent | Worker bearer secret | Claim jobs and report their results |
+| Agent | The worker secret of its [placement](#worker-identity) | Claim jobs of its own runtime, API or CLI, and report their results |
 | Model session | Request capability minted by the AI gateway for one request ID until its expiry | Call the MCP tools for that one request |
 | API, engine or AI gateway | Its own database login | Read and change only what the [role of its component](database.md#component-roles) allows |
 
@@ -898,13 +898,9 @@ Tool bodies are bounded, plan fields are validated, and model-provided state is 
 
 ### Agent control plane
 
-`/internal/agent/claim`, `/finish` and `/enabled` require a distinct worker bearer
-secret of at least 32 bytes, compared in constant time. The AI gateway refuses to
-start, and denies agent authentication, when it is missing, shorter or equal to the
-signing secret. Both agent placements, the API
-agent in K3s and the CLI agent in its VM, share this one secret (see
-[limitations](#12-current-limitations)). Claims return server-minted,
-request-scoped capabilities; agents never receive the signing key.
+`/internal/agent/claim`, `/finish` and `/enabled` require the worker secret of the agent's
+[placement](#worker-identity) as a bearer token, compared in constant time. Claims return
+server-minted, request-scoped capabilities; agents never receive the signing key.
 
 The AI gateway is private to the agent network. Production CLI agents run in an
 isolated VM and reach it through an authenticated private bridge. Their provider
@@ -926,15 +922,46 @@ remain independent. The application receives the client ID, while the client
 secret stays with the verification tooling. Credential setup and rotation live
 in the [service authentication runbook](https://github.com/twhAuto/ordinalfrontier-infra/blob/main/docs/operations/access.md#ci-service-identity).
 
+### Worker identity
+
+Each placement of the agent has its own worker secret, which decides the jobs it can
+reach. The AI gateway hands out a job, and accepts a report on one, only when the job's
+runtime is that of the secret. The worker ID and profile list that an agent sends only
+label and narrow its claims, so an agent that is taken over cannot reach the jobs of the
+other placement.
+
+| Placement | Jobs | Setting in `.env` |
+| --- | --- | --- |
+| Agent in the cluster | API | `BATTLEFIELD_AGENT_SECRET` |
+| Agent that runs the subscription CLIs | CLI | `BATTLEFIELD_CLI_AGENT_SECRET` |
+
+Every agent process reads its secret from `BATTLEFIELD_AGENT_SECRET`, and only the AI
+gateway gets both. Without a CLI secret the gateway admits no CLI agent, and a deployment
+that offers a CLI profile is refused.
+
+A value that the CLI host holds, or held, must never be in `BATTLEFIELD_AGENT_SECRET` or
+`BATTLEFIELD_PREVIOUS_AGENT_SECRET`: it would open the API jobs to that host.
+
+To replace a secret, move the present value to `BATTLEFIELD_PREVIOUS_AGENT_SECRET` or
+`BATTLEFIELD_PREVIOUS_CLI_AGENT_SECRET` and deploy with the new one. The gateway then accepts
+both until a deployment without the previous value.
+
+- The CLI agent keeps working. It gets its new secret after that deployment, through the
+  [CLI worker job](https://github.com/twhAuto/ordinalfrontier-infra/blob/main/docs/operations/cli-worker.md#secret-rotation).
+- The agent in the cluster restarts in the same deployment as the gateway. A new agent that
+  meets the earlier gateway is refused and restarts until the new one serves. Queued jobs
+  wait, but a job that runs at that moment can fail, and a decision then falls back. Replace
+  this secret while no battle runs.
+
 ### Runtime security requirements
 
 - Every binary validates `BATTLEFIELD_ENV` (unset, `dev` or `production`) at
   startup, so a misspelt value cannot disable production-only checks.
-- The AI gateway requires a capability secret and a worker secret of at least 32
-  bytes each, different from each other; the agent requires the same worker secret.
-  Secrets copied unchanged from `.env.example` (`replace-with-…`) and the publicly
-  known development capability secret are rejected, as they are for the admin
-  password and session secret. Deployment validation of `.env` rejects those worker
+- The AI gateway requires a capability secret and the worker secret of the cluster's
+  agent, and an agent requires its own. Every secret has at least 32 bytes, and no two
+  that the gateway accepts are the same. Secrets copied unchanged from `.env.example`
+  (`replace-with-…`) and the publicly known development capability secret are rejected, as
+  they are for the admin password and session secret. Deployment validation of `.env` rejects those worker
   and capability values too, so a deployment fails before it changes the cluster.
 - In production, the API and the agent refuse to start with an offered CLI
   profile unless `BATTLEFIELD_CLI_ISOLATION_VERIFIED=true`. They decide whether a
@@ -991,10 +1018,8 @@ it:
 The API catalog advertises profiles users may select. In cluster mode, an operator
 flag can advertise a host-connected CLI even though the API pod cannot execute it.
 An agent advertises only profiles it can execute, and its claims include those IDs
-so heterogeneous agents do not lease incompatible work. An agent's worker ID and profile
-list are self-reported: this is a scheduling filter, not an authorization
-boundary, because the AI gateway does not bind the worker secret to a placement or
-profile set.
+so heterogeneous agents do not lease incompatible work. The list only schedules work; the
+agent's [secret](#worker-identity) limits what it can claim.
 
 ## 10. Deployment topology
 
@@ -1069,10 +1094,5 @@ Every `/v1` error's `requestId` equals the `X-Request-ID` header and the
   so large late-game contexts fall back for those profiles. API, Codex and Claude
   profiles can opt out of prefetch; Antigravity cannot, because the CLI offloads
   large tool results to files it cannot read.
-- Both agent placements share one worker secret, and claims self-report their
-  profile IDs. A compromised agent could claim another placement's profiles. The
-  secret cannot be rotated without changing every holder at once; the CLI VM's copy
-  is replaced through the managed
-  [`battlefield-platform/cli`](https://github.com/twhAuto/ordinalfrontier-infra/blob/main/docs/operations/cli-worker.md) job.
 - Rigorous controller experiments may need experiment identity, model parameters,
   and cost normalization beyond the current evaluation view.

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -370,6 +371,65 @@ func TestLoadAIGatewayRejectsExampleAndSharedSecrets(t *testing.T) {
 		t.Setenv(envCapabilitySecret, tc.capability)
 		if _, err := LoadAIGateway(path); err == nil {
 			t.Fatalf("AI gateway accepted agent=%q capability=%q", tc.agent, tc.capability)
+		}
+	}
+}
+
+// setAgentSecrets sets a different valid secret for every agent variable, then the changes.
+func setAgentSecrets(t *testing.T, changes map[string]string) {
+	t.Helper()
+	for name, letter := range map[string]string{
+		envCapabilitySecret: "m", envAgentSecret: "a", envPreviousAgentSecret: "b", envCLIAgentSecret: "c", envPreviousCLISecret: "d",
+	} {
+		value, changed := changes[name]
+		if !changed {
+			value = strings.Repeat(letter, 32)
+		}
+		t.Setenv(name, value)
+	}
+}
+
+// Every agent signs in with a secret of its own, and a replaced one keeps working beside its
+// successor for as long as the previous variable holds it.
+func TestLoadAIGatewayKeepsTheAgentsSecretsApart(t *testing.T) {
+	path := writeEngineConfigFile(t, "ai:\n  environment: local\n")
+	secret := func(letter string) string { return strings.Repeat(letter, 32) }
+	for _, tc := range []struct {
+		changes  map[string]string
+		api, cli []string
+	}{
+		{nil, []string{secret("a"), secret("b")}, []string{secret("c"), secret("d")}},
+		{map[string]string{envPreviousAgentSecret: "", envPreviousCLISecret: ""}, []string{secret("a")}, []string{secret("c")}},
+		{map[string]string{envPreviousAgentSecret: "", envCLIAgentSecret: "", envPreviousCLISecret: ""}, []string{secret("a")}, nil},
+	} {
+		setAgentSecrets(t, tc.changes)
+		configuration, err := LoadAIGateway(path)
+		if err != nil || !slices.Equal(configuration.Gateway.APIAgentSecrets, tc.api) || !slices.Equal(configuration.Gateway.CLIAgentSecrets, tc.cli) {
+			t.Errorf("%v: %#v (%v)", tc.changes, configuration.Gateway, err)
+		}
+	}
+}
+
+func TestLoadAIGatewayRejectsWeakOrSharedAgentSecrets(t *testing.T) {
+	path := writeEngineConfigFile(t, "ai:\n  environment: local\n")
+	placeholder, capability, api := "replace-with-at-least-32-random-characters", strings.Repeat("m", 32), strings.Repeat("a", 32)
+	padded := strings.Repeat("s", 32) + " "
+	for _, name := range []string{envPreviousAgentSecret, envCLIAgentSecret, envPreviousCLISecret} {
+		for _, value := range []string{"short", placeholder, capability, api, padded} {
+			setAgentSecrets(t, map[string]string{name: value})
+			_, err := LoadAIGateway(path)
+			if err == nil || !strings.Contains(err.Error(), name) {
+				t.Errorf("%s=%q: %v", name, value, err)
+			} else if value != "short" && strings.Contains(err.Error(), value) {
+				t.Errorf("%s: the error repeats the secret", name)
+			}
+		}
+	}
+	// A previous secret alone would leave its holder in charge.
+	for _, name := range []string{envAgentSecret, envCLIAgentSecret} {
+		setAgentSecrets(t, map[string]string{name: ""})
+		if _, err := LoadAIGateway(path); err == nil || !strings.Contains(err.Error(), name) {
+			t.Errorf("only the previous secret of %s: %v", name, err)
 		}
 	}
 }

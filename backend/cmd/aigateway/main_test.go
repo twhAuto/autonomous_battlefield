@@ -68,7 +68,7 @@ func TestRunServesUntilCancelled(t *testing.T) {
 	defer cancel()
 	configuration := config.AIGatewayConfig{
 		Database: config.Database{URL: url, MaxConnections: 2, ConnectTimeout: 5 * time.Second},
-		Gateway:  config.Gateway{CapabilitySecret: strings.Repeat("c", 32), AgentSecret: strings.Repeat("a", 32), Address: "127.0.0.1:0"},
+		Gateway:  config.Gateway{CapabilitySecret: strings.Repeat("c", 32), APIAgentSecrets: []string{strings.Repeat("a", 32)}, Address: "127.0.0.1:0"},
 	}
 	if err := run(ctx, configuration); err != nil {
 		t.Fatalf("gateway stopped with %v, want a clean shutdown", err)

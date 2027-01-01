@@ -46,9 +46,12 @@ func run(ctx context.Context, configuration config.AIGatewayConfig) error {
 	server := mcpserver.New(repository, configuration.Gateway.CapabilitySecret, configuration.Gateway.AllowedOrigins).WithDrafts(generationrepo.NewPostgres(db))
 	dispatcher, err := dispatch.New(dispatch.Config{
 		CapabilitySecret: configuration.Gateway.CapabilitySecret,
-		WorkerSecret:     configuration.Gateway.AgentSecret,
-		Enabled:          repository.AgentEnabled,
-		Tasks:            tasks.NewStore(db),
+		Placements: []dispatch.Placement{
+			{Runtime: "api", Secrets: configuration.Gateway.APIAgentSecrets},
+			{Runtime: "cli", Secrets: configuration.Gateway.CLIAgentSecrets},
+		},
+		Enabled: repository.AgentEnabled,
+		Tasks:   tasks.NewStore(db),
 	})
 	if err != nil {
 		return err

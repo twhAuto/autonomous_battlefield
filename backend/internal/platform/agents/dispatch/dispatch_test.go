@@ -28,6 +28,7 @@ type fakeQueue struct {
 	finishErr error
 	workers   []tasks.Worker
 	reports   []tasks.Report
+	runtimes  []string
 }
 
 func (q *fakeQueue) Claim(ctx context.Context, worker tasks.Worker) (tasks.Record, error) {
@@ -38,8 +39,8 @@ func (q *fakeQueue) Claim(ctx context.Context, worker tasks.Worker) (tasks.Recor
 	return q.claim(ctx, worker)
 }
 
-func (q *fakeQueue) Finish(_ context.Context, _ string, report tasks.Report) (tasks.Record, error) {
-	q.reports = append(q.reports, report)
+func (q *fakeQueue) Finish(_ context.Context, _, runtime string, report tasks.Report) (tasks.Record, error) {
+	q.reports, q.runtimes = append(q.reports, report), append(q.runtimes, runtime)
 	return q.finished, q.finishErr
 }
 
@@ -54,7 +55,7 @@ func always(record tasks.Record, err error) claimFunc {
 func testConfig(queue *fakeQueue) Config {
 	return Config{
 		CapabilitySecret: "signing-secret",
-		WorkerSecret:     "worker-secret",
+		Placements:       []Placement{{Runtime: "api", Secrets: []string{"worker-secret"}}, {Runtime: "cli", Secrets: []string{"cli-secret", "earlier-cli-secret"}}},
 		Enabled:          func(context.Context) (bool, error) { return true, nil },
 		Tasks:            queue,
 		Logger:           slog.New(slog.DiscardHandler),
@@ -84,8 +85,13 @@ func serve(server *Server, request *http.Request) *httptest.ResponseRecorder {
 
 func TestNewRequiresTheSwitchAndAQueue(t *testing.T) {
 	for name, change := range map[string]func(*Config){
-		"switch": func(c *Config) { c.Enabled = nil },
-		"queue":  func(c *Config) { c.Tasks = nil },
+		"switch":                      func(c *Config) { c.Enabled = nil },
+		"queue":                       func(c *Config) { c.Tasks = nil },
+		"worker secrets":              func(c *Config) { c.Placements = []Placement{{Runtime: "api"}} },
+		"a runtime":                   func(c *Config) { c.Placements[1].Runtime = "" },
+		"a secret in an empty place":  func(c *Config) { c.Placements[1].Secrets[1] = "" },
+		"a secret for each placement": func(c *Config) { c.Placements[1].Secrets[1] = "worker-secret" },
+		"a secret apart from tokens":  func(c *Config) { c.Placements[1].Secrets[1] = c.CapabilitySecret },
 	} {
 		config := testConfig(&fakeQueue{})
 		change(&config)
@@ -100,21 +106,43 @@ func TestNewRequiresTheSwitchAndAQueue(t *testing.T) {
 	}
 }
 
-func TestWorkerAuthenticationNeverFallsBackToTheCapabilitySecret(t *testing.T) {
-	for _, workerSecret := range []string{"", "signing-secret", "worker-secret"} {
-		config := testConfig(&fakeQueue{})
-		config.WorkerSecret = workerSecret
-		server := testServer(t, config)
-		for _, provided := range []string{"", "Bearer ", "Bearer signing-secret", "worker-secret", "Bearer worker-secret"} {
-			request := httptest.NewRequest(http.MethodGet, "/enabled", nil)
+// The secret decides what a worker reaches, whatever the request says about the worker.
+func TestTheSecretGivesTheWorkerItsRuntime(t *testing.T) {
+	for provided, runtime := range map[string]string{
+		"Bearer worker-secret": "api", "Bearer cli-secret": "cli", "Bearer earlier-cli-secret": "cli", " Bearer cli-secret ": "cli",
+		"": "", "Bearer ": "", "worker-secret": "", "Bearer signing-secret": "", "Bearer worker-secret-": "", "Bearer worker-secre": "", "Bearer retired-secret": "",
+	} {
+		queue := &fakeQueue{finished: tasks.Record{Status: tasks.StatusSucceeded}}
+		server := testServer(t, testConfig(queue))
+		for route, body := range map[string]string{"/claim": claimWith(`"runtime":"api","workerId":"api"`), "/finish": `{"requestId":"request","taskType":"write"}`} {
+			request := httptest.NewRequest(http.MethodPost, route, strings.NewReader(body))
 			request.Header.Set("Authorization", provided)
-			want := http.StatusUnauthorized
-			if workerSecret == "worker-secret" && provided == "Bearer worker-secret" {
-				want = http.StatusNoContent
+			if response := serve(server, request); (response.Code == http.StatusUnauthorized) != (runtime == "") {
+				t.Errorf("%s with %q: status %d", route, provided, response.Code)
 			}
-			if response := serve(server, request); response.Code != want {
-				t.Errorf("configured %q, provided %q: status %d, want %d", workerSecret, provided, response.Code, want)
+		}
+		if runtime == "" {
+			if len(queue.workers)+len(queue.reports) != 0 {
+				t.Errorf("%q reached the queue", provided)
 			}
+			continue
+		}
+		if len(queue.workers) != 1 || queue.workers[0].Runtime != runtime || !reflect.DeepEqual(queue.runtimes, []string{runtime}) {
+			t.Errorf("%q: workers %+v, report runtimes %v, want %s", provided, queue.workers, queue.runtimes, runtime)
+		}
+	}
+}
+
+// Without a secret of their own, the workers of a placement stay out.
+func TestAPlacementWithoutSecretsAdmitsNobody(t *testing.T) {
+	config := testConfig(&fakeQueue{})
+	config.Placements[1].Secrets = nil
+	server := testServer(t, config)
+	for provided, want := range map[string]int{"Bearer worker-secret": http.StatusNoContent, "Bearer cli-secret": http.StatusUnauthorized, "Bearer ": http.StatusUnauthorized} {
+		request := httptest.NewRequest(http.MethodGet, "/enabled", nil)
+		request.Header.Set("Authorization", provided)
+		if response := serve(server, request); response.Code != want {
+			t.Errorf("%q: status %d, want %d", provided, response.Code, want)
 		}
 	}
 }
