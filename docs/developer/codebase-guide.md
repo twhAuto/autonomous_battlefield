@@ -104,7 +104,10 @@ delivery until infra follows:
 - the supported CLI versions and managed settings in `infra/deploy/agent-vm`;
 - the [settings list](../../backend/settings/environment.json) and its
   [rules](../../scripts/lib/application-rules.cjs);
-- the load scenario `backend/test/performance/k6-smoke.js`.
+- the load scenario `backend/test/performance/k6-smoke.js`;
+- the constant `ProtocolVersion` in
+  [`contract.go`](../../backend/internal/platform/agents/contract.go), to warn before a release
+  that the CLI worker must be updated.
 
 ## Executable entry points
 
