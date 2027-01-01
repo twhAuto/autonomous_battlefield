@@ -472,6 +472,25 @@ in use skips the check and reaches the unique constraint, as a retry does. Teste
 and Admin creates take no lock. The [faction rules](api.md#factions) state the
 limit.
 
+### Lock order
+
+Transactions that meet on more than one lock take the locks in one order. Otherwise two of
+them could each wait for the other, and PostgreSQL would end one with a deadlock (`40P01`).
+
+- **Membership:** the `player_membership_sync` row, then `player_members` rows.
+- **Leagues:** the scheduler's advisory lock, then rows. A pass locks fixtures before their
+  league and a cancellation does the reverse, so only the advisory lock keeps them apart.
+- **Battles:** the battle, its tasks, `runtime_policy`, then the CLI leases. A claim starts at
+  the task, so its trigger must not lock the battle. Creating a battle locks `runtime_policy`
+  first, but no other transaction can lock a row that is not committed.
+- **Backgrounds:** the actor's `faction_generation_accounts` row, then tasks.
+
+A transaction that ends with a deadlock is not repeated in place; the error is handled like
+any other database error. Only the membership sync reads with repeatable read and can
+therefore fail because another transaction changed its rows (`40001`). It makes one attempt.
+The database then discards the confirmation or the backoff, but Cloudflare keeps a list that
+it has accepted. The reconciler's next pass replaces that list with the current members.
+
 ### Wake-up notifications
 
 Inserting a task runs `pg_notify('battlefield_agent_task_ready', …)`.

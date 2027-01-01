@@ -204,7 +204,7 @@ The adapter stays in one package: [`postgres.go`](../../backend/internal/battle/
 - close the open tasks of a battle that ends;
 - list per-window and per-battle decision history, joined with the tasks.
 
-SQL concurrency behavior is part of the application's correctness. Changes to status predicates, `FOR UPDATE SKIP LOCKED`, versions, owners, attempts, or leases require focused concurrency and race tests.
+SQL concurrency behavior is part of the application's correctness. Changes to status predicates, `FOR UPDATE SKIP LOCKED`, the [lock order](../architecture/database.md#lock-order), versions, owners, attempts, or leases require focused concurrency and race tests.
 
 ### `internal/platform/agents`: general agent code
 

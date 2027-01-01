@@ -150,7 +150,7 @@ func TestConcurrentPlayerCreatesAgainstPostgres(t *testing.T) {
 	for _, f := range creates {
 		go func() { results <- repo.CreateFaction(ctx, f, 1) }()
 	}
-	waitForOwnerLockWaiters(t, ctx, db, owner, len(creates))
+	postgrestest.WaitForWaiters(t, db, holder, len(creates))
 	if err := holder.Rollback(ctx); err != nil {
 		t.Fatal(err)
 	}
@@ -168,28 +168,6 @@ func TestConcurrentPlayerCreatesAgainstPostgres(t *testing.T) {
 	}
 	if admitted != 1 || refused != 1 || ownedFactions(t, db, owner) != 1 {
 		t.Fatalf("admitted = %d, refused = %d, owned = %d; want exactly one faction", admitted, refused, ownedFactions(t, db, owner))
-	}
-}
-
-func waitForOwnerLockWaiters(t *testing.T, ctx context.Context, db *pgxpool.Pool, owner string, want int) {
-	t.Helper()
-	for {
-		var waiting int
-		if err := db.QueryRow(ctx, `
-            SELECT count(*) FROM pg_locks
-            WHERE locktype = 'advisory' AND NOT granted AND objsubid = 2
-              AND classid = $1::int::oid AND objid = hashtext($2)::oid
-        `, factionOwnerLock, owner).Scan(&waiting); err != nil {
-			t.Fatalf("count lock waiters: %v", err)
-		}
-		if waiting == want {
-			return
-		}
-		select {
-		case <-ctx.Done():
-			t.Fatalf("%d creates waiting on the owner lock, want %d", waiting, want)
-		case <-time.After(10 * time.Millisecond):
-		}
 	}
 }
 
