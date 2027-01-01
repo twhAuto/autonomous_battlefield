@@ -5,7 +5,6 @@ package openapitest
 
 import (
 	"bytes"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -34,24 +33,20 @@ func Handler(t testing.TB, next http.Handler) http.Handler {
 			next.ServeHTTP(w, r)
 			return
 		}
-		var sent bytes.Buffer
-		request := r.WithContext(r.Context())
-		if r.Body != nil {
-			request.Body = teeBody{io.TeeReader(r.Body, &sent), r.Body}
+		// Read the whole body here, because a handler can ignore one it does not expect.
+		sent, err := io.ReadAll(r.Body)
+		if err != nil {
+			t.Errorf("read the request body: %v", err)
 		}
+		request := r.WithContext(r.Context())
+		request.Body = io.NopCloser(bytes.NewReader(sent))
 		recorder := httptest.NewRecorder()
 		next.ServeHTTP(recorder, request)
-		if err := document.check(r, sent.Bytes(), recorder); err != nil {
+		if err := document.check(r, sent, recorder); err != nil {
 			t.Errorf("%s %s answered %d, which openapi.yaml does not describe: %v", r.Method, r.URL, recorder.Code, err)
 		}
 		replay(w, recorder)
 	})
-}
-
-// teeBody copies what the handler reads and still closes the original body.
-type teeBody struct {
-	io.Reader
-	io.Closer
 }
 
 func replay(w http.ResponseWriter, recorder *httptest.ResponseRecorder) {
@@ -139,11 +134,15 @@ func (p parameter) check(text string) error {
 func (o *operation) checkRequestBody(sent []byte) error {
 	if o.requestBody == nil {
 		if len(bytes.TrimSpace(sent)) > 0 {
-			return errors.New("the handler read a request body, but none is documented")
+			return errors.New("the handler accepted a request body, but none is documented")
 		}
 		return nil
 	}
-	if err := validateJSON(o.requestBody, sent); err != nil {
+	value, err := decodeJSON(sent)
+	if err == nil {
+		err = o.requestBody.Validate(value)
+	}
+	if err != nil {
 		return fmt.Errorf("request body: %w", err)
 	}
 	return nil
@@ -163,10 +162,15 @@ func (o *operation) checkResponse(response *httptest.ResponseRecorder) error {
 	if contentType := response.Result().Header.Get("Content-Type"); !isJSON(contentType) {
 		return fmt.Errorf("content type %q, want application/json", contentType)
 	}
-	for _, schema := range []*jsonschema.Schema{body.documented, body.strict} {
-		if err := validateJSON(schema, response.Body.Bytes()); err != nil {
-			return fmt.Errorf("response body: %w", err)
-		}
+	value, err := decodeJSON(response.Body.Bytes())
+	if err == nil {
+		err = body.documented.Validate(value)
+	}
+	if err == nil {
+		err = body.strict.Validate(value)
+	}
+	if err != nil {
+		return fmt.Errorf("response body: %w", err)
 	}
 	return nil
 }
@@ -176,13 +180,10 @@ func isJSON(contentType string) bool {
 	return strings.TrimSpace(mediaType) == "application/json"
 }
 
-func validateJSON(schema *jsonschema.Schema, body []byte) error {
-	if !json.Valid(body) {
-		return fmt.Errorf("not one JSON value: %q", body)
-	}
+func decodeJSON(body []byte) (any, error) {
 	value, err := jsonschema.UnmarshalJSON(bytes.NewReader(body))
 	if err != nil {
-		return err
+		return nil, fmt.Errorf("not one JSON value: %w", err)
 	}
-	return schema.Validate(value)
+	return value, nil
 }

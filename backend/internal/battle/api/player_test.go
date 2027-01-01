@@ -139,26 +139,22 @@ func TestBattleResponsesExposeNextProduction(t *testing.T) {
 	}
 	for _, tt := range cases {
 		for _, role := range []authn.Role{authn.Player, authn.Tester} {
-			request := httptest.NewRequest("GET", "/v1/battles/battle", nil).WithContext(authn.WithActor(context.Background(), authn.Actor{ID: "caller", Role: role}))
-			raw, err := json.Marshal(battleResponseFor(request, &tt.run, ""))
-			if err != nil || !strings.Contains(string(raw), tt.want) {
-				t.Fatalf("%s as %s: %s %v", tt.name, role, raw, err)
+			tt.run.ID, tt.run.ScenarioSnapshot.Map = testBattleID, testMap
+			response := serveAs(t, NewHandler(&fakeBattleService{run: &tt.run}), role, "GET", "/v1/battles/"+testBattleID)
+			if response.Code != 200 || !strings.Contains(response.Body.String(), tt.want) {
+				t.Fatalf("%s as %s: %d %s", tt.name, role, response.Code, response.Body)
 			}
 		}
 	}
 }
 
 func TestBattleResponsesReportTheUnitCapAndContestedTerritoryOnlyWhenSet(t *testing.T) {
-	run := &battleservice.BattleRun{ID: "battle", Status: "running", ScenarioSnapshot: game.Scenario{Ruleset: game.Ruleset{MaximumUnitCount: 40}}}
+	run := &battleservice.BattleRun{ID: testBattleID, Status: "running", ScenarioSnapshot: game.Scenario{Map: testMap, Ruleset: game.Ruleset{MaximumUnitCount: 40}}}
 	for _, role := range []authn.Role{authn.Player, authn.Tester} {
-		request := httptest.NewRequest("GET", "/v1/battles/battle", nil).WithContext(authn.WithActor(context.Background(), authn.Actor{ID: "viewer", Role: role}))
 		read := func() map[string]any {
-			raw, err := json.Marshal(battleResponseFor(request, run, ""))
+			response := serveAs(t, NewHandler(&fakeBattleService{run: run}), role, "GET", "/v1/battles/"+testBattleID)
 			var body map[string]any
-			if err == nil {
-				err = json.Unmarshal(raw, &body)
-			}
-			if err != nil {
+			if err := json.Unmarshal(response.Body.Bytes(), &body); err != nil {
 				t.Fatal(err)
 			}
 			return body
@@ -189,12 +185,8 @@ func TestModelProfileListShowsEachRoleOnlyItsModels(t *testing.T) {
 	testerOnly := agents.ModelProfile{ID: "tester-only", Runtime: "cli", Model: "deep", ModelLabel: "deep", Available: true, AllowedRoles: []string{"tester", "player"},
 		ModelOptions: []agents.ModelOption{{ID: "deep"}}, ModelRoles: map[string][]string{"deep": {"tester"}}}
 	list := func(role authn.Role) string {
-		r := httptest.NewRequest("GET", "/v1/model-profiles", nil).WithContext(authn.WithActor(context.Background(), authn.Actor{ID: "viewer", Role: role}))
-		raw, err := json.Marshal(visibleProfiles(r, []agents.ModelProfile{cli, testerOnly}))
-		if err != nil {
-			t.Fatal(err)
-		}
-		return string(raw)
+		service := &fakeBattleService{profiles: []agents.ModelProfile{cli, testerOnly}}
+		return serveAs(t, NewHandler(service), role, "GET", "/v1/model-profiles").Body.String()
 	}
 	player, tester := list(authn.Player), list(authn.Tester)
 	if !strings.Contains(player, `"modelLabel":"haiku"`) || !strings.Contains(player, `"modelOptions":[{"id":"haiku"}]`) || strings.Contains(player, "tester-only") {

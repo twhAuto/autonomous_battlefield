@@ -142,3 +142,19 @@ func TestHandlerReportsAndPassesTheExchangeOn(t *testing.T) {
 		}
 	}
 }
+
+// A handler can answer without reading a body that it does not expect.
+func TestHandlerChecksABodyThatTheHandlerIgnores(t *testing.T) {
+	report := &reporter{TB: t}
+	handler := Handler(report, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, `{"enabled":true,"authenticated":true,"mode":"cloudflare"}`)
+	}))
+	for body, failures := range map[string]int{"": 0, "null": 1} {
+		report.failures = nil
+		handler.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest("GET", "/v1/auth/session", strings.NewReader(body)))
+		if len(report.failures) != failures {
+			t.Errorf("body %q: failures = %q, want %d", body, report.failures, failures)
+		}
+	}
+}

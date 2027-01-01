@@ -58,7 +58,10 @@ func registry() *profile.Registry {
 }
 func request(t *testing.T, h *Handler, method string, body any, role authn.Role) *httptest.ResponseRecorder {
 	t.Helper()
-	raw, _ := json.Marshal(body)
+	var raw []byte
+	if body != nil {
+		raw, _ = json.Marshal(body)
+	}
 	r := httptest.NewRequest(method, "/v1/admin/model-access", bytes.NewReader(raw))
 	r = r.WithContext(authn.WithActor(r.Context(), authn.Actor{ID: "admin", Role: role}))
 	mux := http.NewServeMux()
