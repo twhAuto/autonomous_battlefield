@@ -160,7 +160,7 @@ func TestLayersDependOnlyOnThemselves(t *testing.T) {
 }
 
 // devTools lists the packages that serve only tests and offline commands.
-var devTools = []string{"internal/ai/eval", "internal/platform/postgres/postgrestest"}
+var devTools = []string{"internal/ai/eval", "internal/config/settings", "internal/platform/postgres/postgrestest"}
 
 func TestRunningProcessesLinkNoDevTools(t *testing.T) {
 	deps := listDependencies(t)

@@ -15,7 +15,7 @@ go test ./test/boundaries -run TestComponentMapIsCurrent -update
 The same test enforces forbidden dependencies. For example, the agent links no database
 code, only the engine links `battle/worker`, and `internal/game` links no AI or
 persistence code. `internal/platform` links nothing outside its own folder, and no running
-process links the AI evaluation or the database test helpers. Domain
+process links the AI evaluation, the settings command's code or the database test helpers. Domain
 services link no repository, HTTP or database adapters, and HTTP handlers reach storage
 only through their service. Add a rule there when you introduce a new boundary.
 

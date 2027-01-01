@@ -24,7 +24,8 @@ the database, where no such check exists:
   `agent_tasks`, `agent_execution_leases`, `model_access_policy`, `people` and the three
   `player_member*` tables. The platform's database tests run those migrations.
 - The triggers of `agent_tasks` read the stop switch and the number of CLI slots from
-  `runtime_policy`, which also holds the battle allowances.
+  `runtime_policy`, which also holds the battle allowances. Battles and leagues read both
+  values there too.
 
 ## What belongs to the battlefield
 
@@ -36,10 +37,8 @@ the database, where no such check exists:
 | `internal/battle`, `faction`, `league`, `analytics`, `game` and `telemetry` | The rules, their services and their log messages |
 | The [frontend](frontend-guide.md) | No rule keeps a part of it free of battles and factions |
 
-A second game writes its own version of these: its rules, its task types with one tool that
-gives the context and one that takes the answer, and its prompts.
-[Add a task type](backend-guide.md#add-a-task-type) shows how little that needs from the
-platform.
+A second game writes its own version of these. [Add a task type](backend-guide.md#add-a-task-type)
+shows how its work for models joins the platform.
 
 ## The order of the separation
 
@@ -49,8 +48,9 @@ battlefield is one pull request, and a second repository would make it two.
 1. Turn the names in the first table into settings, with today's names as the battlefield's
    values. Nothing that runs changes.
 2. Move the stop switch and the CLI slots into a table of the platform, and give the
-   platform's tables migrations of their own. A new game's database then starts without
-   battles.
+   platform's tables migrations of their own. Change the readers in the battle and league
+   repositories with it, and the [rights](../architecture/database.md#component-roles) of the
+   components. A new game's database then starts without battles.
 3. Move `internal/platform` with its history into its own repository, as a Go module with
    versions, and let the battlefield use it. Its tests and one delivery must pass unchanged.
 4. Build the second game on that module.
