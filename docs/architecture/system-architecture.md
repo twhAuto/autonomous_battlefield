@@ -570,8 +570,9 @@ Attempts are budgeted:
     The requeue can be cancelled for the same reason, such as a locked row. The slot then
     repeats it for up to `engine.leaseDuration`. If the row is still locked, or the engine
     shuts down, the slot leaves the battle to its lease, as after a crash. The metrics
-    count the attempt as an `error` in every case. A battle that is requeued again and
-    again ends when it [expires](#55-battle-expiry).
+    count the attempt as `error`, or as `lease_lost` if the battle was stopped or
+    reclaimed in the meantime. A battle that is requeued again and again ends when it
+    [expires](#55-battle-expiry).
 - Once a queued or lease-expired battle has used `engine.maxAttempts` (default 3)
   such attempts, the next claim pass marks it `failed` with `attempts_exhausted`
   instead of starting another attempt. A rolling restart that requeues within

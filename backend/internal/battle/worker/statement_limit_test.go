@@ -26,16 +26,16 @@ type requeueRepository struct {
 	*fakeBattleRepository
 	requeueErrs []error
 	requeues    int
-	onRequeue   func()
+	onRequeue   func(context.Context)
 }
 
 func (r *requeueRepository) RequeueBattle(ctx context.Context, lease queue.Lease) error {
-	if err := ctx.Err(); err != nil {
-		return err
-	}
 	r.requeues++
 	if r.onRequeue != nil {
-		r.onRequeue()
+		r.onRequeue(ctx)
+	}
+	if err := ctx.Err(); err != nil {
+		return err
 	}
 	if len(r.requeueErrs) == 0 {
 		return r.fakeBattleRepository.RequeueBattle(ctx, lease)
@@ -91,43 +91,47 @@ func checkCancelledStatementRequeues(t *testing.T, job *queue.Job, battles *fake
 }
 
 func TestCancelledStatementStopsRequeueing(t *testing.T) {
-	for name, test := range map[string]struct {
-		secondRequeue error
-		stopEngine    bool
-	}{
-		"battle ended":       {secondRequeue: queue.ErrLeaseLost},
-		"database is away":   {secondRequeue: errWorkerRepository},
-		"engine is stopping": {secondRequeue: errStatementCancelled, stopEngine: true},
-	} {
+	for name, want := range map[string]error{"battle ended": queue.ErrLeaseLost, "database is away": errWorkerRepository} {
 		t.Run(name, func(t *testing.T) {
-			checkRequeueingStops(t, test.secondRequeue, test.stopEngine)
+			// A third requeue would succeed, so one try too many shows.
+			repository := &requeueRepository{
+				fakeBattleRepository: &fakeBattleRepository{saveErr: errStatementCancelled},
+				requeueErrs:          []error{errStatementCancelled, want},
+			}
+			worker, err := New(repository, nil, testWorkerConfig())
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := worker.process(context.Background(), testJob(100)); !errors.Is(err, want) {
+				t.Fatalf("process() error = %v, want %v", err, want)
+			}
+			if repository.requeued || repository.requeues != 2 {
+				t.Fatalf("requeued = %v after %d tries, want none after the second", repository.requeued, repository.requeues)
+			}
 		})
 	}
 }
 
-// checkRequeueingStops lets a third requeue succeed, so that one try too many shows.
-func checkRequeueingStops(t *testing.T, secondRequeue error, stopEngine bool) {
-	t.Helper()
+// The engine stops while a requeue waits for a lock or for a connection that is stuck.
+func TestStoppingEngineInterruptsARequeue(t *testing.T) {
+	config := testWorkerConfig()
+	config.LeaseDuration = 10 * time.Second
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	repository := &requeueRepository{
-		fakeBattleRepository: &fakeBattleRepository{saveErr: errStatementCancelled},
-		requeueErrs:          []error{errStatementCancelled, secondRequeue},
-	}
-	repository.onRequeue = func() {
-		if stopEngine && repository.requeues == 2 {
-			cancel()
-		}
-	}
-	worker, err := New(repository, nil, testWorkerConfig())
+	repository := &requeueRepository{fakeBattleRepository: &fakeBattleRepository{saveErr: errStatementCancelled}}
+	repository.onRequeue = func(requeueCtx context.Context) { cancel(); <-requeueCtx.Done() }
+	worker, err := New(repository, nil, config)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := worker.process(ctx, testJob(100)); !errors.Is(err, secondRequeue) {
-		t.Fatalf("process() error = %v, want %v", err, secondRequeue)
+	started := time.Now()
+	err = worker.process(ctx, testJob(100))
+	// A plain cancellation would count as a graceful handoff and stay out of the log.
+	if !errors.Is(err, errStatementCancelled) || errors.Is(err, context.Canceled) {
+		t.Fatalf("process() error = %v, want only the cancelled statement", err)
 	}
-	if repository.requeued || repository.requeues != 2 {
-		t.Fatalf("requeued = %v after %d tries, want none after the second", repository.requeued, repository.requeues)
+	if elapsed := time.Since(started); repository.requeued || repository.requeues != 1 || elapsed > config.LeaseDuration/2 {
+		t.Fatalf("requeued = %v after %d tries in %s, want one interrupted try", repository.requeued, repository.requeues, elapsed)
 	}
 }
 
@@ -136,7 +140,7 @@ func TestCancelledStatementStopsRequeueingWithTheLease(t *testing.T) {
 	config := testWorkerConfig()
 	config.LeaseDuration, config.HeartbeatInterval = 50*time.Millisecond, 10*time.Millisecond
 	repository := &requeueRepository{fakeBattleRepository: &fakeBattleRepository{saveErr: errStatementCancelled}}
-	repository.onRequeue = func() {
+	repository.onRequeue = func(context.Context) {
 		repository.requeueErrs = []error{errStatementCancelled}
 		time.Sleep(time.Millisecond)
 	}
