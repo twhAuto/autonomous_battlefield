@@ -4,7 +4,7 @@
 import { useEffect, useState } from 'react'
 import { useMobile } from '../../../shared/hooks/useMobile'
 import { eventSummary, matchesPreset, type EventPreset } from '../presentation/events'
-import type { BattleEvent, JsonValue } from '../api/battles'
+import type { BattleEvent } from '../api/battles'
 import { eventPageSize } from '../hooks/constants'
 import { eventStringLabel, type EntityNaming } from '../presentation/entities'
 import type { EventState } from '../types'
@@ -202,10 +202,7 @@ function EventRow({ event, naming }: Readonly<{ event: BattleEvent; naming: Enti
   )
 }
 
-function formatEventValue(value: JsonValue) {
+function formatEventValue(value: unknown) {
   if (value === null) return '—'
-  if (typeof value === 'object') return JSON.stringify(value)
-  if (typeof value === 'boolean') return value ? 'true' : 'false'
-  if (typeof value === 'number') return value.toString()
-  return value
+  return typeof value === 'object' ? JSON.stringify(value) : String(value)
 }

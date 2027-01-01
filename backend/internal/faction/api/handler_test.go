@@ -67,7 +67,7 @@ func TestListFactionsReturnsJSON(t *testing.T) {
 }
 
 func TestListRulesetsReturnsDesignCatalog(t *testing.T) {
-	service := &fakeFactionService{rulesets: []game.Ruleset{{ID: "castle-siege-v1", DesignBudget: 120, Upgrades: []game.Upgrade{}}}}
+	service := &fakeFactionService{rulesets: []game.Ruleset{{ID: "castle-siege-v1", DesignBudget: 120, Units: []game.UnitType{}, Upgrades: []game.Upgrade{}}}}
 	router := newFactionTestRouter(t, service)
 	response := httptest.NewRecorder()
 	router.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/v1/faction-rulesets", nil))

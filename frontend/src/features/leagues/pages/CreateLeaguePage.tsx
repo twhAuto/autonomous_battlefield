@@ -13,7 +13,7 @@ import {
   type ModelSelection,
 } from '../../battles/components/ControllerSelect'
 import { listFactions, type Faction } from '../../factions/api/factions'
-import type { ModelProfile } from '../../../shared/domain/model-profile'
+import type { ModelProfile } from '../../../shared/api/generated'
 import {
   createLeague,
   getLeague,
@@ -173,7 +173,7 @@ export function CreateLeaguePage() {
     Promise.all([
       listFactions(controller.signal),
       listScenarios(controller.signal),
-      listModelProfiles(controller.signal).catch(() => []),
+      listModelProfiles(controller.signal).catch(() => [] as ModelProfile[]),
       listLeagues(controller.signal)
         .then(list => list.scheduling)
         .catch(() => undefined),

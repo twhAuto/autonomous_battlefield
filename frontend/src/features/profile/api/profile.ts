@@ -1,6 +1,7 @@
 // Display-name rules and the request that saves the caller's own name; the server
 // applies the same rules and also requires the name to be unique ignoring case.
 
+import type { SetDisplayNameRequest, SetDisplayNameResponse } from '../../../shared/api/generated'
 import { createApiClient, errorMessage } from '../../../shared/api/request'
 import type { AuthSession } from '../../auth/api/auth'
 
@@ -45,7 +46,7 @@ export async function setDisplayName(displayName: string): Promise<string> {
   const response = await profileFetch('/v1/profile', {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ displayName }),
+    body: JSON.stringify({ displayName } satisfies SetDisplayNameRequest),
   })
   if (response.status === 409) throw new ProfileApiError('That name is taken. Choose another.', 409)
   if (response.status === 400) throw new ProfileApiError(displayNameHint, 400)
@@ -54,5 +55,5 @@ export async function setDisplayName(displayName: string): Promise<string> {
       (await errorMessage(response)) || 'Your display name could not be saved. Try again.',
       response.status,
     )
-  return ((await response.json()) as { displayName: string }).displayName
+  return ((await response.json()) as SetDisplayNameResponse).displayName
 }

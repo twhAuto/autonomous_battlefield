@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 import type { BattleState, BattleUnit } from '../api/battles'
 import { playerStatus, PlayerMetrics, PlayerOverview, PlayerUnits } from './PlayerStatusPanel'
+import { factionCounters } from '../../../test/battleData'
 
 const participants = [
   { id: 'a', name: 'Amber' },
@@ -16,6 +17,7 @@ const unit = (id: string, factionId: string, health: number): BattleUnit => ({
   type: 'ranger',
   position: { x: 1, y: 1 },
   maxHealth: 10,
+  cost: 0,
   attack: 1,
   defense: 1,
   speed: 1,
@@ -33,6 +35,7 @@ const state: BattleState = {
     goldEarned: 100,
     goldSpent: 80,
     goldLooted: 5,
+    ...factionCounters,
     ownedUpgradeIds: index === 2 ? ['steel'] : [],
   })),
   units: [unit('a1', 'a', 10), unit('a2', 'a', 0), unit('c1', 'c', 7), unit('c2', 'c', 8)],
@@ -44,6 +47,7 @@ const state: BattleState = {
       position: { x: 0, y: 0 },
       health: 90,
       maxHealth: 100,
+      cost: 0,
       defense: 1,
       vision: 1,
       income: 1,
@@ -55,6 +59,7 @@ const state: BattleState = {
       position: { x: 1, y: 0 },
       health: 0,
       maxHealth: 10,
+      cost: 0,
       defense: 1,
       vision: 1,
       income: 1,
@@ -134,6 +139,7 @@ describe('player status', () => {
           position: { x: 2, y: 0 },
           health: 60,
           maxHealth: 60,
+          cost: 0,
           defense: 2,
           vision: 2,
           income: 15,
@@ -145,6 +151,7 @@ describe('player status', () => {
           position: { x: 3, y: 0 },
           health: 60,
           maxHealth: 60,
+          cost: 0,
           defense: 2,
           vision: 2,
           income: 0,
@@ -171,6 +178,7 @@ it('lists the highest owned upgrade per track with icons', () => {
       goldEarned: 0,
       goldSpent: 0,
       goldLooted: 0,
+      ...factionCounters,
       ownedUpgradeIds: ['arsenal', 'arsenal_2', 'siege_breach'],
     },
   ]

@@ -117,8 +117,8 @@ func FuzzEventCursorQuery(f *testing.F) {
 
 func TestListsSafeModelProfilesAndDecisionHistory(t *testing.T) {
 	battles := &fakeBattleService{
-		profiles: []agents.ModelProfile{{ID: "openai", DisplayName: "OpenAI", Provider: "openai", Available: true}},
-		history:  []battleservice.DecisionHistory{{RequestID: testRequestID, FactionID: "faction", Status: "accepted"}},
+		profiles: []agents.ModelProfile{{ID: "openai", DisplayName: "OpenAI", Provider: "openai", Runtime: "api", Scope: "cluster", Available: true}},
+		history:  []battleservice.DecisionHistory{{RequestID: testRequestID, FactionID: "faction", Status: "accepted", ControllerType: "model"}},
 	}
 	router := newTestRouter(t, battles)
 	profiles := httptest.NewRecorder()

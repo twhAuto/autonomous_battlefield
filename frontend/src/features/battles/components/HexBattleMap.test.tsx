@@ -5,6 +5,7 @@ import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import { HexBattleMap } from './HexBattleMap'
 import type { BattleBuilding, BattleMap, BattleState } from '../api/battles'
+import { factionCounters } from '../../../test/battleData'
 
 const map: BattleMap = {
   kind: 'authored' as const,
@@ -20,7 +21,7 @@ const map: BattleMap = {
 const state = {
   battleId: 'battle',
   tick: 3,
-  factions: [{ factionId: 'a', gold: 40, goldEarned: 20, goldSpent: 50, goldLooted: 0 }],
+  factions: [{ factionId: 'a', gold: 40, goldEarned: 20, goldSpent: 50, goldLooted: 0, ...factionCounters }],
   units: [
     {
       id: 'a:ranger:1',
@@ -29,6 +30,7 @@ const state = {
       position: { x: 0, y: 1 },
       health: 20,
       maxHealth: 30,
+      cost: 0,
       attack: 11,
       defense: 2,
       speed: 6,
@@ -47,6 +49,7 @@ const state = {
       position: { x: 1, y: 0 },
       health: 0,
       maxHealth: 42,
+      cost: 0,
       attack: 14,
       defense: 3,
       speed: 8,
@@ -64,6 +67,7 @@ const state = {
       position: { x: 0, y: 0 },
       health: 250,
       maxHealth: 300,
+      cost: 0,
       defense: 8,
       vision: 4,
       income: 10,
@@ -693,6 +697,7 @@ it("tints each faction's whole territory and marks contested ground", async () =
     position: { x, y },
     health: 100,
     maxHealth: 100,
+    cost: 0,
     defense: 1,
     vision: 1,
     income: 0,
@@ -871,6 +876,7 @@ it("shows each gold mine's gold left, depleted mines and the mine under an econo
         position: { x: 0, y: 0 },
         health: 60,
         maxHealth: 60,
+        cost: 0,
         defense: 2,
         vision: 2,
         income: 15,

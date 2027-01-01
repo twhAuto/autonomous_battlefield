@@ -11,6 +11,7 @@ const building: BattleBuilding = {
   position: { x: 1, y: 3 },
   health: 300,
   maxHealth: 300,
+  cost: 0,
   defense: 8,
   vision: 0,
   income: 10,

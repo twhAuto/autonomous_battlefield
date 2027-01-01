@@ -16,11 +16,12 @@ import {
   pauseBattle,
   resumeBattle,
   stopBattle,
+  type Battle,
   type BattleReplay,
-  type BattleRun,
   type ReplayEvent,
 } from '../api/battles'
 import { SessionContext } from '../../auth/SessionContext'
+import { factionCounters } from '../../../test/battleData'
 
 vi.mock('../api/battles', async original => ({
   ...(await original<typeof import('../api/battles')>()),
@@ -37,8 +38,8 @@ const battleID = '33333333-3333-4333-8333-333333333333'
 const north = '11111111-1111-4111-8111-111111111111'
 const south = '22222222-2222-4222-8222-222222222222'
 
-function runningBattle(overrides: Partial<BattleRun> = {}): BattleRun {
-  const map = {
+function runningBattle(overrides: Partial<Battle> = {}): Battle {
+  const map: Battle['map'] = {
     kind: 'authored',
     width: 5,
     height: 3,
@@ -60,18 +61,19 @@ function runningBattle(overrides: Partial<BattleRun> = {}): BattleRun {
     paused: false,
     attempt: 1,
     participants: [
-      { id: north, name: 'North' },
-      { id: south, name: 'South' },
+      { id: north, name: 'North', controller: { type: 'scripted' } },
+      { id: south, name: 'South', controller: { type: 'scripted' } },
     ],
     result: null,
+    production: { nextTick: 60, opening: false },
     map,
     state: {
       battleId: battleID,
       tick: 50,
       units: [],
       factions: [
-        { factionId: north, gold: 100, goldEarned: 100, goldSpent: 0, goldLooted: 0 },
-        { factionId: south, gold: 80, goldEarned: 80, goldSpent: 0, goldLooted: 0 },
+        { factionId: north, gold: 100, goldEarned: 100, goldSpent: 0, goldLooted: 0, ...factionCounters },
+        { factionId: south, gold: 80, goldEarned: 80, goldSpent: 0, goldLooted: 0, ...factionCounters },
       ],
       buildings: [
         {
@@ -81,6 +83,7 @@ function runningBattle(overrides: Partial<BattleRun> = {}): BattleRun {
           position: { x: 1, y: 1 },
           health: 300,
           maxHealth: 300,
+          cost: 0,
           defense: 8,
           vision: 4,
           income: 10,
@@ -92,6 +95,7 @@ function runningBattle(overrides: Partial<BattleRun> = {}): BattleRun {
           position: { x: 3, y: 1 },
           health: 300,
           maxHealth: 300,
+          cost: 0,
           defense: 8,
           vision: 4,
           income: 10,
@@ -99,13 +103,13 @@ function runningBattle(overrides: Partial<BattleRun> = {}): BattleRun {
       ],
     },
     ...overrides,
-  } as BattleRun
+  }
 }
 
 // Serves `initial` from status polls until the control call resolves, then serves its
 // result, as the server would. Keeps a poll that lands after the control from reverting
 // the page to the pre-control state on slow runners.
-function serveControlledBattle(control: typeof pauseBattle, initial: BattleRun, result: BattleRun) {
+function serveControlledBattle(control: typeof pauseBattle, initial: Battle, result: Battle) {
   let current = initial
   vi.mocked(getBattle).mockImplementation(async () => current)
   vi.mocked(control).mockImplementation(async () => {
@@ -177,8 +181,8 @@ it('offers a way back to the league once a league battle settles', async () => {
     id: 'league-1',
     name: 'Autumn cup',
     fixtureId: 'f',
-    stage: 'group',
-    group: 'B',
+    stage: 'group' as const,
+    group: 'B' as const,
     round: 1,
     tie: 1,
     match: 'opening' as const,
@@ -276,7 +280,7 @@ it('lists results below the page when the battle has no map to cover', async () 
   vi.mocked(getBattle).mockResolvedValue(
     runningBattle({
       status: 'completed',
-      map: undefined as unknown as BattleRun['map'],
+      map: undefined as unknown as Battle['map'],
       result: { winnerFactionId: north, reason: 'castle_destroyed', ticksRun: 89, factions: [] },
     }),
   )
@@ -477,8 +481,8 @@ function replaySegment(): BattleReplay {
           ...battle.state,
           tick,
           factions: [
-            { factionId: north, gold: 10 + tick, goldEarned: 0, goldSpent: 0, goldLooted: 0 },
-            { factionId: south, gold: 5, goldEarned: 0, goldSpent: 0, goldLooted: 0 },
+            { factionId: north, gold: 10 + tick, goldEarned: 0, goldSpent: 0, goldLooted: 0, ...factionCounters },
+            { factionId: south, gold: 5, goldEarned: 0, goldSpent: 0, goldLooted: 0, ...factionCounters },
           ],
         },
       }

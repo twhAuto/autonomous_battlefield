@@ -18,7 +18,7 @@ import {
 } from '../api/battles'
 import { FactionApiError, listFactions, type Faction } from '../../factions/api/factions'
 import { SessionContext } from '../../auth/SessionContext'
-import type { ModelProfile } from '../../../shared/domain/model-profile'
+import type { ModelProfile } from '../../../shared/api/generated'
 
 vi.mock('../api/battles', async original => ({
   ...(await original<typeof import('../api/battles')>()),
@@ -34,8 +34,8 @@ vi.mock('../../factions/api/factions', async original => ({
 
 const battleID = '44444444-4444-4444-8444-444444444444'
 const factions: Faction[] = [
-  { id: 'north', name: 'North', doctrine: 'Hold the line.', background: '', ownerId: 'admin' },
-  { id: 'south', name: 'South', doctrine: 'Advance.', background: '', ownerId: 'admin' },
+  { id: 'north', name: 'North', doctrine: 'Hold the line.', background: '', ownerId: 'admin', emblem: 'star' },
+  { id: 'south', name: 'South', doctrine: 'Advance.', background: '', ownerId: 'admin', emblem: 'star' },
 ]
 const scenario: ScenarioSummary = {
   id: 'castle-siege-v1',
@@ -46,6 +46,17 @@ const scenario: ScenarioSummary = {
   maximumTicks: 500,
   mapWidth: 15,
   mapHeight: 11,
+  map: {
+    kind: 'authored',
+    width: 15,
+    height: 11,
+    rows: [],
+    castleSpawns: [
+      { x: 1, y: 5 },
+      { x: 13, y: 5 },
+    ],
+    economySites: [[], []],
+  },
 }
 const unlimited: BattleAllowance = {
   limited: false,
@@ -455,7 +466,7 @@ it('defaults to frontier-siege and previews the selected map layout', async () =
   expect(screen.getByText('Slot 1 castle · (0, 0)')).toBeInTheDocument()
   expect(screen.getByText('Slot 2 castle · (2, 1)')).toBeInTheDocument()
   await user.selectOptions(screen.getByLabelText('Combat map'), 'castle-siege-v1')
-  expect(screen.queryByTitle(/layout/)).not.toBeInTheDocument()
+  expect(screen.getByTitle(/layout/)).toHaveTextContent('castle-siege-v1 layout, 15 by 11 hexes')
 })
 
 it("summarizes a map's gold mines in the preview", async () => {

@@ -1,11 +1,13 @@
 import { render, screen, within } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
-import type { BattleBuilding, BattleRun, DecisionHistory } from '../api/battles'
+import type { BattleBuilding, BattleParticipant, BattleRun, DecisionHistory } from '../api/battles'
 import { SessionContext } from '../../auth/SessionContext'
 import { FactionSummaries } from './FactionSummaries'
+import { factionCounters } from '../../../test/battleData'
 
 const battle: BattleRun = {
   id: 'battle',
+  ownerId: 'admin',
   scenarioId: 'siege',
   scenarioDigest: '',
   requestedTicks: 100,
@@ -18,7 +20,7 @@ const battle: BattleRun = {
   state: {
     battleId: 'battle',
     tick: 12,
-    factions: [{ factionId: 'a', gold: 0, goldEarned: 0, goldSpent: 0, goldLooted: 0 }],
+    factions: [{ factionId: 'a', gold: 0, goldEarned: 0, goldSpent: 0, goldLooted: 0, ...factionCounters }],
     units: [],
     buildings: [],
   },
@@ -99,7 +101,8 @@ describe('faction summaries', () => {
           ...battle,
           participants: [
             { id: 'a', name: 'Amber', controller: { type: 'scripted' } },
-            { id: 'b', name: 'Blue' },
+            // Battles saved before controllers were recorded.
+            { id: 'b', name: 'Blue' } as BattleParticipant,
           ],
         }}
         decisionMessage="Request failed"
@@ -174,6 +177,7 @@ describe('faction summaries', () => {
       position: { x: 0, y: 0 },
       health: 10,
       maxHealth: 10,
+      cost: 0,
       attack: 1,
       defense: 1,
       speed: 1,
@@ -206,6 +210,7 @@ describe('faction summaries', () => {
       position: { x: 0, y: 0 },
       health: 10,
       maxHealth: 10,
+      cost: 0,
       attack: 1,
       defense: 1,
       speed: 1,
@@ -221,6 +226,7 @@ describe('faction summaries', () => {
       position: { x: 0, y: 0 },
       health,
       maxHealth: 50,
+      cost: 0,
       defense: 1,
       vision: 1,
       income: 0,
@@ -262,6 +268,7 @@ describe('faction summaries', () => {
     const participants = Array.from({ length: count }, (_, index) => ({
       id: String(index),
       name: `Faction ${index} with a very long name`,
+      controller: { type: 'scripted' as const },
     }))
     render(<FactionSummaries {...props} battle={{ ...battle, participants }} />)
     const cards = within(screen.getByRole('region', { name: 'Faction summaries' })).getAllByRole('article')
@@ -324,6 +331,7 @@ it('shows castle health and production chips in the faction color', () => {
     position: { x: 0, y: 0 },
     health: 161,
     maxHealth: 300,
+    cost: 0,
     defense: 8,
     vision: 0,
     income: 10,
@@ -335,7 +343,7 @@ it('shows castle health and production chips in the faction color', () => {
       {...props}
       battle={{
         ...battle,
-        participants: [...battle.participants, { id: 'b', name: 'Blue' }],
+        participants: [...battle.participants, { id: 'b', name: 'Blue', controller: { type: 'scripted' } }],
         state: { ...battle.state, buildings: [castle] },
       }}
     />,
@@ -356,16 +364,17 @@ it('shows owned upgrades as an icon chip only for factions that have researched 
       goldEarned: 0,
       goldSpent: 0,
       goldLooted: 0,
+      ...factionCounters,
       ownedUpgradeIds: ['plating', 'plating_2', 'knighthood'],
     },
-    { factionId: 'b', gold: 0, goldEarned: 0, goldSpent: 0, goldLooted: 0 },
+    { factionId: 'b', gold: 0, goldEarned: 0, goldSpent: 0, goldLooted: 0, ...factionCounters },
   ]
   render(
     <FactionSummaries
       {...props}
       battle={{
         ...battle,
-        participants: [...battle.participants, { id: 'b', name: 'Blue' }],
+        participants: [...battle.participants, { id: 'b', name: 'Blue', controller: { type: 'scripted' } }],
         state: { ...battle.state, factions },
       }}
     />,

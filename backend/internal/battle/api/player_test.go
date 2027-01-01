@@ -178,11 +178,11 @@ func TestBattleResponsesReportTheUnitCapAndContestedTerritoryOnlyWhenSet(t *test
 
 func TestModelProfileListShowsEachRoleOnlyItsModels(t *testing.T) {
 	cli := agents.ModelProfile{
-		ID: "cli", Runtime: "cli", Model: "opus", ModelLabel: "opus", Available: true, AllowedRoles: []string{"admin", "tester", "player"},
+		ID: "cli", Runtime: "cli", Scope: "local", Model: "opus", ModelLabel: "opus", Available: true, AllowedRoles: []string{"admin", "tester", "player"},
 		ModelOptions: []agents.ModelOption{{ID: "haiku"}, {ID: "opus"}, {ID: "fable"}},
 		ModelRoles:   map[string][]string{"opus": {"admin", "tester"}, "fable": {"admin"}},
 	}
-	testerOnly := agents.ModelProfile{ID: "tester-only", Runtime: "cli", Model: "deep", ModelLabel: "deep", Available: true, AllowedRoles: []string{"tester", "player"},
+	testerOnly := agents.ModelProfile{ID: "tester-only", Runtime: "cli", Scope: "local", Model: "deep", ModelLabel: "deep", Available: true, AllowedRoles: []string{"tester", "player"},
 		ModelOptions: []agents.ModelOption{{ID: "deep"}}, ModelRoles: map[string][]string{"deep": {"tester"}}}
 	list := func(role authn.Role) string {
 		service := &fakeBattleService{profiles: []agents.ModelProfile{cli, testerOnly}}

@@ -17,6 +17,7 @@ const unit: BattleUnit = {
   factionId: 'blue',
   health: 20,
   maxHealth: 30,
+  cost: 0,
   range: 3,
   movement: 1,
   speed: 4,

@@ -1,29 +1,20 @@
 // Client for generation availability, idempotent background-draft requests, and job
 // polling, including quota details on rejected requests.
 
+import type {
+  CreateGenerationRequest,
+  GenerationInput,
+  GenerationJob,
+  GenerationOptions,
+} from '../../../shared/api/generated'
 import { createApiClient } from '../../../shared/api/request'
-export interface BackgroundInput {
-  name: string
-  doctrine: string
-  background: string
-}
-export interface GenerationOptions {
-  available: boolean
-  modelLabel: string
-  reason?: string
-  remaining: number
-  resetAt: string
-  retryAt: string
-  activeJobId?: string
-}
-export interface BackgroundJob {
-  id: string
-  input: BackgroundInput
-  modelLabel: string
-  status: 'queued' | 'running' | 'succeeded' | 'failed' | 'expired'
-  background: string
-  errorCategory?: string
-}
+
+export type {
+  GenerationInput as BackgroundInput,
+  GenerationJob as BackgroundJob,
+  GenerationOptions,
+} from '../../../shared/api/generated'
+
 export class GenerationError extends Error {
   constructor(
     message: string,
@@ -41,14 +32,14 @@ export async function generationOptions(signal?: AbortSignal): Promise<Generatio
   return response.json()
 }
 export async function generateBackground(
-  input: BackgroundInput,
+  input: GenerationInput,
   idempotencyKey: string,
   signal?: AbortSignal,
-): Promise<BackgroundJob> {
+): Promise<GenerationJob> {
   const response = await request(path, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ ...input, idempotencyKey }),
+    body: JSON.stringify({ ...input, idempotencyKey } satisfies CreateGenerationRequest),
     signal,
   })
   if (response.status === 429)
@@ -66,7 +57,7 @@ export async function generateBackground(
     )
   return response.json()
 }
-export async function backgroundJob(id: string, signal?: AbortSignal): Promise<BackgroundJob> {
+export async function backgroundJob(id: string, signal?: AbortSignal): Promise<GenerationJob> {
   const response = await request(`${path}/${encodeURIComponent(id)}`, { signal })
   if (!response.ok) throw new GenerationError('Background generation status could not be loaded.', response.status)
   return response.json()
