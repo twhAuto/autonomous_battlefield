@@ -152,7 +152,7 @@ Each case also records `contextBytes` and `unitDetailCalls`; aggregates include
 fetched unit details), and provider-versus-scripted comparisons include input-token
 and lookup-rate deltas. Scripted token counts are fixture values, not measured
 provider savings. Each case keeps the runner's `usage` object: its scope, reported
-input/output, optional cached/reasoning subsets, model-call count and
+input/output, optional cached, cache-write and reasoning subsets, model-call count and
 CLI-invocation count. A missing optional counter means unavailable, not zero. CLI
 totals aggregate the CLI session, while API counts sum reported model attempts;
 neither is an initial-context token count.
@@ -172,10 +172,9 @@ Acceptance and invalid-plan rates measure contract correctness, not battlefield
 strength. Win rate is null because this harness evaluates individual decisions,
 not complete matches. Use full battle outcomes in `battle_controller_evaluation`
 for win rates; do not interpret a successful decision as a win. Zero aggregate
-estimated cost can mean missing pricing/CLI usage, not a free live run. Cached input is
-charged at its own price when `pricing.yaml` has one. The usage does not count input written
-to the cache apart, so the estimate is too low wherever a provider charges more for those
-writes. Use
+estimated cost can mean missing pricing/CLI usage, not a free live run. Input read from the
+provider's cache and input written to it are each charged at their own price when
+`pricing.yaml` has one. Use
 [Langfuse](https://github.com/twhAuto/ordinalfrontier-infra/blob/main/docs/operations/langfuse.md) for production model and tool timing.
 
 ## Related checks

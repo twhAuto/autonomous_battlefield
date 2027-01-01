@@ -9,6 +9,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -399,22 +400,75 @@ func TestProvidersSendReasoningEffortOnlyWhenSet(t *testing.T) {
 	}
 }
 
-// Only Claude caches explicitly; cache boundaries leave OpenAI and Gemini requests
-// byte for byte as they were.
-func TestCacheBoundariesLeaveOpenAIAndGeminiUnchanged(t *testing.T) {
-	var bodies [][2]string
+// Each cache boundary ends a marked part, and nothing after the last one is written to
+// OpenAI's cache: the model receives the same message split into parts.
+func TestOpenAIMarksCacheBoundariesOnly(t *testing.T) {
+	content := "policy\nreference\nfaction and request"
+	unmarked := `[{"role":"user","content":"policy\nreference\nfaction and request"}]`
+	for _, test := range []struct {
+		name       string
+		boundaries []int
+		input      string
+		options    any
+	}{
+		{"two boundaries", []int{len("policy\n"), len("policy\nreference\n")}, `[{"role":"user","content":[` +
+			`{"type":"input_text","text":"policy\n","prompt_cache_breakpoint":{"mode":"explicit"}},` +
+			`{"type":"input_text","text":"reference\n","prompt_cache_breakpoint":{"mode":"explicit"}},` +
+			`{"type":"input_text","text":"faction and request"}]}]`, map[string]any{"mode": "explicit"}},
+		{"no boundary", nil, unmarked, nil},
+		{"out of range", []int{0, len(content)}, unmarked, nil},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			var request map[string]any
+			client := clientWith(http.StatusOK, `{}`, func(r *http.Request) { _ = json.NewDecoder(r.Body).Decode(&request) })
+			turn := providerRequest()
+			turn.Messages[0] = agents.Message{Role: "user", Content: content, CacheBoundaries: test.boundaries}
+			if _, err := (&OpenAI{Client: client}).NextTurn(context.Background(), turn); err != nil {
+				t.Fatal(err)
+			}
+			sameJSON(t, "input", request["input"], test.input)
+			if !reflect.DeepEqual(request["prompt_cache_options"], test.options) {
+				t.Fatalf("prompt_cache_options = %v, want %v", request["prompt_cache_options"], test.options)
+			}
+		})
+	}
+}
+
+// Gemini caches on its own; cache boundaries leave its requests byte for byte as they were.
+func TestCacheBoundariesLeaveGeminiUnchanged(t *testing.T) {
+	var bodies []string
 	for _, boundaries := range [][]int{nil, {1, 3}} {
-		var openAI, gemini []byte
-		capture := func(target *[]byte) *http.Client {
-			return clientWith(http.StatusOK, `{}`, func(request *http.Request) { *target, _ = io.ReadAll(request.Body) })
-		}
+		var body []byte
+		client := clientWith(http.StatusOK, `{}`, func(request *http.Request) { body, _ = io.ReadAll(request.Body) })
 		turn := providerRequest()
 		turn.Messages[0].CacheBoundaries = boundaries
-		_, _ = (&OpenAI{Client: capture(&openAI)}).NextTurn(context.Background(), turn)
-		_, _ = (&Gemini{Client: capture(&gemini)}).NextTurn(context.Background(), turn)
-		bodies = append(bodies, [2]string{string(openAI), string(gemini)})
+		_, _ = (&Gemini{Client: client}).NextTurn(context.Background(), turn)
+		bodies = append(bodies, string(body))
 	}
-	if bodies[0] != bodies[1] || bodies[0][0] == "" || bodies[0][1] == "" {
+	if bodies[0] != bodies[1] || bodies[0] == "" {
 		t.Fatalf("cache boundaries changed a request: %v", bodies)
+	}
+}
+
+// A turn that the output limit cut off is an error even when it holds a tool call, which
+// can be incomplete. Its usage still counts.
+func TestProvidersRecognizeTheOutputLimit(t *testing.T) {
+	for name, provider := range map[string]agents.TurnProvider{
+		"OpenAI": &OpenAI{Client: clientWith(http.StatusOK, `{"status":"incomplete","incomplete_details":{"reason":"max_output_tokens"},`+
+			`"output":[{"type":"reasoning"},{"type":"function_call","call_id":"c","name":"submit","arguments":"{\"orders\":["}],`+
+			`"usage":{"input_tokens":71,"output_tokens":200}}`, nil)},
+		"Gemini": &Gemini{Client: clientWith(http.StatusOK, `{"candidates":[{"finishReason":"MAX_TOKENS","content":{}}],`+
+			`"usageMetadata":{"promptTokenCount":71,"candidatesTokenCount":9,"thoughtsTokenCount":191}}`, nil)},
+		"Claude": &Anthropic{Client: clientWith(http.StatusOK, `{"stop_reason":"max_tokens","content":[{"type":"tool_use","id":"c","name":"submit","input":{}}],`+
+			`"usage":{"input_tokens":71,"output_tokens":200}}`, nil)},
+	} {
+		result, err := provider.NextTurn(context.Background(), providerRequest())
+		if !errors.Is(err, ErrOutputLimit) || result.Usage.InputTokens != 71 || result.Usage.OutputTokens != 200 {
+			t.Errorf("%s: usage %+v, error %v", name, result.Usage, err)
+		}
+	}
+	other := clientWith(http.StatusOK, `{"status":"incomplete","incomplete_details":{"reason":"content_filter"},"output":[]}`, nil)
+	if _, err := (&OpenAI{Client: other}).NextTurn(context.Background(), providerRequest()); errors.Is(err, ErrOutputLimit) {
+		t.Error("another reason for an incomplete response counts as the output limit")
 	}
 }

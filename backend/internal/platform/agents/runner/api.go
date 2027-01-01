@@ -104,6 +104,7 @@ func addTurnUsage(total *agents.Usage, turn agents.Usage) {
 	*total.ModelCalls++
 	total.TokensReported = total.TokensReported || turn.TokensReported
 	sumOptional(&total.CachedInputTokens, turn.CachedInputTokens)
+	sumOptional(&total.CacheWriteInputTokens, turn.CacheWriteInputTokens)
 	sumOptional(&total.ReasoningOutputTokens, turn.ReasoningOutputTokens)
 	total.InputTokens += turn.InputTokens
 	total.OutputTokens += turn.OutputTokens
@@ -133,6 +134,9 @@ func providerErrorCategory(ctx context.Context, err error) string {
 	}
 	if errors.Is(err, providers.ErrRateLimit) {
 		return "rate_limit"
+	}
+	if errors.Is(err, providers.ErrOutputLimit) {
+		return "output_limit"
 	}
 	return "provider"
 }

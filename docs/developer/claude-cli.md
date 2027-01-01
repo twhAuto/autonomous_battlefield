@@ -60,7 +60,7 @@ BATTLEFIELD_LIVE_CLAUDE=1 go test ./internal/ai/mcpserver -run '^TestClaudeLiveD
 Ordinary tests use doubles and never invoke a live model. For login diagnostics
 without inference, run `go run ./cmd/agent -check-claude-auth` from `backend`.
 Terminal-result usage is one CLI-session aggregate: total input includes ordinary,
-cache-read and cache-creation tokens; cached input is also recorded as a subset.
+cache-read and cache-creation tokens; both of these are also recorded as subsets.
 Missing usage stays unreported. Failed results, permission denials, timeouts and
 invalid submissions use the existing worker failure and fallback behavior.
 

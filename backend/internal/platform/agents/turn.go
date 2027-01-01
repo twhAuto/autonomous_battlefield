@@ -61,9 +61,12 @@ type ToolCall struct {
 
 type Usage struct {
 	// Scope identifies whether usage is summed API calls or a CLI session envelope.
-	Scope                 string `json:"scope,omitempty" yaml:"scope,omitempty"`
-	TokensReported        bool   `json:"tokensReported,omitempty" yaml:"tokensReported,omitempty"`
+	Scope          string `json:"scope,omitempty" yaml:"scope,omitempty"`
+	TokensReported bool   `json:"tokensReported,omitempty" yaml:"tokensReported,omitempty"`
+	// CachedInputTokens were read from the provider's prompt cache and
+	// CacheWriteInputTokens written to it. InputTokens includes both.
 	CachedInputTokens     *int64 `json:"cachedInputTokens,omitempty" yaml:"cachedInputTokens,omitempty"`
+	CacheWriteInputTokens *int64 `json:"cacheWriteInputTokens,omitempty" yaml:"cacheWriteInputTokens,omitempty"`
 	ReasoningOutputTokens *int64 `json:"reasoningOutputTokens,omitempty" yaml:"reasoningOutputTokens,omitempty"`
 	ModelCalls            *int64 `json:"modelCalls,omitempty" yaml:"modelCalls,omitempty"`
 	CLIInvocations        int64  `json:"cliInvocations,omitempty" yaml:"cliInvocations,omitempty"`

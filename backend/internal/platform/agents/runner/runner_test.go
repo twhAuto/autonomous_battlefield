@@ -158,6 +158,7 @@ func TestAPIRunnerFailureCategories(t *testing.T) {
 		{APIRunner{Provider: errorProvider{err: want}, Connector: errorConnector{session: errorSession{}}}, "provider"},
 		{APIRunner{Provider: errorProvider{err: providers.ErrRefusal}, Connector: errorConnector{session: errorSession{}}}, "refusal"},
 		{APIRunner{Provider: errorProvider{err: providers.ErrRateLimit}, Connector: errorConnector{session: errorSession{}}}, "rate_limit"},
+		{APIRunner{Provider: errorProvider{err: providers.ErrOutputLimit}, Connector: errorConnector{session: errorSession{}}}, "output_limit"},
 		{APIRunner{Provider: errorProvider{err: context.DeadlineExceeded}, Connector: errorConnector{session: errorSession{}}}, "timeout"},
 		{
 			APIRunner{

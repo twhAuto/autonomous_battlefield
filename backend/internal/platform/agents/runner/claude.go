@@ -116,4 +116,7 @@ func applyClaudeUsage(result *agents.Usage, usage claudeUsage) {
 	if usage.Read != nil && *usage.Read >= 0 {
 		result.CachedInputTokens = usage.Read
 	}
+	if usage.Creation != nil && *usage.Creation >= 0 {
+		result.CacheWriteInputTokens = usage.Creation
+	}
 }

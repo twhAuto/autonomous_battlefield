@@ -710,6 +710,8 @@ func TestShippedModelSelections(t *testing.T) {
 			checkModelEfforts(t, path, profiles["openai-api-balanced"], model)
 		}
 		checkModelEfforts(t, path, profiles["gemini-api-balanced"], "gemini-4-neon")
+		// At its own default effort this model thinks until the output limit cuts it off.
+		checkDefaultEffort(t, path, profiles["gemini-api-balanced"], "gemini-3.8-flash", "low")
 
 		// Antigravity encodes the effort in the model ID.
 		agy := profiles["gemini-subscription-local"]
@@ -730,6 +732,13 @@ func checkModelEfforts(t *testing.T, path string, p agents.ModelProfile, model s
 	}
 	if _, _, err := agents.ResolveModelSelection(p, model, "xhigh"); err == nil {
 		t.Errorf("%s: %s accepted xhigh for %s", path, p.ID, model)
+	}
+}
+
+func checkDefaultEffort(t *testing.T, path string, p agents.ModelProfile, model, want string) {
+	t.Helper()
+	if _, effort, err := agents.ResolveModelSelection(p, model, ""); err != nil || effort != want {
+		t.Errorf("%s: %s without an effort resolved to %q (%v), want %s", path, model, effort, err, want)
 	}
 }
 
