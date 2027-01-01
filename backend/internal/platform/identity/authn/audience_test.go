@@ -25,8 +25,7 @@ func TestSignedAudienceForms(t *testing.T) {
 			manager.cloudflare.keys = map[string]*rsa.PublicKey{"one": &key.PublicKey}
 			manager.cloudflare.fetched = now
 			manager.cloudflare.now = func() time.Time { return now }
-			router := http.NewServeMux()
-			NewRoutes(manager).RegisterRoutes(router)
+			router := sessionRoutes(t, manager)
 			for _, tc := range []struct {
 				name     string
 				audience any

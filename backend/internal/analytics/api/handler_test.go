@@ -15,6 +15,7 @@ import (
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/game"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/apierror"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/identity/authn"
+	"github.com/twhAuto/autonomous_battlefield/backend/test/apicontract/openapitest"
 )
 
 type fakeRepo struct {
@@ -43,7 +44,7 @@ func serve(t *testing.T, repo *fakeRepo, role authn.Role, target string) *httpte
 	request := httptest.NewRequest(http.MethodGet, target, nil)
 	request = request.WithContext(authn.WithActor(request.Context(), authn.Actor{ID: "actor", Role: role}))
 	response := httptest.NewRecorder()
-	mux.ServeHTTP(response, request)
+	openapitest.Handler(t, mux).ServeHTTP(response, request)
 	return response
 }
 

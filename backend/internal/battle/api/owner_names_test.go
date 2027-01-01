@@ -14,6 +14,7 @@ import (
 
 	battleservice "github.com/twhAuto/autonomous_battlefield/backend/internal/battle/service"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/identity/authn"
+	"github.com/twhAuto/autonomous_battlefield/backend/test/apicontract/openapitest"
 )
 
 type fakeOwnerNames struct {
@@ -27,14 +28,19 @@ func (f *fakeOwnerNames) Labels(_ context.Context, ownerIDs []string) (map[strin
 	return f.labels, f.err
 }
 
-func serveAs(handler *Handler, role authn.Role, method, path string) *httptest.ResponseRecorder {
+func serveAs(t *testing.T, handler *Handler, role authn.Role, method, path string) *httptest.ResponseRecorder {
+	t.Helper()
 	mux := http.NewServeMux()
 	handler.RegisterRoutes(mux)
 	request := httptest.NewRequest(method, path, nil)
 	request = request.WithContext(authn.WithActor(request.Context(), authn.Actor{ID: "viewer", Role: role}))
 	response := httptest.NewRecorder()
-	mux.ServeHTTP(response, request)
+	openapitest.Handler(t, mux).ServeHTTP(response, request)
 	return response
+}
+
+func ownedSummary(ownerID string) battleservice.BattleSummary {
+	return battleservice.BattleSummary{ID: testBattleID, OwnerID: ownerID, Status: "queued", Participants: []battleservice.BattleParticipantSummary{}}
 }
 
 func TestBattleResponsesNameTheOwnerForEveryRole(t *testing.T) {
@@ -42,8 +48,8 @@ func TestBattleResponsesNameTheOwnerForEveryRole(t *testing.T) {
 	for _, role := range []authn.Role{authn.Guest, authn.Player, authn.Tester, authn.Admin} {
 		for _, route := range []struct{ method, path string }{{"GET", "/v1/battles/" + id}, {"POST", "/v1/battles/" + id + "/stop"}, {"POST", "/v1/battles/" + id + "/pause"}} {
 			owners := &fakeOwnerNames{labels: map[string]string{"issuer|ada": "Ada"}}
-			service := &fakeBattleService{run: &battleservice.BattleRun{ID: id, OwnerID: "issuer|ada", Status: "running"}}
-			response := serveAs(NewHandler(service).WithOwnerNames(owners), role, route.method, route.path)
+			service := &fakeBattleService{run: &battleservice.BattleRun{ID: id, OwnerID: "issuer|ada", Status: "running", ScenarioSnapshot: testScenario}}
+			response := serveAs(t, NewHandler(service).WithOwnerNames(owners), role, route.method, route.path)
 			var body struct{ OwnerID, OwnerName string }
 			if err := json.Unmarshal(response.Body.Bytes(), &body); err != nil || response.Code != http.StatusOK {
 				t.Fatalf("%s %s as %s: %d %s", route.method, route.path, role, response.Code, response.Body)
@@ -58,9 +64,9 @@ func TestBattleResponsesNameTheOwnerForEveryRole(t *testing.T) {
 func TestBattleHistoryNamesOwnersWithOneLookup(t *testing.T) {
 	owners := &fakeOwnerNames{labels: map[string]string{"issuer|ada": "Ada", authn.LegacyOwner: "Admin"}}
 	service := &fakeBattleService{historyPage: battleservice.BattleHistoryPage{Battles: []battleservice.BattleSummary{
-		{ID: "1", OwnerID: "issuer|ada"}, {ID: "2", OwnerID: authn.LegacyOwner}, {ID: "3", OwnerID: "issuer|ada"},
+		ownedSummary("issuer|ada"), ownedSummary(authn.LegacyOwner), ownedSummary("issuer|ada"),
 	}}}
-	response := serveAs(NewHandler(service).WithOwnerNames(owners), authn.Guest, "GET", "/v1/battles")
+	response := serveAs(t, NewHandler(service).WithOwnerNames(owners), authn.Guest, "GET", "/v1/battles")
 	var page struct {
 		Battles []map[string]any `json:"battles"`
 	}
@@ -84,12 +90,12 @@ func TestBattleReadsOmitOwnerNamesWhenTheLookupFails(t *testing.T) {
 	const id = "7f22e693-bacd-46bb-b942-64fa613cd388"
 	owners := &fakeOwnerNames{err: errors.New("database down")}
 	service := &fakeBattleService{
-		run:         &battleservice.BattleRun{ID: id, OwnerID: "issuer|ada", Status: "running"},
-		historyPage: battleservice.BattleHistoryPage{Battles: []battleservice.BattleSummary{{ID: "1", OwnerID: "issuer|ada"}}},
+		run:         &battleservice.BattleRun{ID: id, OwnerID: "issuer|ada", Status: "running", ScenarioSnapshot: testScenario},
+		historyPage: battleservice.BattleHistoryPage{Battles: []battleservice.BattleSummary{ownedSummary("issuer|ada")}},
 	}
 	for _, path := range []string{"/v1/battles/" + id, "/v1/battles"} {
 		for _, handler := range []*Handler{NewHandler(service).WithOwnerNames(owners), NewHandler(service)} {
-			response := serveAs(handler, authn.Player, "GET", path)
+			response := serveAs(t, handler, authn.Player, "GET", path)
 			if response.Code != http.StatusOK || strings.Contains(response.Body.String(), `"ownerName"`) {
 				t.Fatalf("%s: %d %s", path, response.Code, response.Body)
 			}

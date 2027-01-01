@@ -1,11 +1,16 @@
 package apicontract
 
 import (
+	"go/ast"
+	"go/parser"
+	"go/token"
 	"os"
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -100,6 +105,51 @@ func TestSpecificationMatchesTheServedRoutes(t *testing.T) {
 	if len(stale) > 0 {
 		t.Errorf("documented in openapi.yaml but not served:\n  %s", strings.Join(stale, "\n  "))
 	}
+}
+
+// Clients branch on the code, so the document must list exactly the codes the API defines.
+func TestErrorCodesMatchTheDefinedCodes(t *testing.T) {
+	var documented []string
+	schema := loadSpecification(t).lookup("#/components/schemas/ErrorCode")
+	values, _ := schema["enum"].([]any)
+	for _, value := range values {
+		documented = append(documented, value.(string))
+	}
+	defined := definedErrorCodes(t)
+	sort.Strings(documented)
+	sort.Strings(defined)
+	if len(defined) == 0 || !slices.Equal(documented, defined) {
+		t.Fatalf("documented error codes = %v, want the codes that apierror defines: %v", documented, defined)
+	}
+}
+
+// definedErrorCodes reads the ErrorCode constants from the source, so a new constant
+// cannot be left out of a list kept for this test.
+func definedErrorCodes(t *testing.T) []string {
+	t.Helper()
+	file, err := parser.ParseFile(token.NewFileSet(), filepath.Join("..", "..", "internal", "platform", "apierror", "apierror.go"), nil, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var codes []string
+	ast.Inspect(file, func(node ast.Node) bool {
+		constant, ok := node.(*ast.ValueSpec)
+		if !ok {
+			return true
+		}
+		if kind, ok := constant.Type.(*ast.Ident); !ok || kind.Name != "ErrorCode" {
+			return true
+		}
+		for _, value := range constant.Values {
+			code, err := strconv.Unquote(value.(*ast.BasicLit).Value)
+			if err != nil {
+				t.Fatal(err)
+			}
+			codes = append(codes, code)
+		}
+		return true
+	})
+	return codes
 }
 
 func TestOperationIdentifiersAreUnique(t *testing.T) {

@@ -12,7 +12,6 @@ import (
 	battleservice "github.com/twhAuto/autonomous_battlefield/backend/internal/battle/service"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/game"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents"
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/httpapi"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/identity/authn"
 )
 
@@ -61,13 +60,13 @@ func TestPlayerDecisionHistoryKeepsPlansAndDropsDiagnostics(t *testing.T) {
 	secret := "internal-secret-diagnostic"
 	started, claimed := int64(42), time.Unix(1, 0)
 	battles := &fakeBattleService{history: []battleservice.DecisionHistory{{
-		RequestID: "request", FactionID: "faction", TargetTick: 10, Status: "fallback", ControllerType: "model",
+		RequestID: testRequestID, FactionID: "faction", TargetTick: 10, Status: "fallback", ControllerType: "model",
 		ResolvedPlan:    map[string]any{"name": "Hold the bridge", "rationale": "Protect the economy."},
-		ContextDelivery: secret, CLIProcessStartMS: &started, ReasoningEffort: secret, ClaimedAt: &claimed, TraceURL: secret,
+		ContextDelivery: "prefetch", CLIProcessStartMS: &started, ReasoningEffort: secret, ClaimedAt: &claimed, TraceURL: secret,
 		ProfileID: secret, Provider: secret, Runtime: secret, ModelIdentifier: secret, ResolvedModel: secret, FallbackSource: secret, ErrorCategory: secret,
 		Usage: agents.Usage{Scope: secret, InputTokens: 4242},
 	}}}
-	router := httpapi.NewRouter(NewHandler(battles))
+	router := newTestRouter(t, battles)
 	read := func(role authn.Role) string {
 		request := httptest.NewRequest("GET", "/v1/battles/7f22e693-bacd-46bb-b942-64fa613cd388/decisions?attempt=1", nil).
 			WithContext(authn.WithActor(context.Background(), authn.Actor{ID: "viewer", Role: role}))
@@ -90,12 +89,15 @@ func TestPlayerDecisionHistoryKeepsPlansAndDropsDiagnostics(t *testing.T) {
 // plan and drop every diagnostic.
 func checkGameplayDecisions(t *testing.T, role authn.Role, body, secret string) {
 	t.Helper()
-	for _, want := range []string{`"requestId":"request"`, `"factionId":"faction"`, `"targetTick":10`, `"status":"fallback"`, `"controllerType":"model"`, "Hold the bridge", "Protect the economy."} {
+	for _, want := range []string{
+		`"requestId":"` + testRequestID + `"`, `"factionId":"faction"`, `"targetTick":10`, `"status":"fallback"`, `"controllerType":"model"`,
+		"Hold the bridge", "Protect the economy.",
+	} {
 		if !strings.Contains(body, want) {
 			t.Fatalf("%s response lacks %s: %s", role, want, body)
 		}
 	}
-	for _, hidden := range []string{secret, "4242", "usage", "claimedAt", "cliProcessStartMs"} {
+	for _, hidden := range []string{secret, "4242", "usage", "contextDelivery", "claimedAt", "cliProcessStartMs"} {
 		if strings.Contains(body, hidden) {
 			t.Fatalf("%s response exposes %s: %s", role, hidden, body)
 		}

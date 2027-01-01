@@ -32,10 +32,9 @@ func TestListBattleHistoryHTTP(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			service := &fakeBattleService{err: test.err, historyPage: battleservice.BattleHistoryPage{Battles: []battleservice.BattleSummary{}}}
-			mux := http.NewServeMux()
-			NewHandler(service).RegisterRoutes(mux)
+			router := newTestRouter(t, service)
 			response := httptest.NewRecorder()
-			mux.ServeHTTP(response, httptest.NewRequest("GET", "/v1/battles"+test.query, nil))
+			router.ServeHTTP(response, httptest.NewRequest("GET", "/v1/battles"+test.query, nil))
 			if response.Code != test.status || service.historyInput.Limit != test.limit {
 				t.Fatalf("code=%d body=%s input=%+v", response.Code, response.Body, service.historyInput)
 			}
@@ -51,16 +50,15 @@ func TestListBattleHistoryHTTP(t *testing.T) {
 
 func TestListRulesVersionsHTTP(t *testing.T) {
 	service := &fakeBattleService{rulesVersions: battleservice.RulesVersions{Current: "13", Versions: []string{"13", "12"}}}
-	mux := http.NewServeMux()
-	NewHandler(service).RegisterRoutes(mux)
+	router := newTestRouter(t, service)
 	response := httptest.NewRecorder()
-	mux.ServeHTTP(response, httptest.NewRequest("GET", "/v1/battles/rules-versions", nil))
+	router.ServeHTTP(response, httptest.NewRequest("GET", "/v1/battles/rules-versions", nil))
 	if response.Code != http.StatusOK || strings.TrimSpace(response.Body.String()) != `{"current":"13","versions":["13","12"]}` {
 		t.Fatalf("code=%d body=%s", response.Code, response.Body)
 	}
 	service.err = errors.New("private database details")
 	response = httptest.NewRecorder()
-	mux.ServeHTTP(response, httptest.NewRequest("GET", "/v1/battles/rules-versions", nil))
+	router.ServeHTTP(response, httptest.NewRequest("GET", "/v1/battles/rules-versions", nil))
 	if response.Code != http.StatusInternalServerError || strings.Contains(response.Body.String(), "private") {
 		t.Fatalf("code=%d body=%s", response.Code, response.Body)
 	}
@@ -79,13 +77,14 @@ func checkEmptyHistoryPage(t *testing.T, response *httptest.ResponseRecorder) {
 func TestBattleHistoryNamesEachSidesModelForGuests(t *testing.T) {
 	model := game.ControllerConfig{Type: "model", ProfileID: "frontier", ModelIdentifier: "gpt-test", ReasoningEffort: "high"}
 	service := &fakeBattleService{
-		historyPage: battleservice.BattleHistoryPage{Battles: []battleservice.BattleSummary{{ID: "battle", Participants: []battleservice.BattleParticipantSummary{{ID: "a", Name: "A", Controller: model}}}}},
+		historyPage: battleservice.BattleHistoryPage{Battles: []battleservice.BattleSummary{{
+			ID: testBattleID, Status: "queued", Participants: []battleservice.BattleParticipantSummary{{ID: "a", Name: "A", Controller: model}},
+		}}},
 	}
-	mux := http.NewServeMux()
-	NewHandler(service).RegisterRoutes(mux)
+	router := newTestRouter(t, service)
 	response := httptest.NewRecorder()
 	guest := authn.WithActor(context.Background(), authn.Actor{ID: "guest", Role: authn.Guest})
-	mux.ServeHTTP(response, httptest.NewRequest("GET", "/v1/battles", nil).WithContext(guest))
+	router.ServeHTTP(response, httptest.NewRequest("GET", "/v1/battles", nil).WithContext(guest))
 	var page battleservice.BattleHistoryPage
 	if err := json.Unmarshal(response.Body.Bytes(), &page); err != nil || len(page.Battles) != 1 || page.Battles[0].Participants[0].Controller != model {
 		t.Fatalf("code=%d body=%s err=%v", response.Code, response.Body, err)
