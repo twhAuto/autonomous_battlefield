@@ -322,11 +322,18 @@ func (s recordingSession) Call(ctx context.Context, call agents.ToolCall) (json.
 	return payload, accepted, nil
 }
 
+// Estimate prices reported usage in US dollars. Usage does not tell input that the provider
+// wrote to its cache from other input, so a write costs the plain input price here.
 func (p PriceBook) Estimate(model string, usage agents.Usage) (float64, bool) {
 	for _, price := range p.Models {
-		if price.Model == model {
-			return (float64(usage.InputTokens)*price.InputUSDPerMillion + float64(usage.OutputTokens)*price.OutputUSDPerMillion) / 1_000_000, true
+		if price.Model != model {
+			continue
 		}
+		cost := float64(usage.InputTokens)*price.InputUSDPerMillion + float64(usage.OutputTokens)*price.OutputUSDPerMillion
+		if price.CachedInputUSDPerMillion != nil && usage.CachedInputTokens != nil {
+			cost -= float64(*usage.CachedInputTokens) * (price.InputUSDPerMillion - *price.CachedInputUSDPerMillion)
+		}
+		return cost / 1_000_000, true
 	}
 	return 0, false
 }

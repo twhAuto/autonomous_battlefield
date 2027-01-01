@@ -5,6 +5,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"os"
@@ -37,7 +38,7 @@ func run(args []string) error {
 	jsonPath := flags.String("json", "../artifacts/ai-eval/results.json", "JSON report output")
 	junitPath := flags.String("junit", "../artifacts/ai-eval/results.xml", "JUnit report output")
 	corpusVersion := flags.String("corpus-version", "2027-01-01.v2", "evaluation corpus version")
-	providerName := flags.String("provider", "", "paid provider: openai or gemini")
+	providerName := flags.String("provider", "", "paid provider: openai, gemini or anthropic")
 	model := flags.String("model", "", "paid provider model")
 	caseCount := flags.Int("case-count", 1, "number of fixed normal/adversarial cases for a paid run")
 	maxSteps := flags.Int("max-steps", 4, "maximum paid provider turns")
@@ -92,6 +93,26 @@ type providerOptions struct {
 	jsonPath, junitPath, corpusVersion string
 }
 
+// apiKeys names the variable that holds the key of each paid provider.
+var apiKeys = map[string]string{"openai": "OPENAI_API_KEY", "gemini": "GEMINI_API_KEY", "anthropic": "ANTHROPIC_API_KEY"}
+
+// paidProvider builds the adapter of a paid API model. It refuses a model without a reviewed
+// price, so that no run has an unknown cost.
+func paidProvider(provider, model, effort string, prices aieval.PriceBook) (agents.TurnProvider, error) {
+	if _, ok := prices.Estimate(model, agents.Usage{}); !ok {
+		return nil, fmt.Errorf("model %q has no reviewed entry in the pricing snapshot", model)
+	}
+	keyName, ok := apiKeys[provider]
+	if !ok {
+		return nil, errors.New("provider must be openai, gemini or anthropic")
+	}
+	key := os.Getenv(keyName)
+	if key == "" {
+		return nil, fmt.Errorf("%s is required", keyName)
+	}
+	return providers.New(provider, key, model, effort)
+}
+
 func runProvider(prices aieval.PriceBook, options providerOptions) error {
 	if os.Getenv("AI_EVAL_ALLOW_PAID") != "1" {
 		return fmt.Errorf("paid evaluation requires AI_EVAL_ALLOW_PAID=1")
@@ -99,23 +120,9 @@ func runProvider(prices aieval.PriceBook, options providerOptions) error {
 	if options.model == "" || options.caseCount < 1 || options.caseCount > 20 || options.maxSteps < 1 || options.maxSteps > 16 || options.maxTokens < 1 || options.maxTokens > 65536 {
 		return fmt.Errorf("provider mode requires bounded model, case-count, max-steps, and max-tokens")
 	}
-	if _, ok := prices.Estimate(options.model, agents.Usage{}); !ok {
-		return fmt.Errorf("model %q has no reviewed entry in the pricing snapshot", options.model)
-	}
-	var turnProvider agents.TurnProvider
-	switch options.provider {
-	case "openai":
-		if os.Getenv("OPENAI_API_KEY") == "" {
-			return fmt.Errorf("OPENAI_API_KEY is required")
-		}
-		turnProvider = &providers.OpenAI{APIKey: os.Getenv("OPENAI_API_KEY"), Model: options.model}
-	case "gemini":
-		if os.Getenv("GEMINI_API_KEY") == "" {
-			return fmt.Errorf("GEMINI_API_KEY is required")
-		}
-		turnProvider = &providers.Gemini{APIKey: os.Getenv("GEMINI_API_KEY"), Model: options.model}
-	default:
-		return fmt.Errorf("provider must be openai or gemini")
+	turnProvider, err := paidProvider(options.provider, options.model, "", prices)
+	if err != nil {
+		return err
 	}
 	cases, err := aieval.LoadCases(options.casesPath)
 	if err != nil {

@@ -187,17 +187,9 @@ func defaultRunner(profile agents.ModelProfile) (agents.Runner, error) {
 	if profile.Runtime == "cli" {
 		return runner.CLIRunner{Provider: profile.Provider, Model: profile.Model, ReasoningEffort: profile.ReasoningEffort, PrefetchContext: profile.PrefetchesContext()}, nil
 	}
-	key, model := os.Getenv(profile.CredentialEnvironmentVariable), profile.Model
-	var provider agents.TurnProvider
-	switch profile.Provider {
-	case "openai":
-		provider = &providers.OpenAI{APIKey: key, Model: model, ReasoningEffort: profile.ReasoningEffort}
-	case "gemini":
-		provider = &providers.Gemini{APIKey: key, Model: model, ReasoningEffort: profile.ReasoningEffort}
-	case "anthropic":
-		provider = &providers.Anthropic{APIKey: key, Model: model, ReasoningEffort: profile.ReasoningEffort}
-	default:
-		return nil, fmt.Errorf("unsupported provider %q", profile.Provider)
+	provider, err := providers.New(profile.Provider, os.Getenv(profile.CredentialEnvironmentVariable), profile.Model, profile.ReasoningEffort)
+	if err != nil {
+		return nil, err
 	}
 	return runner.APIRunner{Provider: provider, PrefetchContext: profile.PrefetchesContext()}, nil
 }

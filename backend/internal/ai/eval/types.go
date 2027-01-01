@@ -135,7 +135,10 @@ type PriceBook struct {
 }
 
 type ModelPrice struct {
-	Model               string  `yaml:"model"`
-	InputUSDPerMillion  float64 `yaml:"inputUsdPerMillion"`
-	OutputUSDPerMillion float64 `yaml:"outputUsdPerMillion"`
+	Model              string  `yaml:"model"`
+	InputUSDPerMillion float64 `yaml:"inputUsdPerMillion"`
+	// CachedInputUSDPerMillion is the price of input read from the provider's cache. Without
+	// it, cached input costs as much as other input.
+	CachedInputUSDPerMillion *float64 `yaml:"cachedInputUsdPerMillion"`
+	OutputUSDPerMillion      float64  `yaml:"outputUsdPerMillion"`
 }

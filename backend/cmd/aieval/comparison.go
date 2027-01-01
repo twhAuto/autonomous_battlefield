@@ -19,7 +19,6 @@ import (
 	aieval "github.com/twhAuto/autonomous_battlefield/backend/internal/ai/eval"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents/cliisolation"
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents/providers"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents/runner"
 )
 
@@ -115,8 +114,17 @@ func makeComparisonVariant(v comparisonVariantConfig, prices aieval.PriceBook) (
 		return result, errors.New("live comparison requires an explicit model")
 	}
 	switch v.Provider {
-	case "openai", "gemini":
-		return makeAPIComparisonVariant(v, prices, result)
+	case "openai", "gemini", "anthropic":
+		if os.Getenv("AI_EVAL_ALLOW_PAID") != "1" {
+			return result, errors.New("API comparison requires AI_EVAL_ALLOW_PAID=1")
+		}
+		provider, err := paidProvider(v.Provider, v.Model, v.ReasoningEffort, prices)
+		if err != nil {
+			return result, err
+		}
+		result.NewRunner = func() agents.Runner {
+			return runner.APIRunner{Provider: provider, PrefetchContext: v.PrefetchContext}
+		}
 	case cliisolation.ProviderCodex, cliisolation.ProviderAntigravity, cliisolation.ProviderClaude:
 		result.Runtime = "cli"
 		result.NewRunner = func() agents.Runner {
@@ -128,46 +136,17 @@ func makeComparisonVariant(v comparisonVariantConfig, prices aieval.PriceBook) (
 	return result, nil
 }
 
-func makeAPIComparisonVariant(v comparisonVariantConfig, prices aieval.PriceBook, result aieval.ComparisonVariant) (aieval.ComparisonVariant, error) {
-	if os.Getenv("AI_EVAL_ALLOW_PAID") != "1" {
-		return result, errors.New("API comparison requires AI_EVAL_ALLOW_PAID=1")
-	}
-	if _, ok := prices.Estimate(v.Model, agents.Usage{}); !ok {
-		return result, fmt.Errorf("model %q has no reviewed pricing entry", v.Model)
-	}
-	keyName := "OPENAI_API_KEY"
-	if v.Provider == "gemini" {
-		keyName = "GEMINI_API_KEY"
-	}
-	key := os.Getenv(keyName)
-	if key == "" {
-		return result, fmt.Errorf("%s is required", keyName)
-	}
-	result.NewRunner = func() agents.Runner {
-		var provider agents.TurnProvider = &providers.OpenAI{APIKey: key, Model: v.Model}
-		if v.Provider == "gemini" {
-			provider = &providers.Gemini{APIKey: key, Model: v.Model}
-		}
-		return runner.APIRunner{Provider: provider, PrefetchContext: v.PrefetchContext}
-	}
-	return result, nil
-}
-
-// validateComparisonOptions accepts prefetchContext on live API and CLI variants,
-// and reasoningEffort only on CLI variants.
+// validateComparisonOptions accepts prefetchContext and a reasoningEffort that the provider
+// supports on live variants only.
 func validateComparisonOptions(v comparisonVariantConfig) error {
-	cli := v.Provider == cliisolation.ProviderCodex || v.Provider == cliisolation.ProviderClaude || v.Provider == cliisolation.ProviderAntigravity
-	if v.PrefetchContext && !cli && v.Provider != "openai" && v.Provider != "gemini" {
-		return errors.New("prefetchContext requires a live API or CLI comparison provider")
+	if v.Provider == "scripted" && (v.PrefetchContext || v.ReasoningEffort != "") {
+		return errors.New("prefetchContext and reasoningEffort require a live comparison provider")
 	}
 	if v.ReasoningEffort == "" {
 		return nil
 	}
-	if !cli {
-		return errors.New("reasoningEffort requires a CLI comparison provider")
-	}
 	option := agents.ModelOption{ID: v.Model, ReasoningEfforts: []string{v.ReasoningEffort}}
-	return agents.ValidateModelOptions(agents.ModelProfile{ID: v.ID, Runtime: "cli", Provider: v.Provider, ModelOptions: []agents.ModelOption{option}})
+	return agents.ValidateModelOptions(agents.ModelProfile{ID: v.ID, Runtime: "api", Provider: v.Provider, ModelOptions: []agents.ModelOption{option}})
 }
 
 // The free baseline exercises the real API/MCP path using only legal context.

@@ -2,11 +2,29 @@
 # an operator-reviewed price entry.
 
 schemaVersion: battlefield.ai-pricing.v1
-version: 2026-09-03
+version: 2027-01-01
 models:
   - model: scripted
     inputUsdPerMillion: 0
     outputUsdPerMillion: 0
+
+  # The default model of each API profile, at the provider's standard price for requests
+  # below its long-context limit. Output includes reasoning tokens.
+  # https://developers.openai.com/api/docs/pricing
+  - model: gpt-5.6-luna
+    inputUsdPerMillion: 0.20
+    cachedInputUsdPerMillion: 0.02
+    outputUsdPerMillion: 1.20
+  # https://aistudio.google.com/docs/pricing
+  - model: gemini-3.8-flash
+    inputUsdPerMillion: 1.50
+    cachedInputUsdPerMillion: 0.15
+    outputUsdPerMillion: 7.50
+  # https://platform.claude.com/docs/en/about-claude/pricing
+  - model: claude-sonnet-5-5
+    inputUsdPerMillion: 2.00
+    cachedInputUsdPerMillion: 0.10
+    outputUsdPerMillion: 10.00
 
 # Paid evaluation deliberately refuses unknown models. Add an operator-reviewed
 # provider price here, with a new version date, before invoking that model.
