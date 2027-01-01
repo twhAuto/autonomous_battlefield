@@ -105,7 +105,7 @@ else:
                                 'import os; print(os.environ["TEST_POSTGRES_CONTAINER_ID"])')
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stdout.strip(), CONTAINER)
-        self.assertIn(['docker', 'rm', '--force', CONTAINER], self.calls())
+        self.assertIn(['docker', 'rm', '--force', '--volumes', CONTAINER], self.calls())
 
     def test_wrapper_explains_an_unreachable_docker_daemon(self):
         self.env['DOCKER_DOWN'] = '1'
