@@ -68,10 +68,10 @@ func startEngine(signalContext context.Context, configuration config.EngineConfi
 		return startup.AbortStart(healthServer, lifecycle, healthErrors, signalContext, engineConfig.ShutdownTimeout, err)
 	}
 	lifecycle.Activate(http.NotFoundHandler(), db, engineWorker.Ready)
-	workerErrors := make(chan error, 1)
+	workerStopped := make(chan struct{})
 	go func() {
-		workerErrors <- engineWorker.Run(runContext)
-		cancelRun()
+		defer close(workerStopped)
+		engineWorker.Run(runContext)
 	}()
 
 	<-runContext.Done()
@@ -83,10 +83,7 @@ func startEngine(signalContext context.Context, configuration config.EngineConfi
 		return fmt.Errorf("shutdown health server: %w", err)
 	}
 	select {
-	case err := <-workerErrors:
-		if err != nil {
-			return err
-		}
+	case <-workerStopped:
 	case <-shutdownContext.Done():
 		return fmt.Errorf("worker shutdown: %w", shutdownContext.Err())
 	}

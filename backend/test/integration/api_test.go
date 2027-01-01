@@ -13,7 +13,6 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"math/big"
@@ -140,13 +139,11 @@ func startIntegrationEngine(t *testing.T, db *pgxpool.Pool) {
 		t.Fatalf("worker.New() returned an error: %v", err)
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	stopped := make(chan error, 1)
-	go func() { stopped <- engine.Run(ctx) }()
+	stopped := make(chan struct{})
+	go func() { defer close(stopped); engine.Run(ctx) }()
 	t.Cleanup(func() {
 		cancel()
-		if err := <-stopped; err != nil && !errors.Is(err, context.Canceled) {
-			t.Errorf("engine stopped with an error: %v", err)
-		}
+		<-stopped
 	})
 }
 

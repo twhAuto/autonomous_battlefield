@@ -4,8 +4,8 @@ package worker
 import (
 	"context"
 	"errors"
-	"fmt"
 	"log/slog"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -16,8 +16,11 @@ import (
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/observability/tracing"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/telemetry"
 	"go.opentelemetry.io/otel/attribute"
-	"golang.org/x/sync/errgroup"
 )
+
+// maxClaimRetryInterval caps the growing wait between failed claims, so battles start soon
+// after the database is back.
+const maxClaimRetryInterval = 10 * time.Second
 
 type Config struct {
 	KnowledgeRetrieval ai.KnowledgeLimits
@@ -38,6 +41,7 @@ type Worker struct {
 	logger       *slog.Logger
 	decisions    DecisionRepository
 	ready        atomic.Bool
+	readyUpdate  sync.Mutex
 	shuttingDown atomic.Bool
 }
 
@@ -71,15 +75,11 @@ func NewWithLogger(repository Repository, decisions DecisionRepository, config C
 	return &Worker{repository: repository, decisions: decisions, config: config, logger: logger.With("worker_id", config.WorkerID)}, nil
 }
 
-func (w *Worker) Run(ctx context.Context) error {
-	expiryCtx, cancelExpiry := context.WithCancel(ctx)
-	expiryDone := make(chan struct{})
-	go w.sweepExpiredBattles(expiryCtx, expiryDone)
-	defer func() { cancelExpiry(); <-expiryDone }()
-
+// Run claims and plays battles until ctx is cancelled, then hands unfinished battles back.
+// The worker is ready once the database has answered its first claim.
+func (w *Worker) Run(ctx context.Context) {
 	metrics.InitEngineSeries()
-	w.ready.Store(true)
-	metrics.SetEngineReady(true)
+	w.setReady(false)
 	metrics.SetEngineSlots(w.config.Concurrency)
 	w.logger.InfoContext(ctx, "battle_worker_ready",
 		"concurrency", w.config.Concurrency,
@@ -88,22 +88,20 @@ func (w *Worker) Run(ctx context.Context) error {
 		"max_attempts", w.config.MaxAttempts,
 	)
 	defer func() {
-		w.ready.Store(false)
-		metrics.SetEngineReady(false)
+		w.setReady(false)
 		w.logger.Info("battle_worker_stopped")
 	}()
+	var loops sync.WaitGroup
+	loops.Go(func() { w.sweepExpiredBattles(ctx) })
 	// Each slot claims and runs one battle at a time under the shared worker ID; leases
-	// are per battle. A claim failure in one slot cancels the others, which requeue
-	// their battles before Run returns the error.
-	group, groupContext := errgroup.WithContext(ctx)
+	// are per battle.
 	for slot := range w.config.Concurrency {
-		group.Go(func() error { return w.claimBattles(groupContext, slot+1) })
+		loops.Go(func() { w.claimBattles(ctx, slot+1) })
 	}
-	return group.Wait()
+	loops.Wait()
 }
 
-func (w *Worker) sweepExpiredBattles(ctx context.Context, done chan<- struct{}) {
-	defer close(done)
+func (w *Worker) sweepExpiredBattles(ctx context.Context) {
 	for {
 		sweepCtx, cancelSweep := context.WithTimeout(ctx, 10*time.Second)
 		err := w.repository.ExpireBattles(sweepCtx)
@@ -117,28 +115,47 @@ func (w *Worker) sweepExpiredBattles(ctx context.Context, done chan<- struct{}) 
 	}
 }
 
-func (w *Worker) claimBattles(ctx context.Context, slot int) error {
-	for {
-		if err := ctx.Err(); err != nil {
-			w.shuttingDown.Store(true)
-			return nil
-		}
-		if err := w.repository.FailExhaustedBattles(ctx, w.config.MaxAttempts); err != nil {
-			return fmt.Errorf("claim battle: %w", err)
-		}
-		job, err := w.repository.ClaimBattle(ctx, w.config.WorkerID, w.config.LeaseDuration, w.config.MaxAttempts)
-		if errors.Is(err, queue.ErrNoBattleAvailable) {
-			if !wait(ctx, w.config.PollInterval) {
-				w.shuttingDown.Store(true)
-				return nil
+// claimBattles runs one slot. A failed claim leaves the battles of the other slots alone:
+// the worker is not ready until a claim succeeds again, and the slot keeps trying.
+func (w *Worker) claimBattles(ctx context.Context, slot int) {
+	retryInterval := w.config.PollInterval
+	for ctx.Err() == nil {
+		job, err := w.claimBattle(ctx)
+		if err != nil && !errors.Is(err, queue.ErrNoBattleAvailable) {
+			if ctx.Err() != nil {
+				break
 			}
+			w.setReady(false)
+			w.logger.ErrorContext(ctx, "battle_claim_failed", "slot", slot, "retry_in", retryInterval, "error", err)
+			wait(ctx, retryInterval)
+			retryInterval = max(w.config.PollInterval, min(2*retryInterval, maxClaimRetryInterval))
 			continue
 		}
+		w.setReady(true)
+		retryInterval = w.config.PollInterval
 		if err != nil {
-			return fmt.Errorf("claim battle: %w", err)
+			wait(ctx, w.config.PollInterval)
+			continue
 		}
 		w.processClaimedBattle(ctx, job, slot)
 	}
+	w.shuttingDown.Store(true)
+}
+
+func (w *Worker) claimBattle(ctx context.Context) (*queue.Job, error) {
+	if err := w.repository.FailExhaustedBattles(ctx, w.config.MaxAttempts); err != nil {
+		return nil, err
+	}
+	return w.repository.ClaimBattle(ctx, w.config.WorkerID, w.config.LeaseDuration, w.config.MaxAttempts)
+}
+
+// setReady changes the probe's answer and the metric together, because slots call it at the
+// same time.
+func (w *Worker) setReady(ready bool) {
+	w.readyUpdate.Lock()
+	defer w.readyUpdate.Unlock()
+	w.ready.Store(ready)
+	metrics.SetEngineReady(ready)
 }
 
 func (w *Worker) processClaimedBattle(ctx context.Context, job *queue.Job, slot int) {
@@ -232,7 +249,7 @@ func (w *Worker) runTick(ctx context.Context, lease queue.Lease, simulation *gam
 	tickStarted := time.Now()
 	transition, err := w.advanceSimulation(ctx, lease, simulation)
 	if err != nil && ctx.Err() != nil {
-		// Shutdown, or a sibling slot's failure, interrupted a decision window.
+		// Shutdown interrupted a decision window.
 		outcome, err := requeueOutcome(w.requeueAfterCancellation(ctx, lease))
 		return outcome, true, err
 	}

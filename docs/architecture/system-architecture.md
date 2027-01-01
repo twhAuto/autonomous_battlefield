@@ -613,13 +613,15 @@ battles by creation time and ID. An engine whose slots are all busy does not
 interrupt a battle to reclaim an orphan, so recovery can take longer than the
 lease duration.
 
-A database error returned by the claim operation in any slot stops every slot:
-each other slot requeues its battle, and the engine process exits with the error so
-Kubernetes restarts the container. A requeue that cannot reach the database leaves
-the lease to expire, and the battle is reclaimed as after a crash.
-A database interruption that reaches this path can therefore trigger lease
-recovery and a fresh attempt. Restart timing and recovery are separate: a ready
-replacement still has to satisfy the claim gates above.
+A slot whose claim fails with a database error logs it and tries again, first after
+the poll interval and then after growing waits of at most ten seconds. The engine is
+ready only while its latest claim was answered, starting with the first one, so a
+release that cannot claim does not finish its rollout. Battles in the other slots
+continue.
+A running battle that cannot save a tick because the database is away stops in its
+slot. Its lease expires, and the battle is reclaimed as after a crash, which uses an
+attempt. So does a battle whose requeue at shutdown cannot reach the database. A battle
+with a cancelled statement is [requeued](#battle-retries) instead.
 
 The API and engines share PostgreSQL. Inspect database CPU and throttling, query
 latency and connection-pool pressure alongside API pod usage when assessing
