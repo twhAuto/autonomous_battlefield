@@ -939,8 +939,8 @@ Every agent process reads its secret from `BATTLEFIELD_AGENT_SECRET`, and only t
 gateway gets both. Without a CLI secret the gateway admits no CLI agent, and a deployment
 that offers a CLI profile is refused.
 
-A value that the CLI host holds, or held, must never be in `BATTLEFIELD_AGENT_SECRET`: it
-would open the API jobs to that host.
+A value that the CLI host holds, or held, must never be in `BATTLEFIELD_AGENT_SECRET` or
+`BATTLEFIELD_PREVIOUS_AGENT_SECRET`: it would open the API jobs to that host.
 
 To replace a secret, move the present value to `BATTLEFIELD_PREVIOUS_AGENT_SECRET` or
 `BATTLEFIELD_PREVIOUS_CLI_AGENT_SECRET` and deploy with the new one. The gateway then accepts
@@ -949,7 +949,9 @@ both until a deployment without the previous value.
 - The CLI agent keeps working. It gets its new secret after that deployment, through the
   [CLI worker job](https://github.com/twhAuto/ordinalfrontier-infra/blob/main/docs/operations/cli-worker.md#secret-rotation).
 - The agent in the cluster restarts in the same deployment as the gateway. A new agent that
-  meets the earlier gateway is refused and restarts until the new one serves. Its jobs wait.
+  meets the earlier gateway is refused and restarts until the new one serves. Queued jobs
+  wait, but a job that runs at that moment can fail, and a decision then falls back. Replace
+  this secret while no battle runs.
 
 ### Runtime security requirements
 
