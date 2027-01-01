@@ -12,7 +12,7 @@ it('exposes mobile navigation and logout, closes on Escape and restores focus', 
     <MemoryRouter>
       <App
         authentication={authentication}
-        initialSession={{ enabled: true, authenticated: true, actor: { id: 'admin' } }}
+        initialSession={{ enabled: true, authenticated: true, actor: { id: 'admin', role: 'admin' } }}
       />
     </MemoryRouter>,
   )

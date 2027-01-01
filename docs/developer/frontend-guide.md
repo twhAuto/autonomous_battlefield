@@ -423,11 +423,21 @@ Navigation and preview tests cover disclosure behavior and responsive changes.
 
 ## Shared contracts and styles
 
-`shared/domain/model-profile.ts` owns `ModelProfile`, used by battle setup and
-administration. `shared/domain/units.ts` owns `UnitCapabilities`, used by battles
-and faction rulesets. `shared/domain/leagueMatches.ts` names league stages, group
-matches and knockout ties for the league pages and a league battle's header. Feature API clients import these contracts directly;
-battle-only payloads remain in the battle client and UI state in `battles/types.ts`.
+`shared/api/generated.ts` holds the types of the schemas in
+[`openapi.yaml`](../architecture/openapi.yaml), and of the request and successful
+response that an operation describes inline. `npm run generate:api` writes the file, and
+`npm run lint` fails when it differs from the document. Never edit it: change the
+document, which the backend tests compare with the served bodies, and generate again.
+
+Each schema keeps its name, and an inline body is named after its operation, such as
+`ListFactionsResponse`. Feature API clients import these
+types and re-export the ones their pages use, some under the feature's own name. A
+hand-written type belongs in the frontend only when it describes something other than a
+body, such as `BattleRun`, a battle whose displayed state may lag behind the engine, or
+the UI state in `battles/types.ts`. Types do not check a response at run time.
+
+`shared/domain/leagueMatches.ts` names league stages, group matches and knockout ties
+for the league pages and a league battle's header.
 
 `src/styles.css` is the single stylesheet entry point, imported by `App.tsx`.
 It loads shared foundations, then shell and feature styles, and finally shared
@@ -451,8 +461,8 @@ shared rules require desktop/mobile browser checks as well as component tests.
 
 `npm run format` formats the application, its tests, the browser suite and the asset
 scripts with Biome, and `npm run format:check` fails on a file it would change.
-`npm run lint` runs Biome's lint rules over the same files, and fails on warnings
-too. [`biome.jsonc`](../../frontend/biome.jsonc) holds the format settings and the
+`npm run lint` runs Biome's lint rules over the same files, fails on warnings too, and
+checks the [generated API types](#shared-contracts-and-styles). [`biome.jsonc`](../../frontend/biome.jsonc) holds the format settings and the
 cognitive-complexity limit, and gives the reason for each rule it turns off. To keep
 code that a rule reports, put a `biome-ignore` comment with the reason directly
 above it. `useExhaustiveDependencies` reports missing effect dependencies but

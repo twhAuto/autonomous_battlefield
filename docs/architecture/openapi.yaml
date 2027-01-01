@@ -19,7 +19,8 @@ info:
     `authn.Policy` enforces, or if the error codes differ from those in `apierror`. Add a
     route or code to both, or neither. The API tests compare each accepted request and
     each response with the schemas here, so a field that is missing, undeclared or of
-    another type fails the test that exercised it.
+    another type fails the test that exercised it. The frontend's API types are generated
+    from this document, and its lint check fails when they differ.
 
     **Request bodies.** The server decodes JSON strictly: one value per body, at most
     64 KiB, and unknown fields are rejected. Every request schema therefore sets
@@ -1642,7 +1643,7 @@ components:
 
     Ruleset:
       description: |
-        Catalog data: starting gold, units, upgrades, optional `structures`, and the
+        Catalog data. Besides the listed fields: optional `structures`, and the
         shared `buildings.maximumBuildingCount` limit (at most 16; ruleset v8 uses 12 and v9 uses 16, with up to 4 economy buildings). Production structures expose `trains`
         arrays of supported unit IDs. Core v7 enables continuousProduction and starts each faction with only a castle,
         which trains the Barracks roster and attacks enemies. Resolved buildings rules
@@ -1651,9 +1652,14 @@ components:
         training them; its bonus-free `gunpowder` and `knighthood` upgrades exist only as unlocks.
         Fields vary by ruleset version.
       type: object
-      required: [id]
+      required: [id, version, startingGold, units, upgrades]
       properties:
         id: {type: string}
+        version: {type: string}
+        startingGold: {type: integer}
+        units:
+          type: array
+          items: {$ref: '#/components/schemas/UnitRule'}
         continuousProduction: {type: boolean, default: false, description: Repeating per-building unit selection and on/off settings; absent or false retains historical batch recruitment.}
         alternatingTurns: {type: boolean, default: false, description: 'Each tick, the factions act in seat order with the first seat alternating, and equal-speed units of the two factions take turns; absent or false orders buildings and units by ID.'}
         alternatingWindows: {type: boolean, default: false, description: 'Requires alternatingTurns. The first seat also changes from one decision window to the next, so neither seat leads every window; absent or false alternates on tick parity alone.'}
@@ -1662,6 +1668,38 @@ components:
           type: array
           items: {$ref: '#/components/schemas/UpgradeRule'}
       additionalProperties: true
+
+    UnitRule:
+      description: A unit type's price and abilities.
+      type: object
+      required: [id, cost, health, attack, defense, speed, movement, range, vision]
+      properties:
+        id: {type: string}
+        cost: {type: integer}
+        health: {type: integer}
+        attack: {type: integer}
+        defense: {type: integer}
+        speed: {type: integer}
+        movement: {type: integer}
+        range: {type: integer}
+        vision: {type: integer}
+        trainingTicks: {type: integer}
+        requiresUpgradeId: {type: string}
+        class: {type: string}
+        minimumRange: {type: integer}
+        attackMode: {$ref: '#/components/schemas/AttackMode'}
+        bonusAgainstClass: {type: string}
+        classDamageBonus: {type: integer}
+        buildingDamageBonus: {type: integer}
+        buildingPriority: {type: boolean}
+        preferredTargetClass: {type: string}
+        armorPiercing: {type: integer}
+        healAmount: {type: integer}
+        healRange: {type: integer, description: 'Treatment range in hexes of a type with `healAmount`; omitted means one.'}
+        repairAmount: {type: integer}
+        repairCost: {type: integer}
+        repairCharges: {type: integer}
+        scout: {type: boolean}
 
     UpgradeRule:
       type: object
@@ -1715,13 +1753,13 @@ components:
     ModelProfile:
       description: Players receive only `id`, `displayName`, `modelLabel`, `runtime`, `available`, and `modelOptions`.
       type: object
-      required: [id, displayName, runtime, available]
+      required: [id, displayName, runtime, modelLabel, available]
       properties:
         id: {type: string}
         displayName: {type: string}
         provider: {type: string}
-        runtime: {type: string}
-        scope: {type: string}
+        runtime: {type: string, description: '`api` or `cli` for an available profile; an unavailable one shows what the operator configured.'}
+        scope: {type: string, description: '`local` or `cluster` for an available profile; an unavailable one shows what the operator configured.'}
         modelLabel: {type: string}
         modelOptions: {type: array, items: {$ref: '#/components/schemas/ModelOption'}}
         available: {type: boolean}
@@ -1765,21 +1803,7 @@ components:
             required: [factionId, controller]
             properties:
               factionId: {type: string, format: uuid}
-              controller:
-                type: object
-                additionalProperties: false
-                required: [type]
-                properties:
-                  type: {type: string, enum: [scripted, model]}
-                  profileId:
-                    description: Required when `type` is `model`.
-                    type: string
-                  modelIdentifier:
-                    description: Operator-allowlisted model; omission selects the model the model-profile list names in `modelLabel` for the caller's role.
-                    type: string
-                  reasoningEffort:
-                    description: Supported effort for the selected model; omission uses the configured option default or provider default.
-                    type: string
+              controller: {$ref: '#/components/schemas/ControllerSelection'}
         tickDuration:
           description: Optional Go duration from 100ms to 10s inclusive. Omission or null uses the map default. Paces the viewer when smoothSpectator is true and the engine otherwise.
           type: [string, 'null']
@@ -2057,10 +2081,23 @@ components:
         are omitted when empty, and from results written before per-type statistics.
         A type appears only after the faction fielded, built, lost or damaged one.
       type: object
-      required: [factionId]
-      additionalProperties: true
+      required: [factionId, castleHealth, unitsStarted, unitsRecruited, unitsLost, unitsRemaining, damageDealt, damageTaken, attackTicks, defendTicks, goldEarned, goldSpent, goldLooted, buildingsConstructed, buildingsDestroyed]
       properties:
         factionId: {type: string}
+        castleHealth: {type: integer}
+        unitsStarted: {type: integer}
+        unitsRecruited: {type: integer}
+        unitsLost: {type: integer}
+        unitsRemaining: {type: integer}
+        damageDealt: {type: integer}
+        damageTaken: {type: integer}
+        attackTicks: {type: integer}
+        defendTicks: {type: integer}
+        goldEarned: {type: integer}
+        goldSpent: {type: integer}
+        goldLooted: {type: integer}
+        buildingsConstructed: {type: integer}
+        buildingsDestroyed: {type: integer}
         unitTypes:
           type: array
           items: {$ref: '#/components/schemas/UnitTypeStatistics'}
@@ -2233,22 +2270,35 @@ components:
             properties:
               factionId: {type: string, format: uuid}
               group: {type: string, enum: [A, B, C, D]}
-              controller:
-                type: object
-                additionalProperties: false
-                required: [type]
-                properties:
-                  type: {type: string, enum: [scripted, model]}
-                  profileId: {type: string}
-                  modelIdentifier: {type: string}
-                  reasoningEffort: {type: string}
+              controller: {$ref: '#/components/schemas/ControllerSelection'}
+
+    ControllerSelection:
+      description: Who plays a faction, as requested.
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [type]
+          properties:
+            type: {type: string, enum: [scripted]}
+        - type: object
+          additionalProperties: false
+          required: [type, profileId]
+          properties:
+            type: {type: string, enum: [model]}
+            profileId: {type: string}
+            modelIdentifier:
+              description: Operator-allowlisted model; omission selects the model the model-profile list names in `modelLabel` for the caller's role.
+              type: string
+            reasoningEffort:
+              description: Supported effort for the selected model; omission uses the configured option default or provider default.
+              type: string
 
     LeagueProgress:
       type: object
       required: [settled, total]
       properties:
-        settled: {type: integer, description: Fixtures completed, void or cancelled.}
-        total: {type: integer, description: Fixtures the league plays when nothing is cancelled, 13 or 27.}
+        settled: {type: integer, description: 'Fixtures that will play no further battles: completed, forfeited, void or cancelled.'}
+        total: {type: integer, description: 'Fixtures the league plays when nothing is cancelled, 13 or 27.'}
 
     LeagueSummary:
       type: object
@@ -2360,7 +2410,7 @@ components:
       properties:
         entrant: {type: integer}
         placement: {type: [integer, 'null'], minimum: 1, maximum: 4, description: Null until the group decides it.}
-        won: {type: integer, description: Matches won, including by tiebreak.}
+        won: {type: integer, description: 'Matches won, including by tiebreak.'}
         lost: {type: integer}
 
     LeagueFixture:
@@ -2825,8 +2875,8 @@ components:
         requestId: {type: string, format: uuid}
         factionId: {type: string}
         targetTick: {type: integer}
-        status: {type: string}
-        controllerType: {type: string}
+        status: {type: string, enum: [pending, running, accepted, fallback, failed]}
+        controllerType: {type: string, enum: [scripted, model]}
         profileId: {type: string}
         provider: {type: string}
         runtime: {type: string}
@@ -2856,7 +2906,7 @@ components:
       properties:
         name: {type: string}
         rationale: {type: string, maxLength: 600}
-        actionWeights: {type: object, additionalProperties: {type: integer, minimum: 0, maximum: 10000}, description: Action kind to weight, where 1000 is 1x; an omitted or 0 weight counts as 1000.}
+        actionWeights: {type: object, additionalProperties: {type: integer, minimum: 0, maximum: 10000}, description: 'Action kind to weight, where 1000 is 1x; an omitted or 0 weight counts as 1000.'}
         targetBonuses: {type: object, additionalProperties: {type: integer}}
         reserveGold: {type: integer}
         spendOrder: {type: array, items: {type: string}}
@@ -2876,7 +2926,7 @@ components:
         productionOrders:
           description: Persistent continuous-mode selections. Opening requires an explicit array. Omitted/empty orders leave existing settings unchanged. Each source must be active, owned and support unitType. Disabling preserves the paid unit; unitType may be omitted only when disabled.
           type: array
-          maxItems: 9
+          maxItems: 17
           items:
             type: object
             required: [buildingId, enabled]
@@ -2919,12 +2969,9 @@ components:
         targetTick: {type: integer}
         observationTick: {type: integer}
         context:
-          description: |
-            Null for legacy records without a saved observation. Otherwise includes
-            `factionName`, `background`, `doctrine`, `opening`, `ownedUpgradeIds`,
-            `economy`, `view`, `legal`, `activePlan`, and optional `memory`/`knowledge`.
+          description: Null for legacy records without a saved observation.
           oneOf:
-            - {type: object, additionalProperties: true}
+            - {$ref: '#/components/schemas/DecisionObservation'}
             - {type: 'null'}
         initialContext:
           description: |
@@ -2936,6 +2983,62 @@ components:
           description: |
             Optional. The frozen unit reference the model could look up for this
             decision; not a record of lookups it made.
+          type: object
+          additionalProperties: true
+
+    DecisionObservation:
+      description: What the faction could see and do when its decision was requested.
+      type: object
+      required: [opening, ownedUpgradeIds, economy, view, legal, activePlan]
+      properties:
+        factionName: {type: string}
+        background: {type: string}
+        doctrine: {type: string}
+        opening: {type: boolean}
+        ownedUpgradeIds: {type: [array, 'null'], items: {type: string}}
+        economy:
+          description: An absent current count is zero; an absent maximum is unlimited.
+          type: object
+          required: [gold, projectedIncome, economyBuildingCost, economyBuildingIncome, currentEconomyBuildings]
+          properties:
+            gold: {type: integer}
+            projectedIncome: {type: integer}
+            economyBuildingCost: {type: integer}
+            economyBuildingIncome: {type: integer}
+            currentEconomyBuildings: {type: integer}
+            maximumEconomyBuildings: {type: integer}
+            currentBuildings: {type: integer}
+            maximumBuildings: {type: integer}
+            currentUnits: {type: integer}
+            maximumUnits: {type: integer}
+        view: {$ref: '#/components/schemas/BattleView'}
+        legal:
+          description: The choices open to the faction. Besides the listed fields, building and upgrade choices with their rules.
+          type: object
+          required: [actionKinds, units, economySites]
+          properties:
+            actionKinds: {type: [array, 'null'], items: {type: string}}
+            units:
+              type: [array, 'null']
+              items:
+                type: object
+                required: [id, cost]
+                properties:
+                  id: {type: string}
+                  cost: {type: integer}
+                additionalProperties: true
+            economySites: {type: [array, 'null'], items: {$ref: '#/components/schemas/Position'}}
+          additionalProperties: true
+        activePlan: {$ref: '#/components/schemas/StrategyPlan'}
+        memory:
+          description: The faction's earlier decisions and their outcomes, frozen with the observation.
+          type: array
+          items: {type: object, additionalProperties: true}
+        knowledge:
+          description: |
+            The identity of the rules reference frozen with the decision (`rulesetId`,
+            `rulesetVersion`, `digest`) and, when one was selected, the `mechanics` text.
+            Omitted when the decision has no reference.
           type: object
           additionalProperties: true
 

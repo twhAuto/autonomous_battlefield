@@ -28,7 +28,8 @@ npm run dev       # start the development server
 npm run build     # type-check and create a production build
 npm run format    # format TypeScript, scripts, CSS and JSON with Biome
 npm run format:check  # fail on a file that needs formatting
-npm run lint      # check TypeScript, scripts and CSS with Biome
+npm run generate:api  # write the API types from docs/architecture/openapi.yaml
+npm run lint      # check code and CSS with Biome, and that the API types are current
 npm test          # run the component tests once
 npm test -- --coverage  # generate text, JSON-summary, and LCOV coverage
 npx playwright install chromium  # install the matching browser after npm ci

@@ -3,9 +3,11 @@ import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import { BattleInspector } from './BattleInspector'
 import type { BattleRun, DecisionHistory } from '../api/battles'
+import { factionCounters } from '../../../test/battleData'
 
 const battle: BattleRun = {
   id: 'battle',
+  ownerId: 'admin',
   scenarioId: 'siege',
   scenarioDigest: 'digest',
   requestedTicks: 100,
@@ -22,13 +24,20 @@ const battle: BattleRun = {
       doctrine: 'Protect the castle',
       controller: { type: 'model', modelIdentifier: 'model-a' },
     },
-    { id: 'b', name: 'Blue' },
-    { id: 'c', name: 'Crimson with a very long faction name' },
+    { id: 'b', name: 'Blue', controller: { type: 'scripted' } },
+    { id: 'c', name: 'Crimson with a very long faction name', controller: { type: 'scripted' } },
   ],
   state: {
     battleId: 'battle',
     tick: 12,
-    factions: ['a', 'b', 'c'].map(factionId => ({ factionId, gold: 40, goldEarned: 10, goldSpent: 5, goldLooted: 0 })),
+    factions: ['a', 'b', 'c'].map(factionId => ({
+      factionId,
+      gold: 40,
+      goldEarned: 10,
+      goldSpent: 5,
+      goldLooted: 0,
+      ...factionCounters,
+    })),
     units: null,
     buildings: null,
   },

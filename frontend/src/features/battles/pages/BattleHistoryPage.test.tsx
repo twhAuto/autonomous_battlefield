@@ -20,8 +20,8 @@ const summary: BattleSummary = {
   scenarioId: 'siege',
   rulesVersion: '13',
   participants: [
-    { id: 'north', name: 'North' },
-    { id: 'south', name: 'South' },
+    { id: 'north', name: 'North', controller: { type: 'scripted' } },
+    { id: 'south', name: 'South', controller: { type: 'scripted' } },
   ],
   status: 'completed',
   paused: false,

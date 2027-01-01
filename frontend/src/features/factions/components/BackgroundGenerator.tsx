@@ -24,7 +24,7 @@ export function BackgroundGenerator({
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
   const [preview, setPreview] = useState<string | null>(null)
-  const [draftName, setDraftName] = useState('')
+  const [draftName, setDraftName] = useState<string>()
   const [now, setNow] = useState(Date.now)
   const [revision, setRevision] = useState(0)
   const [availabilityLoading, setAvailabilityLoading] = useState(true)
@@ -78,7 +78,8 @@ export function BackgroundGenerator({
         }
         if (job.status === 'succeeded') {
           setPreview(job.background)
-          setDraftName(job.input.name)
+          // Players do not receive the input.
+          setDraftName(job.input?.name)
           setMessage('Review this draft before using it.')
         } else
           setMessage(
@@ -175,7 +176,7 @@ export function BackgroundGenerator({
       </div>
       {preview !== null && (
         <div className="background-draft">
-          <label htmlFor="background-draft">Generated draft for {draftName}</label>
+          <label htmlFor="background-draft">Generated draft{draftName && ` for ${draftName}`}</label>
           <textarea id="background-draft" rows={6} value={preview} onChange={event => setPreview(event.target.value)} />
           <p>
             {previewCount} / {maxBackgroundLength.toLocaleString('en-US')} characters. Using this draft updates the

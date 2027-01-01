@@ -25,7 +25,11 @@ const ruleset = {
   upgrades: [{ id: 'arsenal', cost: 20, attackBonus: 2, defenseBonus: 0, economyIncomeBonus: 0 }],
 }
 
-const authenticatedSession: AuthSession = { enabled: true, authenticated: true, actor: { id: 'test-admin' } }
+const authenticatedSession: AuthSession = {
+  enabled: true,
+  authenticated: true,
+  actor: { id: 'test-admin', role: 'admin' },
+}
 
 function renderApp(path = '/', authentication?: AuthenticationClient) {
   return render(
@@ -110,7 +114,7 @@ describe('App', () => {
     expect(await screen.findByRole('heading', { name: 'Identify commander.' })).toBeInTheDocument()
   })
 
-  it.each(['local-password', 'cloudflare'])(
+  it.each(['local-password', 'cloudflare'] as const)(
     'keeps the %s session visible when logout fails and allows retry',
     async mode => {
       const authentication: AuthenticationClient = {
@@ -179,31 +183,34 @@ describe('App', () => {
     expect(screen.getByText(/If this page stays open, reload it\./)).toBeInTheDocument()
   })
 
-  it.each(['local-password', 'cloudflare'])('signs out an expired %s session when logout returns 401', async mode => {
-    vi.mocked(fetch).mockResolvedValueOnce(new Response(null, { status: 401 }))
-    const user = userEvent.setup()
-    render(
-      <MemoryRouter>
-        <App
-          initialSession={{
-            enabled: true,
-            authenticated: true,
-            mode,
-            actor: { id: 'test-admin', role: 'admin' },
-          }}
-        />
-      </MemoryRouter>,
-    )
+  it.each(['local-password', 'cloudflare'] as const)(
+    'signs out an expired %s session when logout returns 401',
+    async mode => {
+      vi.mocked(fetch).mockResolvedValueOnce(new Response(null, { status: 401 }))
+      const user = userEvent.setup()
+      render(
+        <MemoryRouter>
+          <App
+            initialSession={{
+              enabled: true,
+              authenticated: true,
+              mode,
+              actor: { id: 'test-admin', role: 'admin' },
+            }}
+          />
+        </MemoryRouter>,
+      )
 
-    await user.click(screen.getByRole('button', { name: 'Log out test-admin' }))
-    expect(
-      await screen.findByRole('heading', {
-        name: mode === 'cloudflare' ? 'Sign in to Battlefield' : 'Identify commander.',
-      }),
-    ).toBeInTheDocument()
-    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
-    expect(fetch).toHaveBeenCalledTimes(1)
-  })
+      await user.click(screen.getByRole('button', { name: 'Log out test-admin' }))
+      expect(
+        await screen.findByRole('heading', {
+          name: mode === 'cloudflare' ? 'Sign in to Battlefield' : 'Identify commander.',
+        }),
+      ).toBeInTheDocument()
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+      expect(fetch).toHaveBeenCalledTimes(1)
+    },
+  )
 
   it.each(['admin', 'tester', 'player'] as const)(
     'offers the %s main-menu destinations allowed by primary navigation',

@@ -3,7 +3,7 @@
 
 import { Fragment, type ReactNode, useState } from 'react'
 import { entityName, typeLabel, type EntityNaming } from '../presentation/entities'
-import type { BattleRun, DecisionHistory } from '../api/battles'
+import type { BattleRun, DecisionHistory, Usage } from '../api/battles'
 import { DecisionTiming } from './DecisionTiming'
 import { DecisionContextPanel, type DecisionContextCache } from './DecisionContextPanel'
 import { EntityIcon } from './EntityIcon'
@@ -209,7 +209,7 @@ function DecisionCard({
           <DecisionDetail label="Resolved" value={decision.resolvedAt || 'Not resolved'} />
           <DecisionDetail label="Fallback" value={decision.fallbackSource || 'None'} />
           <DecisionDetail label="Error" value={decision.errorCategory || 'None'} />
-          <DecisionUsage usage={decision.usage} />
+          {decision.usage && <DecisionUsage usage={decision.usage} />}
           {decision.traceUrl && (
             <DecisionDetail
               label="Trace"
@@ -235,7 +235,7 @@ function DecisionCard({
   )
 }
 
-function DecisionUsage({ usage }: Readonly<{ usage: DecisionHistory['usage'] }>) {
+function DecisionUsage({ usage }: Readonly<{ usage: Usage }>) {
   return (
     <>
       <DecisionDetail label="Input total" value={reportedTokens(usage.inputTokens, usage.tokensReported)} />
@@ -341,7 +341,7 @@ function reportedTokens(value: number | undefined, tokensReported: boolean | und
   return String(value ?? (tokensReported ? 0 : '—'))
 }
 
-function uncachedInputTokens(usage: DecisionHistory['usage']) {
+function uncachedInputTokens(usage: Usage) {
   if (!usage.tokensReported || usage.cachedInputTokens == null) return '—'
   return String(Math.max(0, (usage.inputTokens ?? 0) - usage.cachedInputTokens))
 }

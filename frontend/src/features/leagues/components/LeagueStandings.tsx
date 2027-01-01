@@ -6,7 +6,8 @@
 import { Link } from 'react-router-dom'
 import type { GroupLetter, League, LeagueFixture, LeagueStage, LeagueStanding } from '../api/leagues'
 import { controllerName } from '../../../shared/domain/controllers'
-import { groupMatchName, stageLabel, type LeagueMatch } from '../../../shared/domain/leagueMatches'
+import type { LeagueMatch } from '../../../shared/api/generated'
+import { groupMatchName, stageLabel } from '../../../shared/domain/leagueMatches'
 import { entrantName, fixtureLabel, fixtureOutcome } from '../presentation/leagues'
 
 function Entrant({ league, index }: Readonly<{ league: League; index: number }>) {

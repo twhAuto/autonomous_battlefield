@@ -1,71 +1,23 @@
 // Faction profile and ruleset API types and requests, with shared transport and feature-
 // specific error messages.
 
-import type { UnitCapabilities } from '../../../shared/domain/units'
+import type {
+  CreateFactionRequest,
+  Faction,
+  ListFactionRulesetsResponse,
+  ListFactionsResponse,
+  Ruleset,
+  UpdateFactionRequest,
+} from '../../../shared/api/generated'
 import { createApiClient, errorDetail, errorMessage } from '../../../shared/api/request'
 import { factionLimitMessage } from '../limits'
 
-export interface CreateFactionInput {
-  id: string
-  name: string
-  doctrine: string
-  background?: string
-  emblem?: string
-}
+export type { Faction } from '../../../shared/api/generated'
 
-export interface UnitRule extends UnitCapabilities {
-  id: string
-  cost: number
-  health: number
-  attack: number
-  defense: number
-  speed: number
-  movement: number
-  range: number
-  vision: number
-  trainingTicks?: number
-}
-export interface UpgradeRule {
-  track?: string
-  level?: number
-  requiresUpgradeId?: string
-  targetUnit?: string
-  targetClass?: string
-  exclusiveGroup?: string
-  movementBonus?: number
-  rangeBonus?: number
-  healAmountBonus?: number
-  healRangeBonus?: number
-  buildingDamageBonus?: number
-  id: string
-  cost: number
-  attackBonus: number
-  defenseBonus: number
-  economyIncomeBonus: number
-}
-export interface FactionRuleset {
-  id: string
-  version: string
-  startingGold: number
-  units: UnitRule[]
-  upgrades: UpgradeRule[]
-}
-
-export interface Faction {
-  ownerId?: string
-  /** Who created the faction: their display name, Admin, or a neutral fallback; absent when names are unavailable. */
-  ownerName?: string
-  id: string
-  name: string
-  doctrine: string
-  background?: string
-  emblem?: string
-}
-
-export async function listFactionRulesets(signal?: AbortSignal): Promise<FactionRuleset[]> {
+export async function listFactionRulesets(signal?: AbortSignal): Promise<Ruleset[]> {
   const response = await factionFetch(`/v1/faction-rulesets`, { signal })
   if (!response.ok) throw new FactionApiError('Faction design rules could not be loaded.', response.status)
-  const body = (await response.json()) as { rulesets: FactionRuleset[] }
+  const body = (await response.json()) as ListFactionRulesetsResponse
   return body.rulesets
 }
 
@@ -98,14 +50,14 @@ export async function listFactions(signal?: AbortSignal): Promise<Faction[]> {
       )
     }
 
-    const page = (await response.json()) as { factions: Faction[]; nextCursor: string | null }
+    const page = (await response.json()) as ListFactionsResponse
     factions.push(...page.factions)
     cursor = page.nextCursor
   } while (cursor)
   return factions
 }
 
-export async function createFaction(faction: CreateFactionInput): Promise<void> {
+export async function createFaction(faction: CreateFactionRequest): Promise<void> {
   const response = await factionFetch(`/v1/factions`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -152,7 +104,7 @@ export async function deleteFaction(id: string): Promise<void> {
   throw new FactionApiError('The faction could not be deleted. Please try again.', response.status)
 }
 
-export async function updateFaction(faction: CreateFactionInput): Promise<void> {
+export async function updateFaction(faction: CreateFactionRequest): Promise<void> {
   const response = await factionFetch(`/v1/factions/${encodeURIComponent(faction.id)}`, {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
@@ -161,7 +113,7 @@ export async function updateFaction(faction: CreateFactionInput): Promise<void> 
       doctrine: faction.doctrine,
       background: faction.background ?? '',
       emblem: faction.emblem,
-    }),
+    } satisfies UpdateFactionRequest),
   })
   if (!response.ok)
     throw new FactionApiError(

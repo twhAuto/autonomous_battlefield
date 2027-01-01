@@ -12,6 +12,7 @@ const ranger: BattleUnit = {
   position: { x: 2, y: 0 },
   health: 20,
   maxHealth: 30,
+  cost: 0,
   attack: 11,
   defense: 2,
   range: 3,

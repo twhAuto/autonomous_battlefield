@@ -6,8 +6,9 @@ import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 import { AIDecisionPanel, decisionLabel } from './AIDecisionPanel'
 import type { DecisionHistory } from '../api/battles'
+import type { StrategyPlan } from '../../../shared/api/generated'
 
-function show(plan: DecisionHistory['resolvedPlan']) {
+function show(plan: Omit<StrategyPlan, 'name'>) {
   render(
     <AIDecisionPanel
       decisions={[
@@ -17,7 +18,7 @@ function show(plan: DecisionHistory['resolvedPlan']) {
           targetTick: 10,
           status: 'accepted',
           controllerType: 'model',
-          resolvedPlan: plan,
+          resolvedPlan: { name: 'plan', ...plan },
           usage: {},
           createdAt: '',
         },
@@ -176,6 +177,7 @@ it('uses metadata for opaque recruitment sources and leaves freeform rationale i
           usage: {},
           createdAt: '',
           resolvedPlan: {
+            name: 'plan',
             rationale,
             recruitmentOrders: [{ unitType: 'battering_ram', count: 2, sourceBuildingId: id }],
           },

@@ -26,7 +26,15 @@ const options: GenerationOptions = {
   resetAt: new Date(Date.now() + 86400000).toISOString(),
   retryAt: new Date(Date.now() - 1000).toISOString(),
 }
-const job: BackgroundJob = { id: 'job', input, modelLabel: options.modelLabel, status: 'queued', background: '' }
+const job: BackgroundJob = {
+  id: 'job',
+  input,
+  modelLabel: options.modelLabel,
+  status: 'queued',
+  background: '',
+  createdAt: '2026-09-07T00:00:00Z',
+  expiresAt: '2026-09-08T00:00:00Z',
+}
 const onUse = vi.fn()
 function show(valid = true) {
   return render(<BackgroundGenerator input={input} valid={valid} onUse={onUse} />)
@@ -40,6 +48,20 @@ beforeEach(() => {
 })
 afterEach(() => {
   vi.useRealTimers()
+})
+it('previews the draft of a caller who does not receive the job input', async () => {
+  const { input: _, ...withoutInput } = job
+  vi.mocked(generateBackground).mockResolvedValue(withoutInput)
+  vi.mocked(backgroundJob).mockResolvedValue({
+    ...withoutInput,
+    status: 'succeeded',
+    background: 'Generated history',
+  })
+  show()
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Generate background' })).toBeEnabled())
+  fireEvent.click(screen.getByRole('button', { name: 'Generate background' }))
+  expect(await screen.findByLabelText('Generated draft')).toHaveValue('Generated history')
+  expect(screen.getByText('Review this draft before using it.')).toBeInTheDocument()
 })
 it('previews editable output and applies only on Use', async () => {
   show()

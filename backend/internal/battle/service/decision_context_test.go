@@ -66,6 +66,9 @@ func TestSavedDecisionContextProjection(t *testing.T) {
 			t.Fatalf("private field %s exposed: %s", field, data)
 		}
 	}
+	if strings.Contains(string(data), "knowledge") {
+		t.Fatalf("a record without reference text has a knowledge field: %s", data)
+	}
 	repo.record.Observation = ai.DecisionContext{}
 	result, err = service.GetDecisionContext(context.Background(), contextBattleID, contextRequestID, 2)
 	if err != nil || result.Context != nil {

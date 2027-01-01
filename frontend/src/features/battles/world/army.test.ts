@@ -14,6 +14,7 @@ const attacker: BattleUnit = {
   position: { x: 3, y: 1 },
   health: 20,
   maxHealth: 70,
+  cost: 0,
   speed: 4,
   movement: 1,
   range: 1,

@@ -152,7 +152,8 @@ each internal package, and the rules that keep them apart.
    Handler tests fail while the document and the response differ; wrap the handler of a
    new test suite in
    [`openapitest.Handler`](../../backend/test/apicontract/openapitest/openapitest.go).
-6. Update `frontend/src/features/battles/api/battles.ts`.
+6. Run `npm run generate:api` in `frontend/` to update the
+   [generated API types](frontend-guide.md#shared-contracts-and-styles).
 7. Update the consuming page/component and both backend/frontend tests.
 
 ### Add a plan field
