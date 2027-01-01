@@ -81,16 +81,24 @@ This section is the same in every repository. Change it in
 
 ### Tickets
 
-Notion is the source of truth for task status. The workspace is private: find the
-**Autonomous Battlefield** project page and its **Autonomous Battlefield Backlog**
-database by those exact titles with Notion search. All OrdinalFrontier repositories use
-this backlog. Do not copy it into `README.md`. If Notion MCP is unavailable, continue safe
-repository work and report that statuses could not be synchronized.
+Notion is the source of truth for task status. A ticket lives in the backlog of the
+repository that its pull request changes:
+
+| Repository | Project page | Backlog database | Ticket ID |
+| --- | --- | --- | --- |
+| `autonomous_battlefield`, `ordinalfrontier-infra` | **Autonomous Battlefield** | **Autonomous Battlefield Backlog** | `AB-NN` |
+| `wh-dev-tools` | **Agent Hub** | **Agent Hub Backlog** | `AH-NN` |
+
+The workspace is private: find the page and database by those exact titles with Notion
+search. Work that spans both backlogs has a ticket in each, and each links the other under
+References; Depends On is only for a ticket that must finish first. Do not copy a backlog
+into `README.md`. If Notion MCP is unavailable, continue safe repository work and report
+that statuses could not be synchronized.
 
 Every repository change by any agent (Claude, Codex, or another) must be linked to
 a Notion ticket. Before the first edit, follow the
 [link-ticket skill](.agents/skills/link-ticket/SKILL.md): find the matching ticket
-or create one, and carry its `AB-NN` ID in the branch name, every commit subject,
+or create one, and carry its ID in the branch name, every commit subject,
 the PR title and the PR Motivation. Never invent an ID; only the user can waive the
 requirement for a specific change.
 
