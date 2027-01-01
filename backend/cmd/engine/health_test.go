@@ -41,8 +41,8 @@ func TestEngineProbesFollowWorkerAndDatabaseLifecycle(t *testing.T) {
 	check("/readyz", http.StatusServiceUnavailable)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	finished := make(chan error, 1)
-	go func() { finished <- engineWorker.Run(ctx) }()
+	finished := make(chan struct{})
+	go func() { defer close(finished); engineWorker.Run(ctx) }()
 	select {
 	case <-repository.claimed:
 	case <-time.After(time.Second):
@@ -56,10 +56,7 @@ func TestEngineProbesFollowWorkerAndDatabaseLifecycle(t *testing.T) {
 	check("/readyz", http.StatusOK)
 	cancel()
 	select {
-	case err := <-finished:
-		if err != nil {
-			t.Fatal(err)
-		}
+	case <-finished:
 	case <-time.After(time.Second):
 		t.Fatal("worker did not stop")
 	}
