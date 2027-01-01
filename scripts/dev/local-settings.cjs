@@ -83,7 +83,12 @@ function newDatabase() {
 // migration job creates the logins, so a new password needs no change in the database.
 function newComponentLogins(values) {
   for (const setting of settings) if (setting.group === 'database') checkSetting(setting, values);
-  return new Map(withoutOwnLogin(values).map(key => {
+  const missing = withoutOwnLogin(values), earlier = values.get('MCP_DATABASE_URL');
+  // The AI gateway's setting had this name before. A login of its own there must not be replaced unnoticed.
+  if (missing.includes('AI_GATEWAY_DATABASE_URL') && earlier && new URL(earlier).username !== new URL(values.get('DATABASE_URL')).username) {
+    throw new Error('Rename MCP_DATABASE_URL to AI_GATEWAY_DATABASE_URL to keep its login, or remove it to get a new one.');
+  }
+  return new Map(missing.map(key => {
     const address = new URL(values.get('DATABASE_URL'));
     address.username = `battlefield_${key.replace('_DATABASE_URL', '').toLowerCase()}_login`;
     address.password = random(24);

@@ -68,8 +68,8 @@ test('components without a database login of their own get one, and nothing else
   const lines = settings => Object.entries(settings).map(([name, value]) => `${name}=${value}\n`).join('');
   fs.symlinkSync(file, link);
 
-  // The engine keeps its login, and the AI gateway had the application's.
-  const kept = `# comment\r\n\n${lines({...others, ENGINE_DATABASE_URL})}`;
+  // The engine keeps its login, and the AI gateway had the application's, also under its setting's earlier name.
+  const kept = `# comment\r\n\n${lines({...others, ENGINE_DATABASE_URL, MCP_DATABASE_URL: valid.DATABASE_URL})}`;
   fs.writeFileSync(file, kept + lines({AI_GATEWAY_DATABASE_URL: valid.DATABASE_URL}), {mode: 0o644});
   assert.deepEqual(add(link), ['API_DATABASE_URL', 'AI_GATEWAY_DATABASE_URL']);
   const text = fs.readFileSync(file, 'utf8'), written = check(read(file));
@@ -97,6 +97,9 @@ test('a login that a deployment cannot create is refused and never replaced', ()
     assert.throws(() => add(file), /^Error: AI_GATEWAY_DATABASE_URL: a database login needs/);
     assert.equal(fs.readFileSync(file, 'utf8'), before);
   }
+  const before = write({AI_GATEWAY_DATABASE_URL: '', MCP_DATABASE_URL: address('ai-gateway-user:password')});
+  assert.throws(() => add(file), /^Error: Rename MCP_DATABASE_URL to AI_GATEWAY_DATABASE_URL/);
+  assert.equal(fs.readFileSync(file, 'utf8'), before);
   write({AI_GATEWAY_DATABASE_URL: address('ai-gateway-user:password')});
   assert.deepEqual(add(file), ['API_DATABASE_URL']);
   assert.equal(read(file).get('AI_GATEWAY_DATABASE_URL'), address('ai-gateway-user:password'));
