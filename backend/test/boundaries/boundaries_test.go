@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -154,6 +155,23 @@ func TestLayersDependOnlyOnThemselves(t *testing.T) {
 		}
 		if !found {
 			t.Errorf("no package found in %s; update the rule", layer)
+		}
+	}
+}
+
+// devTools lists the packages that serve only tests and offline commands.
+var devTools = []string{"internal/ai/eval", "internal/platform/postgres/postgrestest"}
+
+func TestRunningProcessesLinkNoDevTools(t *testing.T) {
+	deps := listDependencies(t)
+	for _, tool := range devTools {
+		if _, found := deps[tool]; !found {
+			t.Errorf("%s: package not found; update the rule", tool)
+		}
+		for _, binary := range binaries {
+			if binary.dir != "cmd/aieval" && slices.Contains(deps[binary.dir], tool) {
+				t.Errorf("%s must not depend on %s", binary.dir, tool)
+			}
 		}
 	}
 }

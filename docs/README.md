@@ -32,6 +32,7 @@ describe runtime components and technical contracts.
 | [Frontend](developer/frontend-guide.md) | React features, state, shared components and browser tests |
 | [Tooling](developer/tooling-guide.md) | Script ownership, test layout and CI implementation |
 | [Contributor CI](developer/ci.md) | Reproducing build, coverage, security and browser checks |
+| [Reuse in another game](developer/reuse.md) | What a second game could take, what belongs to the battlefield, and the order of a separation |
 | [Releases](developer/releases.md) | Image versions and reuse, the release file, and releases that change battle rules |
 | [Battle diagnostics](developer/battle-diagnostics.md) | Battle traces, decision latency, load tests and failure drills |
 | [Result cache](developer/result-cache.md) | Optional Redis cache for completed battles |
