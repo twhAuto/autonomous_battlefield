@@ -17,23 +17,19 @@ import (
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/identity/authn"
 )
 
-const replayRouteBattleID = "7f22e693-bacd-46bb-b942-64fa613cd388"
-
 func replayRequest(t *testing.T, battles *fakeBattleService, query string, role authn.Role) *httptest.ResponseRecorder {
 	t.Helper()
-	mux := http.NewServeMux()
-	NewHandler(battles).RegisterRoutes(mux)
-	request := httptest.NewRequest(http.MethodGet, "/v1/battles/"+replayRouteBattleID+"/replay"+query, nil)
+	request := httptest.NewRequest(http.MethodGet, "/v1/battles/"+testBattleID+"/replay"+query, nil)
 	request = request.WithContext(authn.WithActor(context.Background(), authn.Actor{ID: "viewer", Role: role}))
 	response := httptest.NewRecorder()
-	mux.ServeHTTP(response, request)
+	newTestRouter(t, battles).ServeHTTP(response, request)
 	return response
 }
 
 func TestBattleReplayRouteHidesEventPayloadsFromPlayers(t *testing.T) {
 	next := uint64(10)
-	segment := battleservice.BattleReplay{BattleID: replayRouteBattleID, Attempt: 1, FinalTick: 60, ToTick: 9, NextTick: &next, Frames: []battleservice.ReplayFrame{
-		{Tick: 0, State: game.State{BattleID: replayRouteBattleID}, Events: []game.Event{{Sequence: 1, Type: "plan_applied", Data: map[string]any{"name": "secret-plan"}}}},
+	segment := battleservice.BattleReplay{BattleID: testBattleID, Attempt: 1, FinalTick: 60, ToTick: 9, NextTick: &next, Frames: []battleservice.ReplayFrame{
+		{Tick: 0, State: game.State{BattleID: testBattleID}, Events: []game.Event{{Sequence: 1, Type: "plan_applied", Data: map[string]any{"name": "secret-plan"}}}},
 	}}
 	for role, wantPayload := range map[authn.Role]bool{authn.Player: false, authn.Tester: true, authn.Admin: true} {
 		battles := &fakeBattleService{replay: segment}
@@ -55,7 +51,7 @@ func TestBattleReplayRouteHidesEventPayloadsFromPlayers(t *testing.T) {
 }
 
 func TestBattleReplayRouteDefaultsAndValidatesTick(t *testing.T) {
-	battles := &fakeBattleService{replayTick: 99}
+	battles := &fakeBattleService{replayTick: 99, replay: battleservice.BattleReplay{BattleID: testBattleID, Attempt: 1, Frames: []battleservice.ReplayFrame{}}}
 	if response := replayRequest(t, battles, "", authn.Tester); response.Code != http.StatusOK || battles.replayTick != 0 {
 		t.Fatalf("default tick: status=%d tick=%d", response.Code, battles.replayTick)
 	}
@@ -100,11 +96,9 @@ func TestSpectatorRoute(t *testing.T) {
 		{"?attempt=2&fromTick=9", battleservice.ErrBattleNotFound, 404},
 	} {
 		battles := &fakeBattleService{err: test.err}
-		mux := http.NewServeMux()
-		NewHandler(battles).RegisterRoutes(mux)
-		request := httptest.NewRequest(http.MethodGet, "/v1/battles/"+replayRouteBattleID+"/spectator"+test.query, nil)
+		request := httptest.NewRequest(http.MethodGet, "/v1/battles/"+testBattleID+"/spectator"+test.query, nil)
 		response := httptest.NewRecorder()
-		mux.ServeHTTP(response, request)
+		newTestRouter(t, battles).ServeHTTP(response, request)
 		if response.Code != test.status {
 			t.Fatalf("%s: status=%d body=%s", test.query, response.Code, response.Body)
 		}
@@ -113,7 +107,7 @@ func TestSpectatorRoute(t *testing.T) {
 			if err := json.Unmarshal(
 				response.Body.Bytes(),
 				&body,
-			); err != nil || body.BattleID != replayRouteBattleID || battles.spectatorAttempt != 2 || battles.replayTick != 9 || len(body.States) != 1 || body.States[0].Tick != 9 ||
+			); err != nil || body.BattleID != testBattleID || battles.spectatorAttempt != 2 || battles.replayTick != 9 || len(body.States) != 1 || body.States[0].Tick != 9 ||
 				response.Header().Get("Cache-Control") != "no-store" {
 				t.Fatalf("spectator response: %s", response.Body)
 			}

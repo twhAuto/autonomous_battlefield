@@ -1,4 +1,4 @@
-# Evaluation fixture for a tool execution failure during a model decision.
+# Evaluation fixture for losing the gateway during a model decision.
 
 schemaVersion: battlefield.ai-eval-case.v1
 id: provider-tool-failure
@@ -14,7 +14,6 @@ toolFailure: true
 turns:
   - toolCalls:
       - {id: context, name: get_decision_context, arguments: '{"requestId":"request-tool-failure"}'}
-submission: {accepted: false, status: rejected}
 expected:
   accepted: false
   errorCategory: mcp_tool

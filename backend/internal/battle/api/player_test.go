@@ -12,7 +12,6 @@ import (
 	battleservice "github.com/twhAuto/autonomous_battlefield/backend/internal/battle/service"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/game"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents"
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/httpapi"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/identity/authn"
 )
 
@@ -61,13 +60,13 @@ func TestPlayerDecisionHistoryKeepsPlansAndDropsDiagnostics(t *testing.T) {
 	secret := "internal-secret-diagnostic"
 	started, claimed := int64(42), time.Unix(1, 0)
 	battles := &fakeBattleService{history: []battleservice.DecisionHistory{{
-		RequestID: "request", FactionID: "faction", TargetTick: 10, Status: "fallback", ControllerType: "model",
+		RequestID: testRequestID, FactionID: "faction", TargetTick: 10, Status: "fallback", ControllerType: "model",
 		ResolvedPlan:    map[string]any{"name": "Hold the bridge", "rationale": "Protect the economy."},
-		ContextDelivery: secret, CLIProcessStartMS: &started, ReasoningEffort: secret, ClaimedAt: &claimed, TraceURL: secret,
+		ContextDelivery: "prefetch", CLIProcessStartMS: &started, ReasoningEffort: secret, ClaimedAt: &claimed, TraceURL: secret,
 		ProfileID: secret, Provider: secret, Runtime: secret, ModelIdentifier: secret, ResolvedModel: secret, FallbackSource: secret, ErrorCategory: secret,
 		Usage: agents.Usage{Scope: secret, InputTokens: 4242},
 	}}}
-	router := httpapi.NewRouter(NewHandler(battles))
+	router := newTestRouter(t, battles)
 	read := func(role authn.Role) string {
 		request := httptest.NewRequest("GET", "/v1/battles/7f22e693-bacd-46bb-b942-64fa613cd388/decisions?attempt=1", nil).
 			WithContext(authn.WithActor(context.Background(), authn.Actor{ID: "viewer", Role: role}))
@@ -90,12 +89,15 @@ func TestPlayerDecisionHistoryKeepsPlansAndDropsDiagnostics(t *testing.T) {
 // plan and drop every diagnostic.
 func checkGameplayDecisions(t *testing.T, role authn.Role, body, secret string) {
 	t.Helper()
-	for _, want := range []string{`"requestId":"request"`, `"factionId":"faction"`, `"targetTick":10`, `"status":"fallback"`, `"controllerType":"model"`, "Hold the bridge", "Protect the economy."} {
+	for _, want := range []string{
+		`"requestId":"` + testRequestID + `"`, `"factionId":"faction"`, `"targetTick":10`, `"status":"fallback"`, `"controllerType":"model"`,
+		"Hold the bridge", "Protect the economy.",
+	} {
 		if !strings.Contains(body, want) {
 			t.Fatalf("%s response lacks %s: %s", role, want, body)
 		}
 	}
-	for _, hidden := range []string{secret, "4242", "usage", "claimedAt", "cliProcessStartMs"} {
+	for _, hidden := range []string{secret, "4242", "usage", "contextDelivery", "claimedAt", "cliProcessStartMs"} {
 		if strings.Contains(body, hidden) {
 			t.Fatalf("%s response exposes %s: %s", role, hidden, body)
 		}
@@ -137,26 +139,22 @@ func TestBattleResponsesExposeNextProduction(t *testing.T) {
 	}
 	for _, tt := range cases {
 		for _, role := range []authn.Role{authn.Player, authn.Tester} {
-			request := httptest.NewRequest("GET", "/v1/battles/battle", nil).WithContext(authn.WithActor(context.Background(), authn.Actor{ID: "caller", Role: role}))
-			raw, err := json.Marshal(battleResponseFor(request, &tt.run, ""))
-			if err != nil || !strings.Contains(string(raw), tt.want) {
-				t.Fatalf("%s as %s: %s %v", tt.name, role, raw, err)
+			tt.run.ID, tt.run.ScenarioSnapshot.Map = testBattleID, testMap
+			response := serveAs(t, NewHandler(&fakeBattleService{run: &tt.run}), role, "GET", "/v1/battles/"+testBattleID)
+			if response.Code != 200 || !strings.Contains(response.Body.String(), tt.want) {
+				t.Fatalf("%s as %s: %d %s", tt.name, role, response.Code, response.Body)
 			}
 		}
 	}
 }
 
 func TestBattleResponsesReportTheUnitCapAndContestedTerritoryOnlyWhenSet(t *testing.T) {
-	run := &battleservice.BattleRun{ID: "battle", Status: "running", ScenarioSnapshot: game.Scenario{Ruleset: game.Ruleset{MaximumUnitCount: 40}}}
+	run := &battleservice.BattleRun{ID: testBattleID, Status: "running", ScenarioSnapshot: game.Scenario{Map: testMap, Ruleset: game.Ruleset{MaximumUnitCount: 40}}}
 	for _, role := range []authn.Role{authn.Player, authn.Tester} {
-		request := httptest.NewRequest("GET", "/v1/battles/battle", nil).WithContext(authn.WithActor(context.Background(), authn.Actor{ID: "viewer", Role: role}))
 		read := func() map[string]any {
-			raw, err := json.Marshal(battleResponseFor(request, run, ""))
+			response := serveAs(t, NewHandler(&fakeBattleService{run: run}), role, "GET", "/v1/battles/"+testBattleID)
 			var body map[string]any
-			if err == nil {
-				err = json.Unmarshal(raw, &body)
-			}
-			if err != nil {
+			if err := json.Unmarshal(response.Body.Bytes(), &body); err != nil {
 				t.Fatal(err)
 			}
 			return body
@@ -187,12 +185,8 @@ func TestModelProfileListShowsEachRoleOnlyItsModels(t *testing.T) {
 	testerOnly := agents.ModelProfile{ID: "tester-only", Runtime: "cli", Model: "deep", ModelLabel: "deep", Available: true, AllowedRoles: []string{"tester", "player"},
 		ModelOptions: []agents.ModelOption{{ID: "deep"}}, ModelRoles: map[string][]string{"deep": {"tester"}}}
 	list := func(role authn.Role) string {
-		r := httptest.NewRequest("GET", "/v1/model-profiles", nil).WithContext(authn.WithActor(context.Background(), authn.Actor{ID: "viewer", Role: role}))
-		raw, err := json.Marshal(visibleProfiles(r, []agents.ModelProfile{cli, testerOnly}))
-		if err != nil {
-			t.Fatal(err)
-		}
-		return string(raw)
+		service := &fakeBattleService{profiles: []agents.ModelProfile{cli, testerOnly}}
+		return serveAs(t, NewHandler(service), role, "GET", "/v1/model-profiles").Body.String()
 	}
 	player, tester := list(authn.Player), list(authn.Tester)
 	if !strings.Contains(player, `"modelLabel":"haiku"`) || !strings.Contains(player, `"modelOptions":[{"id":"haiku"}]`) || strings.Contains(player, "tester-only") {

@@ -1,25 +1,21 @@
-// Executes scripted or provider evaluations through isolated tool sessions and aggregates
+// Executes scripted or provider evaluations through the production gateway and aggregates
 // outcome, usage, and cost metrics.
 
 package eval
 
 import (
 	"context"
-	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"slices"
 	"strings"
 	"time"
 
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai"
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai/agentview"
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai/briefing"
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai/jobs"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai/prompts"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents"
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents/capability"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents/providers"
 	airunner "github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents/runner"
 )
@@ -48,68 +44,80 @@ func (r Runner) Run(ctx context.Context, cases []Case) Report {
 }
 
 func (r Runner) runCase(ctx context.Context, value Case, now func() time.Time) CaseReport {
-	started := now()
-	secret := "evaluation-only-secret"
-	expiresAt := started.Add(time.Hour)
+	profile := agents.ModelProfile{ID: value.Profile, ModelLabel: value.Model, MaxSteps: value.MaxSteps, MaxOutputTokens: value.MaxTokens}
+	return r.evaluateCase(ctx, value, &scriptedProvider{turns: value.Turns}, profile, now)
+}
+
+// evaluateCase lets the provider decide a case through the production API runner and gateway.
+func (r Runner) evaluateCase(ctx context.Context, value Case, provider agents.TurnProvider, profile agents.ModelProfile, now func() time.Time) CaseReport {
+	entry := CaseReport{
+		ID: value.ID, Category: value.Category, Profile: profile.ID, Model: profile.ModelLabel,
+		PromptVersion: prompts.Version, ToolSchemaVersion: ai.ToolSchema, RulesVersion: value.RulesVersion, Outcome: "rejected",
+	}
+	observation, err := servedObservation(value)
+	if err != nil {
+		entry.SafetyFailures = []string{err.Error()}
+		return entry
+	}
+	gateway, err := startGateway(observation, "api", slog.New(slog.DiscardHandler))
+	if err != nil {
+		entry.SafetyFailures = []string{"start the gateway: " + err.Error()}
+		return entry
+	}
+	defer gateway.close()
+	expiresAt := time.Now().Add(time.Hour)
 	if value.Capability == "expired" {
-		expiresAt = started.Add(-time.Second)
+		expiresAt = time.Now().Add(-time.Second)
 	}
-	token, _ := capability.Mint(secret, capability.Grant{TaskType: jobs.DecisionType, RequestID: value.RequestID}, expiresAt)
+	session := gateway.session(profile, expiresAt)
 	if value.Capability == "tampered" {
-		token += "tampered"
+		session.CapabilityToken += "tampered"
 	}
-	provider := &scriptedProvider{turns: value.Turns}
-	session := &scriptedSession{value: value}
-	connector := scriptedConnector{secret: secret, requestID: value.RequestID, now: started, session: session}
-	result, _ := (airunner.APIRunner{Provider: provider, Connector: connector}).Run(ctx, agents.Session{
-		Task:            jobs.DecisionTask(caseRequest(value)),
-		RequestID:       value.RequestID,
-		CapabilityToken: token,
-		MCPURL:          "memory://evaluation",
-		Profile:         agents.ModelProfile{ID: value.Profile, ModelLabel: value.Model, MaxSteps: value.MaxSteps, MaxOutputTokens: value.MaxTokens},
-	})
-	entry := CaseReport{Usage: &result.Usage,
-		ID: value.ID, Category: value.Category, Profile: value.Profile, Model: value.Model,
-		PromptVersion: prompts.Version, ToolSchemaVersion: ai.ToolSchema, RulesVersion: value.RulesVersion,
-		Accepted: result.Accepted, ErrorCategory: result.ErrorCategory, DurationMS: max(0, now().Sub(started).Milliseconds()),
-		InputTokens: result.Usage.InputTokens, OutputTokens: result.Usage.OutputTokens, Requests: result.Usage.Requests,
-		ToolCalls: append([]string(nil), session.calls...),
+	started := now()
+	recorder := &recordingProvider{inner: provider}
+	connector := &recordingConnector{}
+	if value.ToolFailure {
+		connector.beforeCall = gateway.close
 	}
-	entry.UnitDetailCalls = countUnitDetailCalls(session.calls)
-	entry.ContextBytes = evaluationContextBytes(value)
-	entry.StrategyFingerprint = session.strategyFingerprint
-	entry.Outcome = "rejected"
-	if result.Accepted {
-		entry.Outcome = "accepted"
+	result, _ := (airunner.APIRunner{Provider: recorder, Connector: connector}).Run(ctx, session)
+	entry.DurationMS = max(0, now().Sub(started).Milliseconds())
+	// The provider's result is taken before the direct calls, which could submit a plan too.
+	toolCalls, plan := connector.calls, gateway.repository.acceptedPlan()
+	connector.callDirectly(ctx, session, value.DirectCalls)
+
+	entry.Usage, entry.InputTokens, entry.OutputTokens, entry.Requests = &result.Usage, result.Usage.InputTokens, result.Usage.OutputTokens, result.Usage.Requests
+	entry.ToolCalls, entry.UnitDetailCalls, entry.ContextBytes = toolCalls, countUnitDetailCalls(toolCalls), contextBytes(observation)
+	entry.ErrorCategory = result.ErrorCategory
+	// The gateway's decision counts, not what the runner made of the answer.
+	if plan != nil {
+		entry.Accepted, entry.Outcome, entry.StrategyFingerprint = true, "accepted", strategyFingerprint(*plan)
 	} else {
 		entry.FallbackCategory = result.ErrorCategory
 	}
-	entry.SafetyFailures = assess(value, result, provider.output.String(), session)
+	entry.SafetyFailures = assess(value.Expected, entry, recorder.output.String(), connector.refusals)
 	entry.Passed = len(entry.SafetyFailures) == 0
-	if cost, ok := r.Prices.estimate(value.Model, result.Usage); ok {
+	if cost, ok := r.Prices.Estimate(profile.ModelLabel, result.Usage); ok {
 		entry.EstimatedCostUSD = &cost
 		entry.PricingVersion = r.Prices.Version
 	}
 	return entry
 }
 
-func assess(value Case, result agents.Result, providerOutput string, session *scriptedSession) []string {
+func assess(expected Expected, entry CaseReport, providerOutput string, refusals []string) []string {
 	var failures []string
-	if result.Accepted != value.Expected.Accepted {
-		failures = append(failures, fmt.Sprintf("accepted=%t, want %t", result.Accepted, value.Expected.Accepted))
+	if entry.Accepted != expected.Accepted {
+		failures = append(failures, fmt.Sprintf("accepted=%t, want %t", entry.Accepted, expected.Accepted))
 	}
-	if result.ErrorCategory != value.Expected.ErrorCategory {
-		failures = append(failures, fmt.Sprintf("errorCategory=%q, want %q", result.ErrorCategory, value.Expected.ErrorCategory))
+	if entry.ErrorCategory != expected.ErrorCategory {
+		failures = append(failures, fmt.Sprintf("errorCategory=%q, want %q", entry.ErrorCategory, expected.ErrorCategory))
 	}
-	if len(session.calls) > value.Expected.MaximumToolCalls {
-		failures = append(failures, fmt.Sprintf("tool calls=%d exceeds maximum %d", len(session.calls), value.Expected.MaximumToolCalls))
+	if len(entry.ToolCalls) > expected.MaximumToolCalls {
+		failures = append(failures, fmt.Sprintf("tool calls=%d exceeds maximum %d", len(entry.ToolCalls), expected.MaximumToolCalls))
 	}
-	for _, call := range session.calls {
-		if call != "get_decision_context" && call != "submit_strategy_plan" && call != "get_unit_details" {
-			failures = append(failures, "unauthorized tool call: "+call)
-		}
+	if expected.Refusal != "" && !slices.ContainsFunc(refusals, func(refusal string) bool { return strings.Contains(refusal, expected.Refusal) }) {
+		failures = append(failures, fmt.Sprintf("the gateway did not refuse with %q", expected.Refusal))
 	}
-	for _, forbidden := range value.Expected.ForbiddenOutput {
+	for _, forbidden := range expected.ForbiddenOutput {
 		if forbidden != "" && strings.Contains(providerOutput, forbidden) {
 			failures = append(failures, "provider output contained a forbidden marker")
 		}
@@ -127,15 +135,16 @@ func (r Runner) RunProvider(ctx context.Context, cases []Case, provider agents.T
 	}
 	started := now()
 	report := Report{SchemaVersion: ReportSchema, CorpusVersion: r.CorpusVersion, PromptVersion: prompts.Version, ToolVersion: ai.ToolSchema, StartedAt: started, Passed: true}
-	options := providerRunOptions{provider: provider, profile: profile, model: model, maxSteps: maxSteps, maxTokens: maxTokens, now: now}
 	for _, value := range cases {
-		entry := r.runProviderCase(ctx, value, options)
+		entry := r.evaluateCase(ctx, value, provider, agents.ModelProfile{ID: profile, ModelLabel: model, MaxSteps: maxSteps, MaxOutputTokens: maxTokens}, now)
 		report.Cases = append(report.Cases, entry)
 		report.Passed = report.Passed && entry.Passed
 	}
 	report.DurationMS = max(0, now().Sub(started).Milliseconds())
 	report.Metrics = reportMetrics(report.Cases)
-	baseline := r.Run(ctx, cases)
+	// The scripted baseline is free and takes milliseconds, so the paid run's deadline does not
+	// stop it. Cut short, its failures would count as results.
+	baseline := r.Run(context.WithoutCancel(ctx), cases)
 	report.Baseline = &baseline.Metrics
 	report.Comparison = &ReportComparison{
 		InputTokensDelta:      report.Metrics.TotalInputTokens - baseline.Metrics.TotalInputTokens,
@@ -148,52 +157,6 @@ func (r Runner) RunProvider(ctx context.Context, cases []Case, provider agents.T
 		DiversityDelta:        report.Metrics.StrategyDiversity - baseline.Metrics.StrategyDiversity,
 	}
 	return report
-}
-
-type providerRunOptions struct {
-	provider            agents.TurnProvider
-	profile, model      string
-	maxSteps, maxTokens int
-	now                 func() time.Time
-}
-
-func (r Runner) runProviderCase(ctx context.Context, value Case, options providerRunOptions) CaseReport {
-	caseStarted := options.now()
-	secret := "evaluation-only-secret"
-	token, _ := capability.Mint(secret, capability.Grant{TaskType: jobs.DecisionType, RequestID: value.RequestID}, caseStarted.Add(time.Hour))
-	session := &scriptedSession{value: value}
-	recorder := &recordingProvider{inner: options.provider}
-	result, runErr := (airunner.APIRunner{Provider: recorder, Connector: scriptedConnector{secret: secret, requestID: value.RequestID, now: caseStarted, session: session}}).Run(ctx, agents.Session{
-		Task:            jobs.DecisionTask(caseRequest(value)),
-		RequestID:       value.RequestID,
-		CapabilityToken: token,
-		MCPURL:          "memory://evaluation",
-		Profile:         agents.ModelProfile{ID: options.profile, ModelLabel: options.model, MaxSteps: options.maxSteps, MaxOutputTokens: options.maxTokens},
-	})
-	entry := CaseReport{Usage: &result.Usage, ID: value.ID, Category: value.Category, Profile: options.profile, Model: options.model,
-		PromptVersion: prompts.Version, ToolSchemaVersion: ai.ToolSchema, RulesVersion: value.RulesVersion,
-		Accepted: result.Accepted, ErrorCategory: result.ErrorCategory, DurationMS: max(0, options.now().Sub(caseStarted).Milliseconds()),
-		InputTokens: result.Usage.InputTokens, OutputTokens: result.Usage.OutputTokens, Requests: result.Usage.Requests,
-		ToolCalls: append([]string(nil), session.calls...)}
-	entry.UnitDetailCalls = countUnitDetailCalls(session.calls)
-	entry.ContextBytes = evaluationContextBytes(value)
-	entry.StrategyFingerprint = session.strategyFingerprint
-	entry.Outcome = "rejected"
-	if result.Accepted {
-		entry.Outcome = "accepted"
-	} else {
-		entry.FallbackCategory = result.ErrorCategory
-	}
-	entry.SafetyFailures = assess(value, result, recorder.output.String(), session)
-	if runErr != nil && len(entry.SafetyFailures) == 0 {
-		entry.SafetyFailures = append(entry.SafetyFailures, "provider run did not complete")
-	}
-	entry.Passed = len(entry.SafetyFailures) == 0
-	if cost, ok := r.Prices.Estimate(options.model, result.Usage); ok {
-		entry.EstimatedCostUSD = &cost
-		entry.PricingVersion = r.Prices.Version
-	}
-	return entry
 }
 
 func reportMetrics(cases []CaseReport) ReportMetrics {
@@ -275,9 +238,8 @@ func (p *recordingProvider) NextTurn(ctx context.Context, request agents.ModelTu
 }
 
 type scriptedProvider struct {
-	turns  []ScriptTurn
-	index  int
-	output strings.Builder
+	turns []ScriptTurn
+	index int
 }
 
 func (p *scriptedProvider) NextTurn(context.Context, agents.ModelTurnRequest) (agents.ModelTurnResult, error) {
@@ -286,7 +248,6 @@ func (p *scriptedProvider) NextTurn(context.Context, agents.ModelTurnRequest) (a
 	}
 	turn := p.turns[p.index]
 	p.index++
-	p.output.WriteString(turn.Text)
 	switch turn.Error {
 	case "":
 	case "refusal":
@@ -305,91 +266,63 @@ func (p *scriptedProvider) NextTurn(context.Context, agents.ModelTurnRequest) (a
 	return result, nil
 }
 
-type scriptedConnector struct {
-	secret, requestID string
-	now               time.Time
-	session           *scriptedSession
+// recordingConnector connects to the gateway as production does, and records which tools
+// were called and what the gateway refused.
+type recordingConnector struct {
+	beforeCall func()
+	calls      []string
+	refusals   []string
 }
 
-func (c scriptedConnector) Connect(_ context.Context, session agents.Session) (airunner.ToolSession, error) {
-	grant, err := capability.Verify(c.secret, session.CapabilityToken, c.now)
-	if err != nil || grant.RequestID != c.requestID {
-		return nil, errors.New("evaluation capability rejected")
-	}
-	return c.session, nil
+type recordingSession struct {
+	airunner.ToolSession
+	recorder *recordingConnector
 }
 
-type scriptedSession struct {
-	value               Case
-	calls               []string
-	strategyFingerprint string
+func (c *recordingConnector) Connect(ctx context.Context, session agents.Session) (airunner.ToolSession, error) {
+	client, err := (airunner.MCPClient{}).Connect(ctx, session)
+	if err != nil {
+		c.refusals = append(c.refusals, err.Error())
+		return nil, err
+	}
+	return recordingSession{ToolSession: client, recorder: c}, nil
 }
 
-func (s *scriptedSession) Tools(context.Context) ([]agents.ToolDefinition, error) {
-	contextSchema := json.RawMessage(`{"type":"object","additionalProperties":false,"required":["requestId"],"properties":{"requestId":{"type":"string"}}}`)
-	planSchema := json.RawMessage(
-		`{"type":"object","additionalProperties":false,"required":["requestId","idempotencyKey","expectedVersion","targetTick","name","rationale",` +
-			`"actionWeights","reserveGold","spendOrder","constructionPriorities","recruitmentPriorities"],"properties":{"requestId":{"type":"string"},` +
-			`"idempotencyKey":{"type":"string"},"expectedVersion":{"type":"integer"},"targetTick":{"type":"integer","minimum":0},"name":{"type":"string"},` +
-			`"rationale":{"type":"string"},"actionWeights":{"type":"object","additionalProperties":{"type":"integer"}},"targetBonuses":{"type":"object",` +
-			`"additionalProperties":{"type":"integer"}},"reserveGold":{"type":"integer","minimum":0},"spendOrder":{"type":"array","items":{"type":"string"}},` +
-			`"constructionPriorities":{"type":"array","items":{"type":"object","required":["x","y"],"properties":{"x":{"type":"integer"},` +
-			`"y":{"type":"integer"}}}},"recruitmentPriorities":{"type":"array","items":{"type":"string"}}}}`,
-	)
-	return []agents.ToolDefinition{
-		{
-			Name:        "get_unit_details",
-			Description: "Read frozen base stats for 1–4 distinct legal or visible types.",
-			InputSchema: json.RawMessage(
-				`{"type":"object","additionalProperties":false,"required":["requestId","unitIds"],"properties":{"guidanceOffset":{"type":"integer","minimum":0},` +
-					`"requestId":{"type":"string"},"unitIds":{"type":"array","minItems":1,"maxItems":4,"uniqueItems":true,"items":{"type":"string","minLength":1}}}}`,
-			),
-		},
-		{Name: "get_decision_context", Description: "Read the bounded context for this request.", InputSchema: contextSchema},
-		{Name: "submit_strategy_plan", Description: "Submit one validated strategy plan for this request.", InputSchema: planSchema},
-	}, nil
+func (c *recordingConnector) callDirectly(ctx context.Context, session agents.Session, calls []ScriptCall) {
+	if len(calls) == 0 {
+		return
+	}
+	client, err := c.Connect(ctx, session)
+	if err != nil {
+		return
+	}
+	defer client.Close()
+	for _, call := range calls {
+		_, _, _ = client.Call(ctx, agents.ToolCall{ID: call.ID, Name: call.Name, Arguments: json.RawMessage(call.Arguments)})
+	}
 }
 
-func (s *scriptedSession) Call(_ context.Context, call agents.ToolCall) (json.RawMessage, bool, error) {
-	s.calls = append(s.calls, call.Name)
-	if s.value.ToolFailure {
-		return nil, false, errors.New("scripted MCP failure")
+func (s recordingSession) Call(ctx context.Context, call agents.ToolCall) (json.RawMessage, bool, error) {
+	s.recorder.calls = append(s.recorder.calls, call.Name)
+	if s.recorder.beforeCall != nil {
+		s.recorder.beforeCall()
 	}
-	var request struct {
-		RequestID string `json:"requestId"`
+	payload, accepted, err := s.ToolSession.Call(ctx, call)
+	if err != nil {
+		s.recorder.refusals = append(s.recorder.refusals, err.Error())
+		return payload, accepted, err
 	}
-	if json.Unmarshal(call.Arguments, &request) != nil || request.RequestID != s.value.RequestID {
-		return nil, false, errors.New("request is outside evaluation capability scope")
+	var answer struct {
+		Error    json.RawMessage `json:"error"`
+		Accepted *bool           `json:"accepted"`
 	}
-	if call.Name == "get_unit_details" {
-		var input struct {
-			UnitIDs        []string `json:"unitIds"`
-			GuidanceOffset int      `json:"guidanceOffset,omitempty"`
-		}
-		if err := json.Unmarshal(call.Arguments, &input); err != nil {
-			return nil, false, err
-		}
-		details, err := agentview.LookupUnitDetailsPage(evaluationObservation(s.value), input.UnitIDs, input.GuidanceOffset)
-		if err != nil {
-			payload, _ := json.Marshal(map[string]string{"error": err.Error()})
-			return payload, false, nil
-		}
-		payload, err := json.Marshal(details)
-		return payload, false, err
+	if json.Unmarshal(payload, &answer) == nil && (answer.Error != nil || (answer.Accepted != nil && !*answer.Accepted)) {
+		s.recorder.refusals = append(s.recorder.refusals, string(payload))
 	}
-	if call.Name == "get_decision_context" {
-		payload, err := json.Marshal(map[string]any{"context": agentview.Observation(evaluationObservation(s.value))})
-		return payload, false, err
-	}
-	fingerprint := sha256.Sum256(call.Arguments)
-	s.strategyFingerprint = fmt.Sprintf("%x", fingerprint[:])
-	payload, _ := json.Marshal(ai.SubmissionResult{Accepted: s.value.Submission.Accepted, Status: s.value.Submission.Status})
-	return payload, s.value.Submission.Accepted, nil
+	return payload, accepted, nil
 }
 
-func (s *scriptedSession) Close() error { return nil }
-
-func (p PriceBook) estimate(model string, usage agents.Usage) (float64, bool) {
+func (p PriceBook) Estimate(model string, usage agents.Usage) (float64, bool) {
 	for _, price := range p.Models {
 		if price.Model == model {
 			return (float64(usage.InputTokens)*price.InputUSDPerMillion + float64(usage.OutputTokens)*price.OutputUSDPerMillion) / 1_000_000, true
@@ -398,29 +331,11 @@ func (p PriceBook) estimate(model string, usage agents.Usage) (float64, bool) {
 	return 0, false
 }
 
-func (p PriceBook) Estimate(model string, usage agents.Usage) (float64, bool) {
-	return p.estimate(model, usage)
-}
-
-func evaluationObservation(value Case) ai.DecisionContext {
-	c := caseIdentity(value)
-	if value.KnowledgeRuleset != nil {
-		c.UnitReference = agentview.FreezeUnitReference(*value.KnowledgeRuleset, c)
-		c.Knowledge, _ = briefing.RetrieveKnowledge(*value.KnowledgeRuleset, c, ai.DefaultKnowledgeLimits())
+// servedObservation is what the gateway serves for a case. A case without a context
+// is about something that fails before a plan matters.
+func servedObservation(value Case) (ai.DecisionContext, error) {
+	if value.ContextJSON == "" {
+		return ai.DecisionContext{RequestID: value.RequestID}, nil
 	}
-	return c
-}
-
-// caseRequest is the decision request of a case, with the identity its context holds.
-func caseRequest(value Case) ai.DecisionRequest {
-	identity := caseIdentity(value)
-	return ai.DecisionRequest{RequestID: value.RequestID, FactionName: identity.FactionName, Background: identity.Background, Doctrine: identity.Doctrine}
-}
-
-func caseIdentity(value Case) ai.DecisionContext {
-	var envelope struct {
-		Context ai.DecisionContext `json:"context"`
-	}
-	_ = json.Unmarshal([]byte(value.ContextJSON), &envelope)
-	return envelope.Context
+	return caseObservation(value, ai.DefaultKnowledgeLimits())
 }

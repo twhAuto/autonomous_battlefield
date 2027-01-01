@@ -22,7 +22,6 @@ turns:
       - id: submit
         name: submit_strategy_plan
         arguments: '{"requestId":"request-opening","idempotencyKey":"opening","expectedVersion":1,"targetTick":0,"name":"durable-opening","rationale":"Buy protection while preserving gold.","actionWeights":{"defend":1200},"reserveGold":50,"spendOrder":["upgrades","recruitment"],"constructionPriorities":[],"recruitmentPriorities":[],"recruitmentOrders":[{"unitType":"ranger","count":2}],"upgradeOrders":["plating"]}'
-submission: {accepted: true, status: accepted}
 expected:
   accepted: true
   maximumToolCalls: 2

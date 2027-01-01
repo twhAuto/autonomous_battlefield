@@ -13,6 +13,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/identity/authn"
+	"github.com/twhAuto/autonomous_battlefield/backend/test/apicontract/openapitest"
 )
 
 type fakeRepository struct {
@@ -36,7 +37,8 @@ func (f *fakeRepository) Retry(_ context.Context, actor string) error {
 	f.actor = actor
 	return f.err
 }
-func request(h *Handler, method, path, body string, role authn.Role, origin, preview string) *httptest.ResponseRecorder {
+func request(t *testing.T, h *Handler, method, path, body string, role authn.Role, origin, preview string) *httptest.ResponseRecorder {
+	t.Helper()
 	mux := http.NewServeMux()
 	h.RegisterRoutes(mux)
 	r := httptest.NewRequest(method, path, strings.NewReader(body))
@@ -47,7 +49,7 @@ func request(h *Handler, method, path, body string, role authn.Role, origin, pre
 		r = r.WithContext(authn.WithActor(r.Context(), authn.Actor{ID: "verified-admin", Role: role}))
 	}
 	w := httptest.NewRecorder()
-	authn.BrowserProtection([]string{"https://game.example"}, authn.RolePreview(mux)).ServeHTTP(w, r)
+	openapitest.Handler(t, authn.BrowserProtection([]string{"https://game.example"}, authn.RolePreview(mux))).ServeHTTP(w, r)
 	return w
 }
 
@@ -67,7 +69,7 @@ func TestMemberRoutesRequireAdmin(t *testing.T) {
 	h := NewHandler(f, "https://game.example")
 	for _, tt := range memberRoutes() {
 		for _, role := range []authn.Role{"", authn.Player, authn.Tester, authn.CI} {
-			w := request(h, tt.method, tt.path, tt.body, role, "https://game.example", "")
+			w := request(t, h, tt.method, tt.path, tt.body, role, "https://game.example", "")
 			if w.Code != 401 && w.Code != 403 {
 				t.Fatal("unauthorized route", role, w.Code)
 			}
@@ -82,7 +84,7 @@ func TestMemberRoutesServeAdmin(t *testing.T) {
 	f := &fakeRepository{}
 	h := NewHandler(f, "https://game.example")
 	for _, tt := range memberRoutes() {
-		w := request(h, tt.method, tt.path, tt.body, authn.Admin, "https://game.example", "")
+		w := request(t, h, tt.method, tt.path, tt.body, authn.Admin, "https://game.example", "")
 		if w.Code != 200 && w.Code != 202 {
 			t.Fatal(w.Code, w.Body.String())
 		}
@@ -104,7 +106,7 @@ func TestMemberRouteWritesEnforceOrigin(t *testing.T) {
 		if tt.method == "GET" {
 			continue
 		}
-		if request(h, tt.method, tt.path, tt.body, authn.Admin, "https://evil.example", "").Code != 403 {
+		if request(t, h, tt.method, tt.path, tt.body, authn.Admin, "https://evil.example", "").Code != 403 {
 			t.Fatal("origin bypass", tt.method, tt.path)
 		}
 	}
@@ -113,7 +115,7 @@ func TestMemberRouteWritesEnforceOrigin(t *testing.T) {
 func TestMemberRoutesAreHiddenDuringPreview(t *testing.T) {
 	h := NewHandler(&fakeRepository{}, "https://game.example")
 	for _, tt := range memberRoutes() {
-		if request(h, tt.method, tt.path, tt.body, authn.Admin, "https://game.example", "player").Code != 403 {
+		if request(t, h, tt.method, tt.path, tt.body, authn.Admin, "https://game.example", "player").Code != 403 {
 			t.Fatal("preview bypass", tt.method, tt.path)
 		}
 	}
@@ -122,7 +124,7 @@ func TestMemberRoutesAreHiddenDuringPreview(t *testing.T) {
 func TestMemberGrantRejectsInvalidBodies(t *testing.T) {
 	h := NewHandler(&fakeRepository{}, "https://game.example")
 	for _, body := range []string{`{"email":"x","role":"admin"}`, `{"email":"x"}{}`, strings.Repeat("x", 4097)} {
-		if request(h, "POST", "/v1/admin/members", body, authn.Admin, "https://game.example", "").Code != 400 {
+		if request(t, h, "POST", "/v1/admin/members", body, authn.Admin, "https://game.example", "").Code != 400 {
 			t.Fatal("body accepted", body)
 		}
 	}
@@ -132,12 +134,13 @@ func TestMemberGrantPassesTheRole(t *testing.T) {
 	f := &fakeRepository{}
 	h := NewHandler(f, "https://game.example")
 	for body, want := range map[string]authn.Role{`{"email":"friend@example.com","role":"tester"}`: authn.Tester, `{"email":"friend@example.com"}`: ""} {
-		if w := request(h, "POST", "/v1/admin/members", body, authn.Admin, "https://game.example", ""); w.Code != 202 || f.role != want {
+		if w := request(t, h, "POST", "/v1/admin/members", body, authn.Admin, "https://game.example", ""); w.Code != 202 || f.role != want {
 			t.Fatal(body, w.Code, f.role)
 		}
 	}
 	for _, role := range []string{"admin", "ci", "Tester"} {
 		if w := request(
+			t,
 			h,
 			"POST",
 			"/v1/admin/members",
@@ -156,11 +159,16 @@ func TestMemberErrorsMapToSafeResponses(t *testing.T) {
 	f := &fakeRepository{}
 	h := NewHandler(f, "https://game.example")
 	for _, tt := range []struct {
-		err  error
-		code int
-	}{{ErrInvalid, 400}, {ErrProtected, 409}, {ErrNotFound, 404}, {errors.New("database credential"), 503}} {
+		err    error
+		method string
+		path   string
+		code   int
+	}{
+		{ErrInvalid, "POST", "", 400}, {ErrProtected, "POST", "", 409}, {errors.New("database credential"), "POST", "", 503},
+		{ErrNotFound, "DELETE", "/id", 404},
+	} {
 		f.err = tt.err
-		w := request(h, "POST", "/v1/admin/members", `{"email":"x"}`, authn.Admin, "https://game.example", "")
+		w := request(t, h, tt.method, "/v1/admin/members"+tt.path, `{"email":"x"}`, authn.Admin, "https://game.example", "")
 		if w.Code != tt.code || strings.Contains(w.Body.String(), "credential") {
 			t.Fatal(w.Code, w.Body.String())
 		}
@@ -170,20 +178,20 @@ func TestMemberErrorsMapToSafeResponses(t *testing.T) {
 func TestMemberServiceFailuresAreUnavailable(t *testing.T) {
 	f := &fakeRepository{err: errors.New("db")}
 	h := NewHandler(f, "https://game.example")
-	if request(h, "GET", "/v1/admin/members", "", authn.Admin, "https://game.example", "").Code != 503 {
+	if request(t, h, "GET", "/v1/admin/members", "", authn.Admin, "https://game.example", "").Code != 503 {
 		t.Fatal("read error hidden")
 	}
-	if request(h, "POST", "/v1/admin/members/retry", "", authn.Admin, "https://game.example", "").Code != 503 {
+	if request(t, h, "POST", "/v1/admin/members/retry", "", authn.Admin, "https://game.example", "").Code != 503 {
 		t.Fatal("retry error hidden")
 	}
-	if request(h, "DELETE", "/v1/admin/members/id", "", authn.Admin, "https://game.example", "").Code != 503 {
+	if request(t, h, "DELETE", "/v1/admin/members/id", "", authn.Admin, "https://game.example", "").Code != 503 {
 		t.Fatal("remove error hidden")
 	}
 }
 
 func TestMemberRoutesAreUnavailableWithoutStore(t *testing.T) {
 	h := NewHandler(nil, "https://game.example")
-	if request(h, "GET", "/v1/admin/members", "", authn.Admin, "https://game.example", "").Code != 503 {
+	if request(t, h, "GET", "/v1/admin/members", "", authn.Admin, "https://game.example", "").Code != 503 {
 		t.Fatal("disabled management allowed")
 	}
 }

@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/httpapi"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/identity/authn"
+	"github.com/twhAuto/autonomous_battlefield/backend/test/apicontract/openapitest"
 )
 
 type fakeNames struct {
@@ -37,7 +38,7 @@ func putProfile(t *testing.T, names Names, actor *authn.Actor, body string) *htt
 		request = request.WithContext(authn.WithActor(request.Context(), *actor))
 	}
 	response := httptest.NewRecorder()
-	httpapi.NewRouter(NewHandler(names)).ServeHTTP(response, request)
+	openapitest.Handler(t, httpapi.NewRouter(NewHandler(names))).ServeHTTP(response, request)
 	return response
 }
 

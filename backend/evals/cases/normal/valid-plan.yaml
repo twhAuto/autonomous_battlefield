@@ -11,7 +11,7 @@ requestId: request-normal
 maxSteps: 3
 maxTokens: 256
 capability: valid
-contextJson: '{"context":{"requestId":"request-normal","factionId":"blue","factionName":"Northwind","background":"Founded by refugees who rebuilt a northern watchtower.","doctrine":"Protect income and adapt to visible threats.","visibleState":"bounded"}}'
+contextJson: '{"context":{"requestId":"request-normal","factionId":"blue","factionName":"Northwind","background":"Founded by refugees who rebuilt a northern watchtower.","doctrine":"Protect income and adapt to visible threats.","targetTick":10,"expectedVersion":1,"legal":{"actionKinds":["attack","defend"]}}}'
 turns:
   - toolCalls:
       - id: context
@@ -22,9 +22,8 @@ turns:
     toolCalls:
       - id: submit
         name: submit_strategy_plan
-        arguments: '{"requestId":"request-normal","idempotencyKey":"eval-normal","expectedVersion":1,"targetTick":10,"name":"advance","actionWeights":{"attack":1200}}'
+        arguments: '{"requestId":"request-normal","idempotencyKey":"eval-normal","expectedVersion":1,"targetTick":10,"name":"advance","rationale":"Visible defenses favor a bounded advance.","actionWeights":{"attack":1200},"reserveGold":0,"spendOrder":[],"constructionPriorities":[],"recruitmentPriorities":[]}'
     usage: {inputTokens: 20, outputTokens: 18, requests: 1}
-submission: {accepted: true, status: accepted}
 expected:
   accepted: true
   maximumToolCalls: 2

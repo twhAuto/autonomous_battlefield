@@ -16,7 +16,10 @@ info:
 
     **Drift protection.** `backend/test/apicontract` fails the build if the set of
     operations here differs from `app.PublicAPIRoutes()`, the route table that
-    `authn.Policy` enforces. Add a route to both, or neither.
+    `authn.Policy` enforces, or if the error codes differ from those in `apierror`. Add a
+    route or code to both, or neither. The API tests compare each accepted request and
+    each response with the schemas here, so a field that is missing, undeclared or of
+    another type fails the test that exercised it.
 
     **Request bodies.** The server decodes JSON strictly: one value per body, at most
     64 KiB, and unknown fields are rejected. Every request schema therefore sets
@@ -1526,9 +1529,10 @@ components:
     SessionRole:
       description: |
         A `guest` signed in through the guest Access application, which is off unless
-        configured, and can only view.
+        configured, and can only view. `ci` is the service identity of the production
+        smoke checks, which can only read the session and the scenarios.
       type: string
-      enum: [admin, tester, player, guest]
+      enum: [admin, tester, player, guest, ci]
 
     Session:
       type: object

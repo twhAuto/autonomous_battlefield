@@ -27,7 +27,7 @@ func (f *managedPlayerFixture) session(jwt string) (int, sessionBody) {
 	request := httptest.NewRequest(http.MethodGet, "/v1/auth/session", nil)
 	request.Header.Set("Cf-Access-Jwt-Assertion", jwt)
 	response := httptest.NewRecorder()
-	NewRoutes(f.manager).session(response, request)
+	sessionRoutes(f.t, f.manager).ServeHTTP(response, request)
 	var body sessionBody
 	if err := json.Unmarshal(response.Body.Bytes(), &body); err != nil {
 		f.t.Fatal("invalid session response", response.Body.String())
@@ -75,9 +75,9 @@ func TestSessionFailsWhenTheDisplayNameCannotBeRead(t *testing.T) {
 
 func TestLocalDevelopmentSessionRecordsTheLocalAdmin(t *testing.T) {
 	var recorded Actor
-	manager := NewManager(Config{People: func(_ context.Context, actor Actor) (string, error) { recorded = actor; return "", nil }})
+	manager := NewManager(Config{Mode: "disabled-development", People: func(_ context.Context, actor Actor) (string, error) { recorded = actor; return "", nil }})
 	response := httptest.NewRecorder()
-	NewRoutes(manager).session(response, httptest.NewRequest(http.MethodGet, "/v1/auth/session", nil))
+	sessionRoutes(t, manager).ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/v1/auth/session", nil))
 	if response.Code != http.StatusOK || recorded.ID != localDevelopmentActor || recorded.Role != Admin {
 		t.Fatalf("session %d recorded %+v", response.Code, recorded)
 	}

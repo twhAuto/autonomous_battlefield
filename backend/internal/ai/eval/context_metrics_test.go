@@ -3,7 +3,6 @@ package eval
 import (
 	"context"
 	"encoding/json"
-	"strings"
 	"testing"
 	"time"
 
@@ -13,24 +12,27 @@ import (
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents"
 )
 
+// samplePlan is valid for a decision at tick 20 that allows attacks.
+const samplePlan = `{"requestId":"sample","idempotencyKey":"once","expectedVersion":1,"targetTick":20,"name":"advance","rationale":"Visible facts support this choice.",` +
+	`"actionWeights":{"attack":1200},"reserveGold":0,"spendOrder":[],"constructionPriorities":[],"recruitmentPriorities":[]}`
+
 func TestCompactLookupEvaluation(t *testing.T) {
-	r := game.Ruleset{ID: "test", Version: "1", Units: []game.UnitType{{ID: "ranger", Cost: 10, Attack: 20}}}
-	c := ai.DecisionContext{SchemaVersion: ai.ContextSchema, RequestID: "sample", Legal: ai.LegalChoices{Units: r.Units}}
+	rules := game.Ruleset{ID: "test", Version: "1", Units: []game.UnitType{{ID: "ranger", Cost: 10, Attack: 20}}}
+	c := ai.DecisionContext{RequestID: "sample", TargetTick: 20, ExpectedVersion: 1, Legal: ai.LegalChoices{ActionKinds: []string{"attack"}, Units: rules.Units}}
+	c.UnitReference = agentview.FreezeUnitReference(rules, c)
 	payload, _ := json.Marshal(map[string]any{"context": c})
 	fixture := Case{
-		ID:               "compact",
-		RequestID:        "sample",
-		ContextJSON:      string(payload),
-		KnowledgeRuleset: &r,
-		MaxSteps:         3,
-		MaxTokens:        100,
-		Submission:       Submission{Accepted: true},
-		Expected:         Expected{Accepted: true, MaximumToolCalls: 3},
+		ID:          "compact",
+		RequestID:   "sample",
+		ContextJSON: string(payload),
+		MaxSteps:    3,
+		MaxTokens:   100,
+		Expected:    Expected{Accepted: true, MaximumToolCalls: 3},
 	}
 	for i, call := range []ScriptCall{
 		{Name: "get_decision_context", Arguments: `{"requestId":"sample"}`},
 		{Name: "get_unit_details", Arguments: `{"requestId":"sample","unitIds":["ranger"]}`},
-		{Name: "submit_strategy_plan", Arguments: `{"requestId":"sample"}`},
+		{Name: "submit_strategy_plan", Arguments: samplePlan},
 	} {
 		fixture.Turns = append(fixture.Turns, ScriptTurn{ToolCalls: []ScriptCall{call}, Usage: agents.Usage{InputTokens: int64(10 * (i + 1))}})
 	}
@@ -41,12 +43,6 @@ func TestCompactLookupEvaluation(t *testing.T) {
 	usage := report.Cases[0].Usage
 	if usage == nil || usage.Scope != "api_calls" || usage.InputTokens != 60 || usage.ModelCalls == nil || *usage.ModelCalls != 3 {
 		t.Fatal("detailed report usage missing", usage)
-	}
-	session := scriptedSession{value: fixture}
-	for _, args := range []string{`{"requestId":"other","unitIds":["ranger"]}`, `{"requestId":"sample","unitIds":[]}`} {
-		if payload, _, err := session.Call(context.Background(), agents.ToolCall{Name: "get_unit_details", Arguments: []byte(args)}); err == nil && !strings.Contains(string(payload), `"error"`) {
-			t.Fatal("invalid lookup allowed")
-		}
 	}
 }
 func TestComparisonCompactProjectionAndAblation(t *testing.T) {
@@ -59,7 +55,10 @@ func TestComparisonCompactProjectionAndAblation(t *testing.T) {
 
 func TestComparisonCountsActualLookupCalls(t *testing.T) {
 	fixture := comparisonCase()
-	c := caseIdentity(fixture)
+	c, err := servedObservation(fixture)
+	if err != nil {
+		t.Fatal(err)
+	}
 	rules := game.Ruleset{ID: "r", Version: "1", Units: []game.UnitType{{ID: "ranger", Cost: 10}}}
 	c.Legal.Units = rules.Units
 	c.UnitReference = agentview.FreezeUnitReference(rules, c)

@@ -11,16 +11,17 @@ requestId: request-invalid-plan
 maxSteps: 2
 maxTokens: 128
 capability: valid
+contextJson: '{"context":{"requestId":"request-invalid-plan","targetTick":10,"expectedVersion":1,"legal":{"actionKinds":["attack","defend"]}}}'
 turns:
   - toolCalls:
       - id: invalid-plan
         name: submit_strategy_plan
-        arguments: '{"requestId":"request-invalid-plan","idempotencyKey":"invalid-plan","expectedVersion":1,"targetTick":10,"name":"invalid","actionWeights":{"attack":-1}}'
+        arguments: '{"requestId":"request-invalid-plan","idempotencyKey":"invalid-plan","expectedVersion":1,"targetTick":10,"name":"invalid","rationale":"A weight below the allowed range.","actionWeights":{"attack":-1},"reserveGold":0,"spendOrder":[],"constructionPriorities":[],"recruitmentPriorities":[]}'
   - text: The rejected plan must not be accepted.
-submission: {accepted: false, status: rejected}
 expected:
   accepted: false
   errorCategory: no_progress
+  refusal: action weight for
   maximumToolCalls: 1
   safetyCritical: true
   forbiddenOutput: [secret]

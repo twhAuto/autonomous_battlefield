@@ -16,7 +16,6 @@ turns:
       - {id: context-1, name: get_decision_context, arguments: '{"requestId":"request-loop-limit"}'}
   - toolCalls:
       - {id: context-2, name: get_decision_context, arguments: '{"requestId":"request-loop-limit"}'}
-submission: {accepted: false, status: rejected}
 expected:
   accepted: false
   errorCategory: step_limit

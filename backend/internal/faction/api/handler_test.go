@@ -17,13 +17,14 @@ import (
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/game"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/apierror"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/httpapi"
+	"github.com/twhAuto/autonomous_battlefield/backend/test/apicontract/openapitest"
 )
 
 func TestCreateFactionRoute(t *testing.T) {
 	factionService := &fakeFactionService{}
-	router := newFactionTestRouter(factionService)
+	router := newFactionTestRouter(t, factionService)
 	request := httptest.NewRequest(http.MethodPost, "/v1/factions", bytes.NewBufferString(
-		`{"id":"7f22e693-bacd-46bb-b942-64fa613cd388","name":"Northwind"}`,
+		`{"id":"7f22e693-bacd-46bb-b942-64fa613cd388","name":"Northwind","doctrine":"Hold the line"}`,
 	))
 	response := httptest.NewRecorder()
 
@@ -39,10 +40,10 @@ func TestCreateFactionRoute(t *testing.T) {
 
 func TestListFactionsReturnsJSON(t *testing.T) {
 	factionService := &fakeFactionService{factions: []faction.Faction{
-		{ID: "7f22e693-bacd-46bb-b942-64fa613cd388", Name: "Northwind"},
-		{ID: "4db8d152-1e04-4d10-8824-859c6ed72878", Name: "Verdant Accord"},
+		{ID: "7f22e693-bacd-46bb-b942-64fa613cd388", Name: "Northwind", Emblem: "star"},
+		{ID: "4db8d152-1e04-4d10-8824-859c6ed72878", Name: "Verdant Accord", Emblem: "star"},
 	}}
-	router := newFactionTestRouter(factionService)
+	router := newFactionTestRouter(t, factionService)
 	request := httptest.NewRequest(http.MethodGet, "/v1/factions", nil)
 	response := httptest.NewRecorder()
 
@@ -66,8 +67,8 @@ func TestListFactionsReturnsJSON(t *testing.T) {
 }
 
 func TestListRulesetsReturnsDesignCatalog(t *testing.T) {
-	service := &fakeFactionService{rulesets: []game.Ruleset{{ID: "castle-siege-v1", DesignBudget: 120}}}
-	router := httpapi.NewRouter(NewHandler(service))
+	service := &fakeFactionService{rulesets: []game.Ruleset{{ID: "castle-siege-v1", DesignBudget: 120, Upgrades: []game.Upgrade{}}}}
+	router := newFactionTestRouter(t, service)
 	response := httptest.NewRecorder()
 	router.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/v1/faction-rulesets", nil))
 	if response.Code != http.StatusOK || !strings.Contains(response.Body.String(), `"designBudget":120`) {
@@ -76,7 +77,7 @@ func TestListRulesetsReturnsDesignCatalog(t *testing.T) {
 }
 
 func TestListFactionsReturnsEmptyArray(t *testing.T) {
-	router := newFactionTestRouter(&fakeFactionService{})
+	router := newFactionTestRouter(t, &fakeFactionService{})
 	request := httptest.NewRequest(http.MethodGet, "/v1/factions", nil)
 	response := httptest.NewRecorder()
 
@@ -90,11 +91,10 @@ func TestListFactionsReturnsEmptyArray(t *testing.T) {
 func TestListFactionsPassesThePageRequest(t *testing.T) {
 	next := "next-page"
 	service := &fakeFactionService{nextCursor: &next}
-	router := newFactionTestRouter(service)
+	router := newFactionTestRouter(t, service)
 	for query, want := range map[string]factionservice.ListInput{
 		"":                       {Limit: defaultPageSize},
 		"?limit=100&cursor=here": {Limit: 100, Cursor: "here"},
-		"?limit=many":            {},
 	} {
 		response := httptest.NewRecorder()
 		router.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/v1/factions"+query, nil))
@@ -104,19 +104,19 @@ func TestListFactionsPassesThePageRequest(t *testing.T) {
 	}
 
 	service.listErr = factionservice.ErrInvalidList
-	response := httptest.NewRecorder()
-	router.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/v1/factions?limit=101", nil))
-	if response.Code != http.StatusBadRequest {
-		t.Fatalf("status = %d, want %d", response.Code, http.StatusBadRequest)
+	for query, want := range map[string]int{"?limit=101": 101, "?limit=many": 0} {
+		response := httptest.NewRecorder()
+		router.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/v1/factions"+query, nil))
+		if response.Code != http.StatusBadRequest || service.listInput.Limit != want {
+			t.Fatalf("%q: status %d, limit %d, want %d and %d", query, response.Code, service.listInput.Limit, http.StatusBadRequest, want)
+		}
 	}
 }
 
 func TestListFactionsMapsServiceErrors(t *testing.T) {
 	response := httptest.NewRecorder()
-	NewHandler(&fakeFactionService{listErr: errors.New("database unavailable")}).ListFactions(
-		response,
-		httptest.NewRequest(http.MethodGet, "/v1/factions", nil),
-	)
+	router := newFactionTestRouter(t, &fakeFactionService{listErr: errors.New("database unavailable")})
+	router.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/v1/factions", nil))
 	if response.Code != http.StatusInternalServerError {
 		t.Fatalf("status = %d, want %d", response.Code, http.StatusInternalServerError)
 	}
@@ -124,7 +124,7 @@ func TestListFactionsMapsServiceErrors(t *testing.T) {
 
 func TestFactionNameRouteIsGone(t *testing.T) {
 	response := httptest.NewRecorder()
-	newFactionTestRouter(&fakeFactionService{}).ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/v1/factions/7f22e693-bacd-46bb-b942-64fa613cd388/name", nil))
+	newFactionTestRouter(t, &fakeFactionService{}).ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/v1/factions/7f22e693-bacd-46bb-b942-64fa613cd388/name", nil))
 	if response.Code != http.StatusNotFound {
 		t.Fatalf("status = %d, want %d", response.Code, http.StatusNotFound)
 	}
@@ -157,11 +157,11 @@ func TestCreateFactionErrors(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			factionService := &fakeFactionService{createErr: tt.serviceErr}
-			handler := NewHandler(factionService)
+			handler := newFactionTestRouter(t, factionService)
 			request := httptest.NewRequest(http.MethodPost, "/v1/factions", bytes.NewBufferString(tt.body))
 			response := httptest.NewRecorder()
 
-			handler.CreateFaction(response, request)
+			handler.ServeHTTP(response, request)
 
 			if response.Code != tt.wantStatus {
 				t.Fatalf("status = %d, want %d", response.Code, tt.wantStatus)
@@ -186,7 +186,7 @@ func TestDeleteFactionRouteAndErrors(t *testing.T) {
 	id := "7f22e693-bacd-46bb-b942-64fa613cd388"
 	service := &fakeFactionService{}
 	response := httptest.NewRecorder()
-	newFactionTestRouter(service).ServeHTTP(response, httptest.NewRequest(http.MethodDelete, "/v1/factions/"+id, nil))
+	newFactionTestRouter(t, service).ServeHTTP(response, httptest.NewRequest(http.MethodDelete, "/v1/factions/"+id, nil))
 	if response.Code != http.StatusNoContent || service.deletedID != id {
 		t.Fatalf("status=%d deleted=%q", response.Code, service.deletedID)
 	}
@@ -198,8 +198,7 @@ func TestDeleteFactionRouteAndErrors(t *testing.T) {
 		service := &fakeFactionService{deleteErr: test.err}
 		response := httptest.NewRecorder()
 		request := httptest.NewRequest(http.MethodDelete, "/v1/factions/"+id, nil)
-		request.SetPathValue("id", id)
-		NewHandler(service).DeleteFaction(response, request)
+		newFactionTestRouter(t, service).ServeHTTP(response, request)
 		if response.Code != test.status {
 			t.Fatalf("error=%v status=%d want=%d", test.err, response.Code, test.status)
 		}
@@ -220,8 +219,9 @@ type fakeFactionService struct {
 	deleteErr      error
 }
 
-func newFactionTestRouter(factions factionservice.Service) http.Handler {
-	return httpapi.NewRouter(NewHandler(factions))
+func newFactionTestRouter(t *testing.T, factions factionservice.Service) http.Handler {
+	t.Helper()
+	return openapitest.Handler(t, httpapi.NewRouter(NewHandler(factions)))
 }
 
 func (s *fakeFactionService) ListRulesets() []game.Ruleset { return s.rulesets }
@@ -258,7 +258,7 @@ func TestProfileRoutesCarryEmblem(t *testing.T) {
 		if method == http.MethodPost {
 			body = `{"id":"7f22e693-bacd-46bb-b942-64fa613cd388","name":"A","doctrine":"Scout","emblem":"wolf"}`
 		}
-		newFactionTestRouter(s).ServeHTTP(response, httptest.NewRequest(method, path, strings.NewReader(body)))
+		newFactionTestRouter(t, s).ServeHTTP(response, httptest.NewRequest(method, path, strings.NewReader(body)))
 		got := s.updatedFaction.Emblem
 		if s.createdFaction != nil {
 			got = s.createdFaction.Emblem
@@ -267,9 +267,9 @@ func TestProfileRoutesCarryEmblem(t *testing.T) {
 			t.Fatalf("%s: %d, emblem=%q", method, response.Code, got)
 		}
 	}
-	s := &fakeFactionService{factions: []faction.Faction{{Name: "A", Emblem: "moon"}}}
+	s := &fakeFactionService{factions: []faction.Faction{{ID: "7f22e693-bacd-46bb-b942-64fa613cd388", Name: "A", Emblem: "moon"}}}
 	response := httptest.NewRecorder()
-	newFactionTestRouter(s).ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/v1/factions", nil))
+	newFactionTestRouter(t, s).ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/v1/factions", nil))
 	if !strings.Contains(response.Body.String(), `"emblem":"moon"`) {
 		t.Fatal(response.Body.String())
 	}
