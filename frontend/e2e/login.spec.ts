@@ -22,6 +22,7 @@ test('the sign-in form is shown over its picture', async ({ page }) => {
   }, response.url())
   expect(width).toBe(1600)
   await expect(page.getByRole('heading', { name: 'Identify commander.' })).toBeVisible()
+  await expect(page.getByRole('main')).toHaveCSS('background-image', backdrop)
   await expect(page.getByLabel('Username')).toBeVisible()
   await expect(page.getByLabel('Password')).toBeVisible()
   await expect(page.getByRole('button', { name: /ENTER COMMAND POST/ })).toBeVisible()
@@ -40,4 +41,13 @@ test('the sign-in form works when its picture does not load', async ({ page }) =
   await expect(password).toHaveValue('example-password')
   await expect(page.getByRole('button', { name: /ENTER COMMAND POST/ })).toBeVisible()
   await expect(page.getByRole('button', { name: /ENTER COMMAND POST/ })).toBeEnabled()
+})
+
+test('the picture is not fetched for someone who is already signed in', async ({ page, api }) => {
+  api.session = { enabled: true, authenticated: true, actor: { id: 'admin', role: 'admin' } }
+  const requested: string[] = []
+  page.on('request', request => requested.push(request.url()))
+  await page.goto('/')
+  await expect(page.getByRole('heading', { name: 'Main menu' })).toBeVisible()
+  expect(requested.filter(url => backdrop.test(url))).toEqual([])
 })

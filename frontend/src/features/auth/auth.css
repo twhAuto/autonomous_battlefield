@@ -5,6 +5,10 @@
   display: grid;
   place-items: center;
   padding: 32px;
+  background: #111510;
+}
+/* Not behind the session check, which people who are already signed in also see. */
+.login-page:has(.login-card) {
   background:
     linear-gradient(rgba(17, 21, 16, 0.35), rgba(17, 21, 16, 0.35)),
     url("./login-backdrop.webp") center / cover no-repeat #111510;
