@@ -53,7 +53,7 @@ var LogMessages = logging.Messages{
 	Titles: map[string]string{
 		"database_connect_retry":       "Database connection failed; retrying",
 		"database_connected":           "Database connected",
-		"battle_worker_ready":          "Battle worker ready to claim queued battles",
+		"battle_worker_ready":          "Battle worker started; claiming queued battles",
 		"battle_claim_failed":          "Battle claim failed; retrying",
 		"battle_claimed":               "Battle claimed; starting simulation",
 		"battle_progress":              "Battle simulation progressing",

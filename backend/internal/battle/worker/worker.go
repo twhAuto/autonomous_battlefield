@@ -41,6 +41,7 @@ type Worker struct {
 	logger       *slog.Logger
 	decisions    DecisionRepository
 	ready        atomic.Bool
+	readyUpdate  sync.Mutex
 	shuttingDown atomic.Bool
 }
 
@@ -75,14 +76,10 @@ func NewWithLogger(repository Repository, decisions DecisionRepository, config C
 }
 
 // Run claims and plays battles until ctx is cancelled, then hands unfinished battles back.
+// The worker is ready once the database has answered its first claim.
 func (w *Worker) Run(ctx context.Context) {
-	expiryCtx, cancelExpiry := context.WithCancel(ctx)
-	expiryDone := make(chan struct{})
-	go w.sweepExpiredBattles(expiryCtx, expiryDone)
-	defer func() { cancelExpiry(); <-expiryDone }()
-
 	metrics.InitEngineSeries()
-	w.setReady(true)
+	w.setReady(false)
 	metrics.SetEngineSlots(w.config.Concurrency)
 	w.logger.InfoContext(ctx, "battle_worker_ready",
 		"concurrency", w.config.Concurrency,
@@ -94,17 +91,17 @@ func (w *Worker) Run(ctx context.Context) {
 		w.setReady(false)
 		w.logger.Info("battle_worker_stopped")
 	}()
+	var loops sync.WaitGroup
+	loops.Go(func() { w.sweepExpiredBattles(ctx) })
 	// Each slot claims and runs one battle at a time under the shared worker ID; leases
 	// are per battle.
-	var slots sync.WaitGroup
 	for slot := range w.config.Concurrency {
-		slots.Go(func() { w.claimBattles(ctx, slot+1) })
+		loops.Go(func() { w.claimBattles(ctx, slot+1) })
 	}
-	slots.Wait()
+	loops.Wait()
 }
 
-func (w *Worker) sweepExpiredBattles(ctx context.Context, done chan<- struct{}) {
-	defer close(done)
+func (w *Worker) sweepExpiredBattles(ctx context.Context) {
 	for {
 		sweepCtx, cancelSweep := context.WithTimeout(ctx, 10*time.Second)
 		err := w.repository.ExpireBattles(sweepCtx)
@@ -152,7 +149,11 @@ func (w *Worker) claimBattle(ctx context.Context) (*queue.Job, error) {
 	return w.repository.ClaimBattle(ctx, w.config.WorkerID, w.config.LeaseDuration, w.config.MaxAttempts)
 }
 
+// setReady changes the probe's answer and the metric together, because slots call it at the
+// same time.
 func (w *Worker) setReady(ready bool) {
+	w.readyUpdate.Lock()
+	defer w.readyUpdate.Unlock()
 	w.ready.Store(ready)
 	metrics.SetEngineReady(ready)
 }

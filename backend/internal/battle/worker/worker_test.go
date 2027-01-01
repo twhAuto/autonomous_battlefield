@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/prometheus/client_golang/prometheus"
@@ -210,13 +211,57 @@ func checkRetriedClaims(t *testing.T, failingStep string) {
 	if got := strings.Count(logs.String(), `"msg":"battle_claim_failed"`); got != 3 {
 		t.Fatalf("logged %d failed claims, want 3: %s", got, logs.String())
 	}
-	// The first attempt starts ready; each retry follows a failure.
-	if want := []bool{true, false, false, false}; !slices.Equal(repository.readyAtSweep[:4], want) {
-		t.Fatalf("ready before each claim = %v, want %v", repository.readyAtSweep[:4], want)
+	if before := repository.readyAtSweep[:4]; slices.Contains(before, true) {
+		t.Fatalf("ready before the first successful claim: %v", before)
 	}
 	if !repository.readyAtCompletion {
-		t.Fatal("the worker was not ready again after a successful claim")
+		t.Fatal("the worker was not ready after a successful claim")
 	}
+}
+
+func TestFailedClaimsWaitLongerUntilOneSucceeds(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		started := time.Now()
+		var claimedAt []time.Duration
+		repository := claimFunc{&fakeBattleRepository{}, func() error {
+			claimedAt = append(claimedAt, time.Since(started))
+			switch len(claimedAt) {
+			case 8:
+				return queue.ErrNoBattleAvailable
+			case 10:
+				cancel()
+			}
+			return errWorkerRepository
+		}}
+		config := testWorkerConfig()
+		config.PollInterval = time.Second
+		worker, err := New(repository, nil, config)
+		if err != nil {
+			t.Fatal(err)
+		}
+		worker.Run(ctx)
+		// Seven failures double the wait up to ten seconds. The eighth claim finds an empty
+		// queue, so the next failure starts again from the poll interval.
+		want := []time.Duration{0, 1, 3, 7, 15, 25, 35, 45, 46, 47}
+		for index := range want {
+			want[index] *= time.Second
+		}
+		if !slices.Equal(claimedAt, want) {
+			t.Fatalf("claimed at %v, want %v", claimedAt, want)
+		}
+	})
+}
+
+// claimFunc answers every claim with the error of its function.
+type claimFunc struct {
+	*fakeBattleRepository
+	claim func() error
+}
+
+func (r claimFunc) ClaimBattle(context.Context, string, time.Duration, int) (*queue.Job, error) {
+	return nil, r.claim()
 }
 
 // interruptedRepository fails the named claim step a few times, as a restarting database

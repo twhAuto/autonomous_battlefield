@@ -606,8 +606,9 @@ lease duration.
 
 A slot whose claim fails with a database error logs it and tries again, first after
 the poll interval and then after growing waits of at most ten seconds. The engine is
-not ready until a claim succeeds again, so a release that cannot claim does not finish
-its rollout. Battles in the other slots continue.
+ready only while its latest claim was answered, starting with the first one, so a
+release that cannot claim does not finish its rollout. Battles in the other slots
+continue.
 A running battle that cannot save a tick stops in its slot. Its lease expires, and the
 battle is reclaimed as after a crash, which uses an attempt. So does a battle whose
 requeue at shutdown cannot reach the database.

@@ -16,7 +16,7 @@ import (
 )
 
 func TestEngineProbesFollowWorkerAndDatabaseLifecycle(t *testing.T) {
-	repository := &idleHealthRepository{claimed: make(chan struct{})}
+	repository := &idleHealthRepository{claiming: make(chan struct{}, 1), answer: make(chan struct{})}
 	engineWorker, err := worker.New(repository, nil, worker.Config{
 		WorkerID: "health-test", PollInterval: time.Millisecond, LeaseDuration: time.Second,
 		HeartbeatInterval: 100 * time.Millisecond, ShutdownTimeout: time.Second, MaxAttempts: 3,
@@ -44,9 +44,16 @@ func TestEngineProbesFollowWorkerAndDatabaseLifecycle(t *testing.T) {
 	finished := make(chan struct{})
 	go func() { defer close(finished); engineWorker.Run(ctx) }()
 	select {
-	case <-repository.claimed:
+	case <-repository.claiming:
 	case <-time.After(time.Second):
 		t.Fatal("worker did not start")
+	}
+	check("/readyz", http.StatusServiceUnavailable)
+	close(repository.answer)
+	for deadline := time.Now().Add(time.Second); !engineWorker.Ready(); time.Sleep(time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatal("worker was not ready after an answered claim")
+		}
 	}
 	check("/readyz", http.StatusOK)
 	database.err = errors.New("database unavailable")
@@ -64,15 +71,24 @@ func TestEngineProbesFollowWorkerAndDatabaseLifecycle(t *testing.T) {
 	check("/livez", http.StatusOK)
 }
 
+// idleHealthRepository has an empty queue and holds back its answers until answer is closed.
 type idleHealthRepository struct {
 	worker.Repository
-	claimed chan struct{}
+	claiming chan struct{}
+	answer   chan struct{}
 }
 
 func (r *idleHealthRepository) ClaimBattle(ctx context.Context, _ string, _ time.Duration, _ int) (*queue.Job, error) {
-	close(r.claimed)
-	<-ctx.Done()
-	return nil, queue.ErrNoBattleAvailable
+	select {
+	case r.claiming <- struct{}{}:
+	default:
+	}
+	select {
+	case <-r.answer:
+		return nil, queue.ErrNoBattleAvailable
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
 }
 
 type healthDatabase struct{ err error }
