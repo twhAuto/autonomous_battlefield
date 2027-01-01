@@ -20,6 +20,7 @@ import (
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/league"
 	leagueservice "github.com/twhAuto/autonomous_battlefield/backend/internal/league/service"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/identity/authn"
+	"github.com/twhAuto/autonomous_battlefield/backend/test/apicontract/openapitest"
 )
 
 const testLeagueID = "9d7a1d2c-6c43-4cf8-9a6e-0c5a1f3b2e10"
@@ -27,12 +28,15 @@ const testLeagueID = "9d7a1d2c-6c43-4cf8-9a6e-0c5a1f3b2e10"
 type harness struct {
 	repo    *memoryRepo
 	battles *fakeBattles
-	mux     *http.ServeMux
+	api     http.Handler
 }
 
-func newHarness() *harness {
-	h := &harness{repo: &memoryRepo{leagues: map[string]*league.League{}}, battles: &fakeBattles{}, mux: http.NewServeMux()}
-	NewHandler(leagueservice.New(h.repo, h.battles, fakeFactions{}, leagueservice.Options{BattleSlots: 4})).RegisterRoutes(h.mux)
+func newHarness(t *testing.T) *harness {
+	t.Helper()
+	h := &harness{repo: &memoryRepo{leagues: map[string]*league.League{}}, battles: &fakeBattles{}}
+	mux := http.NewServeMux()
+	NewHandler(leagueservice.New(h.repo, h.battles, fakeFactions{}, leagueservice.Options{BattleSlots: 4})).RegisterRoutes(mux)
+	h.api = openapitest.Handler(t, mux)
 	return h
 }
 
@@ -41,7 +45,7 @@ func (h *harness) do(role authn.Role, method, path, body string) *httptest.Respo
 	request.Header.Set("Content-Type", "application/json")
 	request = request.WithContext(authn.WithActor(request.Context(), authn.Actor{ID: "admin-1", Role: role}))
 	recorder := httptest.NewRecorder()
-	h.mux.ServeHTTP(recorder, request)
+	h.api.ServeHTTP(recorder, request)
 	return recorder
 }
 
@@ -70,7 +74,7 @@ func decode(t *testing.T, recorder *httptest.ResponseRecorder) map[string]any {
 // createdHarness creates the test league through the route.
 func createdHarness(t *testing.T) (*harness, map[string]any) {
 	t.Helper()
-	h := newHarness()
+	h := newHarness(t)
 	created := h.do(authn.Admin, http.MethodPost, "/v1/leagues", createBody(nil))
 	if created.Code != http.StatusCreated || created.Header().Get("Location") != "/v1/leagues/"+testLeagueID {
 		t.Fatalf("create = %d %s", created.Code, created.Body.String())
@@ -228,7 +232,7 @@ func TestLeagueRoutesMapErrors(t *testing.T) {
 		}, 409, ""},
 	}
 	for _, test := range cases {
-		h := newHarness()
+		h := newHarness(t)
 		if test.setup != nil {
 			test.setup(h)
 		}
@@ -269,7 +273,7 @@ func TestDisqualifyEntrantRoute(t *testing.T) {
 }
 
 func TestCancelLeagueRoute(t *testing.T) {
-	h := newHarness()
+	h := newHarness(t)
 	h.do(authn.Admin, http.MethodPost, "/v1/leagues", createBody(nil))
 	response := h.do(authn.Admin, http.MethodPost, "/v1/leagues/"+testLeagueID+"/cancel", "")
 	if response.Code != http.StatusOK || decode(t, response)["status"] != "cancelled" {

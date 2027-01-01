@@ -28,10 +28,8 @@ func TestUpdateFactionRoute(t *testing.T) {
 		{`{}`, errors.New("offline"), http.StatusInternalServerError},
 	} {
 		s := &fakeFactionService{updateErr: test.err}
-		mux := http.NewServeMux()
-		NewHandler(s).RegisterRoutes(mux)
 		response := httptest.NewRecorder()
-		mux.ServeHTTP(response, httptest.NewRequest(http.MethodPut, "/v1/factions/7f22e693-bacd-46bb-b942-64fa613cd388", strings.NewReader(test.body)))
+		newFactionTestRouter(t, s).ServeHTTP(response, httptest.NewRequest(http.MethodPut, "/v1/factions/7f22e693-bacd-46bb-b942-64fa613cd388", strings.NewReader(test.body)))
 		if response.Code != test.status {
 			t.Fatalf("body=%s status=%d", test.body, response.Code)
 		}

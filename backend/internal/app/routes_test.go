@@ -12,6 +12,7 @@ import (
 
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/battle/catalog"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/identity/authn"
+	"github.com/twhAuto/autonomous_battlefield/backend/test/apicontract/openapitest"
 )
 
 func routeStatus(role authn.Role, method, path string) int {
@@ -80,10 +81,10 @@ func TestRoutesAdmitOnlyTheIntendedRoles(t *testing.T) {
 
 // The page asks who is signed in, and signs in, before it has an identity.
 func TestSignInRoutesAnswerWithoutAnIdentity(t *testing.T) {
-	handler := New(appDatabase{}, &catalog.Catalog{}, 10_000, Options{Auth: authn.Config{
-		Enabled: true, Username: "admin", Password: "a-long-test-password",
+	handler := openapitest.Handler(t, New(appDatabase{}, &catalog.Catalog{}, 10_000, Options{Auth: authn.Config{
+		Mode: "local-password", Enabled: true, Username: "admin", Password: "a-long-test-password",
 		SessionSecret: "a-test-session-secret-with-32-characters", SessionTTL: time.Hour,
-	}}).HTTPHandler()
+	}}).HTTPHandler())
 	for _, tt := range []struct{ method, path, body, want string }{
 		{"GET", "/v1/auth/session", "", `"authenticated":false`},
 		{"POST", "/v1/auth/login", `{"username":"admin","password":"wrong"}`, "invalid username or password"},

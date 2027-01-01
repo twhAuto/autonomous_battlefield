@@ -49,7 +49,7 @@ autonomous_battlefield/
 │   │   ├── telemetry/          # The game's log messages and the traces it always keeps
 │   │   └── ...                 # app, config
 │   ├── test/                   # Cross-package tests and fixtures; no runtime code
-│   │   ├── apicontract/        # openapi.yaml stays in step with served routes
+│   │   ├── apicontract/        # openapi.yaml stays in step with served routes, error codes and bodies
 │   │   ├── boundaries/         # Forbidden dependencies and the generated component map
 │   │   ├── conventions/        # Source checks, such as span errors going through tracing.RecordError
 │   │   ├── integration/        # End-to-end API and engine run against PostgreSQL
@@ -149,7 +149,9 @@ each internal package, and the rules that keep them apart.
 4. Update the handler response.
 5. Document the field in [`openapi.yaml`](../architecture/openapi.yaml) and, when its
    behavior needs explanation, in the [HTTP API reference](../architecture/api.md).
-   The contract test checks routes, not field shapes.
+   Handler tests fail while the document and the response differ; wrap the handler of a
+   new test suite in
+   [`openapitest.Handler`](../../backend/test/apicontract/openapitest/openapitest.go).
 6. Update `frontend/src/features/battles/api/battles.ts`.
 7. Update the consuming page/component and both backend/frontend tests.
 

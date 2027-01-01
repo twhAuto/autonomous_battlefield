@@ -12,7 +12,6 @@ import (
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai"
 	battleservice "github.com/twhAuto/autonomous_battlefield/backend/internal/battle/service"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/game"
-	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/httpapi"
 )
 
 type contextService struct {
@@ -38,11 +37,11 @@ func TestContextRoute(t *testing.T) {
 		t.Run(tc.query+http.StatusText(tc.status), func(t *testing.T) {
 			service := &contextService{fakeBattleService: &fakeBattleService{}, err: tc.err}
 			response := httptest.NewRecorder()
-			httpapi.NewRouter(NewHandler(service)).ServeHTTP(response, httptest.NewRequest("GET", "/v1/battles/battle/decisions/request/context?attempt="+tc.query, nil))
+			newTestRouter(t, service).ServeHTTP(response, httptest.NewRequest("GET", "/v1/battles/"+testBattleID+"/decisions/"+testRequestID+"/context?attempt="+tc.query, nil))
 			if response.Code != tc.status {
 				t.Fatalf("%d: %s", response.Code, response.Body.String())
 			}
-			if tc.status == 200 && (service.args[0] != "battle" || service.args[1] != "request" || service.args[2] != 2) {
+			if tc.status == 200 && (service.args[0] != testBattleID || service.args[1] != testRequestID || service.args[2] != 2) {
 				t.Fatal(service.args)
 			}
 			if strings.Contains(response.Body.String(), "private DB error") {
@@ -51,7 +50,7 @@ func TestContextRoute(t *testing.T) {
 		})
 	}
 	response := httptest.NewRecorder()
-	httpapi.NewRouter(NewHandler(&fakeBattleService{})).ServeHTTP(response, httptest.NewRequest("GET", "/v1/battles/battle/decisions/request/context?attempt=2", nil))
+	newTestRouter(t, &fakeBattleService{}).ServeHTTP(response, httptest.NewRequest("GET", "/v1/battles/"+testBattleID+"/decisions/"+testRequestID+"/context?attempt=2", nil))
 	if response.Code != 404 {
 		t.Fatal(response.Code)
 	}

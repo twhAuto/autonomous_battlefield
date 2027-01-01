@@ -116,8 +116,7 @@ func TestProductionNeverUsesLegacyCredentials(t *testing.T) {
 	if _, ok := m.Authenticate(r); ok {
 		t.Fatal("legacy cookie/header accepted")
 	}
-	router := http.NewServeMux()
-	NewRoutes(m).RegisterRoutes(router)
+	router := sessionRoutes(t, m)
 	w := httptest.NewRecorder()
 	router.ServeHTTP(w, httptest.NewRequest("POST", "/v1/auth/login", strings.NewReader(`{"username":"admin","password":"password"}`)))
 	if w.Code != 404 || w.Header().Get("Set-Cookie") != "" {
