@@ -13,7 +13,8 @@ exists, and both parts live in this repository until one does.
 | Work for models: stored tasks, their dispatch, the worker, the API tool loop, CLI runners, provider adapters, model profiles and access policy | [`platform/agents`](../../backend/internal/platform/agents) | The name `battlefield` in every CLI's tool settings, in span attributes and in the notification channel of new tasks |
 | Sign-in, roles, invitations and display names | [`platform/identity`](../../backend/internal/platform/identity) | The names of the session cookie, the role-preview header, the roles setting and the Cloudflare group |
 | Shared service code: routing, health, errors, logs, metrics, traces, the database pool and migration runner | The other folders of [`platform`](../../backend/internal/platform) | The metric prefix `battlefield` and the setting `BATTLEFIELD_ENVIRONMENT` |
-| Rules, skills and reviews for coding agents | [`wh-dev-tools`](https://github.com/twhAuto/wh-dev-tools#how-a-repository-uses-them) | Nothing |
+| Rules for coding agents | [`wh-dev-tools`](https://github.com/twhAuto/wh-dev-tools#how-a-repository-uses-them) | Nothing |
+| Skills and reviews for coding agents | [`wh-agent-skills`](https://github.com/twhAuto/wh-agent-skills#add-the-skills-to-a-project) | Nothing |
 | Server, cluster, delivery and monitoring | [`ordinalfrontier-infra`](https://github.com/twhAuto/ordinalfrontier-infra) | See [add another application](https://github.com/twhAuto/ordinalfrontier-infra/blob/main/docs/operations/add-application.md) |
 
 The Go code of the platform imports nothing from the game, which

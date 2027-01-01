@@ -20,8 +20,9 @@ On this page: [repository map](#repository-map) · [layers](#layers) · [executa
 
 ```text
 autonomous_battlefield/
-├── .agents/skills/             # Canonical ticket-linking, PR, CI, release, docs, and backlog skills
-├── .claude/skills/             # Links to the canonical skills for Claude Code
+├── .agents/shared-skills/      # Submodule with the skills that all OrdinalFrontier repositories share
+├── .agents/skills/             # This repository's skills, and links to the shared ones
+├── .claude/skills/             # Links to all of these skills for Claude Code
 ├── .github/pull_request_template.md # PR sections, including the required AI-assistance record
 ├── backend/
 │   ├── cmd/{server,engine,aigateway,agent,aieval}/ # Startup and command wiring
@@ -75,7 +76,6 @@ autonomous_battlefield/
 │   ├── ci/                     # Lint, builds, coverage summaries, image assurance
 │   ├── perf/                   # k6 launcher and PostgreSQL query-plan measurement
 │   ├── security/               # Security-test launcher
-│   ├── review/                 # Codex/Claude cross-review runner
 │   └── lib/                    # Shared script functions
 └── docs/{game,developer,architecture}/
 ```
@@ -89,7 +89,7 @@ The system has four layers. A layer says what something is for, not which folder
 | Infra | Where things run: servers, cluster, delivery, Jenkins, monitoring, backups | [`ordinalfrontier-infra`](https://github.com/twhAuto/ordinalfrontier-infra) |
 | Platform | Shared services any game could use: identity, agent orchestration, shared service code | [`backend/internal/platform`](../../backend/internal/platform) |
 | Game | The battlefield itself, with its images, Kubernetes files and settings | The rest of this repository |
-| Dev tools | How it is built and checked: local environment, tests, AI evaluation, review tools | See the [tooling guide](tooling-guide.md#dev-tools); the parts that every repository shares come from [`wh-dev-tools`](https://github.com/twhAuto/wh-dev-tools) |
+| Dev tools | How it is built and checked: local environment, tests, AI evaluation, review tools | See the [tooling guide](tooling-guide.md#dev-tools); [agent tooling](tooling-guide.md#agent-tooling) says which parts every repository shares |
 
 The game may use the platform, but the platform must not use the game, which
 [`test/boundaries`](../../backend/test/boundaries/boundaries_test.go) checks. The game says
@@ -220,8 +220,9 @@ work branches start from the latest `origin/dev` and target `dev`; promotion to
 before opening a PR, and complete the PR template's AI-assistance section required
 by the [AI development policy](ai-development-policy.md). The skills in
 [`.agents/skills/`](../../.agents/skills/) (linked for Claude Code from
-`.claude/skills/`) cover ticket linking, PRs, CI triage, releases, docs and backlog
-work, and [cross-review](cross-review.md) covers agent review. Every agent-authored
+`.claude/skills/`) cover ticket linking, PRs, CI triage, releases, docs, backlog
+work and agent review; the shared ones are a submodule that a clone
+[fetches separately](tooling-guide.md#agent-tooling). Every agent-authored
 change is linked to a Notion ticket whose `AB-NN` ID appears in the branch name,
 commit subjects and PR title. Docs describe current behavior with one owning doc
 per topic; the rules and owners are in

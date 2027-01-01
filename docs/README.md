@@ -41,7 +41,7 @@ describe runtime components and technical contracts.
 | [Content authoring](developer/content-library.md) | Versioned unit libraries, rulesets and scenario selections |
 | [AI comparisons](developer/ai-comparisons.md) | Scripted evaluations, live-provider opt-ins and report interpretation |
 | [AI development policy](developer/ai-development-policy.md) | Contribution and artifact-assurance requirements |
-| [Cross-review](developer/cross-review.md) | Bounded Codex/Claude review and PR handoffs |
+| [Cross-review](https://github.com/twhAuto/wh-agent-skills/blob/main/cross-review/guide.md) | Bounded Codex/Claude review and PR handoffs |
 
 ## Architecture and contracts
 

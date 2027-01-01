@@ -80,6 +80,10 @@ def update(root, ref, repository=SOURCE):
         subprocess.run(['git', '-C', directory, 'checkout', '--quiet', '--detach', ref], check=True)
         commit = subprocess.check_output(['git', '-C', directory, 'rev-parse', 'HEAD'], text=True).strip()
         paths = listed(source)
+        linked = [path for path in sorted({*paths, *before})
+                  if (root / path).parent.resolve() != (root.resolve() / path).parent]
+        if linked:
+            raise ValueError('These files would land in a linked folder, such as a submodule: ' + ', '.join(linked))
         for path in paths:
             copy(source, root, path)
         for path in set(before) - set(paths):
