@@ -9,6 +9,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"maps"
 	"slices"
 	"strings"
 	"testing"
@@ -50,26 +51,36 @@ func TestWorkerCompletesClaimedBattle(t *testing.T) {
 	}
 }
 
-// BattlefieldEngineProcessingFailure alerts on lease_lost, so a battle whose lease is
-// lost while saving a tick must be recorded as lease_lost, not as a generic error.
-func TestLostLeaseIsRecordedAsLeaseLost(t *testing.T) {
-	worker, err := New(&fakeBattleRepository{saveErr: queue.ErrLeaseLost}, nil, testWorkerConfig())
-	if err != nil {
-		t.Fatal(err)
-	}
-	before := processedOutcomes(t)
-	if err := worker.process(context.Background(), testJob(100)); !errors.Is(err, queue.ErrLeaseLost) {
-		t.Fatalf("process() error = %v, want queue.ErrLeaseLost", err)
-	}
-	after := processedOutcomes(t)
-	for _, outcome := range []string{metrics.BattleLeaseLost, metrics.BattleError} {
-		want := before[outcome]
-		if outcome == metrics.BattleLeaseLost {
-			want++
-		}
-		if after[outcome] != want {
-			t.Errorf("%s: %v attempts, want %v", outcome, after[outcome], want)
-		}
+// BattlefieldEngineProcessingFailure alerts on lease_lost, so a battle whose lease is lost
+// while saving a tick must be recorded as lease_lost, not as a generic error, and a battle that
+// somebody stopped must not be recorded as either.
+func TestLostLeaseAndStoppedBattleHaveTheirOwnOutcomes(t *testing.T) {
+	for name, test := range map[string]struct {
+		repository  fakeBattleRepository
+		wantOutcome string
+		wantLog     string
+	}{
+		"reclaimed":   {wantOutcome: metrics.BattleLeaseLost, wantLog: `"level":"WARN","msg":"battle_lease_lost"`},
+		"unreadable":  {repository: fakeBattleRepository{stopped: true, stoppedErr: errWorkerRepository}, wantOutcome: metrics.BattleLeaseLost, wantLog: `"level":"WARN","msg":"battle_lease_lost"`},
+		"was stopped": {repository: fakeBattleRepository{stopped: true}, wantOutcome: metrics.BattleStopped, wantLog: `"level":"INFO","msg":"battle_attempt_stopped"`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			var logs bytes.Buffer
+			test.repository.saveErr = queue.ErrLeaseLost
+			worker, err := NewWithLogger(&test.repository, nil, testWorkerConfig(), slog.New(slog.NewJSONHandler(&logs, nil)))
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := processedOutcomes(t)
+			want[test.wantOutcome]++
+			worker.processClaimedBattle(context.Background(), testJob(100), 1)
+			if got := processedOutcomes(t); !maps.Equal(got, want) {
+				t.Errorf("outcomes = %v, want %v", got, want)
+			}
+			if !strings.Contains(logs.String(), test.wantLog) || strings.Contains(logs.String(), "battle_processing_stopped") {
+				t.Errorf("logs = %s, want %s", logs.String(), test.wantLog)
+			}
+		})
 	}
 }
 
@@ -481,6 +492,8 @@ type fakeBattleRepository struct {
 	failedReason string
 	heartbeats   int
 	pausedChecks int
+	stopped      bool
+	stoppedErr   error
 }
 
 var errWorkerRepository = errors.New("repository failure")
@@ -534,6 +547,10 @@ func (r *fakeBattleRepository) BattlePaused(context.Context, queue.Lease) (bool,
 		return true, nil
 	}
 	return false, nil
+}
+
+func (r *fakeBattleRepository) BattleStopped(context.Context, string) (bool, error) {
+	return r.stopped, r.stoppedErr
 }
 
 func (r *fakeBattleRepository) RequeueBattle(context.Context, queue.Lease) error {

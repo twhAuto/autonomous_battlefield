@@ -109,6 +109,9 @@ func (r *concurrentRepository) RequeueBattle(_ context.Context, lease queue.Leas
 func (r *concurrentRepository) BattlePaused(context.Context, queue.Lease) (bool, error) {
 	return false, nil
 }
+func (r *concurrentRepository) BattleStopped(context.Context, string) (bool, error) {
+	return false, nil
+}
 func (r *concurrentRepository) HeartbeatBattle(context.Context, queue.Lease, time.Duration) error {
 	return nil
 }

@@ -31,6 +31,17 @@ func requeueOutcome(err error) (string, error) {
 	return metrics.BattleError, err
 }
 
+// lostLeaseOutcome tells a battle that somebody stopped from one whose lease was lost, which
+// the processing-failure alert counts. It stays a lost lease when the battle cannot be read.
+func (w *Worker) lostLeaseOutcome(ctx context.Context, lease queue.Lease, leaseLost error) (string, error) {
+	readCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), w.config.ShutdownTimeout)
+	defer cancel()
+	if stopped, err := w.repository.BattleStopped(readCtx, lease.BattleID); err != nil || !stopped {
+		return metrics.BattleLeaseLost, leaseLost
+	}
+	return metrics.BattleStopped, queue.ErrBattleStopped
+}
+
 func (w *Worker) persistTickAndRequeue(ctx context.Context, lease queue.Lease, transition game.Transition) error {
 	w.shuttingDown.Store(true)
 	shutdownCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), w.config.ShutdownTimeout)

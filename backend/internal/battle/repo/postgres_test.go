@@ -194,6 +194,13 @@ func TestBattlePausedRequiresOwnedLease(t *testing.T) {
 	}
 }
 
+func TestBattleStoppedReportsDatabaseErrors(t *testing.T) {
+	failing := battleRow(func(...any) error { return errDatabase })
+	if stopped, err := NewPostgres(&battleDB{row: failing}).BattleStopped(context.Background(), "battle-1"); stopped || !errors.Is(err, errDatabase) {
+		t.Fatalf("BattleStopped() = %t, %v, want the database error", stopped, err)
+	}
+}
+
 func TestListBattleEventsDecodesRowsAndMapsErrors(t *testing.T) {
 	now := time.Now().UTC()
 	rows := &battleRows{scans: []battleRow{

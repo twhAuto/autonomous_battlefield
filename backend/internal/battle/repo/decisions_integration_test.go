@@ -645,6 +645,21 @@ var battleEnds = map[string]func(*decisionBench) error{
 	},
 }
 
+// The engine asks this with its own login when its lease is gone.
+func TestOnlyAStopCountsAsStopped(t *testing.T) {
+	for name, end := range battleEnds {
+		t.Run(name, func(t *testing.T) {
+			b := newDecisionBench(t)
+			if err := end(b); err != nil {
+				t.Fatal(err)
+			}
+			if stopped, err := b.engine.BattleStopped(b.ctx, b.battleID); err != nil || stopped != (name == "stopped") {
+				t.Fatalf("BattleStopped() = %t, %v", stopped, err)
+			}
+		})
+	}
+}
+
 // Whatever ends a battle, or its attempt, no worker may start one of its decisions afterwards.
 func TestDecisionsCloseWithTheirBattle(t *testing.T) {
 	for name, end := range battleEnds {
