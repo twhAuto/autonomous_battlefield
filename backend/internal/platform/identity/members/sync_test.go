@@ -6,6 +6,7 @@ package members
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 	"time"
 
@@ -83,8 +84,9 @@ func TestMembershipWritersLockTheStateRowBeforeMembers(t *testing.T) {
 	}
 }
 
-// A sync makes one attempt. When a change commits during the call to Cloudflare, nothing of
-// the sync is kept, whatever Cloudflare answered, and the work stays due for the next one.
+// A sync makes one attempt. When a change commits during the call to Cloudflare, the database
+// keeps neither a confirmation nor a backoff, whatever Cloudflare answered. The list that
+// Cloudflare may have accepted is then out of date, and the next sync replaces it.
 func TestASyncThatAChangeOvertakesIsLeftToTheNext(t *testing.T) {
 	for name, answer := range map[string]error{"accepted": nil, "refused": errors.New("Cloudflare returned HTTP 429")} {
 		t.Run(name, func(t *testing.T) { testOvertakenSync(t, answer) })
@@ -94,7 +96,9 @@ func TestASyncThatAChangeOvertakesIsLeftToTheNext(t *testing.T) {
 func testOvertakenSync(t *testing.T, answer error) {
 	s, ctx := testStore(t), context.Background()
 	calls := 0
-	s.Writer = groupFunc(func(ctx context.Context, _ []string) error {
+	var sent []string
+	s.Writer = groupFunc(func(ctx context.Context, emails []string) error {
+		sent = emails
 		if calls++; calls > 1 {
 			return nil
 		}
@@ -113,7 +117,8 @@ func testOvertakenSync(t *testing.T, answer error) {
 		t.Fatalf("the sync left %d attempts, due %t, seed allowed %t", attempts, due, allowed(s, ctx, "seed@example.com"))
 	}
 	must(t, s.Reconcile(ctx))
-	if calls != 2 || !allowed(s, ctx, "seed@example.com") || !allowed(s, ctx, "late@example.com") {
-		t.Fatalf("the next sync did not repair it after %d calls", calls)
+	if calls != 2 || !slices.Equal(sent, []string{"late@example.com", "seed@example.com"}) ||
+		!allowed(s, ctx, "seed@example.com") || !allowed(s, ctx, "late@example.com") {
+		t.Fatalf("the next sync did not repair it: %d calls, the last with %v", calls, sent)
 	}
 }

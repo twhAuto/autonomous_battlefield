@@ -106,6 +106,8 @@ func rejected(t *testing.T, err error, start string) {
 // those before it. The retry of the first meets that battle, not the limit it has used up.
 func TestWaitingBattleStartsAreCountedInTurn(t *testing.T) {
 	db, ctx := migratedSchema(t), context.Background()
+	// The starts use a pool of their own, or they could take every connection of a small one.
+	api := postgrestest.As(t, db, "battlefield_api")
 	policy, err := db.Begin(ctx)
 	if err != nil {
 		t.Fatal(err)
@@ -118,7 +120,7 @@ func TestWaitingBattleStartsAreCountedInTurn(t *testing.T) {
 	results := make([]error, len(battles))
 	var starts sync.WaitGroup
 	for i, n := range battles {
-		starts.Go(func() { results[i] = insertBattle(db, n, "player") })
+		starts.Go(func() { results[i] = insertBattle(api, n, "player") })
 		postgrestest.WaitForWaiters(t, db, policy, i+1)
 	}
 	if err := policy.Commit(ctx); err != nil {

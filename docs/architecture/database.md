@@ -477,8 +477,9 @@ them could each wait for the other, and PostgreSQL would end one with a deadlock
 
 A transaction that ends with a deadlock is not repeated in place; the error is handled like
 any other database error. Only the membership sync reads with repeatable read and can
-therefore fail because another transaction changed its rows (`40001`). It makes one attempt
-and keeps nothing of it, and the reconciler's next pass syncs the newer state.
+therefore fail because another transaction changed its rows (`40001`). It makes one attempt.
+The database then discards the confirmation or the backoff, but Cloudflare keeps a list that
+it has accepted. The reconciler's next pass replaces that list with the current members.
 
 ### Wake-up notifications
 

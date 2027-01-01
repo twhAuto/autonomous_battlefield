@@ -37,19 +37,23 @@ const waitersSQL = `
 	SELECT count(*) FROM waiting`
 
 // WaitForWaiters returns once want connections wait for locks that holder's transaction has.
-// It looks through db, because holder may be in use. When they never do, it reports an error
-// and returns, so that the caller can still end its transaction and collect the results.
+// It looks through db, because holder may be in use, so db needs a free connection. When they
+// never do, it reports an error and returns, so that the caller can still end its transaction
+// and collect the results.
 func WaitForWaiters(t testing.TB, db *pgxpool.Pool, holder pgx.Tx, want int) {
 	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
 	process, waiting := int32(holder.Conn().PgConn().PID()), 0
-	for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline); time.Sleep(5 * time.Millisecond) {
-		if err := db.QueryRow(context.Background(), waitersSQL, process).Scan(&waiting); err != nil {
+	for ctx.Err() == nil {
+		if err := db.QueryRow(ctx, waitersSQL, process).Scan(&waiting); err != nil {
 			t.Errorf("count the connections that wait for a lock: %v", err)
 			return
 		}
 		if waiting == want {
 			return
 		}
+		time.Sleep(5 * time.Millisecond)
 	}
 	t.Errorf("%d connections wait for the open transaction, want %d", waiting, want)
 }
