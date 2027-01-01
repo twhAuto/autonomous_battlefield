@@ -28,8 +28,10 @@ func TestComparisonContextDeliveryAndEffort(t *testing.T) {
 	}
 	t.Setenv("AI_EVAL_ALLOW_PAID", "1")
 	t.Setenv("ANTHROPIC_API_KEY", "key")
+	t.Setenv("GEMINI_API_KEY", "key")
+	prices := aieval.PriceBook{Models: []aieval.ModelPrice{{Model: "test"}}}
 	config := comparisonVariantConfig{ID: "api-prefetch", Provider: "anthropic", Model: "test", ReasoningEffort: "low", PrefetchContext: true}
-	v, err := makeComparisonVariant(config, aieval.PriceBook{Models: []aieval.ModelPrice{{Model: "test"}}})
+	v, err := makeComparisonVariant(config, prices)
 	if err != nil || !v.PrefetchContext || v.ReasoningEffort != "low" || v.Runtime != "api" {
 		t.Fatalf("API comparison = %+v, %v", v, err)
 	}
@@ -44,8 +46,8 @@ func TestComparisonContextDeliveryAndEffort(t *testing.T) {
 		{Provider: "codex-cli", Model: "test", ReasoningEffort: "invalid"},
 		{Provider: "antigravity-cli", Model: "test", ReasoningEffort: "low"},
 	} {
-		if _, err := makeComparisonVariant(v, aieval.PriceBook{}); err == nil {
-			t.Fatalf("unsupported options accepted for %s", v.Provider)
+		if _, err := makeComparisonVariant(v, prices); err == nil {
+			t.Errorf("unsupported options accepted for %s", v.Provider)
 		}
 	}
 }

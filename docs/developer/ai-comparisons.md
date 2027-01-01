@@ -89,9 +89,10 @@ for measurements from real battles.
 
 Comparisons accept at most 20 cases, 8 variants, and 10 repetitions, with a
 per-sample timeout of at most five minutes. API turns and output tokens use the
-specified limits. Reasoning counts as output, so give `-max-tokens` the `maxOutputTokens` of
-the battle profile in [`config.yaml`](../../backend/config.yaml); a lower limit can end a turn
-before its tool call. CLI subprocesses have the per-sample deadline and submission
+specified limits. Reasoning counts as output, so a limit below the `maxOutputTokens` of the
+battle profile in [`config.yaml`](../../backend/config.yaml) can end a turn before its tool
+call. One `-max-tokens` applies to every API variant: to evaluate profiles with different
+limits as battles run them, compare each in its own run. CLI subprocesses have the per-sample deadline and submission
 rejection limit, but their internal turns/tokens are not controlled by these
 API flags. Reports state this difference; do not describe such a comparison as
 having identical token budgets. CLI subscription usage has no API cost estimate.
@@ -172,9 +173,9 @@ strength. Win rate is null because this harness evaluates individual decisions,
 not complete matches. Use full battle outcomes in `battle_controller_evaluation`
 for win rates; do not interpret a successful decision as a win. Zero aggregate
 estimated cost can mean missing pricing/CLI usage, not a free live run. Cached input is
-charged at its own price when `pricing.yaml` has one. Providers charge extra for input that
-they write to the cache, and the usage does not count it apart, so the estimate for a first
-request is slightly too low. Use
+charged at its own price when `pricing.yaml` has one. The usage does not count input written
+to the cache apart, so the estimate is too low wherever a provider charges more for those
+writes. Use
 [Langfuse](https://github.com/twhAuto/ordinalfrontier-infra/blob/main/docs/operations/langfuse.md) for production model and tool timing.
 
 ## Related checks
