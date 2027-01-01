@@ -25,6 +25,13 @@ for file in "${monitoring_dir}"/*.yml "${monitoring_dir}"/*.json; do
 done
 for dashboard in "${monitoring_dir}"/*.json; do python3 -m json.tool "${dashboard}" >/dev/null; done
 
+alerts="$(grep -c '^ *- alert: ' "${monitoring_dir}/alerts.yml" || true)"
+runbooks="$(grep -cE '^ *runbook_url: https://\S+/incident-runbooks\.md#[a-z0-9-]+$' "${monitoring_dir}/alerts.yml" || true)"
+[[ "${alerts}" == "${runbooks}" ]] || {
+  echo "alerts.yml has ${alerts} alerts but ${runbooks} links to a runbook section." >&2
+  exit 1
+}
+
 docker run --rm --user "$(id -u):$(id -g)" --entrypoint promtool \
   -v "${project_dir}:/work:ro" --workdir /work/scripts/test \
   "${PROMETHEUS_IMAGE}" test rules prometheus-rules.test.yml

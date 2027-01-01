@@ -145,7 +145,7 @@ probes and metrics scrapes bypass request instrumentation.
 | `battlefield_http_server_requests_total` | Counter | API requests by method, normalized route pattern, and status code. |
 | `battlefield_http_server_request_duration_seconds` | Histogram | API request latency by method, normalized route pattern, and `success` or `error` (5xx) outcome. |
 | `battlefield_engine_battle_claims_total` | Counter | Initial and reclaimed battle claims. |
-| `battlefield_engine_battles_processed_total` | Counter | Processing attempts by `completed`, `failed`, `error`, `lease_lost`, or `requeued` outcome. |
+| `battlefield_engine_battles_processed_total` | Counter | Processing attempts by `completed`, `failed`, `error`, `lease_lost`, `requeued`, or `stopped` outcome. `stopped` means that somebody stopped the battle during the attempt; `lease_lost` covers every other loss of its lease, such as a reclaim or the battle's [expiry](system-architecture.md#55-battle-expiry), and a loss whose cause could not be read. The `battle_lease_lost` log then names the read error. |
 | `battlefield_engine_battle_processing_duration_seconds` | Histogram | Wall-clock processing duration by outcome. |
 | `battlefield_engine_ticks_total` | Counter | Successfully advanced simulation ticks. |
 | `battlefield_engine_worker_ready` | Gauge | `1` while the worker can claim work, otherwise `0`, also while its claims fail. |
@@ -195,7 +195,7 @@ after enough representative traffic has accumulated.
 | --- | --- | --- | --- |
 | API availability | Non-5xx API responses divided by all API responses | 99.9% over a rolling 30 days | Includes matched and unmatched gameplay requests. Excludes lifecycle probes and `/metrics`, which bypass API instrumentation. A 4xx is a successful service response. |
 | API latency | API responses completed in at most 500 ms divided by all API responses | 95% over a rolling 30 days | Measures server handling time. It does not include browser, ingress, DNS, or client-network latency. |
-| Battle processing success | `completed` outcomes divided by `completed + failed + error + lease_lost` outcomes | 99% over a rolling 30 days | Graceful-shutdown `requeued` outcomes are excluded because ownership was safely handed back. Claim failures are covered by `BattlefieldEngineNotClaiming`. |
+| Battle processing success | `completed` outcomes divided by `completed + failed + error + lease_lost` outcomes | 99% over a rolling 30 days | Graceful-shutdown `requeued` outcomes are excluded because ownership was safely handed back, and `stopped` ones because a person ended the battle. Claim failures are covered by `BattlefieldEngineNotClaiming`. |
 
 The availability objective has a request-based 0.1% error budget. It should not
 be translated directly into “minutes of downtime,” because requests are not
@@ -212,6 +212,10 @@ Prometheus loads the application's [`alerts.yml`](../../infra/deploy/base/applic
 | `BattlefieldMetricsTargetDown` | An application metrics target cannot be scraped for 5 minutes | warning |
 | `BattlefieldEngineNotClaiming` | An engine has failed to claim battles for 5 minutes | warning |
 | `BattlefieldEngineProcessingFailure` | Any `failed`, `error` or `lease_lost` processing outcome in the last 15 minutes | warning |
+
+Each alert's `runbook_url` opens the section of the
+[incident runbooks](https://github.com/twhAuto/ordinalfrontier-infra/blob/main/docs/operations/incident-runbooks.md)
+that says what to check and do. A new alert needs one too.
 
 The multi-window availability alerts reduce noise from a brief bad sample while
 still detecting both acute and sustained failures. Their thresholds are based

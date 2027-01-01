@@ -197,7 +197,7 @@ func (w *Worker) process(ctx context.Context, job *queue.Job) (resultErr error) 
 	defer func() {
 		resultErr = w.returnCancelledBattle(ctx, job.Lease, resultErr)
 		if errors.Is(resultErr, queue.ErrLeaseLost) {
-			outcome = metrics.BattleLeaseLost
+			outcome, resultErr = w.lostLeaseOutcome(ctx, job.Lease, resultErr)
 		}
 		metrics.ObserveEngineBattle(outcome, time.Since(started))
 	}()

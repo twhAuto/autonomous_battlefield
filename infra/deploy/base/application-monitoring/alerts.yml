@@ -35,6 +35,7 @@ groups:
         labels:
           severity: warning
         annotations:
+          runbook_url: https://github.com/twhAuto/ordinalfrontier-infra/blob/main/docs/operations/incident-runbooks.md#a-metrics-target-is-down
           summary: Battlefield metrics target is down
           description: "Prometheus has been unable to scrape {{ $labels.component }} pod {{ $labels.scrape_pod }} for five minutes."
 
@@ -44,6 +45,7 @@ groups:
         labels:
           severity: warning
         annotations:
+          runbook_url: https://github.com/twhAuto/ordinalfrontier-infra/blob/main/docs/operations/incident-runbooks.md#battles-stall-or-fail
           summary: Engine cannot claim battles
           description: "Engine pod {{ $labels.scrape_pod }} has failed to claim battles for five minutes. Its battle_claim_failed logs name the database error."
 
@@ -63,6 +65,7 @@ groups:
           severity: critical
           slo: api-availability
         annotations:
+          runbook_url: https://github.com/twhAuto/ordinalfrontier-infra/blob/main/docs/operations/incident-runbooks.md#the-api-returns-errors
           summary: API availability error budget is burning quickly
           description: The 99.9% availability SLO is burning at more than 14.4 times its sustainable rate.
 
@@ -82,6 +85,7 @@ groups:
           severity: warning
           slo: api-availability
         annotations:
+          runbook_url: https://github.com/twhAuto/ordinalfrontier-infra/blob/main/docs/operations/incident-runbooks.md#the-api-returns-errors
           summary: API availability error budget is burning persistently
           description: The 99.9% availability SLO is burning at more than six times its sustainable rate.
 
@@ -92,5 +96,6 @@ groups:
           severity: warning
           slo: battle-processing-success
         annotations:
+          runbook_url: https://github.com/twhAuto/ordinalfrontier-infra/blob/main/docs/operations/incident-runbooks.md#battles-stall-or-fail
           summary: Engine failed to process a battle
           description: At least one battle ended in a failed, error, or lease-lost outcome in the last 15 minutes.
