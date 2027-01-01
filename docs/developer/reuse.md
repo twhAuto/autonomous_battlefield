@@ -24,8 +24,8 @@ the database, where no such check exists:
   `agent_tasks`, `agent_execution_leases`, `model_access_policy`, `people` and the three
   `player_member*` tables. The platform's database tests run those migrations.
 - The triggers of `agent_tasks` read the stop switch and the number of CLI slots from
-  `runtime_policy`, which also holds the battle allowances. Battles and leagues read both
-  values there too.
+  `runtime_policy`, which also holds the battle allowances. Battles read the switch there
+  too, and leagues the number of slots.
 
 ## What belongs to the battlefield
 
