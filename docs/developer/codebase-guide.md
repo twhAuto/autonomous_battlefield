@@ -20,8 +20,9 @@ On this page: [repository map](#repository-map) · [layers](#layers) · [executa
 
 ```text
 autonomous_battlefield/
-├── .agents/skills/             # Canonical ticket-linking, PR, CI, release, docs, and backlog skills
-├── .claude/skills/             # Links to the canonical skills for Claude Code
+├── .agents/shared-skills/      # Submodule with the skills that all OrdinalFrontier repositories share
+├── .agents/skills/             # This repository's skills, and links to the shared ones
+├── .claude/skills/             # Links to all of these skills for Claude Code
 ├── .github/pull_request_template.md # PR sections, including the required AI-assistance record
 ├── backend/
 │   ├── cmd/{server,engine,aigateway,agent,aieval}/ # Startup and command wiring
@@ -219,8 +220,9 @@ work branches start from the latest `origin/dev` and target `dev`; promotion to
 before opening a PR, and complete the PR template's AI-assistance section required
 by the [AI development policy](ai-development-policy.md). The skills in
 [`.agents/skills/`](../../.agents/skills/) (linked for Claude Code from
-`.claude/skills/`) cover ticket linking, PRs, CI triage, releases, docs and backlog
-work, and [cross-review](cross-review.md) covers agent review. Every agent-authored
+`.claude/skills/`) cover ticket linking, PRs, CI triage, releases, docs, backlog
+work and agent review; the shared ones are a submodule that a clone
+[fetches separately](tooling-guide.md#agent-tooling). Every agent-authored
 change is linked to a Notion ticket whose `AB-NN` ID appears in the branch name,
 commit subjects and PR title. Docs describe current behavior with one owning doc
 per topic; the rules and owners are in

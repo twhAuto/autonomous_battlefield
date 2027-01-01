@@ -1,0 +1,3 @@
+[submodule ".agents/shared-skills"]
+	path = .agents/shared-skills
+	url = https://github.com/twhAuto/wh-agent-skills.git
