@@ -9,6 +9,7 @@ import (
 	"net/http"
 
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/observability/requestid"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/postgres/sqlstate"
 )
 
 // ErrorCode is a stable, machine-readable identifier for a failure class. Values are
@@ -89,6 +90,17 @@ func DefaultCode(status int) ErrorCode {
 // replaces http.Error for public API routes. The status determines the code.
 func Write(w http.ResponseWriter, r *http.Request, status int, message string) {
 	WriteCode(w, r, status, DefaultCode(status), message)
+}
+
+// WriteFailure answers an error that the route has no answer of its own for. A statement that
+// PostgreSQL cancelled gives 503, because the same request can succeed later. Anything else
+// gives 500 with message. The caller logs err, which the client never sees.
+func WriteFailure(w http.ResponseWriter, r *http.Request, err error, message string) {
+	if sqlstate.StatementCancelled(err) {
+		Write(w, r, http.StatusServiceUnavailable, "the database took too long to answer; try again")
+		return
+	}
+	Write(w, r, http.StatusInternalServerError, message)
 }
 
 // Body builds the error body for a status without writing it, for responses that must

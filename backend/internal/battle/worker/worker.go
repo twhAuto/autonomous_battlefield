@@ -195,6 +195,7 @@ func (w *Worker) process(ctx context.Context, job *queue.Job) (resultErr error) 
 	ctx = context.WithValue(ctx, battleStartedKey{}, started)
 	outcome := metrics.BattleError
 	defer func() {
+		resultErr = w.returnCancelledBattle(ctx, job.Lease, resultErr)
 		if errors.Is(resultErr, queue.ErrLeaseLost) {
 			outcome = metrics.BattleLeaseLost
 		}

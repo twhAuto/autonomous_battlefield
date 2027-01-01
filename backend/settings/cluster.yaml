@@ -3,6 +3,11 @@
 
 http:
   address: ":8080"
+database:
+  # A failed delivery restores the previous images but not this ConfigMap, and an image
+  # refuses a key it does not know. The loader's defaults are the same values.
+  statementTimeout: null
+  idleInTransactionTimeout: null
 engine:
   healthAddress: ":8081"
 ai:

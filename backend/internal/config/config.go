@@ -72,10 +72,12 @@ type fileConfig struct {
 		ShutdownTimeout   string `yaml:"shutdownTimeout"`
 	} `yaml:"http"`
 	Database struct {
-		ConnectTimeout        string `yaml:"connectTimeout"`
-		MaxConnections        int32  `yaml:"maxConnections"`
-		MinConnections        int32  `yaml:"minConnections"`
-		MaxConnectionLifetime string `yaml:"maxConnectionLifetime"`
+		ConnectTimeout           string `yaml:"connectTimeout"`
+		MaxConnections           int32  `yaml:"maxConnections"`
+		MinConnections           int32  `yaml:"minConnections"`
+		MaxConnectionLifetime    string `yaml:"maxConnectionLifetime"`
+		StatementTimeout         string `yaml:"statementTimeout"`
+		IdleInTransactionTimeout string `yaml:"idleInTransactionTimeout"`
 	} `yaml:"database"`
 	API struct {
 		MaxTicks uint64 `yaml:"maxTicks"`

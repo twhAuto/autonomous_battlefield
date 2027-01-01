@@ -33,6 +33,14 @@ never the password. It refuses a name that belongs to anything else, such as the
 an operator or another component, and leaves that login as it is. A login whose name is
 not in use any more stays until an operator drops it.
 
+The API, the engine and the AI gateway limit every connection they open: PostgreSQL
+cancels a statement after `database.statementTimeout` and ends a connection whose
+transaction waits for its next statement longer than `database.idleInTransactionTimeout`
+([defaults](system-architecture.md#9-configuration-and-profile-availability)). Waiting for
+a lock is part of a statement, so there is no separate lock limit. The services send the
+limits when they connect; the server, the database and the logins have none. The migration
+job, the backup before it and an operator's `psql` therefore run without limits.
+
 Deployment stops before it changes anything when a component has no login of its own.
 [`add-database-logins.cjs`](../../scripts/dev/add-database-logins.cjs) adds the missing
 addresses to an `.env` file, with random passwords, and prints only their names. It keeps
@@ -410,7 +418,8 @@ block on or double-claim the same row.
   whose lease expired, while `attempt - graceful_requeues` is below
   `engine.maxAttempts`, through the partial index `battle_runs_unpaused_claim_idx`.
   Each claim increments `attempt` and restarts from `initial_state`, so every
-  attempt keeps its own events, decisions and replay frames. A graceful-shutdown requeue increments
+  attempt keeps its own events, decisions and replay frames. A
+  [requeue](system-architecture.md#battle-retries) increments
   `graceful_requeues` (migration `00019`), refunding the attempt it interrupted,
   and closes that attempt's open decision tasks with `battle_stopped`; only crashed or
   lease-expired attempts spend the budget. Tick writes extend the
@@ -423,7 +432,8 @@ block on or double-claim the same row.
   [Model execution](ai-decisions.md#model-execution) gives the times of a decision's task.
 - **League scheduling:** each pass takes transaction advisory lock `741928320` with
   `pg_try_advisory_xact_lock` and skips when another API replica holds it.
-  Cancellation takes the blocking form, so it cannot race a battle start.
+  Cancellation takes the blocking form, so it cannot race a battle start. It waits no
+  longer than the statement limit and then fails, and the Admin can cancel again.
 
 ### Admission triggers
 

@@ -61,7 +61,7 @@ func (h *Handler) options(w http.ResponseWriter, r *http.Request) {
 	o, err := h.repository.Options(r.Context(), id, h.config)
 	if err != nil {
 		logFailure(r, "generation_options_failed", err)
-		apierror.Write(w, r, http.StatusInternalServerError, "could not load generation allowance")
+		apierror.WriteFailure(w, r, err, "could not load generation allowance")
 		return
 	}
 	p, available := h.availability(r)
@@ -119,7 +119,7 @@ func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
 		apierror.Write(w, r, http.StatusBadRequest, generation.ErrInvalid.Error())
 	case err != nil:
 		logFailure(r, "generation_admit_failed", err)
-		apierror.Write(w, r, http.StatusInternalServerError, "could not queue background generation")
+		apierror.WriteFailure(w, r, err, "could not queue background generation")
 	default:
 		slog.InfoContext(r.Context(), "generation_queued", "request_id", httpapi.RequestID(r.Context()), "generation_id", j.ID)
 		_ = httpapi.WriteJSON(w, http.StatusAccepted, responseFor(r, j))
@@ -137,7 +137,7 @@ func (h *Handler) get(w http.ResponseWriter, r *http.Request) {
 	}
 	if err != nil {
 		logFailure(r, "generation_read_failed", err)
-		apierror.Write(w, r, http.StatusInternalServerError, "could not load generation")
+		apierror.WriteFailure(w, r, err, "could not load generation")
 		return
 	}
 	w.Header().Set("Cache-Control", "no-store")

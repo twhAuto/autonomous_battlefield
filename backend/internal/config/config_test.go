@@ -214,6 +214,10 @@ func TestParseDatabaseConfigValidation(t *testing.T) {
 		{name: "max connections", mutate: func(raw *fileConfig) { raw.Database.MaxConnections = 0 }},
 		{name: "negative min connections", mutate: func(raw *fileConfig) { raw.Database.MinConnections = -1 }},
 		{name: "min above max", mutate: func(raw *fileConfig) { raw.Database.MinConnections = 3 }},
+		{name: "no statement timeout", mutate: func(raw *fileConfig) { raw.Database.StatementTimeout = "0s" }},
+		{name: "statement timeout below one millisecond", mutate: func(raw *fileConfig) { raw.Database.StatementTimeout = "900us" }},
+		{name: "idle transaction timeout", mutate: func(raw *fileConfig) { raw.Database.IdleInTransactionTimeout = "bad" }},
+		{name: "idle transaction timeout below one millisecond", mutate: func(raw *fileConfig) { raw.Database.IdleInTransactionTimeout = "1ns" }},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
@@ -578,6 +582,26 @@ func TestClusterSettingsLoad(t *testing.T) {
 	}
 	if raw.AI.AIGatewayAddress != ":8084" || raw.AI.MCPURL != "http://battlefield-ai-gateway:8084/mcp" || raw.Engine.HealthAddress != ":8081" {
 		t.Fatalf("cluster addresses = %q, %q, %q", raw.AI.AIGatewayAddress, raw.AI.MCPURL, raw.Engine.HealthAddress)
+	}
+	shared, err := decode(filepath.Join("..", "..", "config.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkDatabaseLimitsFollowTheLoader(t, raw, shared)
+}
+
+func checkDatabaseLimitsFollowTheLoader(t *testing.T, cluster, shared fileConfig) {
+	t.Helper()
+	if cluster.Database.StatementTimeout != "" || cluster.Database.IdleInTransactionTimeout != "" {
+		t.Fatal("a database time limit is set; images older than the keys refuse to start with them")
+	}
+	if shared.Database.StatementTimeout == "" || shared.Database.IdleInTransactionTimeout == "" {
+		t.Fatal("backend/config.yaml must state both database time limits")
+	}
+	statement, idleInTransaction, err := parseDatabaseLimits(shared)
+	if err != nil || statement != defaultStatementTimeout || idleInTransaction != defaultIdleInTransactionTimeout {
+		t.Fatalf("backend/config.yaml sets the database time limits to %s and %s (%v), but the cluster gets %s and %s",
+			statement, idleInTransaction, err, defaultStatementTimeout, defaultIdleInTransactionTimeout)
 	}
 }
 

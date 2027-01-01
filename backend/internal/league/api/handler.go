@@ -182,7 +182,7 @@ var errorCases = []errorCase{
 	{errs: []error{league.ErrLastContender}, status: http.StatusConflict, message: "entrant is the last one who can still win; cancel the league instead"},
 }
 
-// writeError answers a known error with its status, or logs it and writes a generic 500.
+// writeError answers a known error with its status, or logs it and writes a generic failure.
 // It reports whether err was non-nil.
 func writeError(w http.ResponseWriter, r *http.Request, err error, event, message string, attrs ...any) bool {
 	if err == nil {
@@ -202,7 +202,7 @@ func writeError(w http.ResponseWriter, r *http.Request, err error, event, messag
 		}
 	}
 	slog.ErrorContext(r.Context(), event, append(append([]any{"request_id", httpapi.RequestID(r.Context())}, attrs...), "error", err)...)
-	apierror.Write(w, r, http.StatusInternalServerError, message)
+	apierror.WriteFailure(w, r, err, message)
 	return true
 }
 

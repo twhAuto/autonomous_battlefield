@@ -12,6 +12,7 @@ import (
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/battle/metrics"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/battle/queue"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/game"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/postgres/sqlstate"
 )
 
 func (w *Worker) Ready() bool { return w.ready.Load() && !w.shuttingDown.Load() }
@@ -118,6 +119,30 @@ func (w *Worker) requeueAfterCancellation(ctx context.Context, lease queue.Lease
 		"attempt", lease.Attempt,
 	)
 	return context.Canceled
+}
+
+// returnCancelledBattle requeues a battle that stopped because PostgreSQL cancelled one of its
+// statements, as a stopping engine does, so that the attempt is refunded. The requeue can wait
+// for the same lock and be cancelled too. It is then tried again for the length of a lease.
+// After that, or as soon as the engine stops, the slot gives up and the lease expires as after
+// a crash: a stopping engine has no time for more than the one handoff it makes itself.
+func (w *Worker) returnCancelledBattle(ctx context.Context, lease queue.Lease, processErr error) error {
+	if !sqlstate.StatementCancelled(processErr) {
+		return processErr
+	}
+	requeueCtx, cancel := context.WithTimeout(ctx, w.config.LeaseDuration)
+	defer cancel()
+	for requeueCtx.Err() == nil {
+		err := w.repository.RequeueBattle(requeueCtx, lease)
+		if err == nil {
+			w.logger.WarnContext(ctx, "battle_requeued_after_limit", "battle_id", lease.BattleID, "attempt", lease.Attempt)
+			return processErr
+		}
+		if requeueCtx.Err() == nil && !sqlstate.StatementCancelled(err) {
+			return errors.Join(processErr, fmt.Errorf("requeue after a cancelled statement: %w", err))
+		}
+	}
+	return processErr
 }
 
 func wait(ctx context.Context, duration time.Duration) bool {

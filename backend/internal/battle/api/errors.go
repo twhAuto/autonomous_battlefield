@@ -42,8 +42,7 @@ func invalidError(message string, extra ...error) errorCase {
 	return errorFor(http.StatusBadRequest, message, append([]error{battleservice.ErrInvalidBattle}, extra...)...)
 }
 
-// failure describes the logged, generic 500 for an unexpected error. An empty event
-// writes the 500 without logging.
+// failure describes how an unexpected error is logged and what the generic answer says.
 type failure struct {
 	event   string
 	message string
@@ -51,7 +50,7 @@ type failure struct {
 }
 
 // writeError answers err with the first matching case, or logs it and writes a generic
-// 500 so internal details never reach the client. It reports whether err was non-nil.
+// failure so internal details never reach the client. It reports whether err was non-nil.
 func writeError(w http.ResponseWriter, r *http.Request, err error, cases []errorCase, unexpected failure) bool {
 	if err == nil {
 		return false
@@ -68,10 +67,8 @@ func writeError(w http.ResponseWriter, r *http.Request, err error, cases []error
 			}
 		}
 	}
-	if unexpected.event != "" {
-		attrs := append([]any{"request_id", httpapi.RequestID(r.Context())}, unexpected.attrs...)
-		slog.ErrorContext(r.Context(), unexpected.event, append(attrs, "error", err)...)
-	}
-	apierror.Write(w, r, http.StatusInternalServerError, unexpected.message)
+	attrs := append([]any{"request_id", httpapi.RequestID(r.Context())}, unexpected.attrs...)
+	slog.ErrorContext(r.Context(), unexpected.event, append(attrs, "error", err)...)
+	apierror.WriteFailure(w, r, err, unexpected.message)
 	return true
 }

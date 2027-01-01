@@ -95,7 +95,7 @@ func (h *Handler) ListFactions(w http.ResponseWriter, r *http.Request) {
 	}
 	if err != nil {
 		slog.ErrorContext(r.Context(), "faction_list_failed", "request_id", httpapi.RequestID(r.Context()), "error", err)
-		apierror.Write(w, r, http.StatusInternalServerError, "could not list factions")
+		apierror.WriteFailure(w, r, err, "could not list factions")
 		return
 	}
 	response := struct {
@@ -146,7 +146,7 @@ func (h *Handler) CreateFaction(w http.ResponseWriter, r *http.Request) {
 	}
 	if err != nil {
 		slog.ErrorContext(r.Context(), "faction_create_failed", "request_id", httpapi.RequestID(r.Context()), "faction_id", request.ID, "error", err)
-		apierror.Write(w, r, http.StatusInternalServerError, "could not create faction")
+		apierror.WriteFailure(w, r, err, "could not create faction")
 		return
 	}
 
@@ -171,7 +171,7 @@ func (h *Handler) DeleteFaction(w http.ResponseWriter, r *http.Request) {
 	}
 	if err != nil {
 		slog.ErrorContext(r.Context(), "faction_delete_failed", "request_id", httpapi.RequestID(r.Context()), "faction_id", id, "error", err)
-		apierror.Write(w, r, http.StatusInternalServerError, "could not delete faction")
+		apierror.WriteFailure(w, r, err, "could not delete faction")
 		return
 	}
 	slog.InfoContext(r.Context(), "faction_deleted", "request_id", httpapi.RequestID(r.Context()), "faction_id", id)
@@ -200,7 +200,7 @@ func (h *Handler) UpdateFaction(w http.ResponseWriter, r *http.Request) {
 		apierror.Write(w, r, http.StatusNotFound, factionNotFoundMessage)
 	case err != nil:
 		slog.ErrorContext(r.Context(), "faction_update_failed", "request_id", httpapi.RequestID(r.Context()), "faction_id", id, "error", err)
-		apierror.Write(w, r, http.StatusInternalServerError, "could not update faction")
+		apierror.WriteFailure(w, r, err, "could not update faction")
 	default:
 		slog.InfoContext(r.Context(), "faction_updated", "request_id", httpapi.RequestID(r.Context()), "faction_id", id)
 		w.WriteHeader(http.StatusNoContent)
