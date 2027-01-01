@@ -12,8 +12,6 @@ import (
 var (
 	ErrNoBattleAvailable = errors.New("no battle available")
 	ErrLeaseLost         = errors.New("battle lease lost")
-	// ErrBattleStopped means that the lease is gone because somebody stopped the battle.
-	ErrBattleStopped = errors.New("battle stopped")
 )
 
 // Lease identifies one claimed attempt of a battle and the worker that owns it.

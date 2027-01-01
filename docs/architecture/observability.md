@@ -145,7 +145,7 @@ probes and metrics scrapes bypass request instrumentation.
 | `battlefield_http_server_requests_total` | Counter | API requests by method, normalized route pattern, and status code. |
 | `battlefield_http_server_request_duration_seconds` | Histogram | API request latency by method, normalized route pattern, and `success` or `error` (5xx) outcome. |
 | `battlefield_engine_battle_claims_total` | Counter | Initial and reclaimed battle claims. |
-| `battlefield_engine_battles_processed_total` | Counter | Processing attempts by `completed`, `failed`, `error`, `lease_lost`, `requeued`, or `stopped` outcome. `stopped` means that somebody stopped the battle; `lease_lost` covers every other loss of its lease, such as a reclaim or the battle's [expiry](system-architecture.md#55-battle-expiry). |
+| `battlefield_engine_battles_processed_total` | Counter | Processing attempts by `completed`, `failed`, `error`, `lease_lost`, `requeued`, or `stopped` outcome. `stopped` means that somebody stopped the battle during the attempt; `lease_lost` covers every other loss of its lease, such as a reclaim or the battle's [expiry](system-architecture.md#55-battle-expiry), and a loss whose cause could not be read. The `battle_lease_lost` log then names the read error. |
 | `battlefield_engine_battle_processing_duration_seconds` | Histogram | Wall-clock processing duration by outcome. |
 | `battlefield_engine_ticks_total` | Counter | Successfully advanced simulation ticks. |
 | `battlefield_engine_worker_ready` | Gauge | `1` while the worker can claim work, otherwise `0`, also while its claims fail. |

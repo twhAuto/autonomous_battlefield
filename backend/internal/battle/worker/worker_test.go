@@ -61,7 +61,7 @@ func TestLostLeaseAndStoppedBattleHaveTheirOwnOutcomes(t *testing.T) {
 		wantLog     string
 	}{
 		"reclaimed":   {wantOutcome: metrics.BattleLeaseLost, wantLog: `"level":"WARN","msg":"battle_lease_lost"`},
-		"unreadable":  {repository: fakeBattleRepository{stopped: true, stoppedErr: errWorkerRepository}, wantOutcome: metrics.BattleLeaseLost, wantLog: `"level":"WARN","msg":"battle_lease_lost"`},
+		"unreadable":  {repository: fakeBattleRepository{stoppedErr: errWorkerRepository}, wantOutcome: metrics.BattleLeaseLost, wantLog: errWorkerRepository.Error()},
 		"was stopped": {repository: fakeBattleRepository{stopped: true}, wantOutcome: metrics.BattleStopped, wantLog: `"level":"INFO","msg":"battle_attempt_stopped"`},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -549,7 +549,7 @@ func (r *fakeBattleRepository) BattlePaused(context.Context, queue.Lease) (bool,
 	return false, nil
 }
 
-func (r *fakeBattleRepository) BattleStopped(context.Context, string) (bool, error) {
+func (r *fakeBattleRepository) BattleStopped(context.Context, queue.Lease) (bool, error) {
 	return r.stopped, r.stoppedErr
 }
 

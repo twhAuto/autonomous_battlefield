@@ -653,7 +653,7 @@ func TestOnlyAStopCountsAsStopped(t *testing.T) {
 			if err := end(b); err != nil {
 				t.Fatal(err)
 			}
-			if stopped, err := b.engine.BattleStopped(b.ctx, b.battleID); err != nil || stopped != (name == "stopped") {
+			if stopped, err := b.engine.BattleStopped(b.ctx, queue.Lease{BattleID: b.battleID, Attempt: 1, Owner: "engine"}); err != nil || stopped != (name == "stopped") {
 				t.Fatalf("BattleStopped() = %t, %v", stopped, err)
 			}
 		})

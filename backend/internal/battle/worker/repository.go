@@ -16,8 +16,9 @@ import (
 // Repository describes the durable queue operations required by the worker.
 type Repository interface {
 	BattlePaused(context.Context, queue.Lease) (bool, error)
-	// BattleStopped tells whether somebody stopped the battle. It needs no lease.
-	BattleStopped(ctx context.Context, battleID string) (bool, error)
+	// BattleStopped tells whether somebody stopped the battle during the attempt of a lease
+	// that the worker has lost.
+	BattleStopped(ctx context.Context, lease queue.Lease) (bool, error)
 	ExpireBattles(context.Context) error
 	FailExhaustedBattles(context.Context, int) error
 	ClaimBattle(context.Context, string, time.Duration, int) (*queue.Job, error)

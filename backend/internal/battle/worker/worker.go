@@ -178,10 +178,6 @@ func (w *Worker) processClaimedBattle(ctx context.Context, job *queue.Job, slot 
 	if processErr == nil {
 		return
 	}
-	if errors.Is(processErr, queue.ErrBattleStopped) {
-		w.logger.InfoContext(jobContext, "battle_attempt_stopped", "battle_id", job.Lease.BattleID, "attempt", job.Lease.Attempt)
-		return
-	}
 	tracing.RecordError(span, processErr)
 	attributes := []any{"battle_id", job.Lease.BattleID, "attempt", job.Lease.Attempt, "error", processErr}
 	switch {
