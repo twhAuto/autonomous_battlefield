@@ -3,6 +3,7 @@ package eval
 import (
 	"encoding/json"
 
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai/agentview"
 )
 
@@ -15,8 +16,9 @@ func countUnitDetailCalls(calls []string) int {
 	}
 	return n
 }
-func evaluationContextBytes(value Case) int {
-	c := evaluationObservation(value)
-	payload, _ := json.Marshal(map[string]any{"context": agentview.Observation(c)})
+
+// contextBytes is the size of the context that the gateway serves for an observation.
+func contextBytes(observation ai.DecisionContext) int {
+	payload, _ := json.Marshal(map[string]any{"context": agentview.Observation(observation)})
 	return len(payload)
 }
