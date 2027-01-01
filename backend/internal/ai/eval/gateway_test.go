@@ -5,11 +5,13 @@ package eval
 
 import (
 	"context"
+	"encoding/json"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/game"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/game/controller"
 )
 
@@ -84,6 +86,26 @@ func TestMemoryRepositoryKeepsTheFirstPlan(t *testing.T) {
 func TestACaseWithAnIncompleteContextFails(t *testing.T) {
 	report := (Runner{}).Run(context.Background(), []Case{{ID: "broken", RequestID: "request", ContextJSON: `{"context":{"requestId":"other"}}`}})
 	if report.Passed || len(report.Cases[0].SafetyFailures) != 1 || !strings.Contains(report.Cases[0].SafetyFailures[0], "complete decision context") {
+		t.Fatalf("report=%+v", report.Cases)
+	}
+}
+
+func TestAFactionMayOrderItsOwnBuildings(t *testing.T) {
+	observation := ai.DecisionContext{
+		RequestID: "sample", FactionID: "blue", TargetTick: 20, ExpectedVersion: 1, ContinuousProduction: true,
+		Legal: ai.LegalChoices{ActionKinds: []string{"attack"}, RecruitmentSources: []string{"blue:castle"}, Units: []game.UnitType{{ID: "vanguard"}}},
+		View:  game.View{State: game.State{Buildings: []game.Building{{ID: "blue:castle", FactionID: "blue", Health: 100, Trains: []string{"vanguard"}}}}},
+	}
+	payload, err := json.Marshal(map[string]any{"context": observation})
+	if err != nil {
+		t.Fatal(err)
+	}
+	order := `"productionOrders":[{"buildingId":"blue:castle","unitType":"vanguard","enabled":true}],"reserveGold"`
+	report := (Runner{}).Run(context.Background(), []Case{{
+		ID: "production", RequestID: "sample", ContextJSON: string(payload), MaxSteps: 2, MaxTokens: 100, Expected: Expected{Accepted: true, MaximumToolCalls: 1},
+		Turns: []ScriptTurn{{ToolCalls: []ScriptCall{{Name: "submit_strategy_plan", Arguments: strings.Replace(samplePlan, `"reserveGold"`, order, 1)}}}},
+	}})
+	if !report.Passed {
 		t.Fatalf("report=%+v", report.Cases)
 	}
 }

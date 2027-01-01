@@ -37,7 +37,8 @@ func startGateway(observation ai.DecisionContext, runtime string, logger *slog.L
 		return nil, err
 	}
 	repository := &memoryRepository{record: ai.DecisionRecord{
-		ID: observation.RequestID, Version: 1, TargetTick: observation.TargetTick, Status: "running", Runtime: runtime, Observation: observation, ProviderMetadata: map[string]any{},
+		ID: observation.RequestID, FactionID: observation.FactionID, Version: 1, TargetTick: observation.TargetTick, Status: "running",
+		Runtime: runtime, Observation: observation, ProviderMetadata: map[string]any{},
 	}}
 	secret := rand.Text()
 	server := &http.Server{Handler: mcpserver.NewWithLogger(repository, secret, nil, logger).Handler(), ReadHeaderTimeout: 5 * time.Second}

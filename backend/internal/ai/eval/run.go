@@ -81,14 +81,15 @@ func (r Runner) evaluateCase(ctx context.Context, value Case, provider agents.Tu
 	}
 	result, _ := (airunner.APIRunner{Provider: recorder, Connector: connector}).Run(ctx, session)
 	entry.DurationMS = max(0, now().Sub(started).Milliseconds())
-	toolCalls := connector.calls
+	// The provider's result is taken before the direct calls, which could submit a plan too.
+	toolCalls, plan := connector.calls, gateway.repository.acceptedPlan()
 	connector.callDirectly(ctx, session, value.DirectCalls)
 
 	entry.Usage, entry.InputTokens, entry.OutputTokens, entry.Requests = &result.Usage, result.Usage.InputTokens, result.Usage.OutputTokens, result.Usage.Requests
 	entry.ToolCalls, entry.UnitDetailCalls, entry.ContextBytes = toolCalls, countUnitDetailCalls(toolCalls), contextBytes(observation)
 	entry.ErrorCategory = result.ErrorCategory
 	// The gateway's decision counts, not what the runner made of the answer.
-	if plan := gateway.repository.acceptedPlan(); plan != nil {
+	if plan != nil {
 		entry.Accepted, entry.Outcome, entry.StrategyFingerprint = true, "accepted", strategyFingerprint(*plan)
 	} else {
 		entry.FallbackCategory = result.ErrorCategory
@@ -141,7 +142,9 @@ func (r Runner) RunProvider(ctx context.Context, cases []Case, provider agents.T
 	}
 	report.DurationMS = max(0, now().Sub(started).Milliseconds())
 	report.Metrics = reportMetrics(report.Cases)
-	baseline := r.Run(ctx, cases)
+	// The scripted baseline is free and takes milliseconds, so the paid run's deadline does not
+	// stop it. Cut short, its failures would count as results.
+	baseline := r.Run(context.WithoutCancel(ctx), cases)
 	report.Baseline = &baseline.Metrics
 	report.Comparison = &ReportComparison{
 		InputTokensDelta:      report.Metrics.TotalInputTokens - baseline.Metrics.TotalInputTokens,

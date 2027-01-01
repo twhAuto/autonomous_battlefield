@@ -37,12 +37,13 @@ memory, and a variant without knowledge. All three traverse the production API
 runner, loopback AI gateway tool server, and submission validator. This is a free
 integration check, not evidence that memory improves a real model's strategy.
 
-`./scripts/test/test-ai-evals.sh` runs the cases in `evals/cases` as CI does. A
-scripted model plays each case through the same runner, tool server and validator.
-A case that names a `refusal` passes only if the tool server or validator gave that
-answer; its `directCalls` reach the tool server after the runner has stopped.
-Both checks keep decisions in memory, so the integration tests in
-`backend/internal/battle/repo` cover the rules that PostgreSQL enforces.
+From the repository root, `./scripts/test/test-ai-evals.sh` runs the cases in
+`backend/evals/cases` as CI does. A scripted model plays each case through the same
+runner, tool server and validator. A case that names a `refusal` passes only if the
+tool server or validator gave that answer; its `directCalls` reach the tool server
+after the runner has stopped. Both checks keep decisions in memory, so the
+integration tests in `backend/internal/battle/repo` cover the rules that PostgreSQL
+enforces.
 
 ## Live comparisons
 
