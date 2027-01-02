@@ -184,10 +184,34 @@ func TestTaskNotificationsSurviveALostConnection(t *testing.T) {
 		t.Fatal("no notification arrived")
 	}
 	expectNotification()
-	var ended int
-	if err := db.QueryRow(ctx, `SELECT count(pg_terminate_backend(pid)) FROM pg_stat_activity
-		WHERE application_name = 'gateway-listener-test' AND query LIKE 'LISTEN%'`).Scan(&ended); err != nil || ended != 1 {
-		t.Fatalf("ended %d listener connections: %v", ended, err)
+	first := waitForListener(t, db, 0)
+	var ended bool
+	if err := db.QueryRow(ctx, "SELECT pg_terminate_backend($1)", first).Scan(&ended); err != nil || !ended {
+		t.Fatalf("the listener connection was not ended: %v", err)
+	}
+	waitForListener(t, db, first)
+	// What arrived before came through the connection that is gone.
+	select {
+	case <-notified:
+	default:
 	}
 	expectNotification()
+}
+
+// waitForListener returns the server process of the connection that listens for tasks, once
+// it is another one than previous.
+func waitForListener(t *testing.T, db *pgxpool.Pool, previous int) int {
+	t.Helper()
+	for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
+		var process int
+		if err := db.QueryRow(t.Context(), `SELECT coalesce(max(pid), 0) FROM pg_stat_activity
+			WHERE application_name = 'gateway-listener-test' AND query LIKE 'LISTEN%' AND pid <> $1`, previous).Scan(&process); err != nil {
+			t.Fatal(err)
+		}
+		if process != 0 {
+			return process
+		}
+	}
+	t.Fatal("no connection listens for tasks")
+	return 0
 }

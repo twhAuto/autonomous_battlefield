@@ -126,11 +126,12 @@ sampling, privacy, storage and token accounting.
 
 ## Application metrics
 
-The API, engine and AI gateway expose `/metrics` on the port that serves their probes.
-The endpoint remains available during startup and graceful shutdown so a failed
-dependency does not hide process diagnostics. The agent exposes no metrics: the
-gateway's requests show the claims and results of the agents in the cluster and on the
-AI worker alike.
+The API, engine and AI gateway expose `/metrics` on the port that serves their probes. It
+answers as soon as the process runs, also while PostgreSQL is away, so a failed
+dependency does not hide process diagnostics. The agent exposes no metrics. The gateway's
+requests show how often the agents in the cluster and on the AI worker claim and report;
+how a task ended is in the gateway's `agent_task_finished` log, because a report of a
+failed task is a successful request.
 
 A labelled counter or histogram series that first appears already at 1 shows no
 increase to `rate()` or `increase()`. The engine therefore creates every claim and
