@@ -22,15 +22,17 @@ func TestGenerationUsageDoesNotDoubleCountCache(t *testing.T) {
 	t.Cleanup(func() { otel.SetTracerProvider(old); _ = provider.Shutdown(context.Background()) })
 	ctx := tracing.DecisionContext(context.Background(), "request")
 	_, span := generationSpan(ctx, agents.Session{Task: testTask(), Profile: agents.ModelProfile{Model: "test-model"}}, "cli_session")
-	cached, reasoning := int64(20), int64(4)
-	finishGeneration(span, agents.Usage{TokensReported: true, InputTokens: 30, OutputTokens: 10, CachedInputTokens: &cached, ReasoningOutputTokens: &reasoning}, false)
+	cached, written, reasoning := int64(20), int64(7), int64(4)
+	finishGeneration(span, agents.Usage{TokensReported: true, InputTokens: 30, OutputTokens: 10, CachedInputTokens: &cached,
+		CacheWriteInputTokens: &written, ReasoningOutputTokens: &reasoning}, false)
 	var details map[string]int64
 	for _, attr := range recorder.Ended()[0].Attributes() {
 		if attr.Key == "langfuse.observation.usage_details" {
 			_ = json.Unmarshal([]byte(attr.Value.AsString()), &details)
 		}
 	}
-	if details["input"] != 10 || details["input_cached_tokens"] != 20 || details["output"] != 6 || details["output_reasoning_tokens"] != 4 || len(details) != 4 {
+	if details["input"] != 3 || details["input_cached_tokens"] != 20 || details["input_cache_creation"] != 7 ||
+		details["output"] != 6 || details["output_reasoning_tokens"] != 4 || len(details) != 5 {
 		t.Fatal(details)
 	}
 	_, missing := generationSpan(ctx, testSession(agents.ModelProfile{}), "cli_session")

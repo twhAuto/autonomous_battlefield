@@ -710,12 +710,14 @@ func TestShippedModelSelections(t *testing.T) {
 			checkModelEfforts(t, path, profiles["openai-api-balanced"], model)
 		}
 		checkModelEfforts(t, path, profiles["gemini-api-balanced"], "gemini-4-neon")
+		// At its own default effort this model thinks until the output limit cuts it off.
+		checkModelSelection(t, path, profiles["gemini-api-balanced"], "gemini-3.8-flash", "", "low")
 
 		// Antigravity encodes the effort in the model ID.
 		agy := profiles["gemini-subscription-local"]
 		for _, level := range []string{"low", "medium", "high", "xhigh"} {
 			model := "gemini-4-neon-" + level
-			checkModelSelection(t, path, agy, model, "")
+			checkModelSelection(t, path, agy, model, "", "")
 			if _, _, err := agents.ResolveModelSelection(agy, model, "low"); err == nil {
 				t.Errorf("%s: %s accepted a separate effort", path, model)
 			}
@@ -726,17 +728,19 @@ func TestShippedModelSelections(t *testing.T) {
 func checkModelEfforts(t *testing.T, path string, p agents.ModelProfile, model string) {
 	t.Helper()
 	for _, effort := range []string{"low", "medium", "high"} {
-		checkModelSelection(t, path, p, model, effort)
+		checkModelSelection(t, path, p, model, effort, effort)
 	}
 	if _, _, err := agents.ResolveModelSelection(p, model, "xhigh"); err == nil {
 		t.Errorf("%s: %s accepted xhigh for %s", path, p.ID, model)
 	}
 }
 
-func checkModelSelection(t *testing.T, path string, p agents.ModelProfile, model, effort string) {
+// checkModelSelection requires that model with the effort asked for resolves to itself with
+// the effort wanted.
+func checkModelSelection(t *testing.T, path string, p agents.ModelProfile, model, effort, want string) {
 	t.Helper()
 	got, level, err := agents.ResolveModelSelection(p, model, effort)
-	if err != nil || got != model || level != effort {
+	if err != nil || got != model || level != want {
 		t.Errorf("%s: %s selection (%s, %q) resolved to (%s, %q, %v)", path, p.ID, model, effort, got, level, err)
 	}
 }

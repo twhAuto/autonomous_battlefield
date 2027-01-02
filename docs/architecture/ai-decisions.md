@@ -205,12 +205,15 @@ Tool-fetch sessions still send a changing request ID before receiving context, s
 ordering the tool response cannot move its reference data into the initial shared
 prefix. Ordering is not evidence of provider cache hits: provider message boundaries,
 cache controls and CLI-managed serialization still apply, so measure reported cached
-input separately. Only the Claude API adapter sets cache controls. It marks the end
-of the policy and, in a prefetched prompt, the end of the `REFERENCE` block, so later
+input separately. The Claude and OpenAI API adapters set cache controls. They mark the
+end of the policy and, in a prefetched prompt, the end of the `REFERENCE` block, so later
 decisions read the tools, system prompt, policy and that reference data from the
 cache. The faction identity and current context that follow are sent uncached,
-because a prefetched decision normally ends with its first request. OpenAI and
-Gemini requests carry no cache controls.
+because a prefetched decision normally ends with its first request and both providers
+charge extra for writing to the cache. OpenAI also gets `prompt_cache_options` with
+mode `explicit`, without which it writes that changing part too; its cache markers need
+GPT-5.6 or later. Gemini requests carry no cache controls, because Gemini caches on its
+own.
 
 Only the owning faction's name, doctrine and optional background enter its decision
 context, observation hash and provenance; opponent doctrines never do. They arrive
@@ -434,6 +437,7 @@ submitted value.
 | Error category | Raised by | Meaning |
 | --- | --- | --- |
 | `timeout`, `refusal`, `rate_limit`, `provider` | API runner | Provider deadline, safety refusal, HTTP 429, or other provider failure |
+| `output_limit` | API runner | The turn, including its thinking, reached the output limit and was cut off; none of its tool calls ran. The limit is the profile's `maxOutputTokens`, or the task's own limit where that is lower, as for faction backgrounds |
 | `timeout` | Engine / task expiry | The window closed on an open decision, or no worker took it in time |
 | `mcp_connect`, `mcp_discovery`, `mcp_tool`, `mcp_context` | API/CLI runner | MCP session, tool-list, tool-call, or context-prefetch failure |
 | `unauthorized_tool`, `no_progress`, `step_limit` | API runner | Model requested a tool outside the session set, returned no tool call, or exceeded the profile's step limit |
@@ -535,10 +539,13 @@ faction. A profile's `modelOptions` allowlists models and their supported
 `reasoningEfforts`. An omitted model selects the profile's default model, or the first
 option the caller's role may use when
 [model access](api.md#model-access-administration) denies the role that model; an
-omitted effort keeps the model default (or the option's explicit
-`defaultReasoningEffort`). The backend validates both fields, freezes them in the
-scenario and decision row, and includes effort in retry-reuse matching. Workers
-validate against their own allowlist before execution; a removed option fails as
+omitted effort becomes the option's `defaultReasoningEffort`, or stays the provider's
+own default when the option has none. `gemini-3.8-flash` defaults to `low`, because its
+thinking otherwise uses up the profile's output limit before it submits a plan. The
+same default applies to faction backgrounds, which choose no model. The backend
+validates both fields, freezes them in the scenario and decision row, and includes effort
+in retry-reuse matching. Workers validate against their own allowlist before execution; a
+removed option fails as
 `model_selection_unavailable`, rather than substituting another model. Changing a
 profile's default therefore leaves waiting decisions on the model they froze.
 The setup page never leaves effort implicit: when the chosen model lists efforts

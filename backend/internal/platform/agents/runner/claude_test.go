@@ -49,7 +49,8 @@ func assertClaudeResult(t *testing.T, tc claudeResultCase) {
 	if result.Usage.CLIInvocations != 1 || result.Usage.Scope != "cli_session" {
 		t.Fatal(result.Usage)
 	}
-	if tc.name == "success" && (result.Usage.InputTokens != 33 || result.Usage.OutputTokens != 5 || result.Usage.CachedInputTokens == nil || *result.Usage.CachedInputTokens != 20) {
+	if tc.name == "success" && (result.Usage.InputTokens != 33 || result.Usage.OutputTokens != 5 || result.Usage.CachedInputTokens == nil || *result.Usage.CachedInputTokens != 20 ||
+		result.Usage.CacheWriteInputTokens == nil || *result.Usage.CacheWriteInputTokens != 3) {
 		t.Fatal(result.Usage)
 	}
 }

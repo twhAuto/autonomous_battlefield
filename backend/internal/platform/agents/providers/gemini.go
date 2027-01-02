@@ -174,6 +174,9 @@ func geminiResult(candidates []geminiCandidate, inputTokens, outputTokens int64)
 		if candidate.FinishReason == "SAFETY" || candidate.FinishReason == "BLOCKLIST" || candidate.FinishReason == "PROHIBITED_CONTENT" {
 			return result, ErrRefusal
 		}
+		if candidate.FinishReason == "MAX_TOKENS" {
+			return result, ErrOutputLimit
+		}
 		for _, part := range candidate.Content.Parts {
 			result.Text += part.Text
 			if part.FunctionCall != nil {

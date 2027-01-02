@@ -134,19 +134,13 @@ func anthropicMessages(messages []agents.Message) ([]anthropic.MessageParam, err
 // boundaries, so later decisions read the tools, system prompt and those prefixes
 // from the cache. The rest of the message, which only this request sends, is not
 // cached. Claude accepts at most four breakpoints; decision prompts carry two.
-// Boundaries out of order or out of range are ignored.
 func anthropicUserBlocks(message agents.Message) []anthropic.ContentBlockParamUnion {
-	var blocks []anthropic.ContentBlockParamUnion
-	start := 0
-	for _, end := range message.CacheBoundaries {
-		if end <= start || end >= len(message.Content) {
-			continue
-		}
-		prefix := anthropic.TextBlockParam{Text: message.Content[start:end], CacheControl: anthropic.NewCacheControlEphemeralParam()}
-		blocks = append(blocks, anthropic.ContentBlockParamUnion{OfText: &prefix})
-		start = end
+	stable, rest := splitAtCacheBoundaries(message)
+	blocks := make([]anthropic.ContentBlockParamUnion, 0, len(stable)+1)
+	for _, text := range stable {
+		blocks = append(blocks, anthropic.ContentBlockParamUnion{OfText: &anthropic.TextBlockParam{Text: text, CacheControl: anthropic.NewCacheControlEphemeralParam()}})
 	}
-	return append(blocks, anthropic.NewTextBlock(message.Content[start:]))
+	return append(blocks, anthropic.NewTextBlock(rest))
 }
 
 // anthropicAssistantBlocks repeats a Claude turn's own content unchanged, because a
@@ -193,6 +187,9 @@ func anthropicResult(response *anthropic.Message) (agents.ModelTurnResult, error
 	if response.StopReason == anthropic.StopReasonRefusal {
 		return result, ErrRefusal
 	}
+	if response.StopReason == anthropic.StopReasonMaxTokens {
+		return result, ErrOutputLimit
+	}
 	blocks := make([]anthropic.ContentBlockParamUnion, 0, len(response.Content))
 	for _, block := range response.Content {
 		blocks = append(blocks, block.ToParam())
@@ -217,6 +214,9 @@ func anthropicUsage(response *anthropic.Message) agents.Usage {
 	result := agents.Usage{InputTokens: usage.InputTokens + usage.CacheReadInputTokens + usage.CacheCreationInputTokens, OutputTokens: usage.OutputTokens, Requests: 1, TokensReported: true}
 	if usage.JSON.CacheReadInputTokens.Valid() {
 		result.CachedInputTokens = &usage.CacheReadInputTokens
+	}
+	if usage.JSON.CacheCreationInputTokens.Valid() {
+		result.CacheWriteInputTokens = &usage.CacheCreationInputTokens
 	}
 	if usage.OutputTokensDetails.JSON.ThinkingTokens.Valid() {
 		result.ReasoningOutputTokens = &usage.OutputTokensDetails.ThinkingTokens

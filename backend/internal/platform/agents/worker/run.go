@@ -107,6 +107,9 @@ func resolveProfile(profile agents.ModelProfile, claim agents.Claim, task agents
 		profile.Model, profile.ModelLabel = model, model
 		// Empty effort is the frozen model-default choice, even if configuration changed.
 		profile.ReasoningEffort = claim.ReasoningEffort
+	} else if _, effort, err := agents.ResolveModelSelection(profile, "", ""); err == nil {
+		// The task froze no choice, so the configured model runs with its default effort.
+		profile.ReasoningEffort = effort
 	}
 	if task.MaxSteps > 0 {
 		profile.MaxSteps = min(task.MaxSteps, max(1, profile.MaxSteps))

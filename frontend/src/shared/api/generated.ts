@@ -1419,6 +1419,7 @@ export interface Usage {
   outputTokens?: number
   requests?: number
   cachedInputTokens?: number | null
+  cacheWriteInputTokens?: number | null
   reasoningOutputTokens?: number | null
   modelCalls?: number | null
   cliInvocations?: number

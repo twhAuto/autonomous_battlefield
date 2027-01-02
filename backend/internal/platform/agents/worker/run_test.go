@@ -297,6 +297,20 @@ func TestTaskLimitsNarrowTheProfile(t *testing.T) {
 	}
 }
 
+// A task that froze no choice runs the configured model with its default effort. A task
+// that froze the model alone keeps the provider's own effort.
+func TestUnfrozenTaskUsesTheDefaultEffort(t *testing.T) {
+	profile := agents.ModelProfile{Provider: "gemini", Runtime: "api", Model: "flash", MaxSteps: 1, ModelOptions: []agents.ModelOption{
+		{ID: "flash", ReasoningEfforts: []string{"low", "high"}, DefaultReasoningEffort: "low"},
+	}}
+	for _, test := range []struct{ model, effort, want string }{{"", "", "low"}, {"flash", "", ""}, {"flash", "high", "high"}} {
+		got, err := resolveProfile(profile, agents.Claim{ModelIdentifier: test.model, ReasoningEffort: test.effort}, agents.Task{})
+		if err != nil || got.Model != "flash" || got.ReasoningEffort != test.want {
+			t.Errorf("%+v: model %q, effort %q, %v", test, got.Model, got.ReasoningEffort, err)
+		}
+	}
+}
+
 func TestDefaultRunnerFollowsTheProfile(t *testing.T) {
 	if _, err := defaultRunner(agents.ModelProfile{Runtime: "api", Provider: "unknown"}); err == nil {
 		t.Fatal("unknown provider accepted")

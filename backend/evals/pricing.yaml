@@ -2,7 +2,7 @@
 # an operator-reviewed price entry.
 
 schemaVersion: battlefield.ai-pricing.v1
-version: 2027-01-01
+version: 2027-01-02
 models:
   - model: scripted
     inputUsdPerMillion: 0
@@ -14,16 +14,19 @@ models:
   - model: gpt-5.6-luna
     inputUsdPerMillion: 0.20
     cachedInputUsdPerMillion: 0.02
+    cacheWriteInputUsdPerMillion: 0.25
     outputUsdPerMillion: 1.20
   # https://aistudio.google.com/docs/pricing
   - model: gemini-3.8-flash
     inputUsdPerMillion: 1.50
     cachedInputUsdPerMillion: 0.15
     outputUsdPerMillion: 7.50
+  # Cache writes at the price of the five-minute lifetime, which the adapter uses.
   # https://platform.claude.com/docs/en/about-claude/pricing
   - model: claude-sonnet-5-5
     inputUsdPerMillion: 2.00
     cachedInputUsdPerMillion: 0.10
+    cacheWriteInputUsdPerMillion: 2.50
     outputUsdPerMillion: 10.00
 
 # Paid evaluation deliberately refuses unknown models. Add an operator-reviewed

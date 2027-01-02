@@ -36,6 +36,8 @@ gemini-api:
   modelOptions:
     - id: gemini-3.8-flash
       reasoningEfforts: *efforts
+      # Thinking at the provider's own default uses up the output limit of a decision.
+      defaultReasoningEffort: low
     - id: gemini-4-neon
       reasoningEfforts: *efforts
 

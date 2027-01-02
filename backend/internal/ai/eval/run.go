@@ -254,6 +254,8 @@ func (p *scriptedProvider) NextTurn(context.Context, agents.ModelTurnRequest) (a
 		return agents.ModelTurnResult{}, providers.ErrRefusal
 	case "rate_limit":
 		return agents.ModelTurnResult{}, providers.ErrRateLimit
+	case "output_limit":
+		return agents.ModelTurnResult{}, providers.ErrOutputLimit
 	case "timeout":
 		return agents.ModelTurnResult{}, context.DeadlineExceeded
 	default:
@@ -322,8 +324,8 @@ func (s recordingSession) Call(ctx context.Context, call agents.ToolCall) (json.
 	return payload, accepted, nil
 }
 
-// Estimate prices reported usage in US dollars. Usage does not tell input that the provider
-// wrote to its cache from other input, so a write costs the plain input price here.
+// Estimate prices reported usage in US dollars. Input read from the provider's cache or
+// written to it costs its own price where the book has one.
 func (p PriceBook) Estimate(model string, usage agents.Usage) (float64, bool) {
 	for _, price := range p.Models {
 		if price.Model != model {
@@ -332,6 +334,9 @@ func (p PriceBook) Estimate(model string, usage agents.Usage) (float64, bool) {
 		cost := float64(usage.InputTokens)*price.InputUSDPerMillion + float64(usage.OutputTokens)*price.OutputUSDPerMillion
 		if price.CachedInputUSDPerMillion != nil && usage.CachedInputTokens != nil {
 			cost -= float64(*usage.CachedInputTokens) * (price.InputUSDPerMillion - *price.CachedInputUSDPerMillion)
+		}
+		if price.CacheWriteInputUSDPerMillion != nil && usage.CacheWriteInputTokens != nil {
+			cost += float64(*usage.CacheWriteInputTokens) * (*price.CacheWriteInputUSDPerMillion - price.InputUSDPerMillion)
 		}
 		return cost / 1_000_000, true
 	}
