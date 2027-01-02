@@ -2858,6 +2858,7 @@ components:
         outputTokens: {type: integer}
         requests: {type: integer}
         cachedInputTokens: {type: [integer, 'null']}
+        cacheWriteInputTokens: {type: [integer, 'null']}
         reasoningOutputTokens: {type: [integer, 'null']}
         modelCalls: {type: [integer, 'null']}
         cliInvocations: {type: integer}

@@ -167,3 +167,17 @@ func TestEstimateChargesCachedInputAtItsOwnPrice(t *testing.T) {
 		t.Errorf("cached input without its own price costs %v, want the input price", cost)
 	}
 }
+
+// Prices a million input tokens that the provider wrote to its cache.
+func TestEstimateChargesCacheWritesAtTheirOwnPrice(t *testing.T) {
+	prices, err := LoadPriceBook("../../../evals/pricing.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	written := int64(1_000_000)
+	for model, want := range map[string]float64{"gpt-5.6-luna": 0.25, "gemini-3.8-flash": 1.50, "claude-sonnet-5-5": 2.50} {
+		if cost, ok := prices.Estimate(model, agents.Usage{InputTokens: written, CacheWriteInputTokens: &written}); !ok || math.Abs(cost-want) > 1e-9 {
+			t.Errorf("%s: a million tokens written to the cache cost %v, want %v", model, cost, want)
+		}
+	}
+}

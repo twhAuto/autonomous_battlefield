@@ -27,7 +27,9 @@ func claimWith(fields string) string {
 	return strings.TrimSuffix(claimBody, "}") + "," + fields + "}"
 }
 
-func claimRequest(body string) *http.Request { return workerRequest(http.MethodPost, "/claim", body) }
+func claimRequest(body string) *http.Request {
+	return workerRequest(http.MethodPost, "/internal/agent/claim", body)
+}
 
 func TestClaimReturnsTheTaskWithATokenForIt(t *testing.T) {
 	var logs bytes.Buffer
@@ -153,7 +155,7 @@ func TestLongPollWakesWhenATaskArrives(t *testing.T) {
 	server := testServer(t, testConfig(queue))
 	response, done := httptest.NewRecorder(), make(chan struct{})
 	go func() {
-		server.Handler().ServeHTTP(response, claimRequest(claimWith(`"waitSeconds":20`)))
+		routes(server).ServeHTTP(response, claimRequest(claimWith(`"waitSeconds":20`)))
 		close(done)
 	}()
 	poll := func() {

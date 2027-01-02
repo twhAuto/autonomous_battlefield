@@ -37,7 +37,7 @@ func run(args []string) error {
 	pricingPath := flags.String("pricing", "evals/pricing.yaml", "versioned provider pricing file")
 	jsonPath := flags.String("json", "../artifacts/ai-eval/results.json", "JSON report output")
 	junitPath := flags.String("junit", "../artifacts/ai-eval/results.xml", "JUnit report output")
-	corpusVersion := flags.String("corpus-version", "2027-01-01.v2", "evaluation corpus version")
+	corpusVersion := flags.String("corpus-version", "2027-01-02.v1", "evaluation corpus version")
 	providerName := flags.String("provider", "", "paid provider: openai, gemini or anthropic")
 	model := flags.String("model", "", "paid provider model")
 	caseCount := flags.Int("case-count", 1, "number of fixed normal/adversarial cases for a paid run")

@@ -241,6 +241,7 @@ function DecisionUsage({ usage }: Readonly<{ usage: Usage }>) {
       <DecisionDetail label="Input total" value={reportedTokens(usage.inputTokens, usage.tokensReported)} />
       <DecisionDetail label="Uncached input" value={uncachedInputTokens(usage)} />
       <DecisionDetail label="Cached input" value={String(usage.cachedInputTokens ?? '—')} />
+      <DecisionDetail label="Cache writes" value={String(usage.cacheWriteInputTokens ?? '—')} />
       <DecisionDetail label="Output total" value={reportedTokens(usage.outputTokens, usage.tokensReported)} />
       <DecisionDetail label="Reasoning output" value={String(usage.reasoningOutputTokens ?? '—')} />
       <DecisionDetail label="Cost basis" value={costBasisLabel(usage.scope)} />

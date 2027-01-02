@@ -26,10 +26,14 @@ func finishGeneration(span trace.Span, usage agents.Usage, failed bool) {
 	// double count the API calls or CLI aggregate recorded here.
 	if usage.TokensReported || usage.InputTokens != 0 || usage.OutputTokens != 0 {
 		details := map[string]int64{"input": usage.InputTokens, "output": usage.OutputTokens}
-		// Cache reads are a subset of input. Export mutually exclusive categories.
+		// Cache reads and writes are subsets of input. Export mutually exclusive categories.
 		if usage.CachedInputTokens != nil && *usage.CachedInputTokens >= 0 && *usage.CachedInputTokens <= usage.InputTokens {
 			details["input"] -= *usage.CachedInputTokens
 			details["input_cached_tokens"] = *usage.CachedInputTokens
+		}
+		if usage.CacheWriteInputTokens != nil && *usage.CacheWriteInputTokens >= 0 && *usage.CacheWriteInputTokens <= details["input"] {
+			details["input"] -= *usage.CacheWriteInputTokens
+			details["input_cache_creation"] = *usage.CacheWriteInputTokens
 		}
 		if usage.ReasoningOutputTokens != nil && *usage.ReasoningOutputTokens >= 0 && *usage.ReasoningOutputTokens <= usage.OutputTokens {
 			details["output"] -= *usage.ReasoningOutputTokens

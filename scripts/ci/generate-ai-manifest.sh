@@ -25,5 +25,5 @@ fi
 evaluation_hash="$(cd "${project_dir}/backend/evals" && git ls-files -z -- . | LC_ALL=C sort -z | xargs -0 sha256sum | sha256sum | awk '{print $1}')"
 revision="$(git -C "${project_dir}" rev-parse HEAD)"
 
-printf '{\n  "schemaVersion": "battlefield.ai-build-manifest.v3",\n  "revision": "%s",\n  "promptVersion": "%s",\n  "promptSourceSha256": "%s",\n  "toolSchemaVersion": "%s",\n  "gameDataBundleSha256": "%s",\n  "evaluationCorpusVersion": "2027-01-01.v2",\n  "evaluationBundleSha256": "%s",\n  "supportedProfileTypes": ["openai-api", "gemini-api", "codex-cli", "antigravity-cli", "claude-cli", "scripted"]\n}\n' \
+printf '{\n  "schemaVersion": "battlefield.ai-build-manifest.v3",\n  "revision": "%s",\n  "promptVersion": "%s",\n  "promptSourceSha256": "%s",\n  "toolSchemaVersion": "%s",\n  "gameDataBundleSha256": "%s",\n  "evaluationCorpusVersion": "2027-01-02.v1",\n  "evaluationBundleSha256": "%s",\n  "supportedProfileTypes": ["openai-api", "gemini-api", "codex-cli", "antigravity-cli", "claude-cli", "scripted"]\n}\n' \
   "${revision}" "${prompt_version}" "${prompt_hash}" "${tool_schema_version}" "${game_data_hash}" "${evaluation_hash}" >"${output}"

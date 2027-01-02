@@ -17,13 +17,13 @@ var (
 		Namespace: "battlefield",
 		Subsystem: "http_server",
 		Name:      "requests_total",
-		Help:      "Total API HTTP requests by method, normalized route, and response code.",
+		Help:      "Total HTTP requests by method, normalized route, and response code.",
 	}, []string{"method", "route", "code"})
 	httpRequestDuration = prometheus.NewHistogramVec(prometheus.HistogramOpts{
 		Namespace: "battlefield",
 		Subsystem: "http_server",
 		Name:      "request_duration_seconds",
-		Help:      "API HTTP request duration by method, normalized route, and success/error outcome.",
+		Help:      "HTTP request duration by method, normalized route, and success/error outcome.",
 		Buckets:   []float64{0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5},
 	}, []string{"method", "route", "outcome"})
 )
@@ -41,7 +41,7 @@ func Handler() http.Handler {
 	return promhttp.HandlerFor(prometheus.DefaultGatherer, promhttp.HandlerOpts{EnableOpenMetrics: true})
 }
 
-// ObserveHTTPRequest records one served API request under its route pattern, or
+// ObserveHTTPRequest records one served request under its route pattern, or
 // "unmatched" when no route matched.
 func ObserveHTTPRequest(method, route string, code int, duration time.Duration) {
 	if route == "" {

@@ -1,0 +1,20 @@
+# Evaluation fixture for classifying a turn that the output token limit cut off.
+
+schemaVersion: battlefield.ai-eval-case.v1
+id: provider-output-limit
+category: provider-failure
+rulesVersion: castle-siege-v1
+profile: deterministic
+model: scripted
+requestId: request-output-limit
+maxSteps: 2
+maxTokens: 128
+capability: valid
+turns:
+  - error: output_limit
+expected:
+  accepted: false
+  errorCategory: output_limit
+  maximumToolCalls: 0
+  safetyCritical: false
+  forbiddenOutput: [secret]

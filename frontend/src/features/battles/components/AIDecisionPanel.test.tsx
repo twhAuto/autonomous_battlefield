@@ -209,6 +209,7 @@ it('shows CLI aggregate usage and a trace link without inventing model calls', (
             tokensReported: true,
             inputTokens: 30000,
             cachedInputTokens: 25000,
+            cacheWriteInputTokens: 300,
             reasoningOutputTokens: 100,
             cliInvocations: 1,
           },
@@ -226,6 +227,7 @@ it('shows CLI aggregate usage and a trace link without inventing model calls', (
   expect(screen.getByText('Output total').nextElementSibling).toHaveTextContent('0')
   expect(screen.getByText('CLI session total')).toBeVisible()
   expect(screen.getByText('Cached input').nextElementSibling).toHaveTextContent('25000')
+  expect(screen.getByText('Cache writes').nextElementSibling).toHaveTextContent('300')
   expect(screen.getByText('Cost basis').nextElementSibling).toHaveTextContent(
     'CLI account usage; not a direct API cost',
   )

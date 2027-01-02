@@ -96,17 +96,15 @@ func validateSecrets(config Config) error {
 // workerHandler serves a request of a worker whose secret gives it this runtime.
 type workerHandler func(w http.ResponseWriter, r *http.Request, runtime string)
 
-// Handler serves the routes that workers call. None of them shows what a model is given.
-func (s *Server) Handler() http.Handler {
-	mux := http.NewServeMux()
+// RegisterRoutes adds the routes that workers call. None of them shows what a model is given.
+func (s *Server) RegisterRoutes(mux *http.ServeMux) {
 	for pattern, handler := range map[string]workerHandler{
-		"GET /enabled": s.handleEnabled,
-		"POST /claim":  s.handleClaim,
-		"POST /finish": s.handleFinish,
+		"GET /internal/agent/enabled": s.handleEnabled,
+		"POST /internal/agent/claim":  s.handleClaim,
+		"POST /internal/agent/finish": s.handleFinish,
 	} {
 		mux.HandleFunc(pattern, s.authenticated(handler))
 	}
-	return mux
 }
 
 func (s *Server) handleEnabled(w http.ResponseWriter, r *http.Request, _ string) {

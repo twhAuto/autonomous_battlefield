@@ -129,7 +129,8 @@ func TestAnthropicDecodesTurnAndReplaysItUnchanged(t *testing.T) {
 		t.Fatalf("call=%+v", call)
 	}
 	usage := result.Usage
-	if !usage.TokensReported || usage.InputTokens != 35 || usage.OutputTokens != 40 || *usage.CachedInputTokens != 20 || *usage.ReasoningOutputTokens != 30 || usage.Requests != 1 {
+	if !usage.TokensReported || usage.InputTokens != 35 || usage.OutputTokens != 40 || *usage.CachedInputTokens != 20 || *usage.CacheWriteInputTokens != 5 ||
+		*usage.ReasoningOutputTokens != 30 || usage.Requests != 1 {
 		t.Fatalf("usage=%+v", usage)
 	}
 	next := providerRequest()
@@ -168,7 +169,7 @@ func TestAnthropicRecognizesRefusalAndMissingUsage(t *testing.T) {
 		t.Fatalf("refusal result=%+v err=%v", result, err)
 	}
 	result, err = (&Anthropic{Client: clientWith(http.StatusOK, `{}`, nil)}).NextTurn(context.Background(), providerRequest())
-	if err != nil || result.Usage.TokensReported || result.Usage.CachedInputTokens != nil || result.Usage.Requests != 1 {
+	if err != nil || result.Usage.TokensReported || result.Usage.CachedInputTokens != nil || result.Usage.CacheWriteInputTokens != nil || result.Usage.Requests != 1 {
 		t.Fatalf("usage fabricated: %+v err=%v", result.Usage, err)
 	}
 }

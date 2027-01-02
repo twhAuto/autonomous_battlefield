@@ -38,11 +38,10 @@ Repository interfaces live close to the service or worker that consumes them. Th
 
 ### Process health ownership
 
-`httpapi.LifecycleHandler` is the sole owner of startup, liveness, readiness, and metrics endpoints. The API and engine entry points wire its dependencies and readiness callback into that handler. The application router owns business routes only, and the application database contract requires SQL operations without a health-ping dependency. `Worker.Ready()` exposes execution state; the worker package contains no HTTP health wrapper. Engine lifecycle integration tests cover worker startup/shutdown and database failure through the shared handler.
+`httpapi.LifecycleHandler` is the sole owner of startup, liveness, readiness, and metrics endpoints. The API, engine and AI gateway entry points wire their dependencies and any readiness callback into that handler. The application router owns business routes only, and the application database contract requires SQL operations without a health-ping dependency. `Worker.Ready()` exposes execution state; the worker package contains no HTTP health wrapper. Engine lifecycle integration tests cover worker startup/shutdown and database failure through the shared handler.
 
-Agent and AI gateway commands expose a separate `/healthz` endpoint; they do not use
-`LifecycleHandler`. The AI gateway also serves `/readyz`, which pings PostgreSQL with a
-2-second timeout and backs its Kubernetes readiness probe.
+The agent has no database and serves its own [probes](../architecture/observability.md#health-endpoints)
+from `cmd/agent`.
 
 ### AI-oriented code
 
@@ -425,7 +424,7 @@ its quotas and lifecycle.
 - [`internal/app/routes.go`](../../backend/internal/app/routes.go) is the one table of every API route and who may call it; `routes_test.go` checks that each role reaches only the routes meant for it. A wildcard route also matches more specific paths, so give each of those its own entry. When adding a `/v1` route, add it there **and** document the operation in the OpenAPI contract in the same change: [`test/apicontract`](../../backend/test/apicontract) fails the build if [`docs/architecture/openapi.yaml`](../architecture/openapi.yaml) lists a different set.
 - [`internal/config/config.go`](../../backend/internal/config/config.go) strictly decodes one YAML document, rejects unknown fields, and provides one loader and one result type per binary: `LoadAPI` → `APIConfig`, `LoadEngine` → `EngineConfig`, `LoadAgent` → `AgentConfig`, `LoadAIGateway` → `AIGatewayConfig`. [`environment.go`](../../backend/internal/config/environment.go) names every fixed environment variable and validates `BATTLEFIELD_ENV` for all four.
 - [`internal/platform/postgres`](../../backend/internal/platform/postgres) manages the `pgx` pool and the time limits of its connections, the Goose migrations and the components' logins its caller passes in, startup retries (`ConnectWithRetry`, which logs each failed attempt as `database_connect_retry`), and `LISTEN/NOTIFY`. `DBTX` covers pools and transactions; `Pool` adds `Begin` for code that opens its own transactions, such as `app.New` and the generation repository.
-- [`internal/platform/httpapi`](../../backend/internal/platform/httpapi) provides bounded strict JSON, lifecycle/readiness routes, request IDs, routing, and access logging. The API uses all of it; the engine uses only `LifecycleHandler` for its probe and metrics port. A caller's `X-Request-ID` is kept only if it matches `[A-Za-z0-9._:-]{1,128}`; otherwise the server generates a 32-hex ID.
+- [`internal/platform/httpapi`](../../backend/internal/platform/httpapi) provides bounded strict JSON, lifecycle/readiness routes, request IDs, routing, and access logging. The API uses all of it; the AI gateway uses `LifecycleHandler` and the request metrics, and the engine only `LifecycleHandler`, for its probe and metrics port. A caller's `X-Request-ID` is kept only if it matches `[A-Za-z0-9._:-]{1,128}`; otherwise the server generates a 32-hex ID.
 - [`internal/platform/observability`](../../backend/internal/platform/observability) groups the leaf
   packages every binary uses to observe itself. `test/boundaries` lets them import only
   each other, so any package can use them without an import cycle. The game keeps its own
