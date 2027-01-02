@@ -160,14 +160,15 @@ the working tree.
 ### Cross-review between Codex and Claude
 
 Meaningful agent-authored PRs get one full review from the other agent through the
-raise-pr and cross-review skills, then at most one focused follow-up. Agents may post
-advisory review and author-response comments on PRs; the
+raise-pr and cross-review skills, then focused follow-ups for as long as another round is
+worth it. Agents may post advisory review and author-response comments on PRs; the
 [cross-review guide](https://github.com/twhAuto/wh-agent-skills/blob/main/cross-review/guide.md)
 defines the procedure, comment format and limits.
 
-- Batch changes before review. Ask the user before any extra round; never set
-  `--allow-extra-round` automatically, omit `--pr`, delete comments, or retry
-  failed model calls to get around the limit.
+- Batch changes before review. After each round, decide whether another one is worth it
+  and say why in the author response; the guide says when to go on, stop or ask the user.
+  Set `--allow-extra-round` only for a round that you decided on this way. Never omit
+  `--pr`, delete comments, or retry failed model calls to get around the limit.
 - Trivial wording, formatting and low-risk preference edits may skip review; record
   the reason. Authentication, permissions, deployment behavior and substantive logic
   always need review, whatever the diff size. If the user asks to skip review for a
