@@ -98,10 +98,10 @@ class DeployedSettings(unittest.TestCase):
 
     def test_gateway_probe_outlasts_its_database_ping(self):
         manifest = (DEPLOY / 'base/application/ai-gateway-deployment.yaml').read_text()
-        source = (ROOT / 'backend/cmd/aigateway/main.go').read_text()
+        source = (ROOT / 'backend/internal/platform/httpapi/readiness.go').read_text()
         probe = re.search(r'readinessProbe: \{httpGet: \{path: /readyz, port: http\}.*timeoutSeconds: (\d+)\}', manifest)
-        ping = re.search(r'readinessHandler\(db, (\d+)\*time\.Second\)', source)
-        self.assertGreater(int(probe.group(1)), int(ping.group(1)))
+        self.assertIn('const readinessTimeout = time.Second\n', source)
+        self.assertGreater(int(probe.group(1)), 1)
 
 
 class WorkerSettings(unittest.TestCase):

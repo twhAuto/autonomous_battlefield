@@ -69,12 +69,12 @@ only through their service. Add a rule there when you introduce a new boundary.
 | [`platform/agents/toolserver`](../../backend/internal/platform/agents/toolserver) |  |  | ✓ |  | ✓ |
 | [`platform/agents/worker`](../../backend/internal/platform/agents/worker) |  |  |  | ✓ |  |
 | [`platform/apierror`](../../backend/internal/platform/apierror) | ✓ | ✓ | ✓ | ✓ |  |
-| [`platform/httpapi`](../../backend/internal/platform/httpapi) | ✓ | ✓ |  |  |  |
+| [`platform/httpapi`](../../backend/internal/platform/httpapi) | ✓ | ✓ | ✓ |  |  |
 | [`platform/identity/authn`](../../backend/internal/platform/identity/authn) | ✓ | ✓ | ✓ | ✓ |  |
 | [`platform/identity/members`](../../backend/internal/platform/identity/members) | ✓ |  |  |  |  |
 | [`platform/identity/people`](../../backend/internal/platform/identity/people) | ✓ |  |  |  |  |
 | [`platform/observability/logging`](../../backend/internal/platform/observability/logging) | ✓ | ✓ | ✓ | ✓ |  |
-| [`platform/observability/metrics`](../../backend/internal/platform/observability/metrics) | ✓ | ✓ |  |  |  |
+| [`platform/observability/metrics`](../../backend/internal/platform/observability/metrics) | ✓ | ✓ | ✓ |  |  |
 | [`platform/observability/redact`](../../backend/internal/platform/observability/redact) | ✓ | ✓ | ✓ | ✓ | ✓ |
 | [`platform/observability/requestid`](../../backend/internal/platform/observability/requestid) | ✓ | ✓ | ✓ | ✓ |  |
 | [`platform/observability/tracing`](../../backend/internal/platform/observability/tracing) | ✓ | ✓ | ✓ | ✓ | ✓ |

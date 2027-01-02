@@ -77,9 +77,15 @@ func workerRequest(method, path, body string) *http.Request {
 	return request
 }
 
+func routes(server *Server) *http.ServeMux {
+	mux := http.NewServeMux()
+	server.RegisterRoutes(mux)
+	return mux
+}
+
 func serve(server *Server, request *http.Request) *httptest.ResponseRecorder {
 	response := httptest.NewRecorder()
-	server.Handler().ServeHTTP(response, request)
+	routes(server).ServeHTTP(response, request)
 	return response
 }
 
@@ -114,7 +120,7 @@ func TestTheSecretGivesTheWorkerItsRuntime(t *testing.T) {
 	} {
 		queue := &fakeQueue{finished: tasks.Record{Status: tasks.StatusSucceeded}}
 		server := testServer(t, testConfig(queue))
-		for route, body := range map[string]string{"/claim": claimWith(`"runtime":"api","workerId":"api"`), "/finish": `{"requestId":"request","taskType":"write"}`} {
+		for route, body := range map[string]string{"/internal/agent/claim": claimWith(`"runtime":"api","workerId":"api"`), "/internal/agent/finish": `{"requestId":"request","taskType":"write"}`} {
 			request := httptest.NewRequest(http.MethodPost, route, strings.NewReader(body))
 			request.Header.Set("Authorization", provided)
 			if response := serve(server, request); (response.Code == http.StatusUnauthorized) != (runtime == "") {
@@ -139,7 +145,7 @@ func TestAPlacementWithoutSecretsAdmitsNobody(t *testing.T) {
 	config.Placements[1].Secrets = nil
 	server := testServer(t, config)
 	for provided, want := range map[string]int{"Bearer worker-secret": http.StatusNoContent, "Bearer cli-secret": http.StatusUnauthorized, "Bearer ": http.StatusUnauthorized} {
-		request := httptest.NewRequest(http.MethodGet, "/enabled", nil)
+		request := httptest.NewRequest(http.MethodGet, "/internal/agent/enabled", nil)
 		request.Header.Set("Authorization", provided)
 		if response := serve(server, request); response.Code != want {
 			t.Errorf("%q: status %d, want %d", provided, response.Code, want)
@@ -150,7 +156,7 @@ func TestAPlacementWithoutSecretsAdmitsNobody(t *testing.T) {
 func TestEveryRouteRequiresTheWorkerSecret(t *testing.T) {
 	queue := &fakeQueue{}
 	server := testServer(t, testConfig(queue))
-	for route, body := range map[string]string{"GET /enabled": "", "POST /claim": claimBody, "POST /finish": `{"requestId":"request","taskType":"write"}`} {
+	for route, body := range map[string]string{"GET /internal/agent/enabled": "", "POST /internal/agent/claim": claimBody, "POST /internal/agent/finish": `{"requestId":"request","taskType":"write"}`} {
 		method, path, _ := strings.Cut(route, " ")
 		if response := serve(server, httptest.NewRequest(method, path, strings.NewReader(body))); response.Code != http.StatusUnauthorized {
 			t.Errorf("%s without a secret: status %d", route, response.Code)
@@ -173,7 +179,7 @@ func TestEnabledFollowsTheOperatorsSwitch(t *testing.T) {
 	} {
 		config := testConfig(&fakeQueue{})
 		config.Enabled = func(context.Context) (bool, error) { return tc.enabled, tc.err }
-		if response := serve(testServer(t, config), workerRequest(http.MethodGet, "/enabled", "")); response.Code != tc.status {
+		if response := serve(testServer(t, config), workerRequest(http.MethodGet, "/internal/agent/enabled", "")); response.Code != tc.status {
 			t.Errorf("%s: status %d, want %d", name, response.Code, tc.status)
 		}
 	}
@@ -200,7 +206,7 @@ func TestFinishAnswersWithTheTaskAsItIsAfterwards(t *testing.T) {
 		"unreadable":           {`{`, succeeded, nil, http.StatusBadRequest, "invalid request", 0},
 	} {
 		queue := &fakeQueue{finished: tc.finished, finishErr: tc.err}
-		response := serve(testServer(t, testConfig(queue)), workerRequest(http.MethodPost, "/finish", tc.body))
+		response := serve(testServer(t, testConfig(queue)), workerRequest(http.MethodPost, "/internal/agent/finish", tc.body))
 		if response.Code != tc.status || strings.TrimSpace(response.Body.String()) != tc.response || len(queue.reports) != tc.reports {
 			t.Errorf("%s: status %d %s with %d reports", name, response.Code, response.Body.String(), len(queue.reports))
 		}
@@ -213,7 +219,7 @@ func TestFinishStoresAndLogsTheReport(t *testing.T) {
 	config := testConfig(queue)
 	config.Logger = slog.New(slog.NewJSONHandler(&logs, nil))
 	outcome := strings.Repeat("x", 200)
-	serve(testServer(t, config), workerRequest(http.MethodPost, "/finish",
+	serve(testServer(t, config), workerRequest(http.MethodPost, "/internal/agent/finish",
 		`{"requestId":"request","taskType":"write","category":"provider","model":"deep","usage":{"inputTokens":7},"metadata":{"runnerOutcome":"`+outcome+`"}}`))
 	want := []tasks.Report{{Category: "provider", Model: "deep", Usage: agents.Usage{InputTokens: 7}, Metadata: map[string]any{"runnerOutcome": outcome}}}
 	if !reflect.DeepEqual(queue.reports, want) {

@@ -1,7 +1,7 @@
 # Observability architecture
 
-OrdinalFrontier exposes Prometheus metrics from the API and engine and ships one
-metrics, tracing, and logging stack. Prometheus and Grafana provide metrics;
+OrdinalFrontier exposes Prometheus metrics from the API, engine and AI gateway and
+ships one metrics, tracing, and logging stack. Prometheus and Grafana provide metrics;
 Fluent Bit, Elasticsearch, and Kibana provide centralized logs; the OpenTelemetry
 Collector and Tempo provide traces. Development Kind and production K3s deploy the
 same manifests from [`ordinalfrontier-infra`](https://github.com/twhAuto/ordinalfrontier-infra),
@@ -15,6 +15,7 @@ customer-facing service-level agreement.
 ```text
 API pods :8080/metrics --------+
 Engine pods :8081/metrics -----+
+AI gateway pod :8084/metrics --+
 Tunnel pods :2000/metrics -----+
 kube-state-metrics :8080 ------+--> Prometheus --> Grafana dashboards
 kubelet /metrics/cadvisor -----+          |
@@ -125,9 +126,11 @@ sampling, privacy, storage and token accounting.
 
 ## Application metrics
 
-The API and engine expose `/metrics` on their existing operational ports. The
-endpoint remains available during startup and graceful shutdown so a failed
-dependency does not hide process diagnostics.
+The API, engine and AI gateway expose `/metrics` on the port that serves their probes.
+The endpoint remains available during startup and graceful shutdown so a failed
+dependency does not hide process diagnostics. The agent exposes no metrics: the
+gateway's requests show the claims and results of the agents in the cluster and on the
+AI worker alike.
 
 A labelled counter or histogram series that first appears already at 1 shows no
 increase to `rate()` or `increase()`. The engine therefore creates every claim and
@@ -142,8 +145,8 @@ probes and metrics scrapes bypass request instrumentation.
 
 | Metric | Type | Meaning |
 | --- | --- | --- |
-| `battlefield_http_server_requests_total` | Counter | API requests by method, normalized route pattern, and status code. |
-| `battlefield_http_server_request_duration_seconds` | Histogram | API request latency by method, normalized route pattern, and `success` or `error` (5xx) outcome. |
+| `battlefield_http_server_requests_total` | Counter | API and AI gateway requests by method, normalized route pattern, and status code. |
+| `battlefield_http_server_request_duration_seconds` | Histogram | Latency of the same requests by method, normalized route pattern, and `success` or `error` (5xx) outcome. An agent's claim includes its wait for a task. |
 | `battlefield_engine_battle_claims_total` | Counter | Initial and reclaimed battle claims. |
 | `battlefield_engine_battles_processed_total` | Counter | Processing attempts by `completed`, `failed`, `error`, `lease_lost`, `requeued`, or `stopped` outcome. `stopped` means that somebody stopped the battle during the attempt; `lease_lost` covers every other loss of its lease, such as a reclaim or the battle's [expiry](system-architecture.md#55-battle-expiry), and a loss whose cause could not be read. The `battle_lease_lost` log then names the read error. |
 | `battlefield_engine_battle_processing_duration_seconds` | Histogram | Wall-clock processing duration by outcome. |
@@ -158,7 +161,7 @@ The Prometheus Go client also publishes standard `go_*`, `process_*`, and
 request matches, such as `GET /v1/battles/{id}`, rather than its raw path. A request
 that authentication or authorization rejects keeps its route's label, so a 401 or 403
 counts against the route it was sent to; only a request no route matches is labelled
-`unmatched`. The API server span records the same pattern as `http.route`. Method
+`unmatched`. The server span records the same pattern as `http.route`. Method
 labels keep the nine standard HTTP methods and record any other method a client
 sends as `other`. Battle IDs, faction IDs, request IDs, pod names, and worker IDs
 are intentionally absent from application metric labels to avoid unbounded
@@ -294,16 +297,20 @@ redacts every error-valued attribute under any key, so call sites keep logging
 
 ## Health endpoints
 
-The API and engine share one handler for startup, liveness, readiness and metrics
-(see [lifecycle probes](api.md#lifecycle-probes)). Engine readiness requires both a
+The API, engine and AI gateway share one handler for startup, liveness, readiness and
+metrics (see [lifecycle probes](api.md#lifecycle-probes)). Engine readiness requires both a
 running worker and a successful database ping; worker shutdown or database failure
-makes readiness fail while liveness remains available.
+makes readiness fail while liveness remains available. The AI gateway has no startup
+probe, so a database that is away when it starts leaves it live but not ready instead of
+restarting it.
 
-The agent and AI gateway serve their own `/healthz`. The agent also serves `/status`
-with its drain state (`draining`, `active`, `concurrency`), the profile IDs it claims
-work for (`profiles`) and the reason each other configured profile cannot run here
-(`unavailable`, also logged at startup as `agent_profile_unavailable`), and the AI gateway's
-`/readyz` pings PostgreSQL for its readiness probe. See the
+The agent serves its own probes. `/livez` shows that the process answers, and `/healthz`
+that its claim loop runs; neither depends on the AI gateway. `/status` is for draining and
+not a probe: it holds the drain state (`draining`, `active`, `concurrency`), the profile
+IDs the agent claims work for (`profiles`) and the reason each other configured profile
+cannot run here (`unavailable`, also logged at startup as `agent_profile_unavailable`). In
+the cluster Kubernetes restarts an agent that stops answering; on the AI worker systemd
+restarts one that exits. See the
 [backend guide](../developer/backend-guide.md#process-health-ownership) for source
 ownership and lifecycle tests.
 

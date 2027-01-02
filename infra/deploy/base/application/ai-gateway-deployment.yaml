@@ -1,5 +1,5 @@
 # Runs the AI gateway (MCP decision/background tools and the agent dispatch API) with its
-# database and capability-secret configuration.
+# database and capability-secret configuration, probes, and metrics scrape.
 
 apiVersion: apps/v1
 kind: Deployment
@@ -12,6 +12,7 @@ spec:
   template:
     metadata:
       labels: {app.kubernetes.io/name: autonomous-battlefield, app.kubernetes.io/component: ai-gateway}
+      annotations: {prometheus.io/scrape: "true", prometheus.io/port: "8084"}
     spec:
       automountServiceAccountToken: false
       securityContext: {runAsNonRoot: true, runAsUser: 10001, runAsGroup: 10001, seccompProfile: {type: RuntimeDefault}}
@@ -32,7 +33,9 @@ spec:
             - {name: DATABASE_URL, valueFrom: {secretKeyRef: {name: battlefield-database, key: AI_GATEWAY_DATABASE_URL}}}
             - {name: BATTLEFIELD_MCP_CAPABILITY_SECRET, valueFrom: {secretKeyRef: {name: battlefield-ai, key: BATTLEFIELD_MCP_CAPABILITY_SECRET}}}
           ports: [{name: http, containerPort: 8084}]
+          # No startup probe: the gateway waits for its database at the start, and a restart cannot bring that back.
           readinessProbe: {httpGet: {path: /readyz, port: http}, periodSeconds: 5, timeoutSeconds: 3}
+          livenessProbe: {httpGet: {path: /livez, port: http}, periodSeconds: 10, timeoutSeconds: 2}
           resources: {requests: {cpu: 50m, memory: 64Mi}, limits: {cpu: 500m, memory: 256Mi}}
           securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
           volumeMounts: [{name: config, mountPath: /etc/battlefield/config.yaml, subPath: config.yaml, readOnly: true}]
