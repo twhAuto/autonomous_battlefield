@@ -1,5 +1,5 @@
-# Limits incoming AI gateway pod traffic to matching agent pods where the cluster network
-# enforces NetworkPolicy.
+# Limits incoming AI gateway pod traffic to matching agent pods and to Prometheus, which reads
+# its metrics, where the cluster network enforces NetworkPolicy.
 
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
@@ -13,4 +13,6 @@ spec:
     - from:
         - podSelector:
             matchLabels: {app.kubernetes.io/name: autonomous-battlefield, app.kubernetes.io/component: agent}
+        - podSelector:
+            matchLabels: {app.kubernetes.io/name: prometheus, app.kubernetes.io/component: observability}
       ports: [{protocol: TCP, port: 8084}]

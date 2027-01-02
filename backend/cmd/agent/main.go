@@ -98,24 +98,31 @@ func run(ctx context.Context, configuration config.AgentConfig) error {
 		PollInterval:  time.Second,
 		Concurrency:   configuration.Agent.Concurrency,
 	}
+	stopDrainSignals := handleDrainSignals(executor)
+	defer stopDrainSignals()
+	server := &http.Server{
+		Addr: configuration.Agent.HealthAddress, Handler: tracing.HTTPHandler("battlefield-agent.http", healthHandler(executor.Ready, executor.Status)),
+		ReadHeaderTimeout: 2 * time.Second, ReadTimeout: 2 * time.Second,
+		WriteTimeout: 2 * time.Second, IdleTimeout: 30 * time.Second,
+	}
+	return serveUntilStopped(ctx, server, executor, shutdownTimeout)
+}
+
+// healthHandler serves the agent's probes and drain state. /livez only shows that the process
+// answers, and /healthz whether its claim loop runs.
+func healthHandler(ready func() bool, status func() worker.Status) http.Handler {
 	mux := http.NewServeMux()
+	mux.HandleFunc("GET /livez", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) })
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
-		if !executor.Ready() {
+		if !ready() {
 			http.Error(w, "not ready", http.StatusServiceUnavailable)
 			return
 		}
 		w.WriteHeader(http.StatusNoContent)
 	})
 	// Drain state for the CLI worker job, which upgrades and restarts only an idle worker.
-	mux.HandleFunc("GET /status", statusHandler(executor.Status))
-	stopDrainSignals := handleDrainSignals(executor)
-	defer stopDrainSignals()
-	server := &http.Server{
-		Addr: configuration.Agent.HealthAddress, Handler: tracing.HTTPHandler("battlefield-agent.http", mux),
-		ReadHeaderTimeout: 2 * time.Second, ReadTimeout: 2 * time.Second,
-		WriteTimeout: 2 * time.Second, IdleTimeout: 30 * time.Second,
-	}
-	return serveUntilStopped(ctx, server, executor, shutdownTimeout)
+	mux.HandleFunc("GET /status", statusHandler(status))
+	return mux
 }
 
 // statusHandler serves the worker's drain state as JSON.

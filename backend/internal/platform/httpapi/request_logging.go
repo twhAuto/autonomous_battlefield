@@ -32,7 +32,6 @@ func requestLogging(next http.Handler, routes *http.ServeMux, logger *slog.Logge
 		logger = slog.Default()
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		started := time.Now()
 		requestID := acceptedRequestID(r.Header.Get("X-Request-ID"))
 		w.Header().Set("X-Request-ID", requestID)
 		r = r.WithContext(requestid.With(r.Context(), requestID))
@@ -42,12 +41,7 @@ func requestLogging(next http.Handler, routes *http.ServeMux, logger *slog.Logge
 		r = r.WithContext(authn.WithActorObserver(r.Context(), func(actor authn.Actor) {
 			authenticated.Store(&actor)
 		}))
-		response := &loggingResponseWriter{ResponseWriter: w, status: http.StatusOK}
-		next.ServeHTTP(response, r)
-		duration := time.Since(started)
-		route := routePattern(routes, r)
-		metrics.ObserveHTTPRequest(r.Method, route, response.status, duration)
-		tracing.RecordHTTPRoute(r.Context(), route)
+		response, duration := serveMeasured(next, routes, w, r)
 
 		// Probes never reach this middleware: LifecycleHandler answers them first.
 		level := slog.LevelInfo
@@ -77,6 +71,25 @@ func requestLogging(next http.Handler, routes *http.ServeMux, logger *slog.Logge
 			"duration_ms", duration.Milliseconds(),
 		)
 	})
+}
+
+// MeasureRequests serves routes and measures each request like the API's router does. It is
+// for a process whose handlers write their own logs.
+func MeasureRequests(routes *http.ServeMux) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { serveMeasured(routes, routes, w, r) })
+}
+
+// serveMeasured lets next serve the request, then records its route, status and duration
+// in the request metrics and the route on the server span.
+func serveMeasured(next http.Handler, routes *http.ServeMux, w http.ResponseWriter, r *http.Request) (*loggingResponseWriter, time.Duration) {
+	started := time.Now()
+	response := &loggingResponseWriter{ResponseWriter: w, status: http.StatusOK}
+	next.ServeHTTP(response, r)
+	duration := time.Since(started)
+	route := routePattern(routes, r)
+	metrics.ObserveHTTPRequest(r.Method, route, response.status, duration)
+	tracing.RecordHTTPRoute(r.Context(), route)
+	return response, duration
 }
 
 type loggingResponseWriter struct {

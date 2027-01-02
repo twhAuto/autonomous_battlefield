@@ -1067,9 +1067,8 @@ Development Kind and production K3s run the same observability stack, and the
 - **Logs:** structured JSON with stable `event` identifiers, request IDs and
   actor attribution, shipped by Fluent Bit to Elasticsearch and Kibana. Full
   combat detail stays in `battle_events`, not process logs.
-- **Metrics:** the API and engine expose Prometheus metrics; Prometheus also
-  scrapes kube-state-metrics and kubelet cAdvisor, and Grafana shows dashboards
-  and checked-in alert rules.
+- **Metrics:** Prometheus scrapes the application, kube-state-metrics and kubelet
+  cAdvisor, and Grafana shows dashboards and checked-in alert rules.
 - **Traces:** OpenTelemetry spans from all four processes go through the collector
   to Tempo, linked across battle creation, engine attempts and decisions. AI
   observations can also go to an optional self-hosted Langfuse.

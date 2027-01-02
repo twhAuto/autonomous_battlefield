@@ -169,7 +169,7 @@ func TestANewTaskTypeNeedsNoPlatformCode(t *testing.T) {
 	}
 	mux := http.NewServeMux()
 	mux.Handle("/mcp", toolserver.Handler(toolserver.Config{Secret: "signing-secret", Tools: map[string]func() *mcp.Server{riddleType: riddleTools(store)}}))
-	mux.Handle("/internal/agent/", http.StripPrefix("/internal/agent", dispatcher.Handler()))
+	dispatcher.RegisterRoutes(mux)
 	gateway := httptest.NewServer(mux)
 	defer gateway.Close()
 

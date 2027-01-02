@@ -168,6 +168,25 @@ func TestCheckConfigValidatesWithoutRunning(t *testing.T) {
 	}
 }
 
+// An agent whose claim loop has not started is alive, so Kubernetes must not restart it.
+func TestTheAgentIsLiveBeforeItIsReady(t *testing.T) {
+	ready := false
+	handler := healthHandler(func() bool { return ready }, func() worker.Status { return worker.Status{} })
+	check := func(path string, want int) {
+		t.Helper()
+		response := httptest.NewRecorder()
+		handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, path, nil))
+		if response.Code != want {
+			t.Errorf("%s = %d, want %d", path, response.Code, want)
+		}
+	}
+	check("/livez", http.StatusNoContent)
+	check("/healthz", http.StatusServiceUnavailable)
+	ready = true
+	check("/healthz", http.StatusNoContent)
+	check("/status", http.StatusOK)
+}
+
 func TestStatusHandlerReportsDrainStateAndProfiles(t *testing.T) {
 	recorder := httptest.NewRecorder()
 	want := worker.Status{Draining: true, Active: 2, Concurrency: 4, Profiles: []string{"codex-subscription-local"},

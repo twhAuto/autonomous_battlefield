@@ -1,5 +1,5 @@
 // Starts the AI gateway: the MCP tool server and the agent dispatch API, with restricted
-// repositories and database wakeup notifications.
+// repositories, database wakeup notifications, lifecycle probes and metrics.
 
 package main
 
@@ -11,6 +11,7 @@ import (
 	"os"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/twhAuto/autonomous_battlefield/backend/cmd/internal/startup"
 	"github.com/twhAuto/autonomous_battlefield/backend/cmd/internal/startup/database"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/ai/mcpserver"
@@ -19,7 +20,9 @@ import (
 	generationrepo "github.com/twhAuto/autonomous_battlefield/backend/internal/generation/repo"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents/dispatch"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/agents/tasks"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/httpapi"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/observability/logging"
+	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/observability/metrics"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/observability/tracing"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/platform/postgres"
 	"github.com/twhAuto/autonomous_battlefield/backend/internal/telemetry"
@@ -30,20 +33,39 @@ func main() {
 	os.Exit(startup.Command[config.AIGatewayConfig]{Name: "ai_gateway", Load: config.LoadAIGateway, Run: run}.Main(os.Args[1:]))
 }
 
-// run serves the MCP tools and agent dispatch API until ctx is cancelled.
-func run(ctx context.Context, configuration config.AIGatewayConfig) error {
+// shutdownTimeout bounds finishing the requests in progress when the process stops.
+const shutdownTimeout = 10 * time.Second
+
+// run serves the MCP tools and agent dispatch API until shutdownSignal is cancelled. Probes
+// answer from the start; the application is activated once the database is reachable.
+func run(shutdownSignal context.Context, configuration config.AIGatewayConfig) error {
+	ctx, cancel := context.WithCancel(shutdownSignal)
+	defer cancel()
 	stopTracing, err := startup.Tracing(ctx, "battlefield-ai-gateway")
 	if err != nil {
 		return err
 	}
 	defer stopTracing()
+	lifecycle := httpapi.NewLifecycleHandler(metrics.Handler())
+	server := &http.Server{
+		Addr:              configuration.Gateway.Address,
+		Handler:           lifecycle,
+		ReadHeaderTimeout: 2 * time.Second,
+		ReadTimeout:       20 * time.Second,
+		WriteTimeout:      30 * time.Second,
+		IdleTimeout:       30 * time.Second,
+		ErrorLog:          slog.NewLogLogger(slog.Default().Handler(), slog.LevelError),
+	}
+	slog.Info("ai_gateway_health_listening", "address", server.Addr)
+	serverErrors := startup.Serve(server, cancel)
+
 	db, err := database.Connect(ctx, configuration.Database)
 	if err != nil {
-		return err
+		return startup.AbortStart(server, lifecycle, serverErrors, shutdownSignal, shutdownTimeout, err)
 	}
 	defer db.Close()
+	slog.Info("database_connected")
 	repository := battlerepo.NewPostgres(db)
-	server := mcpserver.New(repository, configuration.Gateway.CapabilitySecret, configuration.Gateway.AllowedOrigins).WithDrafts(generationrepo.NewPostgres(db))
 	dispatcher, err := dispatch.New(dispatch.Config{
 		CapabilitySecret: configuration.Gateway.CapabilitySecret,
 		Placements: []dispatch.Placement{
@@ -54,62 +76,45 @@ func run(ctx context.Context, configuration config.AIGatewayConfig) error {
 		Tasks:   tasks.NewStore(db),
 	})
 	if err != nil {
-		return err
+		return startup.AbortStart(server, lifecycle, serverErrors, shutdownSignal, shutdownTimeout, err)
 	}
-	notificationErrors := make(chan error, 1)
-	go func() {
-		notificationErrors <- postgres.ListenForNotifications(ctx, db, tasks.ReadyChannel, func(string) {
-			dispatcher.NotifyTaskReady()
-		})
-	}()
+	go listenForTasks(ctx, db, dispatcher.NotifyTaskReady)
 	mux := http.NewServeMux()
-	mux.Handle("/mcp", server.Handler())
-	mux.Handle("/internal/agent/", http.StripPrefix("/internal/agent", dispatcher.Handler()))
-	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) })
-	mux.HandleFunc("GET /readyz", readinessHandler(db, 2*time.Second))
-	httpServer := &http.Server{
-		Addr:              configuration.Gateway.Address,
-		Handler:           tracing.HTTPHandler("battlefield-ai-gateway.http", mux),
-		ReadHeaderTimeout: 2 * time.Second,
-		ReadTimeout:       20 * time.Second,
-		WriteTimeout:      30 * time.Second,
-		IdleTimeout:       30 * time.Second,
-	}
-	errorsChannel := startup.Serve(httpServer, nil)
-	slog.InfoContext(ctx, "ai_gateway_ready", "address", httpServer.Addr)
-	select {
-	case err := <-errorsChannel:
-		return err
-	case err := <-notificationErrors:
-		return err
-	case <-ctx.Done():
-	}
-	shutdown, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
-	if err := httpServer.Shutdown(shutdown); err != nil {
+	mux.Handle("/mcp", mcpserver.New(repository, configuration.Gateway.CapabilitySecret, configuration.Gateway.AllowedOrigins).
+		WithDrafts(generationrepo.NewPostgres(db)).Handler())
+	dispatcher.RegisterRoutes(mux)
+	lifecycle.Activate(tracing.HTTPHandler("battlefield-ai-gateway.http", httpapi.MeasureRequests(mux)), db, nil)
+	slog.Info("ai_gateway_ready", "address", server.Addr)
+
+	<-ctx.Done()
+	lifecycle.BeginShutdown()
+	shutdown, cancelShutdown := context.WithTimeout(context.Background(), shutdownTimeout)
+	defer cancelShutdown()
+	if err := server.Shutdown(shutdown); err != nil {
 		return fmt.Errorf("shutdown AI gateway: %w", err)
 	}
-	if err := <-errorsChannel; err != nil {
-		return err
+	if err := <-serverErrors; err != nil {
+		return fmt.Errorf("serve AI gateway: %w", err)
 	}
-	return <-notificationErrors
+	return nil
 }
 
-type pinger interface {
-	Ping(context.Context) error
-}
+// reconnectDelay is the pause before listenForTasks opens a lost connection again.
+const reconnectDelay = time.Second
 
-// readinessHandler reports ready only while PostgreSQL answers within timeout, so a
-// lost database connection removes the gateway from Service endpoints. /healthz stays a
-// process-liveness check that scripts use to confirm port-forwards.
-func readinessHandler(database pinger, timeout time.Duration) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		ctx, cancel := context.WithTimeout(r.Context(), timeout)
-		defer cancel()
-		if err := database.Ping(ctx); err != nil {
-			http.Error(w, "database unavailable", http.StatusServiceUnavailable)
+// listenForTasks calls notify for each stored task until ctx is cancelled. Losing the
+// database does not stop the process: until the connection is back, a worker finds new
+// tasks with its next claim.
+func listenForTasks(ctx context.Context, db *pgxpool.Pool, notify func()) {
+	for ctx.Err() == nil {
+		err := postgres.ListenForNotifications(ctx, db, tasks.ReadyChannel, func(string) { notify() })
+		if err == nil || ctx.Err() != nil {
 			return
 		}
-		w.WriteHeader(http.StatusNoContent)
+		slog.WarnContext(ctx, "agent_task_notifications_lost", "error", err)
+		select {
+		case <-ctx.Done():
+		case <-time.After(reconnectDelay):
+		}
 	}
 }
